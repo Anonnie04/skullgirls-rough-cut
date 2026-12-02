@@ -106,6 +106,7 @@ struct BigBandPlayback : CerebellaPlayback {
     }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         // The loop entry copies the contact serial to b0. Consume the
         // previous tick's contact first, before that entry can hide it.
         const bool contact_tick=move==204&&record!=0;

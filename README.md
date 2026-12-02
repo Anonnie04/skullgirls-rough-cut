@@ -6,6 +6,9 @@ Single Player → Story Mode previews all 18 original story routes, including th
 endings and post-credits scenes, using your local game assets. Space/Z advances
 dialogue; Enter/Start skips a cutscene; Escape returns to the menu. Enemies use a
 temporary idle AI, and special/boss encounters offer a continue checkpoint.
-Story audio is not implemented yet.
+Audio includes original music, menu/combat effects, announcers, and available
+English/Japanese character and story recordings. Help & Options → Settings
+selects voices and volume levels. Recordings absent from the installed game
+remain silent (Japanese voices fall back to English where available).
 
 [Project documentation](docs/project.md)

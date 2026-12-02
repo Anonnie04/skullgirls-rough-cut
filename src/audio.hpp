@@ -1,5 +1,6 @@
 #pragma once
 #include "foit_script.hpp"
+#include "audio_routes.hpp"
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -12,8 +13,8 @@ struct AudioEventResult {
 // Character names for source operands: self, opponent, opponent's opponent,
 // and the current target. Empty entries retain the literal hash.
 using AudioEventNames = std::array<std::string, 4>;
-// The shared preview only depends on this interface; tests and the Windows
-// preview can leave it unset. Native Linux supplies the FAudio implementation.
+// Shared audio routing; Windows uses XAudio2 and Linux uses FAudio.
+// Tests can attach a recording implementation without an output device.
 class AudioOutput {
 public:
     virtual ~AudioOutput() = default;
@@ -26,7 +27,17 @@ public:
     virtual void pause_combat(bool paused) = 0;
     virtual void stop_combat() = 0;
     virtual void tick() = 0;
+    virtual void configure(const AudioPreferences&) {}
+    virtual void reset_banks() {}
+    virtual void announce(const std::string&) {}
+    virtual void story_voice(const std::string&) {}
+    virtual void story_sound(const std::string&,float=1) {}
+    virtual void story_music(const std::string&) {}
+    virtual void stop_story() {}
+    virtual void stop_music() {}
+
 };
+std::shared_ptr<AudioOutput> create_game_audio(const std::filesystem::path& data);
 std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data);
 void run_audio_smoke_test(const std::filesystem::path& data);
 }

@@ -2,8 +2,8 @@
 #include "audio_data.hpp"
 #include "audio_playback.hpp"
 #include "sprite_asset.hpp"
-#include "third_party/FAudio.h"
-#include <dlfcn.h>
+#include "audio_native.hpp"
+#include "audio_routes.hpp"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -12,56 +12,18 @@
 #include <map>
 #include <random>
 #include <thread>
+#include <iomanip>
+#include <sstream>
 
 namespace skullgirls {
 namespace {
-struct FAudioApi {
-    void* library = nullptr;
-#define AUDIO_FUNCTION(name) decltype(&::name) name = nullptr
-    AUDIO_FUNCTION(FAudioCreate);
-    AUDIO_FUNCTION(FAudio_Release);
-    AUDIO_FUNCTION(FAudio_CreateMasteringVoice);
-    AUDIO_FUNCTION(FAudio_CreateSourceVoice);
-    AUDIO_FUNCTION(FAudioVoice_DestroyVoice);
-    AUDIO_FUNCTION(FAudioVoice_SetVolume);
-    AUDIO_FUNCTION(FAudioVoice_SetOutputMatrix);
-    AUDIO_FUNCTION(FAudioSourceVoice_Start);
-    AUDIO_FUNCTION(FAudioSourceVoice_Stop);
-    AUDIO_FUNCTION(FAudioSourceVoice_SubmitSourceBuffer);
-    AUDIO_FUNCTION(FAudioSourceVoice_GetState);
-    AUDIO_FUNCTION(FAudio_SetEngineProcedureEXT);
-    AUDIO_FUNCTION(FAudio_GetProcessingQuantum);
-#undef AUDIO_FUNCTION
-    explicit FAudioApi(const std::filesystem::path& data) {
-        library=dlopen("libFAudio.so.0",RTLD_NOW|RTLD_LOCAL);
-        if(!library) {
-            const auto game=std::filesystem::canonical(data).parent_path();
-            const auto local=game/"lib/x86_64-pc-linux-gnu/libFAudio.so.0";
-            library=dlopen(local.c_str(),RTLD_NOW|RTLD_LOCAL);
-        }
-        if(!library) throw std::runtime_error(std::string("Cannot load FAudio: ")+dlerror());
-        try {
-#define LOAD_AUDIO(name) name=reinterpret_cast<decltype(name)>(dlsym(library,#name)); if(!name)throw std::runtime_error("FAudio is missing " #name)
-            LOAD_AUDIO(FAudioCreate); LOAD_AUDIO(FAudio_Release);
-            LOAD_AUDIO(FAudio_CreateMasteringVoice); LOAD_AUDIO(FAudio_CreateSourceVoice);
-            LOAD_AUDIO(FAudioVoice_DestroyVoice); LOAD_AUDIO(FAudioVoice_SetVolume);
-            LOAD_AUDIO(FAudioVoice_SetOutputMatrix); LOAD_AUDIO(FAudioSourceVoice_Start);
-            LOAD_AUDIO(FAudioSourceVoice_Stop); LOAD_AUDIO(FAudioSourceVoice_SubmitSourceBuffer);
-            LOAD_AUDIO(FAudioSourceVoice_GetState);
-            // Diagnostic capture is optional during normal playback.
-            FAudio_SetEngineProcedureEXT=reinterpret_cast<decltype(FAudio_SetEngineProcedureEXT)>(dlsym(library,"FAudio_SetEngineProcedureEXT"));
-            FAudio_GetProcessingQuantum=reinterpret_cast<decltype(FAudio_GetProcessingQuantum)>(dlsym(library,"FAudio_GetProcessingQuantum"));
-#undef LOAD_AUDIO
-        } catch(...) { dlclose(library); library=nullptr; throw; }
-    }
-    ~FAudioApi(){if(library)dlclose(library);}
-};
 void check_audio(std::uint32_t result,const char* operation) {
-    if(result)throw std::runtime_error(std::string("FAudio ")+operation+" failed ("+std::to_string(result)+")");
+    if(result)throw std::runtime_error(std::string("Audio ")+operation+" failed ("+std::to_string(result)+")");
 }
 
 class GameAudio final : public AudioOutput {
     enum class Bus { effects, music, voices };
+    using Clock = std::chrono::steady_clock;
     struct Voice {
         FAudioSourceVoice* handle=nullptr;
         std::vector<std::shared_ptr<AudioWave>> waves;
@@ -69,13 +31,18 @@ class GameAudio final : public AudioOutput {
         bool combat=false, retiring=false;
         unsigned actor=unsigned(-1);
         bool detached=false;
-        float gain=1, fade=1;
-        std::chrono::steady_clock::time_point changed;
+        float gain=1, fade=1, fade_origin=1;
+        Clock::time_point changed;
     };
     FAudioApi api;
     FAudio* engine=nullptr;
     FAudioMasteringVoice* master=nullptr;
     SpriteArchive ui_archive, music_archive, character_archive;
+    std::unique_ptr<SpriteArchive> japanese_archive,story_archive,story_japanese_archive;
+    AudioPreferences preferences;
+    static constexpr unsigned announcer_actor=10000,story_voice_actor=10001,story_fx_actor=10002;
+    std::map<std::string,SoundBank> japanese_banks;
+    std::map<std::string,bool> use_japanese;
     std::vector<MusicTrack> tracks;
     std::map<std::string,std::shared_ptr<AudioWave>> ui_cache;
     std::map<std::string,SoundBank> banks;
@@ -89,6 +56,19 @@ class GameAudio final : public AudioOutput {
     unsigned quantum=0;
 
     float volume(const Voice& voice)const {return voice.gain*voice.fade*gains[unsigned(voice.bus)];}
+    static float music_fade(const Voice& voice, Clock::time_point now) {
+        const auto progress = std::clamp(std::chrono::duration<float>(now - voice.changed).count() / .25f, 0.f, 1.f);
+        return voice.retiring ? voice.fade_origin * (1.f - progress) : progress;
+    }
+    void retire_music(FAudioSourceVoice* keep = nullptr) {
+        const auto now = Clock::now();
+        for (auto& voice : playing) {
+            if (!voice.handle || voice.handle == keep || voice.bus != Bus::music || voice.retiring) continue;
+            voice.fade_origin = music_fade(voice, now);
+            voice.changed = now;
+            voice.retiring = true;
+        }
+    }
     void destroy(Voice& voice) {
         if(voice.handle)api.FAudioVoice_DestroyVoice(voice.handle);
         voice.handle=nullptr; voice.waves.clear();
@@ -130,7 +110,7 @@ class GameAudio final : public AudioOutput {
                 } else if(i+1==voice.waves.size())buffer.Flags=FAUDIO_END_OF_STREAM;
                 check_audio(api.FAudioSourceVoice_SubmitSourceBuffer(voice.handle,&buffer,nullptr),"submit sound buffer");
             }
-            if(bus==Bus::music) { voice.fade=0;voice.changed=std::chrono::steady_clock::now(); }
+            if(bus==Bus::music) { voice.fade=0;voice.changed=Clock::now(); }
             check_audio(api.FAudioVoice_SetVolume(voice.handle,volume(voice),0),"set voice volume");
             if(combat && voice.waves.front()->channels==1) {
                 pan=std::clamp(pan,-1.0f,1.0f);
@@ -142,7 +122,7 @@ class GameAudio final : public AudioOutput {
             playing.push_back(std::move(voice));return handle;
         } catch(...) {destroy(voice);throw;}
     }
-    void play_choice(const SoundChoice& selected,const SoundBank& bank,float pan,unsigned actor) {
+    void play_choice(const SoundChoice& selected,const SoundBank& bank,float pan,unsigned actor,bool combat=true) {
         const auto layers=sound_layers(selected);
         for (std::size_t i=0;i<layers.size();++i) {
             const auto& choice=*layers[i];
@@ -150,14 +130,15 @@ class GameAudio final : public AudioOutput {
             const bool detached=i!=0 || choice.detached;
             if (!detached)
                 for (auto& voice:playing)
-                    if(voice.combat && !voice.detached && voice.actor==actor && (voice.bus==bus || sound_interrupts(choice.mode))) destroy(voice);
+                    if(voice.combat==combat && !voice.detached && voice.actor==actor && (voice.bus==bus || sound_interrupts(choice.mode))) destroy(voice);
             std::vector<std::shared_ptr<AudioWave>> waves;
             for(auto index:choice.waves) waves.push_back(bank.waves.at(index));
             if(waves.empty()) continue;
-            if(submit(std::move(waves),bus,true,std::min(choice.gain_percent,100u)/100.f,pan,actor,false))
+            if(submit(std::move(waves),bus,combat,std::min(choice.gain_percent,100u)/100.f,pan,actor,false))
                 playing.back().detached=detached;
         }
     }
+    #ifndef _WIN32
     static void capture(FAudioEngineCallEXT render,FAudio* audio,float* output,void* user) {
         render(audio,output);
         auto& self=*static_cast<GameAudio*>(user);
@@ -166,26 +147,56 @@ class GameAudio final : public AudioOutput {
         self.rendered_samples.fetch_add(self.quantum*2,std::memory_order_relaxed);
         self.nonzero_samples.fetch_add(audible,std::memory_order_relaxed);
     }
+    #endif
 public:
     explicit GameAudio(const std::filesystem::path& data,bool diagnostic=false)
         : api(data),ui_archive(data/"ui-win.gfs"),music_archive(data/"music-win.gfs"),character_archive(data/"characters-win.gfs") {
         try {
+            japanese_archive = open_optional_audio_archive(data / "characters_jp-win.gfs");
+            story_archive = open_optional_audio_archive(data / "story_vo-win.gfs");
+            story_japanese_archive = open_optional_audio_archive(data / "story_vo_jp-win.gfs");
             tracks=read_music_tracks(SpriteArchive(data/"core.gfs").read("core/music.ini"));
             // Newer installed stages carry their track override in their .lvl file.
             check_audio(api.FAudioCreate(&engine,0,FAUDIO_DEFAULT_PROCESSOR),"create engine");
             check_audio(api.FAudio_CreateMasteringVoice(engine,&master,2,48000,0,0,nullptr),"open audio device");
+            #ifndef _WIN32
             if(diagnostic) {
                 if(!api.FAudio_SetEngineProcedureEXT || !api.FAudio_GetProcessingQuantum)throw std::runtime_error("FAudio diagnostic capture is unavailable");
                 unsigned rate=0;api.FAudio_GetProcessingQuantum(engine,&quantum,&rate);
                 api.FAudio_SetEngineProcedureEXT(engine,capture,this);
             }
-            std::fprintf(stderr,"Audio: native FAudio, stereo 48000 Hz\n");
+            #else
+            (void)diagnostic;
+            #endif
+            std::fprintf(stderr,"Audio: native engine, stereo 48000 Hz\n");
         }catch(...){cleanup();throw;}
     }
     ~GameAudio() override {cleanup();}
     void ui(const std::string& name) override {
-        auto& wave=ui_cache[name];
-        if(!wave)wave=std::make_shared<AudioWave>(read_audio_wave(ui_archive.read("ui/Win/UISound/"+name)));
+        // Original UISound aliases route character confirmations through the
+        // selected announcer bank and SoundSlot condition, including JP voices.
+        auto wave_name = name;
+        if(name.rfind("charconfirm.",0)==0) {
+            const auto dot=name.rfind(".p");
+            if(dot!=std::string::npos && dot>12) {
+                auto character=name.substr(12,dot-12);
+                if(character=="marie")character="marie.playable";
+                if(character=="bossmarie")character="marie.boss";
+                const bool p2=name.substr(dot,3)==".p2";
+                if(auto alias=ui_archive.read_if_present("ui/Win/UISound/charconfirm."+std::string(p2?"b.":"a.")+character+".txt")) {
+                    std::istringstream in(std::string(alias->begin(),alias->end()));std::string line,event_name,slot;
+                    while(std::getline(in,line)){std::istringstream row(line);std::string key;row>>key;if(key=="Event:")row>>event_name;else if(key=="SoundSlot:")row>>std::quoted(slot);}
+                    if(!event_name.empty()&&!slot.empty()){announce_event(event_name,slot);return;}
+                }
+                wave_name = "charconfirm." + character + name.substr(dot);
+            }
+        }
+        auto& wave=ui_cache[wave_name];
+        if (!wave) {
+            auto bytes = ui_archive.read_if_present("ui/Win/UISound/" + wave_name);
+            if (!bytes) return;
+            wave = std::make_shared<AudioWave>(read_audio_wave(*bytes));
+        }
         const bool voice=name.rfind("charconfirm.",0)==0 || name.rfind("selectconfirm.",0)==0;
         submit({wave},voice?Bus::voices:Bus::effects,false,1,0,0,false);
     }
@@ -194,10 +205,10 @@ public:
         if(key==music_key)return;
         auto first=std::make_shared<AudioWave>(read_audio_wave(music_archive.read("music/"+intro+".wav")));
         auto repeat=std::make_shared<AudioWave>(read_audio_wave(music_archive.read("music/"+loop+".wav")));
-        const auto now=std::chrono::steady_clock::now();
-        for(auto& voice:playing)if(voice.bus==Bus::music){voice.retiring=true;voice.changed=now;}
-        submit({first,repeat},Bus::music,false,1,0,0,true);
-        music_key=key;
+        if (auto* started = submit({first,repeat},Bus::music,false,1,0,0,true)) {
+            retire_music(started);
+            music_key=key;
+        }
     }
     void stage_music(const std::string& stage,const std::string& parent) override {
         for (const auto& id : {stage, parent}) for(const auto& track:tracks)
@@ -208,28 +219,82 @@ public:
         music("blankmusic","blankmusic");
     }
     void prepare_character(const std::string& name) override {
-        if(!banks.count(name))banks.emplace(name,read_sound_bank(character_archive.read("characters/"+name+".snd-wav")));
+        if(banks.count(name))return;
+        unsigned alternate=preferences.character_alternate.count(name)?preferences.character_alternate.at(name):0;
+        bool jp=preferences.character_japanese.count(name)&&preferences.character_japanese.at(name);
+        std::string stem="characters/"+name+(alternate?"_alt"+std::to_string(alternate):"");
+        if(name=="hitspark") {auto route=announcer_route(preferences.announcer);jp=route.japanese;stem=route.path.substr(0,route.path.find(".snd-wav"));}
+        const auto japanese_stem=stem;
+        if(name=="hitspark"&&jp) {const auto route=announcer_route(preferences.announcer-4);stem=route.path.substr(0,route.path.find(".snd-wav"));}
+        auto bytes=character_archive.read_if_present(stem+".snd-wav");
+        if(!bytes){stem="characters/"+name;bytes=character_archive.read_if_present(stem+".snd-wav");}
+        if(!bytes)throw std::runtime_error("Missing sound bank: "+name);
+        banks.emplace(name,read_sound_bank(*bytes));use_japanese[name]=jp;
+        if(jp&&japanese_archive) {
+            auto voice=japanese_archive->read_if_present(japanese_stem+".snd-wav_jpvoice");
+            if(!voice)voice=japanese_archive->read_if_present("characters/"+name+".snd-wav_jpvoice");
+            if(voice)japanese_banks.emplace(name,read_sound_bank(*voice));
+        }
     }
     AudioEventResult event(const std::string& name,std::uint32_t id,const FoitScriptState& context,float pan,unsigned actor,const AudioEventNames& names = {}) override {
-        const auto bank=banks.find(name);
-        if(bank==banks.end())return {};
-        const auto event=bank->second.events.find(id);
-        if(event==bank->second.events.end()) {
-            if(name!="hitspark") return this->event("hitspark",id,context,pan,actor,names);
-            return {};
-        }
+        const auto base=banks.find(name);if(base==banks.end())return {};
+        const auto jp=japanese_banks.find(name);
+        const SoundBank* selected=use_japanese[name]&&jp!=japanese_banks.end()?&jp->second:&base->second;
+        auto event=selected->events.find(id);
+        if(event==selected->events.end()&&selected!=&base->second){selected=&base->second;event=selected->events.find(id);}
+        if(event==selected->events.end())return name!="hitspark"?this->event("hitspark",id,context,pan,actor,names):AudioEventResult{};
         for(const auto& group:event->second) {
             if(group.choices.empty() || !test_foit_expressions(group.condition,context))continue;
             const auto previous=previous_choices.find(&group);
-            const auto index=select_sound_choice(group,generator,previous==previous_choices.end() ?
-                std::nullopt : std::optional<std::size_t>(previous->second));
-            previous_choices[&group]=index;
-            play_choice(group.choices[index],bank->second,pan,actor);
-            auto sources=names;
-            if(sources[0].empty()) sources[0]=name;
+            const auto index=select_sound_choice(group,generator,previous==previous_choices.end()?std::nullopt:std::optional<std::size_t>(previous->second));
+            previous_choices[&group]=index;play_choice(group.choices[index],*selected,pan,actor);
+            auto sources=names;if(sources[0].empty())sources[0]=name;
             return sound_event_result(group.choices[index],sources);
-        }
-        return {};
+        }return {};
+    }
+    void configure(const AudioPreferences& p) override {
+        reset_banks();preferences=p;volumes(p.effects,p.music,p.voices);
+    }
+    void announce_event(const std::string& event_name,const std::string& slot) {
+        prepare_character("hitspark");FoitScriptState state;for(auto& v:state.variables)v=0;for(auto& bit:state.bits)bit=false;
+        const auto hash=sound_hash(slot);float value;std::memcpy(&value,&hash,4);state.variables[0x98]=value;
+        const SoundBank* bank=&banks.at("hitspark");if(use_japanese["hitspark"]&&japanese_banks.count("hitspark"))bank=&japanese_banks.at("hitspark");
+        const auto play_bank=[&](const SoundBank& selected) {
+            auto found=selected.events.find(sound_hash(event_name));if(found==selected.events.end())return false;
+            for(const auto& group:found->second)if(!group.choices.empty()&&test_foit_expressions(group.condition,state)) {
+                const auto previous=previous_choices.find(&group);
+                const auto index=select_sound_choice(group,generator,previous==previous_choices.end()?std::nullopt:std::optional<std::size_t>(previous->second));
+                previous_choices[&group]=index;play_choice(group.choices[index],selected,0,announcer_actor,false);return true;
+            }return false;
+        };
+        if(!play_bank(*bank)&&bank!=&banks.at("hitspark"))play_bank(banks.at("hitspark"));
+    }
+
+    void announce(const std::string& slot) override {announce_event("Announcer",slot);}
+    void stop_story() override {for(auto& v:playing)if(v.actor==story_voice_actor||v.actor==story_fx_actor)destroy(v);}
+    // Keep one spoken story line active. Look for the English recording if the selected Japanese
+    // line is unavailable.
+    void story_voice(const std::string& key) override {
+        for(auto& v:playing)if(v.actor==story_voice_actor)destroy(v);
+        auto path=story_voice_path(key,preferences.story_japanese);if(path.empty())return;
+        std::optional<SpriteBytes> bytes;
+        if(preferences.story_japanese&&story_japanese_archive)bytes=story_japanese_archive->read_if_present(path);
+        if(!bytes&&story_archive)bytes=story_archive->read_if_present(story_voice_path(key,false));
+        if(bytes){auto wave=std::make_shared<AudioWave>(read_audio_wave(*bytes));submit({wave},Bus::voices,false,1,0,story_voice_actor,false);}
+    }
+    void story_sound(const std::string& path,float gain=1) override {
+        const auto name=path.rfind("ui/Win/",0)==0?path:"ui/Win/"+path;
+        auto& wave=ui_cache[name];
+        if(!wave)if(auto bytes=ui_archive.read_if_present(name))wave=std::make_shared<AudioWave>(read_audio_wave(*bytes));
+        if(wave)submit({wave},Bus::effects,false,gain,0,story_fx_actor,false);
+    }
+    void stop_music() override {
+        music_key.clear();
+        retire_music();
+    }
+    void story_music(const std::string& cue) override {
+        if(cue=="MUSIC_OFF"||cue=="MUSIC_STOP"){stop_music();return;}
+        const auto track=story_music_track(cue);if(!track.first.empty())music(track.first,track.second);
     }
     void volumes(float effects,float music,float voices) override {
         gains={std::clamp(effects,0.f,1.f),std::clamp(music,0.f,1.f),std::clamp(voices,0.f,1.f)};
@@ -238,23 +303,29 @@ public:
     void pause_combat(bool paused) override {
         if(paused==combat_paused)return;
         combat_paused=paused;
+        announce(paused?"PauseGame":"UnpauseGame");
         for(auto& voice:playing)if(voice.handle && voice.combat) {
             if(paused)api.FAudioSourceVoice_Stop(voice.handle,0,0);
             else api.FAudioSourceVoice_Start(voice.handle,0,0);
         }
     }
-    void stop_combat() override {for(auto& voice:playing)if(voice.combat)destroy(voice);combat_paused=false;}
+    void stop_combat() override {
+        for(auto& voice:playing)if(voice.combat||voice.actor==announcer_actor)destroy(voice);combat_paused=false;
+        // A new match prepares only its current cast, avoiding an ever-growing
+        // bank cache while traversing all story campaigns on Win32.
+    }
+    void reset_banks() override {stop_combat();banks.clear();japanese_banks.clear();use_japanese.clear();previous_choices.clear();}
     void tick() override {
-        const auto now=std::chrono::steady_clock::now();
+        const auto now=Clock::now();
         for(auto& voice:playing) {
             if(!voice.handle)continue;
             if(voice.bus==Bus::music) {
-                const float t=std::clamp(std::chrono::duration<float>(now-voice.changed).count()/0.25f,0.f,1.f);
-                voice.fade=voice.retiring?1-t:t;
-                if(voice.retiring && t>=1){destroy(voice);continue;}
+                voice.fade = music_fade(voice, now);
+                if (voice.retiring && voice.fade <= 0) {destroy(voice);continue;}
                 api.FAudioVoice_SetVolume(voice.handle,volume(voice),0);
             }
             FAudioVoiceState state{};api.FAudioSourceVoice_GetState(voice.handle,&state,0);
+            // Release the source voice after its last queued buffer has finished.
             if(!state.BuffersQueued)destroy(voice);
         }
         playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Voice& v){return !v.handle;}),playing.end());
@@ -269,6 +340,18 @@ public:
             for (auto& voice : playing) if (voice.bus==Bus::music) destroy(voice);
         }
         music_key.clear(); music("menu_intro","menu_loop");
+        auto fading = std::find_if(playing.begin(), playing.end(), [](const Voice& voice) {
+            return voice.handle && voice.bus == Bus::music;
+        });
+        if (fading == playing.end()) throw std::runtime_error("Music did not create a source");
+        fading->changed = Clock::now() + std::chrono::seconds(10);
+        stop_music();
+        const auto fade_started = fading->changed;
+        if (!fading->retiring || fading->fade_origin != 0)
+            throw std::runtime_error("Stopping music during fade-in raised its volume");
+        stop_music();
+        if (fading->changed != fade_started) throw std::runtime_error("Repeated music stop restarted the fade-out");
+        music("menu_intro","menu_loop");
         FoitScriptState context;for(auto& value:context.variables)value=0;for(auto& bit:context.bits)bit=false;
         event("filia",banks.at("filia").events.begin()->first,context,-0.5f,0);
         // Exercise the same queue path with a short intro followed by an endless
@@ -279,7 +362,11 @@ public:
         const auto loop=submit({tone,tone},Bus::effects,false,0.1f,0,0,true);
         for(unsigned i=0;i<30;++i){std::this_thread::sleep_for(std::chrono::milliseconds(20));tick();}
         FAudioVoiceState state{};api.FAudioSourceVoice_GetState(loop,&state,0);
-        if(state.SamplesPlayed<tone->frames*3 || state.BuffersQueued!=1 || !nonzero_samples.load())
+        if(state.SamplesPlayed<tone->frames*3 || state.BuffersQueued!=1
+#ifndef _WIN32
+            || !nonzero_samples.load()
+#endif
+        )
             throw std::runtime_error("Audio smoke check did not render samples or sustain the loop");
         const auto combat=submit({tone},Bus::effects,true,0.1f,0,1,true);
         std::this_thread::sleep_for(std::chrono::milliseconds(60));
@@ -322,14 +409,109 @@ public:
         if(forwarded.forwarded[2]!=1234 || forwarded.script_value!=-1)
             throw std::runtime_error("Sound forwarding or script write was lost during playback");
         stop_combat();
+        // Use the device's source counters to verify that the cue played.
+        const auto rendered_actor=[&](unsigned actor, const std::string& cue) {
+            auto found=std::find_if(playing.begin(),playing.end(),[&](const Voice& v){return v.handle&&v.actor==actor;});
+            if (found == playing.end()) throw std::runtime_error("No audio source for " + cue);
+            const auto deadline = Clock::now() + std::chrono::milliseconds(300);
+            do {
+                FAudioVoiceState rendered{};
+                api.FAudioSourceVoice_GetState(found->handle, &rendered, 0);
+                if (rendered.SamplesPlayed) return;
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            } while (Clock::now() < deadline);
+            throw std::runtime_error("No audio samples processed for " + cue);
+        };
+        const std::string prefix = "ui/Win/UISound/charconfirm.";
+        std::vector<std::string> confirmations;
+        for (const auto& entry : ui_archive.entries()) {
+            const auto& path = entry.name;
+            if (path.size() <= prefix.size() + 6 || path.compare(path.size() - 4, 4, ".txt") != 0) continue;
+            const bool p2 = path.compare(0, prefix.size() + 2, prefix + "b.") == 0;
+            if (!p2 && path.compare(0, prefix.size() + 2, prefix + "a.") != 0) continue;
+            auto fighter = path.substr(prefix.size() + 2, path.size() - prefix.size() - 6);
+            if (fighter == "marie.boss") continue; // Story's boss is a checkpoint.
+            if (fighter == "marie.playable") fighter = "marie";
+            confirmations.push_back("charconfirm." + fighter + (p2 ? ".p2.wav" : ".p1.wav"));
+        }
+        if (confirmations.size() != 36) throw std::runtime_error("Expected two confirmations per playable fighter");
+        const auto clear_announcer = [&] {
+            for (auto& voice : playing) if (voice.actor == announcer_actor) destroy(voice);
+        };
+        const unsigned announcers = japanese_archive ? 7 : 4;
+        for (unsigned i = 0; i < announcers; ++i) {
+            AudioPreferences p;
+            p.announcer = i;
+            p.voices = .1f;
+            configure(p);
+            const auto bank = announcer_route(i).path;
+            for (const auto& confirmation : confirmations) {
+                clear_announcer();
+                ui(confirmation);
+                rendered_actor(announcer_actor, confirmation + " in " + bank);
+            }
+            for (const auto* slot : {"MatchIntro", "MatchStart", "RoundAction", "CutNormal", "CutDoubleKO", "CutTimeOut",
+                                     "VictoryP1Generic", "VictoryP2Generic", "VictoryDraw"}) {
+                clear_announcer();
+                announce(slot);
+                rendered_actor(announcer_actor, std::string(slot) + " in " + bank);
+            }
+            clear_announcer();
+            pause_combat(true);
+            rendered_actor(announcer_actor, "PauseGame in " + bank);
+            clear_announcer();
+            pause_combat(true);
+            if (std::any_of(playing.begin(), playing.end(), [](const Voice& voice) {
+                return voice.handle && voice.actor == announcer_actor;
+            })) throw std::runtime_error("Held pause state replayed the announcement in " + bank);
+            pause_combat(false);
+            rendered_actor(announcer_actor, "UnpauseGame in " + bank);
+        }
+        std::fprintf(stderr, "Announcer playback: %zu character confirmations and %u match/pause cues across %u banks\n",
+                     confirmations.size() * announcers, 11 * announcers, announcers);
+        if(story_archive)for(bool jp:{false,true}){if(jp&&!story_japanese_archive)continue;
+            AudioPreferences p;p.story_japanese=jp;configure(p);story_voice("Filia Intro 100");rendered_actor(story_voice_actor,"story dialogue");
+            story_voice("");for(const auto& v:playing)if(v.handle&&v.actor==story_voice_actor)throw std::runtime_error("Story voice survived advance");
+        }
+        unsigned character_checks=0;
+        for(const auto& entry:character_archive.entries()) {
+            const auto file=std::filesystem::path(entry.name).filename().string();const auto suffix=file.find(".snd-wav");
+            if(suffix==std::string::npos||file.find("_alt")!=std::string::npos)continue;
+            auto name=file.substr(0,suffix);if(name=="boss_marie")name="bossmarie";if(name=="hitspark")continue;
+            for(bool jp:{false,true}) {
+                const auto jp_file=name+".snd-wav_jpvoice";
+                const auto legacy_jp_file=(name=="bossmarie"?"boss_marie":name)+".snd-wav_jpvoice";
+                if(jp&&(!japanese_archive||std::none_of(japanese_archive->entries().begin(),japanese_archive->entries().end(),[&](const auto& e){const auto f=std::filesystem::path(e.name).filename().string();return f==jp_file||f==legacy_jp_file;})))continue;
+                AudioPreferences p;p.character_japanese[name]=jp;configure(p);prepare_character(name);
+                const auto& bank=jp?japanese_banks.at(name):banks.at(name);bool sounded=false;
+                for(const auto& [id,groups]:bank.events) {
+                    for(const auto& group:groups)if(!group.choices.empty()&&test_foit_expressions(group.condition,context)) {
+                        const bool audible=std::all_of(group.choices.begin(),group.choices.end(),[](const SoundChoice& c){
+                            const auto layers=sound_layers(c);return std::any_of(layers.begin(),layers.end(),[](auto* layer){return !layer->waves.empty();});
+                        });
+                        if(audible){event(name,id,context,0,9999);rendered_actor(9999,name);sounded=true;++character_checks;}
+                        break;
+                    }
+                    if(sounded)break;
+                }
+                if(!sounded)throw std::runtime_error("No playable character cue: "+name);
+            }
+        }
+        std::fprintf(stderr,"Audio character playback: %u EN/JP character banks processed samples\n",character_checks);
+        stop_story();stop_combat();
+#ifdef _WIN32
+        std::fprintf(stderr,"Audio smoke passed: original banks, announcers, EN/JP story voices, PCM/ADPCM, intro/loop queue, pause/resume/reset, layers and forwarding; %llu processed frames\n",static_cast<unsigned long long>(state.SamplesPlayed));
+#else
         std::fprintf(stderr,"Audio smoke passed: seven original sound banks, PCM/ADPCM, intro/loop queue, pause/resume/reset, layered sequences, actor channels and forwarding, %llu nonzero output samples\n",
             static_cast<unsigned long long>(nonzero_samples.load()));
+#endif
     }
 };
 }
 
-std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data) {
+std::shared_ptr<AudioOutput> create_game_audio(const std::filesystem::path& data) {
     return std::make_shared<GameAudio>(data);
 }
+std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data) {return create_game_audio(data);}
 void run_audio_smoke_test(const std::filesystem::path& data) {GameAudio audio(data,true);audio.verify();}
 }

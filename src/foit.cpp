@@ -123,7 +123,7 @@ bool foit_boxes_overlap(const WorldBox& a, const WorldBox& b)
 namespace {
 
 std::vector<SpriteFrame> read_frame_table(const SpriteBytes& foit, std::size_t main_art_size,
-                                         std::size_t& table_end)
+                                         std::size_t& table_end, std::size_t* table_start = nullptr)
 {
     const bool legacy = !is_versioned_foit(foit);
     if (!legacy) {
@@ -202,6 +202,7 @@ std::vector<SpriteFrame> read_frame_table(const SpriteBytes& foit, std::size_t m
                 frames.push_back(std::move(frame));
             }
             table_end = reader.position();
+            if (table_start) *table_start = start - 5;
             return frames;
         } catch (const std::runtime_error&) {
             // A matching byte pattern can appear before the actual frame table.
@@ -230,6 +231,73 @@ void read_expression(Reader& reader, std::vector<FoitExpression>* expressions = 
         }
         if (!(flags & 2)) return;
     }
+}
+
+// FUN_004852d0 / FUN_0048b050: walk the embedded palette metadata so
+// FUN_004927d0's following root slot block can be read structurally.
+void skip_entity_palette(Reader& reader)
+{
+    const auto palettes = reader.number(2);
+    const auto gradients = reader.number(1);
+    std::size_t colors = 0;
+    for (unsigned i = 0; i < gradients; ++i) {
+        colors += reader.number(1);
+        reader.take(2);
+        reader.string();
+    }
+    reader.take(8 * reader.number(1)); // gradient aliases
+    const auto expression = [&] {
+        read_expression(reader);
+        const auto extension = reader.number(4);
+        reader.take(extension);
+    };
+    for (unsigned i = 0; i < palettes; ++i) {
+        reader.take(colors * 4 + 8 + 2);
+        reader.take(reader.number(1));
+        auto count = reader.number(1);
+        for (unsigned j = 0; j < count; ++j) {
+            reader.take(9);
+            if (reader.number(1)) { expression(); reader.take(1); }
+        }
+        count = reader.number(1);
+        for (unsigned j = 0; j < count; ++j) {
+            reader.take(reader.number(4)); // texture name
+            reader.take(4);
+            reader.take(reader.number(1));
+            reader.take(19);
+            reader.take(reader.number(4));
+            if (reader.number(1)) { expression(); reader.take(1); }
+        }
+        reader.take(4);
+        count = reader.number(1);
+        for (unsigned j = 0; j < count; ++j) {
+            reader.take(4); expression(); reader.take(1);
+        }
+        reader.take(2 * reader.number(1));
+        count = reader.number(1);
+        for (unsigned j = 0; j < count; ++j) { reader.take(8); expression(); }
+    }
+}
+
+std::size_t read_root_defaults(const SpriteBytes& foit, FoitMoveTable& table)
+{
+    Reader header(foit);
+    const auto data = header.number(4);
+    if (data < 12) throw std::runtime_error("Invalid FOIT root offset");
+    Reader reader(foit, data);
+    table.entity_name = reader.string();
+    reader.take(4);
+    if (reader.number(1)) skip_entity_palette(reader);
+    reader.take(5 * reader.number(1));
+    for (auto& value : table.initial_variables) {
+        const auto bits = reader.number(4);
+        std::memcpy(&value, &bits, sizeof(value));
+    }
+    const auto expressions = reader.number(1);
+    if (expressions & ~7u) throw std::runtime_error("Invalid FOIT root expressions");
+    for (unsigned bit : {1u, 2u, 4u})
+        if (expressions & bit) read_expression(reader);
+    return reader.position();
 }
 
 void read_condition(Reader& reader, FoitCondition* condition = nullptr)
@@ -357,6 +425,8 @@ void read_move_table(Reader& reader, std::size_t file_size, std::size_t sprite_c
         const auto transitions = reader.number(2);
         const auto successor = reader.number(2);
         if (successor >= count) throw std::runtime_error("Invalid FOIT animation successor");
+        // The successor is the default move when this animation ends. Conditional links are read
+        // separately.
         table.successors.push_back(static_cast<std::uint16_t>(successor));
         const auto frames = reader.number(2);
         if (frames > (file_size - reader.position()) / 11)
@@ -365,6 +435,7 @@ void read_move_table(Reader& reader, std::size_t file_size, std::size_t sprite_c
         animation.reserve(frames);
         for (unsigned j = 0; j < frames; ++j) {
             FoitAnimationFrame frame{};
+            // Sprite references are one-based. Zero keeps the corresponding slot empty.
             for (auto& sprite : frame.sprites) {
                 sprite = static_cast<std::uint16_t>(reader.number(2));
                 if (sprite > sprite_count) throw std::runtime_error("Invalid FOIT sprite reference");
@@ -440,7 +511,11 @@ FoitAnimationAsset read_foit_animation_asset(const SpriteBytes& foit, std::size_
     }
     std::size_t table_end = 0;
     FoitAnimationAsset asset;
-    asset.sprites = read_frame_table(foit, main_art_size, table_end);
+    const auto expected_frames = read_root_defaults(foit, asset);
+    std::size_t actual_frames = 0;
+    asset.sprites = read_frame_table(foit, main_art_size, table_end, &actual_frames);
+    if (actual_frames != expected_frames)
+        throw std::runtime_error("FOIT root metadata does not end at the sprite table");
     Reader reader(foit, table_end);
     read_move_table(reader, foit.size(), asset.sprites.size(), asset, read_children);
     return asset;

@@ -148,6 +148,43 @@ int main()
         state.variables[2]=1.5f;
         apply_foit_assignment({0x73,false,{1,0},{1,1},{1,2}},state);
         check(state.variables[2]==40.0f,"Native interpolation permits trajectory extrapolation");
+        state.variables[2]=15.0f;
+        apply_foit_assignment({0x74,false,{1,0},{1,1},{1,2}},state);
+        check(state.variables[2]==0.25f,"Inverse interpolation reads the old destination");
+        state.variables[2]=40.0f;
+        apply_foit_assignment({0x74,false,{1,0},{1,1},{1,2}},state);
+        check(state.variables[2]==1.5f,"Inverse interpolation does not clamp");
+        state.variables[0]=30.0f;state.variables[1]=10.0f;state.variables[2]=15.0f;
+        apply_foit_assignment({0x74,false,{1,0},{1,1},{1,2}},state);
+        check(state.variables[2]==0.75f,"Inverse interpolation supports reversed endpoints");
+        state.variables[1]=30.0f;
+        apply_foit_assignment({0x74,false,{1,0},{1,1},{1,2}},state);
+        check(state.variables[2]==0.0f,"Equal endpoints produce zero");
+        const float vectors[][3] = {{1,0,0},{0,1,90},{-1,0,180},{0,-1,-90},
+                                    {1,1,45},{-1,1,135},{-1,-1,-135},{1,-1,-45},
+                                    {0,0,0},{-0.0f,-0.0f,0}};
+        for (const auto& vector : vectors) {
+            state.variables[0]=vector[0];state.variables[1]=vector[1];
+            apply_foit_assignment({0x0d,false,{1,0},{1,1},{1,2}},state);
+            check(std::abs(*state.variables[2]-vector[2])<0.00002f,
+                  "Two-operand angle uses atan2(B,A) in degrees across quadrants");
+        }
+        for (float input : {-1.0f,0.0f,1.0f}) {
+            state.variables[0]=input;
+            apply_foit_assignment({0x75,false,{1,0},{0,0},{1,2}},state);
+            check(std::abs(*state.variables[2]-(1.0f-input)*90.0f)<0.00002f,
+                  "Inverse cosine returns degrees including both domain endpoints");
+        }
+        state.variables[0]=0.5f;
+        apply_foit_assignment({0x75,false,{1,0},{0,0},{1,2}},state);
+        check(std::abs(*state.variables[2]-60.0f)<0.00001f,
+              "Inverse cosine handles an interior nonzero operand");
+        state.variables[0]=2.0f;state.variables[2]=123.0f;
+        apply_foit_assignment({0x75,false,{1,0},{0,0},{1,2}},state);
+        check(state.variables[2]==123.0f,"Out-of-domain inverse cosine preserves the destination");
+        state.variables[1].reset();state.variables[2]=123.0f;
+        apply_foit_assignment({0x0d,false,{1,0},{1,1},{1,2}},state);
+        check(state.variables[2]==123.0f,"Unknown angle operands preserve the destination");
         state.points={{0x989071a9u,{70023,-98}}};state.variables[0xa8]=0.0f;
         apply_foit_assignment({0x2c,false,{1,0x27},{0x24,0x989071a9u},{1,0xa8}},state);
         check(state.variables[0xa8]==70023.0f,"Native named attachment point X is retained");

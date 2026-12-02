@@ -232,6 +232,8 @@ inline std::vector<StageMesh> read_stage_scene(SpriteArchive& assets,
                 mesh.idle_uv = read_stage_uv_clip(assets.read(prefix + idle + ".sga.msb"));
             if (!intro.empty())
                 mesh.intro_uv = read_stage_uv_clip(assets.read(prefix + intro + ".sga.msb"));
+            // Texture wrapping can come from scrolling or from a UV track that repeats part of the
+            // atlas.
             const auto wraps = [&](unsigned axis) {
                 return mesh.idle_uv.scrolls(axis) || mesh.intro_uv.scrolls(axis) ||
                     mesh.idle_uv.repeats_atlas(mesh.vertices, axis) || mesh.intro_uv.repeats_atlas(mesh.vertices, axis);

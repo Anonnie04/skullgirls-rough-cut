@@ -20,6 +20,7 @@ struct ParasoulPlayback : CerebellaPlayback {
     unsigned grab_successor() const { return move == 165 ? 167 : move == 174 ? 176 : 0; }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);

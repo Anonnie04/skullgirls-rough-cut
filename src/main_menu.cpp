@@ -1028,6 +1028,14 @@ constexpr skullgirls::NormalFrame air_throw_tech[] = {
 // Owns both the front-end selection state and the active Training session.
 struct Menu {
     std::shared_ptr<skullgirls::AudioOutput> audio;
+    skullgirls::AudioPreferences audio_preferences;
+    std::filesystem::path audio_preferences_file;
+    std::set<std::string> audio_japanese_characters;
+    std::map<std::string,unsigned> audio_alternates;
+    bool audio_settings=false;
+    std::size_t audio_cursor=0;
+    unsigned story_voice_serial=0;
+    bool audio_save_failed=false;
     Texture training_frame, player_header, select_header, select_film, select_overlay, select_side,
             select_pedestal, select_cursor, select_cursor_p2, team_frame;
     std::array<Texture, roster.size()> portraits;
@@ -2104,7 +2112,7 @@ struct Menu {
                 playback.state.variables[0x1b] = 1.0f;
                 playback.state.variables[0xa4] = playback.state.variables[0xa5] = playback.state.variables[0xa6] = 1.0f;
                 playback.state.variables[0x36] = filia_gravity;
-                playback.defaults = playback.state;
+                // initialize(table) retains Filia's authored default slots.
                 playback.authored_timeline = playback.floor_collision = true;
                 playback.start(171u + unsigned(active_normal - gregor_start));
                 playback.x = practice_x;
@@ -4746,17 +4754,48 @@ struct Menu {
 
     ~Menu() { if (practice_load.valid()) practice_load.wait(); }
 
+    void disable_audio(const std::exception& error) {
+        audio.reset();
+        std::fprintf(stderr, "Audio unavailable: %s\n", error.what());
+#ifdef _WIN32
+        OutputDebugStringA(error.what());
+#endif
+    }
+
+    void initialize_audio() {
+        try {
+            audio = skullgirls::create_game_audio(game_data);
+            audio->configure(audio_preferences);
+            audio->music("menu_intro", "menu_loop");
+        } catch (const std::exception& error) {
+            disable_audio(error);
+        }
+    }
+
+    void tick_audio() {
+        if (!audio) return;
+        audio->pause_combat(practice_paused);
+        audio->tick();
+    }
+
     // Load the fighters and stage in the background while the window draws the loading animation.
     std::string practice_music_intro, practice_music_loop;
     void start_practice() {
         if (audio) {
-            audio->stop_combat(); audio->prepare_character("hitspark");
-            for (const auto& team : fighters) for (auto id : team) audio->prepare_character(roster[id]);
+            try {
+                audio->reset_banks();
+                audio->prepare_character("hitspark");
+                for (const auto& team : fighters) for (auto id : team) audio->prepare_character(roster[id]);
+            } catch (const std::exception& error) {
+                disable_audio(error);
+            }
         }
         confirm_stage_selection();
         loading_started = std::chrono::steady_clock::now();
         practice_scene.reset();
         practice_background.reset();
+        // The worker loads match assets. finish_practice waits for it before initializing the
+        // renderer.
         practice_load = std::async(std::launch::async, [this] { load_practice(); });
     }
 
@@ -4905,10 +4944,15 @@ struct Menu {
 
     // Rethrow loading errors and initialize rendering on the window thread before starting the intro.
     void finish_practice(HWND window) {
+        // Collect the worker's result here so asset-loading errors reach the match setup code.
         practice_load.get();
         if (audio) {
-            if (!practice_music_intro.empty() && !practice_music_loop.empty()) audio->music(practice_music_intro, practice_music_loop);
-            else audio->stage_music(current_stage().id, current_stage().parent);
+            try {
+                if (!practice_music_intro.empty() && !practice_music_loop.empty()) audio->music(practice_music_intro, practice_music_loop);
+                else audio->stage_music(current_stage().id, current_stage().parent);
+            } catch (const std::exception& error) {
+                disable_audio(error);
+            }
         }
         prepare_sprite_renderer();
         if (practice_scene) practice_scene->initialize_gpu(window
@@ -5008,6 +5052,8 @@ struct Menu {
             recent_dummy_contact,training_rng_state,training_random,practice_presentation,
             practice_intro_cycle,practice_win_cycle,practice_effects,super_flash_amount,combat_presentation,versus_match};
     }
+    // Restore the fight, HUD, camera, and random state together so the snapshot resumes on the same
+    // tick.
     void load_practice_state(const PracticeSnapshot& saved) {
         practice_players = saved.fighters;
         practice_teams = saved.teams;
@@ -5058,6 +5104,8 @@ struct Menu {
         next_effect_id=1;practice_stage_tick=0;practice_intro_cycle=practice_win_cycle=0;
         training_rng_state=shared_seed;training_random.seed(shared_seed);reset_practice();
     }
+    // Include input history and the next effect ID so replay produces the same input edges and
+    // entity IDs.
     NetplayState capture_netplay_state() const {
         return {capture_practice_state(),practice_keys_held,practice_keys_previous,practice_attack_edges,next_effect_id,practice_paused};
     }
@@ -5070,6 +5118,8 @@ struct Menu {
         if(!network_mode)throw std::runtime_error("Netplay match has not been initialized");
         for(unsigned side=0;side<2;++side){practice_keys_held[side]=inputs[side].held;practice_attack_edges[side]=inputs[side].attack_edges;}
         struct Restore {bool& target;bool old;~Restore(){target=old;}} restore{rollback_replaying,rollback_replaying};
+        // Use the regular simulation path during replay. The replay flag lets sound dispatch skip
+        // duplicate cues.
         rollback_replaying=replay;practice_tick();
     }
     using NetInputDecoder=std::function<std::array<PracticeInput,2>(const std::array<skullgirls::NetInput,2>&)>;
@@ -5925,6 +5975,10 @@ struct Menu {
         for(unsigned side=0;side<2;++side){
             const auto& sample=samples[side];auto frame=controller_mappers[side].update(sample,focused);
             controller_names[side]=sample.connected?sample.name:std::string{};
+            if (side == 1 && story) {
+                controller_held[side] = 0;
+                continue;
+            }
             if(frame.disconnected&&local_versus&&training==TrainingView::practice){release_practice_inputs();}
             const bool playing=training==TrainingView::practice&&!practice_paused&&practice_presentation.phase!=PracticePresentation::Phase::results;
             controller_held[side]=playing?frame.held:0;
@@ -5960,7 +6014,12 @@ struct Menu {
     }
     void release_practice_inputs(){
         controller_held={};for(auto& m:controller_mappers)m.inhibit();
-        if(local_versus&&training==Menu::TrainingView::practice){practice_paused=true;pause_cursor=0;pause_page.reset();}
+        if (local_versus && training == TrainingView::practice &&
+            practice_presentation.phase != PracticePresentation::Phase::results) {
+            practice_paused = true;
+            pause_cursor = 0;
+            pause_page.reset();
+        }
         practice_keys_held = {};
         practice_keys_previous = {};
         practice_attack_edges = {};
@@ -6782,6 +6841,11 @@ struct Menu {
         }
     }
 
+    void announce_practice_start() {
+        if (audio && !network_mode)
+            audio->announce(local_versus && (versus_match.wins[0] || versus_match.wins[1]) ? "RoundAction" : "MatchStart");
+    }
+
     void start_practice_intro() {
         const auto choice = training_value("PRACTICE_FILIA_INTRO");
         practice_presentation = {};
@@ -6825,7 +6889,12 @@ struct Menu {
             playback.start(entries[actor.variant % entries.size()]);
             any = true;
         }
-        if (!any) practice_presentation = {};
+        if (!any) {
+            practice_presentation = {};
+            announce_practice_start();
+        } else if (audio && !network_mode) {
+            audio->announce("MatchIntro");
+        }
     }
 
     void finish_practice_intro() {
@@ -6861,6 +6930,7 @@ struct Menu {
         practice_presentation = {};
         practice_attack_edges = {};
         practice_keys_previous = practice_keys_held;
+        announce_practice_start();
     }
 
     bool begin_practice_knockout(bool timeout=false) {
@@ -6872,6 +6942,7 @@ struct Menu {
         if (!scene.defeated[0] && !scene.defeated[1]) return false;
 
         scene.phase = Phase::knockout;
+        if(audio&&(local_versus||story))audio->announce(timeout?"CutTimeOut":scene.defeated[0]&&scene.defeated[1]?"CutDoubleKO":"CutNormal");
         scene.tick = 0;
         dummy_armed = false;
         dummy_recording.reset();
@@ -6946,6 +7017,7 @@ struct Menu {
             if ((!settled || tick < 44) && tick < 119) return;
 
             scene.phase = Phase::results;
+            if(audio&&(local_versus||story))audio->announce(scene.defeated[0]&&scene.defeated[1]?"VictoryDraw":scene.defeated[0]?"VictoryP2Generic":"VictoryP1Generic");
             scene.tick = 0;
             if(local_versus&&!versus_match.round_awarded){
                 versus_match.round_awarded=true;
@@ -9126,7 +9198,7 @@ struct Menu {
                 reaction.state.bits[20]=true;
                 reaction.state.variables[0x1b]=1.0f;
                 reaction.state.variables[0xa4]=reaction.state.variables[0xa5]=reaction.state.variables[0xa6]=1.0f;
-                reaction.defaults=skullgirls::CerebellaPlayback::defaults();
+                // Keep the character defaults loaded by initialize(moves).
                 reaction.authored_timeline=reaction.floor_collision=true;
                 unsigned entry=!grounded?252u:fighter.crouching?246u:
                     fighter.hurt_height==skullgirls::HurtHeight::high?230u:
@@ -9528,6 +9600,7 @@ struct Menu {
         fighter.normal_facing_right = bella.facing_right;
     }
 
+    // Keep recording direction changes and button presses while fighter actions are frozen.
     void sample_super_freeze_inputs(PracticeFighter& fighter) {
         const int horizontal = int(fighter.practice_right) - int(fighter.practice_left);
         const int vertical = int(fighter.practice_up) - int(fighter.practice_down);
@@ -9583,6 +9656,8 @@ struct Menu {
                 return spark.age >= combat_effects[static_cast<std::size_t>(spark.effect)].ticks;
             }), sparks.end());
         }
+        // During intros and results, advance presentation and effects, then return before normal
+        // combat.
         if (practice_presentation.phase != PracticePresentation::Phase::none ||
             (training_value("OPT_STR_DEATHALLOWED") && begin_practice_knockout())) {
             advance_practice_presentation();
@@ -12021,8 +12096,11 @@ struct Menu {
                     nameplate(0, fighters[0].size(), fighter_cursor, true);
                     training = TrainingView::fighters;
                 } else {
-                    if(local_versus){local_versus=false;training=TrainingView::none;}
-                    else training = TrainingView::options;
+                    if (local_versus) leave_local_versus(false);
+                    else {
+                        training = TrainingView::options;
+                        if (audio) audio->music("menu_intro", "menu_loop");
+                    }
                 }
             } else if (accept) {
                 fighter_cursor = 9;
@@ -12278,8 +12356,8 @@ struct Menu {
         story_release_combat_assets();
         story=std::move(next);story_loaded_node=std::size_t(-1);story_loaded_revision=unsigned(-1);
         story_fight_started=story_boss_checkpoint=false;story_error.clear();story_art.clear();
-        if(audio){audio->stop_combat();audio->volumes(1,0,1);} // Story music/VO routing remains a separate adapter.
-        story_update_assets();
+        if(audio){audio->stop_combat();audio->stop_story();audio->stop_music();audio->ui("charconfirm."+character+".p1.wav");}
+        story_voice_serial=0;story_update_assets();story_audio_update();
     }
     void leave_story() {
         story_select=false;story_selection_unavailable=false;
@@ -12288,7 +12366,7 @@ struct Menu {
         practice_effects.clear();practice_presentation={};practice_scene.reset();practice_background.reset();
         story_release_combat_assets();
         story.reset();story_art.clear();story_error.clear();story_fight_started=story_boss_checkpoint=false;
-        if(audio){audio->stop_combat();audio->volumes(1,1,1);audio->music("menu_intro","menu_loop");}
+        if(audio){audio->stop_combat();audio->stop_story();audio->music("menu_intro","menu_loop");}
     }
     void story_update_assets() {
         if(!story||story_loaded_revision==story->revision)return;
@@ -12315,6 +12393,8 @@ struct Menu {
     void story_start_fight() {
         story_fight_started=true;story_boss_checkpoint=false;
         fighters={};locked_colors={};
+        // Leave encounters with special rules at the story checkpoint until their rules can be
+        // played.
         if(story->encounter_modified){story_boss_checkpoint=true;return;}
         for(unsigned side=0;side<2;++side)for(std::size_t slot=0;slot<story->encounter_teams[side].size();++slot) {
             const auto& name=story->encounter_teams[side][slot];const auto found=std::find(roster.begin(),roster.end(),name);
@@ -12331,7 +12411,7 @@ struct Menu {
         const auto stage=std::find_if(stages.begin(),stages.end(),[&](const auto& x){return fold(x.id)==fold(story->world);});
         if(stage==stages.end()){story_boss_checkpoint=true;return;}
         stage_selection.resolved=std::size_t(stage-stages.begin());training=TrainingView::stage_confirmed;
-        if(audio)audio->volumes(1,1,1);
+        if(audio)audio->stop_story();
         start_practice();
     }
     void story_continue() {
@@ -12339,10 +12419,40 @@ struct Menu {
         if(story->phase==skullgirls::FiliaStory::Phase::complete){leave_story();return;}
         const bool fight=story->phase==skullgirls::FiliaStory::Phase::fight;
         if(fight){training=TrainingView::none;practice_paused=false;practice_keys_held={};practice_attack_edges={};practice_effects.clear();practice_presentation={};
-            if(audio){audio->stop_combat();audio->volumes(1,0,1);}}
+            if(audio){audio->stop_combat();audio->stop_story();}}
+        // Release encounter assets before entering the next route node, which may load a different
+        // cast.
         if(fight)story_release_combat_assets();
         story->advance();if(fight)story_fight_started=story_boss_checkpoint=false;
-        story_update_assets();
+        story_update_assets();story_audio_update();
+    }
+    void story_audio_update() {
+        if(!story)return;
+        if(audio)for(const auto& cue:story->audio_cues){if(cue.music)audio->story_music(cue.name);else audio->story_sound(cue.name,cue.gain);}
+        story->audio_cues.clear();
+        if(story->phase!=skullgirls::StoryPlayback::Phase::scene||story->text.empty()) {
+            if(story_voice_serial&&audio)audio->story_voice("");story_voice_serial=0;
+        }else if(story_voice_serial!=story->line_serial){story_voice_serial=story->line_serial;if(audio)audio->story_voice(story->text_key);}
+    }
+    void fail_story(const std::exception& error) {
+        story_error = error.what();
+        story_select = false;
+        training = TrainingView::none;
+        practice_paused = false;
+        if (audio) {
+            audio->stop_combat();
+            audio->stop_story();
+        }
+    }
+    void report_practice_load_error(HWND window, const std::exception& error) {
+        if (story) {
+            fail_story(error);
+            SetWindowTextW(window, L"Skullgirls - Story Mode");
+            return;
+        }
+        training = TrainingView::stage_select;
+        SetWindowTextW(window, L"Skullgirls - Select Stage");
+        MessageBoxA(window, error.what(), "Training Room", MB_OK | MB_ICONERROR);
     }
     void story_tick() {
         if(!story||!story_error.empty())return;
@@ -12352,10 +12462,16 @@ struct Menu {
                 if(!story_fight_started)story_start_fight();
                 else if(!story_boss_checkpoint&&training==TrainingView::practice&&practice_presentation.phase==PracticePresentation::Phase::results&&practice_presentation.tick>30)story_continue();
             }
-            story_update_assets();
-        }catch(const std::exception& e){story_error=e.what();training=TrainingView::none;}
+            story_update_assets();story_audio_update();
+        } catch (const std::exception& error) {
+            fail_story(error);
+        }
     }
-    bool story_input(WPARAM key,bool repeated) {
+    bool story_input(WPARAM key,bool repeated) try {
+        if (!story_error.empty()) {
+            if (!repeated && key == VK_ESCAPE) leave_story();
+            return true;
+        }
         if(story_select) {
             if(repeated)return true;
             if(key==VK_ESCAPE||key=='X'){story_select=false;training=TrainingView::none;if(audio)audio->music("menu_intro","menu_loop");return true;}
@@ -12373,13 +12489,16 @@ struct Menu {
         if(!story)return false;
         if(repeated)return true;
         if(key==VK_ESCAPE){leave_story();return true;}
-        if(!story_error.empty())return true;
         const bool combat=story->phase==skullgirls::FiliaStory::Phase::fight&&!story_boss_checkpoint&&training==TrainingView::practice;
         if(key==VK_RETURN&&story->phase==skullgirls::FiliaStory::Phase::scene) {
-            story->skip_scene();story_fight_started=story_boss_checkpoint=false;story_update_assets();return true;
+            if(audio)audio->stop_story();story_voice_serial=0;
+            story->skip_scene();story_fight_started=story_boss_checkpoint=false;story_update_assets();story_audio_update();return true;
         }
         if(key==VK_RETURN||(!combat&&(key==' '||key=='Z'||key=='A'))){story_continue();return true;}
         return !combat;
+    } catch (const std::exception& error) {
+        fail_story(error);
+        return true;
     }
     void paint_story(Gdiplus::Graphics& dc) const {
         using Phase=skullgirls::FiliaStory::Phase;
@@ -12387,7 +12506,10 @@ struct Menu {
         if(!story_error.empty()) {
             draw_text(dc,L"Story preview could not continue",{80,220,1120,55},32,Gdiplus::StringAlignmentCenter);
             draw_text(dc,story_wide(story_error).c_str(),{80,290,1120,160},23,Gdiplus::StringAlignmentCenter);
-        }else if(story->phase==Phase::scene) {
+            draw_text(dc,L"Esc: return to menu",{80,695,1120,23},16,Gdiplus::StringAlignmentCenter);
+            return;
+        }
+        if(story->phase==Phase::scene) {
             const auto draw=[&](auto&& self,const auto& node,float opacity)->void {
                 const auto& t=story->pose.at(node.id);opacity*=t.opacity;if(opacity<=0)return;
                 const auto& pivot=story->pose_pivots.at(node.id);
@@ -12475,6 +12597,77 @@ struct Menu {
         }else draw_text(dc,story_wide(story->character_name+"’s story complete").c_str(),{80,280,1120,70},42,Gdiplus::StringAlignmentCenter);
         draw_text(dc,story->phase==Phase::scene?L"Space / Z: next line     Enter / Start: skip cutscene     Esc: menu":L"Enter / Space / Z: continue     Esc: return to menu",{80,695,1120,23},16,Gdiplus::StringAlignmentCenter);
     }
+    struct AudioRow {std::wstring label;std::vector<std::wstring> choices;std::string character;};
+    std::vector<AudioRow> audio_rows() const {
+        std::vector<AudioRow> rows{{L"Sound effects",{}},{L"Music",{}},{L"Voices",{}},
+            {L"Story voice language",{L"English",L"Japanese"}},
+            {L"Announcer",{L"Male (English)",L"Female (English)",L"Dazed (English)",L"Soviet",L"Male (Japanese)",L"Female (Japanese)",L"Dazed (Japanese)"}}};
+        for(const auto& c:skullgirls::story_characters){AudioRow row{story_wide(c.name)+L" voice",{L"English"},c.id};
+            if(audio_japanese_characters.count(c.id))row.choices.push_back(L"Japanese");
+            const auto alt=audio_alternates.find(c.id);if(alt!=audio_alternates.end())for(unsigned i=1;i<=alt->second;++i)row.choices.push_back(L"English alternate "+std::to_wstring(i));
+            rows.push_back(std::move(row));}
+        AudioRow boss{L"Boss Marie voice",{L"English"},"bossmarie"};if(audio_japanese_characters.count("bossmarie"))boss.choices.push_back(L"Japanese");rows.push_back(boss);
+        rows.push_back({L"Back",{}});return rows;
+    }
+    std::size_t audio_choice(const AudioRow& row,std::size_t index) const {
+        if(index==3)return audio_preferences.story_japanese;
+        if(index==4)return audio_preferences.announcer;
+        if(index<5||row.character.empty())return 0;
+        const auto jp=audio_preferences.character_japanese.find(row.character);
+        if(jp!=audio_preferences.character_japanese.end()&&jp->second&&audio_japanese_characters.count(row.character))return 1;
+        const auto alt=audio_preferences.character_alternate.find(row.character);
+        return alt!=audio_preferences.character_alternate.end()&&alt->second?(audio_japanese_characters.count(row.character)?1:0)+alt->second:0;
+    }
+    bool audio_input(WPARAM key,bool repeated) {
+        if(!audio_settings)return false;
+        if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
+        auto rows=audio_rows();const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
+        if(key==VK_ESCAPE||key=='X'||(accept&&audio_cursor+1==rows.size())){audio_settings=false;return true;}
+        if(key==VK_UP)audio_cursor=(audio_cursor+rows.size()-1)%rows.size();
+        else if(key==VK_DOWN)audio_cursor=(audio_cursor+1)%rows.size();
+        else if(key==VK_LEFT||key==VK_RIGHT||accept) {
+            const int direction=key==VK_LEFT?-1:1;
+            if(audio_cursor<3) {
+                float* gain=audio_cursor==0?&audio_preferences.effects:audio_cursor==1?&audio_preferences.music:&audio_preferences.voices;
+                *gain=std::clamp(std::round((*gain+direction*.1f)*10)/10,0.f,1.f);
+            }else if(audio_cursor+1<rows.size()) {
+                const auto& row=rows[audio_cursor];const auto count=row.choices.size();
+                const auto current=std::min(audio_choice(row,audio_cursor),count-1);
+                const auto next=(current+count+direction)%count;
+                if(audio_cursor==3)audio_preferences.story_japanese=next!=0;
+                else if(audio_cursor==4)audio_preferences.announcer=unsigned(next);
+                else {
+                    const bool has_jp=audio_japanese_characters.count(row.character)!=0;
+                    audio_preferences.character_japanese[row.character]=has_jp&&next==1;
+                    audio_preferences.character_alternate[row.character]=next>unsigned(has_jp)?unsigned(next-unsigned(has_jp)):0;
+                }
+            }
+            if(audio) {audio->configure(audio_preferences);if(audio_cursor==4)audio->announce("MatchStart");else audio->ui("menu.select.wav");}
+            try {
+                skullgirls::write_audio_preferences(audio_preferences_file, audio_preferences);
+                audio_save_failed = false;
+            } catch (const std::exception& error) {
+                audio_save_failed = true;
+                std::fprintf(stderr, "Cannot save audio settings: %s\n", error.what());
+            }
+        }return true;
+    }
+    void paint_audio_settings(Gdiplus::Graphics& dc) const {
+        dc.Clear(Gdiplus::Color(255,15,13,23));draw_text(dc,L"AUDIO & VOICES",{80,20,1120,50},34,Gdiplus::StringAlignmentCenter);
+        const auto rows=audio_rows();const std::size_t first=audio_cursor>10?std::min(audio_cursor-10,rows.size()>15?rows.size()-15:0):0;
+        for(std::size_t i=first;i<std::min(first+15,rows.size());++i){const float y=92+float(i-first)*36;
+            if(i==audio_cursor){Gdiplus::SolidBrush selected(Gdiplus::Color(255,80,47,42));dc.FillRectangle(&selected,90.f,y,1100.f,35.f);}
+            draw_text(dc,rows[i].label.c_str(),{110,y+3,560,31},23,Gdiplus::StringAlignmentNear);
+            std::wstring value;
+            if(i<3){const float gain=i==0?audio_preferences.effects:i==1?audio_preferences.music:audio_preferences.voices;value=std::to_wstring(int(std::lround(gain*100)))+L"%";}
+            else if(!rows[i].choices.empty())value=rows[i].choices.at(std::min(audio_choice(rows[i],i),rows[i].choices.size()-1));
+            draw_text(dc,value.c_str(),{670,y+3,495,31},23,Gdiplus::StringAlignmentFar);
+        }
+        draw_text(dc,L"Arrows: navigate / change    A / Z / Enter: change    Esc: back",{80,650,1120,30},21,Gdiplus::StringAlignmentCenter);
+        draw_text(dc,audio_save_failed ? L"Audio settings could not be saved. Changes apply until you quit."
+                                       : L"Voice choices depend on the installed recordings.",
+                  {80,688,1120,24},17,Gdiplus::StringAlignmentCenter);
+    }
     void activate_menu_option(){
         const auto& entries=options[selected];
         if(cursor>=entries.size())return;
@@ -12482,6 +12675,7 @@ struct Menu {
         if(cursor+1==entries.size())set_submenu(false);
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
         else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
+        else if(selected==7&&option.keyword=="Settings"){audio_settings=true;audio_cursor=0;}
         else if(selected==6&&cursor==0){local_versus=false;network_mode=false;training=TrainingView::options;}
         else unavailable=true;
     }
@@ -12494,6 +12688,30 @@ struct Menu {
         skullgirls::SpriteArchive ui(directory / "ui.gfs");
         load_command_lists(core, ui);
         game_data = directory;
+        audio_preferences_file=directory.parent_path()/"rough-cut-audio.ini";
+        audio_preferences=skullgirls::read_audio_preferences(audio_preferences_file);
+        audio_japanese_characters.clear();audio_alternates.clear();
+        if (auto jp = skullgirls::open_optional_audio_archive(directory / "characters_jp-win.gfs")) {
+            for (const auto& entry : jp->entries()) {
+                const auto file = std::filesystem::path(entry.name).filename().string();
+                const auto end = file.find(".snd-wav_jpvoice");
+                if (end != std::string::npos && file.find("_alt") == std::string::npos) {
+                    auto name = file.substr(0, end);
+                    if (name == "boss_marie") name = "bossmarie";
+                    audio_japanese_characters.insert(std::move(name));
+                }
+            }
+        }
+        if (auto en = skullgirls::open_optional_audio_archive(directory / "characters-win.gfs")) {
+            for (const auto& entry : en->entries()) {
+                const auto file = std::filesystem::path(entry.name).filename().string();
+                const auto at = file.find("_alt");
+                if (at != std::string::npos && at + 4 < file.size() && std::isdigit(static_cast<unsigned char>(file[at+4]))) {
+                    auto& alternates = audio_alternates[file.substr(0, at)];
+                    alternates = std::max(alternates, unsigned(file[at+4] - '0'));
+                }
+            }
+        }
         skullgirls::SpriteArchive sprites_archive(directory / "sprites.gfs");
         loading_animation.load(sprites_archive, "loading_en", "bomb_en");
         constexpr const char* effect_assets[] = {
@@ -12956,9 +13174,10 @@ struct Menu {
             loading_animation.draw(dc, static_cast<std::uint64_t>(elapsed * 60));
             return;
         }
+        if(audio_settings){paint_audio_settings(dc);return;}
         dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
         dc.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-        if(story && (training!=TrainingView::practice || !story_error.empty())){paint_story(dc);return;}
+        if (!story_error.empty() || (story && training != TrainingView::practice)) {paint_story(dc);return;}
         if (training == TrainingView::practice) {
             dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
             paint_practice(dc);
@@ -13147,6 +13366,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         break;
     case WM_KEYDOWN: {
         if (menu.practice_load.valid()) return 0;
+        if(menu.audio_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.story_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.training == Menu::TrainingView::practice) {
             const bool repeated = (lparam & (1L << 30)) != 0;
@@ -13358,16 +13578,18 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     menu_instance = &menu;
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    const std::filesystem::path requested = argv && argc == 2 ? argv[1] : L"";
+    std::filesystem::path requested;bool no_audio=false,audio_smoke=false;
+    for(int i=1;argv&&i<argc;++i){if(std::wstring_view(argv[i])==L"--no-audio")no_audio=true;else if(std::wstring_view(argv[i])==L"--audio-smoke-test")audio_smoke=true;else if(requested.empty())requested=argv[i];}
     LocalFree(argv);
     try {
-        if (argc > 2) throw std::runtime_error("Usage: skullgirls-main-menu [data02 folder or runtime folder]");
         std::wstring executable(32768, L'\0');
         const auto length = GetModuleFileNameW(nullptr, executable.data(), DWORD(executable.size()));
         if (!length || length >= executable.size()) throw std::runtime_error("Cannot locate the preview executable.");
         executable.resize(length);
         const auto path = skullgirls::resolve_runtime_data(executable, requested);
+        if(audio_smoke){skullgirls::run_audio_smoke_test(path);return 0;}
         menu.load(path);
+        if (!no_audio) menu.initialize_audio();
     } catch (const std::exception& error) {
         MessageBoxA(nullptr, error.what(), "Skullgirls main menu", MB_OK | MB_ICONERROR);
         return 1;
@@ -13419,6 +13641,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                 window_proc(window,WM_KEYUP,key,0);
             });
             if(was_paused!=menu.practice_paused)InvalidateRect(window,nullptr,FALSE);
+            menu.tick_audio();
             menu.story_tick();
             if (menu.training == Menu::TrainingView::practice && !menu.practice_paused) {
                 // Bound catch-up after suspension or a long stall. Keep the simulation
@@ -13440,9 +13663,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                     menu.finish_practice(window);
                     SetWindowTextW(window, menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
                 } catch (const std::exception& error) {
-                    menu.training = Menu::TrainingView::stage_select;
-                    SetWindowTextW(window, L"Skullgirls - Select Stage");
-                    MessageBoxA(window, error.what(), "Training Room", MB_OK | MB_ICONERROR);
+                    menu.report_practice_load_error(window, error);
                 }
                 deadline = Clock::now() + frame_period;
             }

@@ -56,8 +56,14 @@ void outcomes(Menu& m){
   check(m.practice_presentation.phase==Phase::knockout,"Team defeat or timeout finishes the match");
   check(m.practice_presentation.defeated[1]&&m.practice_presentation.defeated[0]==(scenario==1||scenario==3),"KO and timeout winners/draws are correct");
   check(m.versus_match.timeout==(scenario>=2),"Timeout is distinct from KO");
-  for(unsigned n=0;n<240;++n)m.practice_tick();
+  for(unsigned n=0;n<240&&m.practice_presentation.phase!=Phase::results;++n)m.practice_tick();
   check(m.practice_presentation.phase==Phase::results,"Match reaches victory/result presentation");
+  if (scenario == 0) {
+   check(m.practice_presentation.tick == 0, "Test starts during the result screen's input delay");
+   m.release_practice_inputs();
+   check(!m.practice_paused, "Focus loss or controller disconnect cannot freeze the result screen's input delay");
+  }
+  for (unsigned n=0;n<30;++n)m.practice_tick();
   m.practice_input(VK_RETURN,false);
   check(m.practice_presentation.phase==Phase::intro&&m.hud_stats[1].life==15500&&m.versus_match.remaining_ticks==Menu::VersusMatch::initial_ticks,"Rematch resets life and clock and replays native intros");
  }

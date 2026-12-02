@@ -25,6 +25,8 @@ struct ControllerMapper {
    if(left!=right)mask|=left?1:2;if(down!=up)mask|=down?4:8;
    if(b(2))mask|=16;if(b(3))mask|=32;if(b(0))mask|=128;if(b(1))mask|=256;
    // Match the previously inspected Work layout: RT=HP, LT=HK.
+   // Use a lower release threshold so values near the press threshold do not repeatedly toggle the
+   // input.
    right_trigger=s.axes[5]>(right_trigger?6144:8192);left_trigger=s.axes[4]>(left_trigger?6144:8192);
    if(right_trigger)mask|=64;if(left_trigger)mask|=512;
    if(b(9))mask|=16|32|64;if(b(10))mask|=128|256|512;
@@ -33,6 +35,8 @@ struct ControllerMapper {
   // Reconnection/focus return cannot turn a held button into a new command.
   if(!armed){if(!mask&&!s.buttons)armed=true;previous=mask;buttons=s.buttons;return out;}
   out.held=mask;out.pressed=mask&~previous;out.buttons_pressed=s.buttons&~buttons;
+  // Restart the menu repeat timer on a direction change. Held directions repeat after 18 updates,
+  // then every six.
   if((mask&15)!=(previous&15))navigation_ticks=0;
   else if(mask&15){++navigation_ticks;if(navigation_ticks>=18&&(navigation_ticks-18)%6==0)out.pressed|=mask&15;}
   previous=mask;buttons=s.buttons;return out;

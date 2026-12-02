@@ -28,6 +28,7 @@ struct ValentinePlayback : CerebellaPlayback {
     unsigned grab_successor() const { return move == 152 ? 153 : move == 161 ? 163 : move == 188 ? 189 : move == 238 ? 239 : 0; }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {

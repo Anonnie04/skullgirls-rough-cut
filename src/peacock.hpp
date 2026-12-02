@@ -23,6 +23,7 @@ struct PeacockPlayback : CerebellaPlayback {
     unsigned grab_successor() const { return move == 147 ? 148 : move == 157 ? 159 : 0; }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);

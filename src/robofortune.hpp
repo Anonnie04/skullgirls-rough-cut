@@ -32,6 +32,7 @@ struct RoboFortunePlayback : CerebellaPlayback {
     unsigned grab_successor() const { return move == 145 ? 146u : move == 153 ? 155u : (move == 189 || move == 190) ? 192u : 0; }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         // FUN_00499980 advances signed engine timers once per unfrozen tick.
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {

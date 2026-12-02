@@ -10,7 +10,10 @@ int main(int argc,char** argv){try{
  skullgirls::FiliaStory story;
  story.load([&](const auto& p){return core.read(p);},[&](const auto& p){return ui.read(p);},win.read("ui/Win/CutsceneCommon.gbs"));
  check(story.route.size()==16,"All sixteen native route nodes");
- check(story.scene.views.at("Filia_Legacy_Intro").clips.at("Intro").animation.frames==1743,"Native opening timeline");
+ const auto intro_frames = story.scene.views.at("Filia_Legacy_Intro").clips.at("Intro").animation.frames;
+ check(intro_frames == 1743 || intro_frames == 1683, "Native opening timeline from either depot");
+ // The shorter cutscene removes 60 frames after the first dialogue stop.
+ const auto intro_offset = float(1743 - intro_frames);
  check(story.scene.views.at("Filia_Legacy_Ending").clips.at("Ending").animation.frames==4502,"Native ending timeline");
  check(!story.credits.empty(),"Native credits loaded");
  check(story.scene.flips.at("Filia_Legacy_Ending").at(24)[0],"Native ending shot 09 horizontal flip is preserved");
@@ -20,15 +23,15 @@ int main(int argc,char** argv){try{
  check(story.text_key=="Filia Intro 100"&&story.frame==984,"Opening waits at first native dialogue cue");
  for(unsigned i=0;i<100;++i)story.tick();check(story.frame==994&&story.paused,"CONT_ANIM reaches its authored stop");
  story.advance();for(unsigned i=0;story.text.empty()&&i<2000;++i)story.tick();
- check(story.text_key=="Filia Intro 200"&&story.frame==1238,"Resume reaches next dialogue cue");
+ check(story.text_key=="Filia Intro 200"&&story.frame==1238-intro_offset,"Resume reaches next dialogue cue");
  story.advance();check(story.text_key=="Filia Intro 300","Consecutive lines share the cue");story.advance();
  for(unsigned i=0;story.text.empty()&&i<2000;++i)story.tick();
- check(story.text_key=="Filia Intro 400"&&story.frame==1293,"Loop dialogue cue");
- for(unsigned i=0;i<125;++i)story.tick();check(story.frame>=1293&&story.frame<1343&&!story.paused,"Authored dialogue loop repeats");
+ check(story.text_key=="Filia Intro 400"&&story.frame==1293-intro_offset,"Loop dialogue cue");
+ for(unsigned i=0;i<125;++i)story.tick();check(story.frame>=1293-intro_offset&&story.frame<1343-intro_offset&&!story.paused,"Authored dialogue loop repeats");
  {auto skipped=story;skipped.skip_scene();check(skipped.route_index==1&&skipped.phase==skullgirls::FiliaStory::Phase::fight,"Skip looped dialogue reaches exactly the following encounter");
   check(skipped.text.empty()&&skipped.animation.empty()&&skipped.persistent.empty()&&skipped.dialogue_loop<0,"Skip cleans up dialogue, animation and loop state");}
  story.advance();for(unsigned i=0;story.text.empty()&&i<2000;++i)story.tick();
- check(story.text_key=="Filia Intro 500"&&story.frame==1398,"Resume bypasses loop stop to next dialogue cue");
+ check(story.text_key=="Filia Intro 500"&&story.frame==1398-intro_offset,"Resume bypasses loop stop to next dialogue cue");
  story.advance();for(unsigned i=0;story.text.empty()&&i<2000;++i)story.tick();
  check(story.text_key=="Filia Intro 700","Opening footage finishes before portrait dialogue");
  story.route_index=0;story.enter();

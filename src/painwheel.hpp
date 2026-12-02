@@ -45,6 +45,7 @@ struct PainwheelPlayback : CerebellaPlayback {
     }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         for (auto slot : {0x80, 0x82, 0x89, 0x8a})
             if (value(slot) > 0) state.variables[slot] = value(slot) - 1;
         const auto internal = transition(moves, move, [&](unsigned id) {

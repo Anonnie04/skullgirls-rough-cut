@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 
 namespace skullgirls {
 
@@ -33,7 +34,24 @@ struct CerebellaPlayback {
     const FoitHit* hit = nullptr;
     FoitInputHistory inputs;
     FoitScriptState state = defaults();
+    std::shared_ptr<const FoitScriptState> character_defaults;
     FoitVisualState visual;
+
+    void bind_defaults(const FoitMoveTable& table) {
+        if (character_defaults) return;
+        auto authored = std::make_shared<FoitScriptState>(defaults());
+        for (unsigned i = 0; i < table.initial_variables.size(); ++i)
+            authored->variables[i] = table.initial_variables[i];
+        // Bind before the first authored frame. Do not reset live state on
+        // subsequent ticks, or erase resources when restoring a snapshot.
+        state.variables[0x36] = authored->variables[0x36];
+        state.variables[0x37] = authored->variables[0x37];
+        character_defaults = std::move(authored);
+    }
+
+    const FoitScriptState& script_defaults() const {
+        return character_defaults ? *character_defaults : defaults();
+    }
 
     static const FoitScriptState& defaults() {
         static const auto slots = [] {
@@ -85,8 +103,8 @@ struct CerebellaPlayback {
         // FUN_0049cdf0 runs for conditional links and default successors,
         // including a move's link back to itself.
         state.variables[0x01] = state.variables[0x02] = state.variables[0x03] = 0.0f;
-        state.variables[0x36] = defaults().variables[0x36];
-        state.variables[0x37] = defaults().variables[0x37];
+        state.variables[0x36] = script_defaults().variables[0x36];
+        state.variables[0x37] = script_defaults().variables[0x37];
         state.variables[0x6f] = state.variables[0x84] = 0.0f;
         state.variables[0x85] = 1.0f;
     }
@@ -160,10 +178,10 @@ struct CerebellaPlayback {
 
     void apply(const std::vector<FoitExpression>& script) {
         const float previous_facing = value(0x38);
-        if(!mirror_script_positions)apply_foit_script(script,state,defaults());
+        if(!mirror_script_positions)apply_foit_script(script,state,script_defaults());
         else for(const auto& expression:script) {
             const float previous_x=value(0xa0);
-            apply_foit_script({expression},state,defaults());
+            apply_foit_script({expression},state,script_defaults());
             if(mirror_script_positions && value(0x38)<0 && expression.destination.flags==1 &&
                expression.destination.value==0xa0 && expression.left.flags==1 && expression.left.value==0xa0 &&
                (expression.opcode==2 || expression.opcode==3))state.variables[0xa0]=previous_x-(value(0xa0)-previous_x);
@@ -205,6 +223,7 @@ struct CerebellaPlayback {
     // Finish loaded records before reading their successor. The bound also keeps
     // asset-authored immediate cycles from stalling a Training tick.
     void animate(const FoitMoveTable& moves, bool follow_successors = true) {
+        bind_defaults(moves);
         if (move == 558 && value(0xa9) <= 0) start(559);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {

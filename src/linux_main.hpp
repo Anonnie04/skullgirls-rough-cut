@@ -31,10 +31,7 @@ int main(int argc,char** argv) {
         auto menu=std::make_unique<Menu>();
         menu_instance=menu.get();
         menu->load(data);
-        if (!no_audio) {
-            try { menu->audio=skullgirls::create_linux_audio(data); menu->audio->music("menu_intro","menu_loop"); }
-            catch(const std::exception& error) { menu->audio.reset(); std::fprintf(stderr,"Audio unavailable: %s\n",error.what()); }
-        }
+        if (!no_audio) menu->initialize_audio();
         std::fprintf(stderr,"Loaded game archives from %s\n",data.c_str());
         LinuxDib canvas{1280,720,std::vector<unsigned>(1280*720)};
         LinuxDc dc{&canvas};
@@ -189,13 +186,10 @@ int main(int argc,char** argv) {
             deadline+=period;
             if(menu->practice_load.valid() && menu->practice_load.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
                 try { menu->finish_practice(window.get()); SetWindowTextW(window.get(),menu->local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"); }
-                catch(const std::exception& error) { menu->training=Menu::TrainingView::stage_select; MessageBoxA(window.get(),error.what(),"Training Room",0); }
+                catch(const std::exception& error) { menu->report_practice_load_error(window.get(), error); }
                 deadline=Clock::now()+period;
             }
-            if (menu->audio) {
-                menu->audio->pause_combat(menu->practice_paused);
-                menu->audio->tick();
-            }
+            menu->tick_audio();
             menu->story_tick();
             const bool practicing=menu->training==Menu::TrainingView::practice && !menu->practice_paused;
             if(practicing && cadence.update_due(menu->practice_speed())) menu->practice_tick();

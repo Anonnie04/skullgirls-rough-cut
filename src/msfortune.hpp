@@ -24,6 +24,7 @@ struct MsFortunePlayback : CerebellaPlayback {
     unsigned grab_successor() const { return move == 139 ? (value(0xb0) ? 141u : 140u) : move == 148 ? 150u : 0; }
 
     void animate(const FoitMoveTable& moves) {
+        bind_defaults(moves);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);

@@ -18,6 +18,8 @@ NetInput NetInput::decode(const Bytes& bytes) {
 }
 struct NetplaySession::Impl {
     struct Saved {State state;int frame;};
+    // GGPO's callbacks carry no session pointer. Scope binds them to the session currently invoking
+    // GGPO.
     inline static thread_local Impl* active=nullptr;
     struct Scope {Impl* previous;Scope(Impl* p):previous(active){active=p;}~Scope(){active=previous;}};
     Callbacks cb;
@@ -72,12 +74,15 @@ struct NetplaySession::Impl {
             if(existing!=pending.end() && existing->second.encode()!=incoming.input.encode())throw std::runtime_error("Conflicting remote input");
             pending.emplace(incoming.frame,incoming.input);
         }
+        // Feed GGPO only consecutive frames. Later arrivals wait in pending until the gap is
+        // filled.
         while(true) {
             auto found=pending.find(next_remote);if(found==pending.end())break;
             auto bytes=found->second.encode();GameInput input;input.init(next_remote,reinterpret_cast<char*>(bytes.data()),21);
             sync->AddRemoteInput(1-local,input);pending.erase(found);++next_remote;
         }
         const auto before=rollbacks,frames_before=resimulated;
+        // Compare newly received inputs with predictions and replay if they differ.
         if(sync->GetFrameCount()>0)sync->CheckSimulation(0);
         if(rollbacks!=before && cb.event)cb.event(Event::rollback_end,int(resimulated-frames_before));
         confirmed=std::min(sync->GetFrameCount()-1,next_remote-1);sync->SetLastConfirmedFrame(confirmed);

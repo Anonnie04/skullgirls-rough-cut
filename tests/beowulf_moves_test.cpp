@@ -184,11 +184,18 @@ void movement(Menu& m,bool facing){
  for(unsigned n=0;n<10;++n)tick(m,f,facing,0);
  check(facing?f.practice_x>800:f.practice_x<800,"Walk respects facing");
  tick(m,f,facing,6);for(unsigned n=0;n<20;++n)tick(m,f,facing);
- check(f.jump_height>0,"Jump rises");const auto before=f.jump_height;
+ check(f.jump_height>0,"Jump rises");
+ // Jump_Start_N/F/B restores slot 0x7c from Beowulf's root block (zero).
+ // The old Cerebella fallback incorrectly supplied one extra air jump.
+ check(m.beowulf_assets.initial_variables[0x7c]==0 && a.value(0x7c)==0,
+       "Beowulf has no authored air jump");
+ auto neutral=std::make_unique<Menu::PracticeFighter>(f);
+ for(unsigned n=0;n<9;++n)tick(m,*neutral,facing);
  tick(m,f,facing,6);for(unsigned n=0;n<8;++n)tick(m,f,facing);
- check(f.jump_height>before,"Beowulf jump rises again");
+ check(f.jump_height==neutral->jump_height && f.jump_velocity==neutral->jump_velocity,
+       "Up in the air preserves the ordinary jump trajectory");
  for(unsigned n=0;n<250;++n)tick(m,f,facing);
- check(f.jump_height==0 && a.move==21,"Jump/double jump lands and recovers to idle");
+ check(f.jump_height==0 && a.move==21,"Jump lands and recovers to idle");
 }
 #ifdef _WIN32
 void preview(Menu& m,const std::filesystem::path& output){

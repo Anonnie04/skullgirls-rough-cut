@@ -244,6 +244,12 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
     case 10: result = float(std::cos(double(*left) * 0.017453292519943295)); break;
     case 0x0b: result = std::max(*left, *right); break;
     case 0x0c: result = std::min(*left, *right); break;
+    // At 0048c502 B is loaded before A for the x87 atan2 helper:
+    // fpatan computes atan2(B, A). The zero vector explicitly returns zero.
+    case 0x0d:
+        result = (*left == 0 && *right == 0) ? 0.0f :
+            (float(std::atan2(double(*right), double(*left))) * 180.0f) / 3.1415927f;
+        break;
     case 0x0e: if (*right == 0) return; result = *left; break;
     case 0x0f: if (*right != 0) return; result = *left; break;
     case 0x1c: case 0x1d: case 0x1e: {
@@ -274,6 +280,22 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         if(!std::isfinite(result))return;
         break;
     }
+    // The inverse also reads C before writing it. Native equal endpoints
+    // return zero; values outside the interval are not clamped.
+    case 0x74: {
+        const auto value = read_operand(expression.destination, state);
+        if (!value) return;
+        const auto range = *right - *left;
+        result = range == 0 ? 0.0f : (*value - *left) / range;
+        if (!std::isfinite(result)) return;
+        break;
+    }
+    // 0048c3fe calls acos (006f1180, fallback 007029af) and rounds to float before
+    // multiplying by the original double radians-to-degrees constant.
+    case 0x75:
+        if (*left < -1.0f || *left > 1.0f) return;
+        result = float(double(float(std::acos(double(*left)))) * 57.29577951308232);
+        break;
     case 0x23: result = *left == *right ? 1.0f : 0.0f; break;
     case 0x24: result = *left != *right ? 1.0f : 0.0f; break;
     case 0x25: result = *left < *right ? 1.0f : 0.0f; break;

@@ -27,13 +27,13 @@ inline std::vector<StoryCommand> read_story_commands(std::string text, bool colo
 struct StoryScene {
     using Node=CombatScene::Node;
     using Animation=CombatScene::Animation;
-    struct Event { unsigned frame, message; };
+    struct Event { unsigned frame, message; bool sound=false; float gain=1; };
     struct Clip { Animation animation; unsigned loop_start=~0u,loop_end=~0u; std::vector<Event> events; std::map<unsigned,std::vector<std::pair<unsigned,unsigned>>> colors; std::map<unsigned,std::vector<std::pair<unsigned,std::array<float,2>>>> pivots; };
     struct View { std::vector<Node> nodes; std::map<std::string,Clip> clips; };
     struct Symbol {unsigned page,x,y,width,height;};
     std::map<std::string,Symbol> symbols;
     std::map<std::string,View> views;
-    std::map<unsigned,std::string> textures;
+    std::map<unsigned,std::string> textures,sounds,messages;
     std::map<std::string,std::map<unsigned,unsigned>> colors;
     std::map<std::string,std::map<unsigned,std::array<bool,2>>> flips;
 };
@@ -78,6 +78,10 @@ inline StoryScene read_story_scene(const SpriteBytes& data) {
             nodes.push_back(std::move(n));at=stop;
         }return nodes;
     };
+    const auto sound_table=56ull+word(44),message_table=56ull+word(52);
+    if(sound_table>b.size()||word(24)>(b.size()-sound_table)/264||message_table>b.size()||word(32)>(b.size()-message_table)/68)throw std::runtime_error("Truncated story audio tables");
+    for(unsigned i=0;i<word(24);++i){auto at=sound_table+i*264;result.sounds[word(at)]=name(at+4,260);}
+    for(unsigned i=0;i<word(32);++i){auto at=message_table+i*68;result.messages[word(at)]=name(at+4,64);}
     auto v=56ull+word(48);
     for(unsigned i=0;i<word(28);++i) {
         auto ve=end(v,140,b.size());auto& view=result.views[name(v+12,64)];
@@ -111,6 +115,7 @@ inline StoryScene read_story_scene(const SpriteBytes& data) {
                 for(unsigned k=0;k<word(event+76);++k) {
                     auto action_end=end(action,12,ee);
                     if(b.substr(action,4)=="AGSM")clip.events.push_back({word(event+72),word(action+8)});
+                    else if(b.substr(action,4)=="ADNS"){if(action_end-action<16)throw std::runtime_error("Truncated story sound event");clip.events.push_back({word(event+72),word(action+8),true,real(action+12)/100.f});}
                     action=action_end;
                 }event=ee;
             }
@@ -180,7 +185,9 @@ public:
     unsigned animation_order=0,next_order=0;
     float frame=0, persistent_frame=0, speed=1, dialogue_loop=-1;
     bool legacy=false, paused=false, waiting=false, dialogue=false, cinematic=false;
-    unsigned revision=0;
+    unsigned revision=0,line_serial=0;
+    struct AudioCue {std::string name;float gain=1;bool music=false;};
+    std::vector<AudioCue> audio_cues;
     std::vector<std::string> music_messages;
     using Read=std::function<SpriteBytes(const std::string&)>;
     Read core_read;
@@ -207,7 +214,7 @@ public:
                 }else if(c.value=="Blank"&&!credits.empty())credits.back().push_back("");
             }else if(!credits.empty())credits.back().push_back(c.type+(c.value.empty()?"":" "+c.value));
         }
-        route_index=0;enter();
+        audio_cues.clear();line_serial=0;route_index=0;enter();
     }
     std::string localized(const std::string& key) const {
         if(key.rfind("_RAW_ ",0)==0)return key.substr(6);
@@ -219,12 +226,12 @@ public:
         return *value;
     }
     void enter() {
-        ++revision;text.clear();text_key.clear();speaker.clear();music_messages.clear();
+        ++revision;text.clear();text_key.clear();speaker.clear();
         animation.clear();persistent.clear();layers.clear();next_speed=1;animation_order=next_order=0;pose.clear();pose_pivots.clear();portraits={};portrait_xl={};shots.clear();commands.clear();
         paused=waiting=dialogue=cinematic=legacy=false;speed=1;frame=0;dialogue_loop=-1;command_index=0;
         if(route_index>=route.size()){phase=Phase::complete;return;}
         const auto& node=route[route_index];
-        if(node.type=="Credits"){phase=Phase::credits;credit_page=0;return;}
+        if(node.type=="Credits"){phase=Phase::credits;credit_page=0;audio_cues.push_back({"MUSIC_CREDITS",1,true});return;}
         if(node.type=="Fight") {
             phase=Phase::fight;enemies.clear();world.clear();encounter_teams={};encounter_colors={};encounter_modified=false;
             unsigned side=0;
@@ -276,9 +283,14 @@ public:
         speed=next_speed;next_speed=1;animation_order=++next_order;animation=name;legacy=old;frame=0;dialogue_loop=-1;paused=false;waiting=true;
         apply(clip(name),0);events(-1,0);
     }
+    void emit_audio(const StoryScene::Event& e) {
+        if(e.sound){const auto found=scene.sounds.find(e.message);if(found!=scene.sounds.end())audio_cues.push_back({found->second,e.gain,false});}
+        else {const auto found=scene.messages.find(e.message);if(found!=scene.messages.end()&&found->second.rfind("MUSIC_",0)==0)audio_cues.push_back({found->second,1,true});}
+    }
+    void layer_events(const std::string& name,float previous,float now) {for(const auto& e:clip(name).events)if(e.frame>previous&&e.frame<=now)emit_audio(e);}
     void events(float previous,float now) {
         for(const auto& e:clip(animation).events)if(e.frame>previous&&e.frame<=now) {
-            if(e.message>=0xeb030002&&e.message<=0xeb030014)music_messages.push_back(std::to_string(e.message));
+            emit_audio(e);
             if(!legacy)continue;
             // DIALOGUE_ON pauses; CONT_ANIM plays to STOP_ANIM; LOOP_ANIM
             // repeats that interval while the reader is on the dialogue.
@@ -294,6 +306,7 @@ public:
             }
         }
     }
+    // Run scene commands until dialogue or an animation asks playback to wait.
     void pump() {
         for(unsigned guard=0;guard<10000&&!waiting&&text.empty()&&phase==Phase::scene;++guard) {
             if(command_index>=commands.size()){next();return;}
@@ -312,7 +325,7 @@ public:
                 else {row>>file;portraits[id]="story_art/THs/"+dir+"/"+file+".dds";}
                 ++revision;
             }else if(c.type=="Text") {
-                text_key=c.value;text=localized(text_key);speaker.clear();
+                ++line_serial;text_key=c.value;text=localized(text_key);speaker.clear();
                 if(command_index<commands.size()&&commands[command_index].type=="Header") {
                     auto header=commands[command_index++].value;auto split=header.find(' ');speaker=header.substr(split+1);
                     if(auto label=stage_localized_name(localization,speaker))speaker=*label;
@@ -330,7 +343,7 @@ public:
                     if(finish)row>>slot;else slot=std::stoul(token);
                     row>>name;clip(name);layers.erase(slot);
                     if(finish)start(name,false);
-                    else {layers[slot]={name,0,next_speed,++next_order,false};next_speed=1;apply(clip(name),0);}
+                    else {layers[slot]={name,0,next_speed,++next_order,false};next_speed=1;apply(clip(name),0);layer_events(name,-1,0);}
                     persistent=layers.empty()?"":layers.begin()->second.name;
                 }
                 else if(c.value.substr(0,8)=="_LEGACY ")start(c.value.substr(8),true);
@@ -347,7 +360,7 @@ public:
                     const auto slot=std::stoul(c.value.substr(5));layers.erase(slot);
                     persistent=layers.empty()?"":layers.begin()->second.name;
                 }
-                else if(c.value.substr(0,6)=="MUSIC_")music_messages.push_back(c.value);
+                else if(c.value.substr(0,6)=="MUSIC_")audio_cues.push_back({c.value,1,true});
             }
         }
     }
@@ -362,9 +375,11 @@ public:
         }
         for(auto& [slot,layer]:layers) {
             if(layer.finished)continue;
-            const auto& c=clip(layer.name);const auto& a=c.animation;layer.frame+=layer.speed;
+            const auto& c=clip(layer.name);const auto& a=c.animation;const auto old=layer.frame;layer.frame+=layer.speed;
+            const bool looping=c.loop_start<c.loop_end&&c.loop_end<a.frames;
+            layer_events(layer.name,old,std::min(layer.frame,float(looping?c.loop_end:a.frames)));
             if(c.loop_start<c.loop_end&&c.loop_end<a.frames) {
-                if(layer.frame>c.loop_end)layer.frame=c.loop_start+std::fmod(layer.frame-c.loop_start,float(c.loop_end-c.loop_start+1));
+                if(layer.frame>=float(c.loop_end+1)){layer.frame=c.loop_start+std::fmod(layer.frame-c.loop_start,float(c.loop_end-c.loop_start+1));layer_events(layer.name,float(c.loop_start)-.001f,layer.frame);}
             }else if(layer.frame>=a.frames){layer.frame=float(a.frames);layer.finished=true;}
             updates.push_back({layer.order,layer.name,layer.frame});
         }
@@ -376,7 +391,9 @@ public:
     }
     // Finish only the current scene, using the same native route handoff as
     // normal cutscene completion. The following fight/scene is not skipped.
-    void skip_scene() { if(phase==Phase::scene)next(); }
+    void skip_scene() { if(phase==Phase::scene){audio_cues.clear();next();} }
+    // Advance according to the current screen: leave a fight, turn a credits page, or dismiss
+    // dialogue.
     void advance() {
         if(phase==Phase::fight){next();return;}
         if(phase==Phase::credits){++revision;if(++credit_page>=credits.size())next();return;}

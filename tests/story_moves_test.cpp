@@ -4,6 +4,75 @@
 #include "../src/main_menu.cpp"
 #include <iostream>
 void check(bool v,const std::string& s){if(!v)throw std::runtime_error(s);}
+struct StoryAudioSpy final:skullgirls::AudioOutput {
+ std::vector<std::string> voices,messages,sounds,announcements,tracks,ui_cues;unsigned stops=0,configured=0;
+ std::vector<bool> pause_states;
+ void ui(const std::string& cue)override{ui_cues.push_back(cue);} void music(const std::string& intro,const std::string&)override{tracks.push_back(intro);}
+ void stage_music(const std::string&,const std::string&)override{} void prepare_character(const std::string&)override{}
+ skullgirls::AudioEventResult event(const std::string&,std::uint32_t,const skullgirls::FoitScriptState&,float,unsigned,const skullgirls::AudioEventNames&)override{return {};}
+ void volumes(float,float,float)override{} void pause_combat(bool paused)override{pause_states.push_back(paused);} void stop_combat()override{} void tick()override{}
+ void configure(const skullgirls::AudioPreferences&)override{++configured;}
+ void story_voice(const std::string& s)override{voices.push_back(s);} void story_music(const std::string& s)override{messages.push_back(s);}
+ void story_sound(const std::string& s,float)override{sounds.push_back(s);} void stop_story()override{++stops;}
+ void announce(const std::string& s)override{announcements.push_back(s);}
+};
+
+void check_local_announcements(Menu& menu, StoryAudioSpy& audio, bool versus) {
+    using Phase = Menu::PracticePresentation::Phase;
+    if (versus) menu.begin_local_versus();
+    else menu.start_character_select();
+    menu.team_size = {1, 1};
+    menu.training_input('A', true, false);
+    menu.training_input(VK_RETURN, false, false);
+    menu.training_input('A', true, false);
+    check(audio.ui_cues.back() == "charconfirm.filia.p1.wav", "P1 palette confirmation requests the P1 announcer cue");
+    menu.training_input(versus ? 'F' : 'Z', !versus, false);
+    menu.training_input(versus ? 'F' : 'Z', !versus, false);
+    check(menu.training == Menu::TrainingView::stage_select && audio.ui_cues.back() == "charconfirm.filia.p2.wav",
+          "P2 character confirmation requests the P2 announcer cue");
+
+    const auto stages = menu.random_stages;
+    menu.random_stages = {menu.stage_groups.front().front()};
+    menu.training_input(VK_RETURN, false, false);
+    menu.random_stages = stages;
+    check(menu.practice_load.valid(), "Stage confirmation loads the selected teams");
+    const auto initial_cues = audio.announcements.size();
+    menu.finish_practice(nullptr);
+    check(audio.announcements.size() == initial_cues + 1 && audio.announcements.back() == "MatchIntro",
+          versus ? "Local Versus requests MatchIntro" : "Training requests MatchIntro");
+
+    if (versus) menu.practice_input('A', false);
+    for (unsigned tick = 0; tick < 1200 && menu.practice_presentation.phase == Phase::intro; ++tick)
+        menu.practice_tick();
+    menu.practice_key('A', false);
+    check(menu.practice_presentation.phase == Phase::none && audio.announcements.size() == initial_cues + 2 &&
+          audio.announcements.back() == "MatchStart", "Natural or skipped intro requests MatchStart once");
+
+    const auto initial_pause_states = audio.pause_states.size();
+    menu.practice_input(VK_RETURN, false);
+    menu.tick_audio();
+    check(audio.pause_states.size() == initial_pause_states + 1 && audio.pause_states.back(), "Pausing forwards the paused flag to audio");
+    menu.practice_input(VK_RETURN, false);
+    menu.tick_audio();
+    check(audio.pause_states.size() == initial_pause_states + 2 && !audio.pause_states.back(), "Resuming clears the paused audio flag");
+
+    if (versus) {
+        menu.leave_local_versus(false);
+    } else {
+        menu.practice_input('R', false);
+        check(audio.announcements.size() == initial_cues + 2, "Training quick reset stays quiet");
+        const auto option = std::find_if(menu.training_options.begin(), menu.training_options.end(),
+            [](const auto& setting) { return setting.keyword == "PRACTICE_FILIA_INTRO"; });
+        check(option != menu.training_options.end(), "Training has a skip-intro option");
+        const auto previous = option->choice;
+        option->choice = 4;
+        menu.practice_input('R', false, true);
+        option->choice = previous;
+        check(menu.practice_presentation.phase == Phase::none && audio.announcements.size() == initial_cues + 3 &&
+              audio.announcements.back() == "MatchStart", "An encounter with intros disabled requests MatchStart immediately");
+    }
+}
+
 #ifdef _WIN32
 void snapshot(Menu& m,const std::wstring& name) {
  const auto dir=std::filesystem::path("build/story-check/preview");std::filesystem::create_directories(dir);
@@ -19,20 +88,72 @@ int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
  try{auto m=std::make_unique<Menu>();m->load(argv[1]);m->title_visible=m->entering_menu=false;
+ auto audio=std::make_shared<StoryAudioSpy>();m->audio=audio;
+ m->audio_preferences_file=std::filesystem::absolute("build/audio-check/settings-test.ini");
+ std::filesystem::create_directories(m->audio_preferences_file.parent_path());
+ m->selected=7;for(unsigned i=0;i<m->options[7].size();++i)if(m->options[7][i].keyword=="Settings")m->cursor=i;
+ m->activate_menu_option();check(m->audio_settings,"Options opens voice settings");
+ m->audio_cursor=3;const auto old_jp=m->audio_preferences.story_japanese;m->audio_input(VK_RIGHT,false);
+ check(m->audio_preferences.story_japanese!=old_jp&&audio->configured==1,"Story language configures audio");
+ check(skullgirls::read_audio_preferences(m->audio_preferences_file).story_japanese==!old_jp,"Voice settings saved separately");
+ m->audio_cursor=4;m->audio_input(VK_RIGHT,false);check(audio->announcements.back()=="MatchStart","Announcer selector previews original event");
+ const auto settings = m->audio_preferences_file;
+ m->audio_preferences_file = settings.parent_path();
+ m->audio_cursor = 3;
+ check(m->audio_input(VK_RIGHT, false) && m->audio_save_failed && m->audio_preferences.story_japanese == old_jp,
+       "A failed settings save keeps the live choices usable");
+ check(skullgirls::read_audio_preferences(settings).story_japanese == !old_jp, "A failed save preserves the previous settings file");
+ m->audio_preferences_file = settings;
+ m->audio_input(VK_RIGHT, false);
+ check(!m->audio_save_failed, "A successful retry clears the save error");
+#ifdef _WIN32
+ snapshot(*m,L"audio-settings.png");
+#endif
+ m->audio_input(VK_ESCAPE,false);check(!m->audio_settings,"Exit audio settings");std::filesystem::remove(m->audio_preferences_file);
+
+ m->begin_local_versus();
+ m->training_input(VK_ESCAPE, false, true);
+ check(!m->local_versus && audio->tracks.back() == "menu_intro", "Canceling Versus team selection restores menu music");
+ m->start_character_select();
+ m->training_input(VK_ESCAPE, false, true);
+ check(m->training == Menu::TrainingView::options && audio->tracks.back() == "menu_intro", "Canceling Training team selection restores menu music");
+ check_local_announcements(*m, *audio, false);
+ check_local_announcements(*m, *audio, true);
+
+ const auto installed_data = m->game_data;
+ m->begin_story_select();
+ m->game_data /= "missing-story-assets";
+ check(m->story_input('Z', false) && !m->story && !m->story_error.empty(), "Missing story assets show a recoverable error");
+#ifdef _WIN32
+ Gdiplus::Bitmap error_screen(1280, 720, PixelFormat32bppPARGB);
+ m->paint(error_screen);
+#endif
+ m->game_data = installed_data;
+ check(m->story_input(VK_ESCAPE, false) && m->story_error.empty(), "Escape returns from a failed Story start");
+
  m->selected=4;m->cursor=0;m->activate_menu_option();check(m->story_select&&!m->story&&m->training==Menu::TrainingView::fighters,"Story Mode opens single-character select before playback");
 #ifdef _WIN32
  snapshot(*m,L"story-character-select.png");
 #endif
  m->story_input(VK_LEFT,false);check(std::string_view(roster[m->fighter_cursor])!="filia","Story roster navigation works");
  m->story_input('Z',false);check(m->story&&m->story->character_id=="cerebella","Cerebella selects her own native story");
+ check(audio->ui_cues.back()=="charconfirm.cerebella.p1.wav","Story character confirmation requests the P1 announcer cue");
  m->story_input(VK_ESCAPE,false);m->begin_story_select();m->story_input(VK_ESCAPE,false);check(!m->story_select&&m->training==Menu::TrainingView::none,"Back cancels selection");
  m->begin_story_select();m->story_input(VK_RETURN,false);check(bool(m->story)&&!m->story_select,"Confirm Filia starts her native story");
+ for(unsigned i=0;m->story->text.empty()&&i<2000;++i){m->story->tick();m->story_audio_update();}
+ check(!audio->messages.empty(),"Opening emits native music cues");
+ check(!audio->voices.empty()&&audio->voices.back()=="Filia Intro 100","Dialogue requests original voice key");
+ const auto voice_count=audio->voices.size();for(unsigned i=0;i<100;++i){m->story->tick();m->story_audio_update();}
+ check(audio->voices.size()==voice_count,"Waiting on dialogue does not restart its voice");
+ const auto stop_count=audio->stops;
  const auto initial_node=m->story->route_index;m->story_input(VK_RETURN,true);check(m->story->route_index==initial_node,"Held confirm does not also skip opening");
  m->story_input(VK_RETURN,false);check(m->story->phase==skullgirls::FiliaStory::Phase::fight&&m->story->route_index==1,"Start skips opening to first encounter");
+ check(audio->stops>stop_count&&m->story_voice_serial==0,"Scene skip stops its voices and sound effects");
  m->story->route_index=9;m->story->enter();m->story_update_assets();m->story_input(VK_RETURN,false);
  check(m->story->route_index==10&&m->story->phase==skullgirls::FiliaStory::Phase::scene,"Skip advances one scene, retaining the next native cutscene");
  m->story->route_index=14;m->story->enter();m->story_update_assets();m->story_input(VK_RETURN,false);
  check(m->story->phase==skullgirls::FiliaStory::Phase::credits,"Skipping ending reaches credits");
+ check(audio->messages.back()=="MUSIC_CREDITS","Credits start their native song pair");
  m->story_input(VK_ESCAPE,false);m->begin_story_select();m->story_input('Z',false);
  unsigned captured=0;
  for(unsigned tick=0;tick<100000&&m->story->phase!=skullgirls::FiliaStory::Phase::complete;++tick){
@@ -55,8 +176,21 @@ int main(int argc,char** argv)
 #endif
  m->story->route_index=1;m->story->enter();m->story_fight_started=false;m->story_tick();
  check(m->practice_load.valid()&&!m->story_boss_checkpoint,"First native encounter loads combat");
+ const auto story_cues = audio->announcements.size();
  m->finish_practice(nullptr);check(m->training==Menu::TrainingView::practice,"Story fight starts");
- m->practice_presentation={};m->practice_keys_held[1]=0x3ff;m->practice_attack_edges[1]=0x3f0;
+ check(audio->announcements.size() == story_cues + 1 && audio->announcements.back() == "MatchIntro", "Story fight requests MatchIntro");
+ m->practice_input('A', false);
+ m->practice_tick();
+ m->practice_key('A', false);
+ check(audio->announcements.size() == story_cues + 2 && audio->announcements.back() == "MatchStart", "Story fight requests MatchStart");
+ m->practice_keys_held[1]=0x3ff;m->practice_attack_edges[1]=0x3f0;
+ std::array<skullgirls::ControllerSample, 2> pads{};
+ pads[1].connected = true;
+ const auto emit = [&](WPARAM key) { m->story_input(key, false); };
+ m->controller_frame(pads, true, emit);
+ pads[1].buttons = 1u << 6;
+ m->controller_frame(pads, true, emit);
+ check(m->story->route_index == 1 && m->training == Menu::TrainingView::practice, "P2 Start cannot skip P1's Story encounter");
  for(unsigned i=0;i<120;++i)m->practice_tick();
  check(m->practice_keys_previous[1]==0,"Temporary idle AI ignores manual P2/controller input");
  check(!m->practice_players[1].practice_left&&!m->practice_players[1].practice_right&&!m->practice_players[1].practice_up&&!m->practice_players[1].practice_down,"Enemy does not move");
@@ -81,5 +215,15 @@ int main(int argc,char** argv)
 #endif
  m->story_continue();check(m->story->route_index==14,"Boss checkpoint reaches ending");
  m->story_input(VK_ESCAPE,false);check(!m->story&&m->training==Menu::TrainingView::none,"Escape returns to main menu");
+ m->begin_story();
+ m->practice_load = std::async(std::launch::async, [] { throw std::runtime_error("Encounter asset load failed"); });
+ try {
+  m->finish_practice(nullptr);
+ } catch (const std::exception& error) {
+  m->report_practice_load_error(nullptr, error);
+ }
+ check(!m->practice_load.valid() && m->story_error == "Encounter asset load failed", "Story reports an asynchronous encounter load failure");
+ check(m->story_input(VK_ESCAPE, false) && !m->story && m->story_error.empty(), "Escape returns from a failed encounter load");
+ check(!audio->sounds.empty(),"Full narrative emits native timed sound effects");
  std::cout<<"Story menu, narrative rendering, idle AI combat, encounter skipping and boss handoff passed\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

@@ -1829,8 +1829,8 @@ use the original uppercase hash continuation. The optional signed byte writes
 script variable `0x98` on the actual fighter, intro, or effect state. Each
 forwarding chain preserves destination order and bounds repeated entity/event
 pairs to avoid cycles. Captured-target name sources stay literal when no
-captured target is represented. Completion-flag behavior, alternate voices,
-and exact original music transition timing are not fully reconstructed.
+captured target is represented. Completion-flag behavior and exact original music transition timing are not
+fully reconstructed. Alternate voices are selectable in the audio settings.
 Missing hashes are not filled using unrelated characters' voices.
 
 Run `./runtime/skullgirls-main-menu --audio-smoke-test` to verify actual
@@ -1879,8 +1879,8 @@ ignoring player-two keyboard, controller and Training dummy settings. Training
 cheats/recordings are disabled during story combat. Winning or Enter continues
 the story. The original BossMarie encounter is a clearly labeled preview
 checkpoint: Enter continues to the ending. It does not substitute playable DLC
-Marie for the original boss. Native boss combat and original story music,
-voice-over and sound-event routing remain future work; cutscenes are silent.
+Marie for the original boss. Native boss combat remains future work. Original story music, voice-over and
+sound-event routing are now supported as described below.
 Steam integration remains outside this story pass.
 
 Combat banks from earlier opponents are released between encounters to keep the
@@ -1967,3 +1967,71 @@ are written under `build/story-all/preview` relative to the test working directo
 The `story-preview-check` build target compiles the app and all four story checks
 as one dependency graph, allowing their shared menu translation units to build
 concurrently. Run story checks with `ctest -C Release -R "^story"`.
+
+
+## Windows audio, voice selection and story sound (2026-11-27)
+
+The Windows preview now uses system XAudio2 (2.9, with 2.8 fallback), sharing
+its sound-bank routing with the Linux FAudio backend. The original Windows
+executable loads XAudio2_7.DLL; this uses the compatible current system API
+rather than redistributing that legacy runtime. No Steam integration is needed.
+`--no-audio` disables sound. Missing output devices leave the preview usable.
+
+Help & Options → Settings exposes effects/music/voice volume, story voice
+language, four English announcers and three Japanese announcers, and installed
+per-character English/Japanese/alternate voices. Preferences live only in
+`runtime/rough-cut-audio.ini`, separate from the original game's save data.
+Character banks are prepared before combat, including the selected variants.
+A reset stops active combat sounds without discarding those prepared banks.
+
+The original announcer selector around `FUN_005ba490` maps English Male,
+Dazed, Female and Soviet to hitspark/base, alt1, alt2 and alt3. Japanese uses
+Male/base, Female/alt1 and Dazed/alt2. Announcer events evaluate the native
+SoundSlot hash in script variable `0x98`; character confirmations read the
+original `UISound/charconfirm.a/b.*.txt` aliases. Match intro/start, subsequent
+round action, KO/time-out, winner and pause/resume use those bank conditions.
+Training, Local Versus, and Story encounters announce the fight start. The
+start cue also plays when the fight intro is skipped. Training and Local
+Versus announce each pause and resume, and a quick Training reset stays quiet.
+This does not yet reproduce every situational announcer call in the original.
+The installed aliases resolve 256 announcer character confirmations. Four JP
+and six optional EN Boss Marie slots have no matching recorded group; JP
+tries the same announcer identity in English and otherwise stays silent.
+
+Combat Japanese recordings come from `characters_jp-win.gfs`; missing banks
+or events fall back to the corresponding English bank. The installed Japanese
+pack has no playable Annie, Umbrella, Black Dahlia or Marie voices, so those
+characters expose English and installed English alternates only. Boss Marie
+has a separate native voice bank. There are no synthesized replacements.
+
+Story dialogue strips whitespace from the original Text key, preserving
+punctuation, then reads `story_vo/lang_en/<key>_EN.wav` or
+`story_vo/lang_jp/<key>_JP.wav`. Each installed archive contains 1,486 recordings;
+they cover the older voiced stories. The later four DLC routes have no VO in
+these installed archives. Japanese falls back to a matching English recording;
+lines missing both recordings remain silent. Advancing a line interrupts its
+previous voice; waiting on the page does not restart it. Scene skip and exit
+stop scene effects and speech. Dialogue advancement remains manual.
+
+CutsceneCommon.gbs supplies its original sound/message tables and timed ADNS
+and AGSM events, including persistent-layer loops. All 25 MUSIC cue names found in the installed
+story INIs (including OFF/STOP) are handled. ADNS gain uses its authored
+percentage. Native MUSIC messages follow the intro/loop mapping from
+`FUN_006182a0`; MUSIC_OFF/STOP stop the music. Menu/select/stage music and
+combat animation effects continue through the shared engine. Credits use the
+original FUN_0060a860 song pair: skull_end_InJustAMomentsTime followed by
+sg_s3_extracredit. Credits retain the existing manual presentation; exact native
+transitions and credit timing are not reconstructed.
+
+`audio-routes-test runtime/data02` validates every installed EN/JP sound bank,
+all seven announcer mappings and major slots, both story VO archives, scene
+sound references/gains, music assets, and settings persistence. The story menu
+regression also checks voice-once-per-line behavior, opening sound cues, skip
+cleanup and settings. `audio-output-test runtime/data02` opens the real output
+engine and checks PCM/ADPCM, loop queues, pause/resume, channels, layers,
+all 252 playable character confirmations and all 77 match and pause cues across
+the seven announcer banks, all 34 installed EN/JP base character banks (including
+Boss Marie), and EN/JP story voices. On Windows it observes source frames
+processed; on Linux its diagnostic captures nonzero mixed PCM. Neither proves
+that the user's physical speakers are unmuted. Original audio assets remain
+local and are not committed.
