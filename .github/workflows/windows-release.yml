@@ -1,0 +1,32 @@
+name: Windows release installer
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version
+        required: true
+        default: 0.1.0-preview.1
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Win32 Release
+        run: cmake -S . -B build-release -A Win32 -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-release --config Release --parallel 4
+      - name: Test without proprietary game assets
+        run: ctest --test-dir build-release -C Release --output-on-failure
+      - name: Package installer
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: ./scripts/package-windows.ps1 -Version $env:RELEASE_VERSION
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            build-release-packages/*-setup.exe
+            build-release-packages/SHA256SUMS.txt
+          if-no-files-found: error

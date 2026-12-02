@@ -12683,12 +12683,12 @@ struct Menu {
     bool unavailable = false;
 
     // Load the front-end assets and configuration. Training loads its fighters and stage separately.
-    void load(const std::filesystem::path& directory) {
+    void load(const std::filesystem::path& directory, const std::filesystem::path& preferences = {}) {
         skullgirls::SpriteArchive core(directory / "core.gfs");
         skullgirls::SpriteArchive ui(directory / "ui.gfs");
         load_command_lists(core, ui);
         game_data = directory;
-        audio_preferences_file=directory.parent_path()/"rough-cut-audio.ini";
+        audio_preferences_file=preferences.empty()?directory.parent_path()/"rough-cut-audio.ini":preferences;
         audio_preferences=skullgirls::read_audio_preferences(audio_preferences_file);
         audio_japanese_characters.clear();audio_alternates.clear();
         if (auto jp = skullgirls::open_optional_audio_archive(directory / "characters_jp-win.gfs")) {
@@ -13578,8 +13578,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     menu_instance = &menu;
     int argc = 0;
     auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::filesystem::path requested;bool no_audio=false,audio_smoke=false;
-    for(int i=1;argv&&i<argc;++i){if(std::wstring_view(argv[i])==L"--no-audio")no_audio=true;else if(std::wstring_view(argv[i])==L"--audio-smoke-test")audio_smoke=true;else if(requested.empty())requested=argv[i];}
+    std::filesystem::path requested;bool no_audio=false,audio_smoke=false,validate_data=false;
+    for(int i=1;argv&&i<argc;++i){if(std::wstring_view(argv[i])==L"--no-audio")no_audio=true;else if(std::wstring_view(argv[i])==L"--audio-smoke-test")audio_smoke=true;else if(std::wstring_view(argv[i])==L"--validate-data")validate_data=true;else if(requested.empty())requested=argv[i];}
     LocalFree(argv);
     try {
         std::wstring executable(32768, L'\0');
@@ -13587,10 +13587,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         if (!length || length >= executable.size()) throw std::runtime_error("Cannot locate the preview executable.");
         executable.resize(length);
         const auto path = skullgirls::resolve_runtime_data(executable, requested);
+        if(validate_data)return 0;
         if(audio_smoke){skullgirls::run_audio_smoke_test(path);return 0;}
-        menu.load(path);
+        const auto installed_directory=std::filesystem::path(executable).parent_path();
+        menu.load(path,std::filesystem::is_regular_file(installed_directory/"game-data.ini")?
+            installed_directory/"rough-cut-audio.ini":std::filesystem::path{});
         if (!no_audio) menu.initialize_audio();
     } catch (const std::exception& error) {
+        if(validate_data)return 1;
         MessageBoxA(nullptr, error.what(), "Skullgirls main menu", MB_OK | MB_ICONERROR);
         return 1;
     }
