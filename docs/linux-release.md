@@ -9,13 +9,18 @@ are included.
 
 ## Playing
 
-Download the `linux-appimage` artifact from a successful **Linux AppImage**
-Actions run, extract the ZIP, then make the AppImage executable and launch it:
+Download the Linux `.AppImage` from the [GitHub Releases page](https://github.com/Anonnie04/skullgirls-rough-cut/releases),
+then make it executable and launch it:
 
 ```bash
 chmod +x Skullgirls-Rough-Cut-0.1.0-preview.2-linux-x86_64.AppImage
 ./Skullgirls-Rough-Cut-0.1.0-preview.2-linux-x86_64.AppImage
 ```
+
+The release also includes `SHA256SUMS.txt` covering the Windows installer and
+Linux AppImage. Download it beside the AppImage to verify the download with
+`sha256sum --check --ignore-missing SHA256SUMS.txt`. Successful **Linux AppImage**
+Actions runs also retain a `linux-appimage` ZIP artifact for testing builds.
 
 The launcher detects standard Steam and Flatpak Steam installations. For a
 custom Steam library it offers a folder picker when Zenity or KDialog is
