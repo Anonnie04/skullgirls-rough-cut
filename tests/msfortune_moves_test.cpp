@@ -7,6 +7,34 @@
 namespace {
 void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
 
+void category_playback(Menu& menu) {
+    skullgirls::FoitMoveTable table;
+    table.animations.resize(22);table.categories.resize(22);
+    table.successors.resize(22,21);table.transitions.resize(22);
+    table.scripts.resize(22);table.tick_overrides.resize(22);
+    table.categories[20]={0x12345678u};table.categories[21]={0xf4427707u};
+    skullgirls::FoitAnimationFrame immediate{};immediate.ticks=1;
+    immediate.script={{1,false,{0,0x3f800000},{0,0},{1,0x3a}}};
+    table.animations[20].push_back(immediate);
+    skullgirls::FoitAnimationFrame idle{};idle.ticks=2;
+    idle.script={{0x26,false,{1,0x27},{0x24,0xf4427707u},{1,0xa8}}};
+    table.animations[21].push_back(idle);
+    skullgirls::MsFortunePlayback actor;
+    actor.animate(table);
+    check(actor.move==21 && actor.state.move_categories==table.categories[21] && actor.value(0xa8)==1,
+          "Immediate successor binds its new categories before executing the first record");
+    actor.start(20);actor.bind_categories(table);
+    check(actor.state.move_categories==table.categories[20],"A restarted move replaces stale categories before link checks");
+    table.categories[20].clear();actor.bind_categories(table);
+    check(actor.state.move_categories && actor.state.move_categories->empty(),"An untagged move clears the previous category list");
+    Menu::PracticeFighter fighter;
+    fighter.msfortune.emplace();
+    fighter.msfortune->start(21);fighter.msfortune->animate(menu.msfortune_assets);
+    fighter.msfortune->start(164);
+    check(menu.effect_parent_state(fighter).move_categories==menu.msfortune_assets.categories[164],
+          "Head owner context reflects a move changed after the body animation tick");
+}
+
 void load_with_retry(Menu& menu) {
     menu.load_scripted_character("msfortune", menu.msfortune_assets, menu.msfortune_frames, menu.msfortune_overlays);
     const auto directory = menu.game_data;
@@ -93,6 +121,30 @@ void training(Menu& menu) {
     }
 }
 void movement_and_defense(Menu& menu) {
+    check(menu.msfortune_assets.initial_variables[0x36]==1.5f,"Native Fortune gravity is 1.5");
+    for (bool facing : {false,true}) for (bool guarding : {false,true}) {
+        Menu::PracticeFighter fighter;
+        fighter.practice_x=800;fighter.jump_height=450;fighter.jump_velocity=10;
+        auto& actor=fighter.msfortune.emplace();actor.facing_right=facing;
+        actor.bind_defaults(menu.msfortune_assets);actor.start(88);
+        actor.state.variables[0x3b]=2.0f;
+        fighter.hurt_facing_right=facing;
+        if(guarding) fighter.blockstun=20;
+        else {fighter.hurt_group=skullgirls::air_mid;fighter.hurt_hold=20;}
+        const auto snapshot=fighter;
+        menu.tick_msfortune(fighter,facing?1500:100,0,1700,facing);
+        check(fighter.jump_height==460 && fighter.jump_velocity==8.5f,
+              "Airborne Fortune reactions use her native gravity in both facings");
+        auto restored=snapshot;
+        menu.tick_msfortune(restored,facing?1500:100,0,1700,facing);
+        check(restored.jump_height==fighter.jump_height && restored.jump_velocity==fighter.jump_velocity,
+              "Restored Fortune reaction reproduces the same fall arc");
+        fighter.hit_stop=2;
+        const auto height=fighter.jump_height, velocity=fighter.jump_velocity;
+        menu.tick_msfortune(fighter,facing?1500:100,0,1700,facing);
+        check(fighter.jump_height==height&&fighter.jump_velocity==velocity,"Hit stop freezes Fortune reaction gravity");
+    }
+
     for (const bool facing : {false, true}) {
         Menu::PracticeFighter fighter;
         fighter.practice_x = 800;
@@ -130,6 +182,28 @@ void movement_and_defense(Menu& menu) {
         check(!fighter.burst_ticks && !fighter.burst_fall_tick && fighter.jump_height==0 && fighter.msfortune->move==21,"Burst lands and returns to idle air="+std::to_string(air)+" move="+std::to_string(fighter.msfortune->move)+" height="+std::to_string(fighter.jump_height)+" burst="+std::to_string(fighter.burst_ticks)+" fall="+std::to_string(fighter.burst_fall_tick));
     }
 }
+void recall_cancel_timing(Menu& menu) {
+    for(bool facing:{false,true}) for(bool released:{false,true}) for(float timer:{-1.0f,0.0f,1.0f}) {
+        Menu::PracticeFighter fighter;fighter.practice_x=800;
+        auto& actor=fighter.msfortune.emplace();actor.bind_defaults(menu.msfortune_assets);
+        actor.start(161);actor.facing_right=facing;actor.record=2;actor.ticks=4;
+        actor.state.variables[0x8b]=1.0f;actor.state.variables[0xa8]=timer;
+        actor.held=released?1u:0u;
+        menu.tick_msfortune(fighter,facing?1500:100,0,1700,facing);
+        check(actor.move==(timer==0?162u:161u),
+              "Cat Call cancellation follows the authored timer for release and neutral input");
+    }
+    for(bool facing:{false,true}) {
+        Menu::PracticeFighter fighter;fighter.practice_x=800;
+        auto& actor=fighter.msfortune.emplace();actor.bind_defaults(menu.msfortune_assets);
+        actor.start(161);actor.facing_right=facing;actor.record=2;actor.ticks=4;
+        actor.state.variables[0x8b]=1.0f;actor.state.variables[0xa8]=0.0f;
+        actor.held=1;fighter.pressed_punches=2;fighter.held_attack_buttons=2;
+        menu.tick_msfortune(fighter,facing?1500:100,0,1700,facing);
+        check(actor.move==161,"A fresh other punch keeps Cat Call active using the authored any-punch slot");
+    }
+}
+
 void specials(Menu& menu, bool facing) {
     const auto ready=[&](bool air=false) {
         Menu::PracticeFighter f; f.practice_x=800;f.msfortune.emplace().facing_right=facing;
@@ -221,6 +295,29 @@ void head_lifecycle(Menu& menu) {
         }
         check(kicked && landed && actor.value(0x8b) != 0 && head().y == 0,
             "Head Spike gives the detached head a downward hit and lands it");
+        check(head().value(0xa4)>0 && head().value(0xa5)>0 && head().value(0xa6)>0,
+            "Detached head restores visible scale and opacity after the attached hidden state");
+        check(head().combat_entity && head().native_point_attachments,
+            "Head uses native combat timeline and attachment evaluation");
+        {
+            // Check actual painted pixels, not only that the head entity lives.
+            const auto effects=menu.practice_effects;
+            menu.practice_effects.erase(std::remove_if(menu.practice_effects.begin(),menu.practice_effects.end(),
+                [](const auto& e){return !e.persistent_owner || e.side!=0;}),menu.practice_effects.end());
+            Gdiplus::Bitmap canvas(1700,700,PixelFormat32bppARGB);
+            {Gdiplus::Graphics dc(&canvas);dc.Clear(Gdiplus::Color::Transparent);
+                menu.paint_practice_effects(dc,0,600,false);menu.paint_practice_effects(dc,0,600,true);}
+            unsigned painted=0;
+            for(int y=0;y<700;++y)for(int x=0;x<1700;++x){Gdiplus::Color pixel;canvas.GetPixel(x,y,&pixel);painted+=pixel.GetAlpha()!=0;}
+            menu.practice_effects=effects;
+            check(painted>20,"Detached head actually renders pixels in both facings");
+#ifdef _WIN32
+            std::filesystem::create_directories("build/msfortune-head/preview");
+            CLSID png;CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}",&png);
+            const auto path=std::filesystem::path("build/msfortune-head/preview")/(facing?"head-right.png":"head-left.png");
+            check(canvas.Save(path.c_str(),&png)==Gdiplus::Ok,"Save detached-head render fixture");
+#endif
+        }
 
         const WPARAM back = facing ? VK_LEFT : VK_RIGHT;
         const auto call = [&] {
@@ -332,7 +429,9 @@ void head_and_combat(Menu& menu) {
     menu.practice_effects.clear();menu.save_or_restore_practice(true);
     check(f.msfortune->value(0x8b)!=0 && menu.practice_effects.size()==count,"Practice save restores detached head and body mode");
     f.msfortune->start(160);
+    menu.practice_key('A',true);
     for(unsigned i=0;i<240;++i)menu.practice_tick();
+    menu.practice_key('A',false);
     check(f.msfortune->value(0x8b)==0 && !f.msfortune->attacking(),"Recall headless="+std::to_string(f.msfortune->value(0x8b))+" move="+std::to_string(f.msfortune->move));
     for(bool facing : {false,true})for(unsigned move : {107u,112u,114u,118u,124u,164u,168u,169u,170u,171u,173u,175u,182u,183u,184u,194u,197u,201u,205u,209u,139u,148u}) {
         menu.reset_practice();auto& actor=menu.practice_players[0];auto& target=menu.practice_players[1];
@@ -383,7 +482,7 @@ int main(int argc, char** argv)
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; load_with_retry(menu);
         check(menu.msfortune_assets.animations.size()==545 && menu.msfortune_frames[2].width,"Ms. Fortune assets load");
-        commands(menu,true); commands(menu,false); specials(menu,true);specials(menu,false);training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_and_combat(menu);
+        category_playback(menu);commands(menu,true); commands(menu,false); recall_cancel_timing(menu);specials(menu,true);specials(menu,false);training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_and_combat(menu);
         std::cout<<"Ms. Fortune moves, projectiles, throws, and Training integration passed\n";
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;

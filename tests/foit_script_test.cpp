@@ -26,6 +26,100 @@ int main()
 {
     using namespace skullgirls;
     try {
+        {
+            FoitMoveTable definition;
+            definition.categories.resize(3);
+            definition.initial_variables[0xa4]=definition.initial_variables[0xa5]=1.0f;
+            FoitEffectPlayback head;head.initialize(definition);head.persistent_owner=true;
+            head.state.variables[0xa4]=0.0f;
+            head.start(2);
+            check(head.value(0xa4)==1.0f && head.value(0xa5)==1.0f,
+                  "Detaching a hidden persistent head restores native render scale");
+            definition.animations.resize(3);definition.transitions.resize(3);definition.scripts.resize(3);
+            definition.tick_overrides.resize(3);definition.successors.resize(3,2);
+            FoitAnimationFrame frame{};frame.ticks=100;definition.animations[2].push_back(frame);
+            definition.initial_variables[0x36]=definition.initial_variables[0x37]=1.5f;
+            for (float facing : {-1.0f,1.0f}) for (unsigned mode : {1u,2u,3u,4u}) {
+                head.initialize(definition);head.combat_entity=true;head.start(2);
+                head.x=500;head.y=100;head.state.variables[0x38]=facing;
+                head.state.variables[0x3b]=float(mode);
+                head.state.variables[0x9e]=16.0f;head.state.variables[0x9f]=10.0f;
+                const auto saved=head;
+                head.advance({},true);
+                check(head.x==(mode==4?500.0f:500.0f+facing*16.0f) && head.y==(mode==4?100.0f:110.0f),
+                      "Head physics applies native facing and movement-mode displacement");
+                check(head.value(0x9f)==(mode==1||mode==2?8.5f:10.0f) &&
+                      head.value(0x9e)==(mode==1||mode==3?14.5f:16.0f),
+                      "Head physics applies native gravity and friction by movement mode");
+                auto restored=saved;restored.advance({},true);
+                check(restored.x==head.x && restored.y==head.y && restored.value(0x9f)==head.value(0x9f),
+                      "Restoring the head reproduces its physics step");
+            }
+            head.initialize(definition);head.start(2);head.native_point_attachments=true;
+            head.state.variables[0x39]=7.0f;head.state.variables[0x3b]=4.0f;
+            const std::uint32_t tag=0x12345678u;float encoded;std::memcpy(&encoded,&tag,4);
+            head.state.variables[0x2d]=encoded;
+            FoitScriptState parent;parent.points={{tag,{-20,40}}};parent.point_offset={-3,-2};
+            parent.variables[0xa0]=1000.0f;parent.variables[0xa1]=200.0f;
+            parent.variables[0xa4]=0.75f;parent.variables[0xa5]=0.6f;parent.variables[0x38]=2.0f;
+            head.advance(parent,true);
+            check(head.x==1017.0f && head.y==178.0f,"Native head attachment shares integer point transform and exact-one facing");
+        }
+        {
+            FoitEffectPlayback head;
+            head.persistent_owner = true;
+            FoitScriptState parent;
+            parent.move_categories = std::vector<std::uint32_t>{0xf4427707u};
+            auto test = step(9);
+            test.tests.push_back({0x21,true,{9,0x27},{0,0},{0x24,0xf4427707u}});
+            FoitCondition condition{1,0,0,{test},{}};
+            check(!head.matches(condition,parent),"Persistent head respects excluded owner move categories");
+            parent.move_categories->clear();
+            check(head.matches(condition,parent),"Head exclusion permits an owner outside the category");
+            condition.steps[0].tests[0].opcode=0x20;
+            check(!head.matches(condition,parent),"Head requires positive owner category membership");
+            parent.move_categories->push_back(0xf4427707u);
+            check(head.matches(condition,parent),"Head accepts a matching required owner category");
+            parent.move_categories.reset();
+            check(!head.matches(condition,parent),"Unavailable owner categories do not bypass the head condition");
+            condition.steps={step(9)};condition.window=2;
+            condition.reject=test;condition.reject->tests[0].opcode=0x20;
+            parent.move_categories=std::vector<std::uint32_t>{0xf4427707u};
+            check(!head.matches(condition,parent),"Owner category checks also bind in a rejection step");
+            parent.move_categories->clear();
+            check(head.matches(condition,parent),"A nonmatching owner category does not reject the command");
+        }
+        {
+            FoitScriptState state, defaults;
+            defaults.variables[0x40] = -3.5f;
+            state.variables[0x41] = 99.0f;
+            state.team_variables[2] = 99.0f;
+            state.bits[0] = false;
+            const auto restore = [&](FoitOperand destination) {
+                apply_foit_script({{8,false,{1,0x40},{0,0},destination}},state,defaults);
+            };
+            restore({1,0x41});
+            restore({0x19,2});
+            restore({0x20,0});
+            check(state.variables[0x41]==-3.5f && state.team_variables[2]==-3.5f && state.bits[0]==true,
+                  "Default lookup writes through numeric, team and bit destinations");
+            defaults.variables[0x40]=0.0f;
+            restore({0x20,0});
+            check(state.bits[0]==false,"Zero default clears the destination bit");
+            defaults.variables[0x40].reset();
+            restore({1,0x41});
+            check(state.variables[0x41]==-3.5f,"Unavailable default preserves the destination");
+            defaults.variables[0x40]=2.0f;
+            restore({1,0x42});
+            check(!state.variables[0x42],"Default lookup does not enable an unsupported destination");
+            state.move_categories=std::vector<std::uint32_t>{0xdeadbeefu};
+            apply_foit_assignment({0x26,false,{1,0x27},{0x24,0xdeadbeefu},{0x20,0}},state);
+            check(state.bits[0]==true,"Category membership writes an enabled boolean destination");
+            apply_foit_assignment({0x27,false,{1,0x27},{0x24,0xdeadbeefu},{0x20,0}},state);
+            check(state.bits[0]==false,"Negated category membership clears a matching boolean destination");
+            apply_foit_assignment({0x27,false,{1,0x27},{0x24,0x12345678u},{0x19,2}},state);
+            check(state.team_variables[2]==1.0f,"Negated category membership writes team state");
+        }
         FoitScriptState state;
         FoitInputHistory inputs{};
         auto punch = step(9);
@@ -77,6 +171,41 @@ int main()
         check(mixed.buttons[7] == 0 && mixed.buttons[9] == 4, "Two-punch edge requires two fresh presses");
         const auto two_punches = foit_input_sample(8, 3, 3, 0);
         check(two_punches.buttons[9] == 0, "Two fresh punches set the two-punch slot");
+
+        // Native slot 0x0f (buttons[12]): LP+LK plus MP/HP/MK/HK.
+        // Exhaust all four physical states across six buttons.
+        for (unsigned pattern=0; pattern<4096; ++pattern) {
+            unsigned press=0, hold=0, release=0;
+            for (unsigned button=0; button<6; ++button) {
+                const unsigned physical=(pattern>>(button*2))&3;
+                if (physical==0) press|=1u<<button;
+                if (physical==1) release|=1u<<button;
+                if (physical==2) hold|=1u<<button;
+            }
+            const auto chord=[](unsigned mask) {
+                for (unsigned combination : {0x0bu,0x0du,0x19u,0x29u})
+                    if ((mask&combination)==combination) return true;
+                return false;
+            };
+            const unsigned expected=chord(press)?0:chord(release)?1:chord(hold)?3:4;
+            const auto sample=foit_input_sample(8,press,hold,release);
+            check(sample.buttons[12]==expected,"Native chord covers simultaneous press, hold, release and mixed states");
+            check(sample.buttons[13]==4&&sample.buttons[14]==4,"Chord synthesis leaves unrelated input slots untouched");
+        }
+        for (bool facing : {false,true}) {
+            auto chord_step=step(0);chord_step.buttons[12]=2;
+            inputs={};inputs[2]=foit_input_sample(facing?0:4,0x19,0x19,0);
+            const FoitCondition chord_command{1,2,0,{chord_step},{}};
+            check(match_foit_condition(chord_command,inputs,facing,state)==2,
+                  "Buffered chord press matches in either facing");
+            const auto snapshot=inputs;
+            inputs[2]=foit_input_sample(facing?0:4,0,0x19,0);
+            check(!match_foit_condition(chord_command,inputs,facing,state),"Holding the chord does not repeat its edge");
+            inputs[2]=foit_input_sample(facing?0:4,0,0,0x19);
+            check(match_foit_condition(chord_command,inputs,facing,state)==2,"Chord release supports negative-edge commands");
+            inputs=snapshot;
+            check(match_foit_condition(chord_command,inputs,facing,state)==2,"Restored input history reproduces the chord command");
+        }
 
         state.bits[0] = false;
         apply_foit_assignment({1, false, {0, 0x3f800000}, {0, 0}, {0x20, 0}}, state);
@@ -198,6 +327,33 @@ int main()
         check(attached.value(0xa8)==-34.0f,"World point X subtracts sprite origin, scales and mirrors");
         attached.apply({{0x29,false,{9,0x27},{0x24,0xb1271b38u},{1,0xa8}}},state);
         check(attached.value(0xa8)==-19.0f,"World point Y subtracts sprite origin before vertical conversion");
+        for (float facing : {1.0f,-1.0f,0.0f,2.0f}) {
+            state.variables[0x38]=facing;
+            state.variables[0xa4]=0.75f;state.variables[0xa5]=0.6f;
+            state.points.back().position={-20,40};
+            state.variables[0xa8]=999.0f;
+            apply_foit_assignment({0x28,false,{1,0x27},{0x24,0xb1271b38u},{1,0xa8}},state);
+            check(state.variables[0xa8]==(facing==1.0f?-17.0f:17.0f),
+                  "Fighter point X truncates scaled negative offsets and mirrors unless facing is exactly one");
+            attached.apply({{0x28,false,{9,0x27},{0x24,0xb1271b38u},{1,0xa8}}},state);
+            check(attached.value(0xa8)==*state.variables[0xa8],"Owner and fighter point queries agree");
+            apply_foit_assignment({0x29,false,{1,0x27},{0x24,0xb1271b38u},{1,0xa8}},state);
+            check(state.variables[0xa8]==-22.0f,"Fighter point Y truncates before coordinate conversion independently of facing");
+        }
+        state.team_variables[2]=0.0f;
+        apply_foit_assignment({0x28,false,{1,0x27},{0x24,0xb1271b38u},{0x19,2}},state);
+        check(state.team_variables[2]==17.0f,"Point query can write enabled team state");
+        state.bits[0]=false;
+        apply_foit_assignment({0x29,false,{1,0x27},{0x24,0xb1271b38u},{0x20,0}},state);
+        check(state.bits[0]==true,"Point query can write enabled boolean state");
+        const auto saved=state;
+        state.points.clear();
+        apply_foit_assignment({0x28,false,{1,0x27},{0x24,0xb1271b38u},{1,0xa8}},state);
+        check(state.variables[0xa8]==0.0f,"Missing fighter point clears the previous pose offset");
+        state=saved;
+        state.variables[0xa8].reset();
+        apply_foit_assignment({0x28,false,{1,0x27},{0x24,0xb1271b38u},{1,0xa8}},state);
+        check(!state.variables[0xa8],"Point query does not enable unsupported host destinations");
         state.points.clear();
         attached.apply({{0x2c,false,{9,0x27},{0x24,0x989071a9u},{1,0xa8}}},state);
         check(attached.value(0xa8)==0.0f,"A missing attachment tag clears the previous sprite's point");

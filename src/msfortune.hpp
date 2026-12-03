@@ -18,13 +18,16 @@ struct MsFortunePlayback : CerebellaPlayback {
     }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
-    unsigned recall_button = 0;
-    // The sixth startup record signals the head before the held recall loop.
-    bool calling_head() const { return move == 161 || (move == 160 && record >= 6); }
     unsigned grab_successor() const { return move == 139 ? (value(0xb0) ? 141u : 140u) : move == 148 ? 150u : 0; }
+
+    void bind_categories(const FoitMoveTable& moves) {
+        if (move < moves.categories.size()) state.move_categories = moves.categories[move];
+        else state.move_categories.reset();
+    }
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        bind_categories(moves);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
@@ -37,6 +40,7 @@ struct MsFortunePlayback : CerebellaPlayback {
                         (move == 206 && (id == 207 || id == 208)) || (move == 211 && id == 212);
                 });
                 start(target != move ? target : moves.successors.at(move));
+                bind_categories(moves);
             }
         }
         if (ticks) --ticks;

@@ -2106,6 +2106,7 @@ struct Menu {
                 playback.root = &table;
                 playback.initialize(table);
                 playback.state = CerebellaPlayback::defaults();
+                playback.state.palette = script_state.palette;
                 for (auto& slot : playback.state.variables) if (!slot) slot = 0.0f;
                 for (auto& bit : playback.state.bits) bit = false;
                 playback.state.bits[20] = true;
@@ -3985,6 +3986,23 @@ struct Menu {
         return fighter.scripted() ? fighter.scripted()->visual : fighter.visual;
     }
 
+    std::shared_ptr<const skullgirls::FoitScriptPalette> practice_script_palette(std::size_t side, std::size_t slot) const {
+        if (side >= fighters.size() || slot >= fighters[side].size() || slot >= locked_colors[side].size()) return {};
+        const auto id = fighters[side][slot];
+        if (id < 0 || std::size_t(id) >= palettes.size() || locked_colors[side][slot] >= palettes[id].size()) return {};
+        const auto& selected = palettes[id][locked_colors[side][slot]];
+        if (!selected.script) selected.script = std::make_shared<const skullgirls::FoitScriptPalette>(
+            skullgirls::FoitScriptPalette{static_cast<std::int32_t>(selected.number), selected.colors});
+        return selected.script;
+    }
+
+    void bind_practice_palette(PracticeFighter& fighter, std::size_t side, std::size_t slot) const {
+        const auto palette = practice_script_palette(side, slot);
+        fighter.script_state.palette = palette;
+        if (auto* actor = fighter.scripted()) actor->state.palette = palette;
+        if (fighter.blockbuster_playback) fighter.blockbuster_playback->state.palette = palette;
+    }
+
     skullgirls::FoitScriptState effect_parent_state(const PracticeFighter& fighter, bool native_categories=false) const {
         for (std::size_t side = 0; side < practice_players.size(); ++side)
             if (&fighter == &practice_players[side] && practice_presentation.actors[side].intro) {
@@ -3999,6 +4017,11 @@ struct Menu {
                 return state;
             }
         auto state = fighter.scripted() ? fighter.scripted()->state : fighter.script_state;
+        for (std::size_t side = 0; side < practice_players.size(); ++side) {
+            if (&fighter == &practice_players[side]) state.palette = practice_script_palette(side, practice_teams[side].active_slot);
+            else if (practice_teams[side].assist && &fighter == &practice_teams[side].assist->fighter)
+                state.palette = practice_script_palette(side, practice_teams[side].assist->actor.slot);
+        }
         if(native_categories)for(std::size_t side=0;side<practice_players.size();++side) {
             const auto* assist=practice_teams[side].assist?&*practice_teams[side].assist:nullptr;
             const auto slot=&fighter==&practice_players[side]?practice_teams[side].active_slot:
@@ -4011,7 +4034,7 @@ struct Menu {
             }
         }
 
-        if(const auto* actor=fighter.scripted();native_categories&&actor&&!state.move_categories) {
+        if(const auto* actor=fighter.scripted();actor && (fighter.msfortune || (native_categories&&!state.move_categories))) {
         const auto& root = fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
             fighter.cerebella ? static_cast<const skullgirls::FoitMoveTable&>(cerebella_assets) : filia_move_table;
             if(actor->move<root.categories.size())state.move_categories=root.categories[actor->move];
@@ -4152,7 +4175,7 @@ struct Menu {
             // Eliza's servants temporarily set native facing to +1 while
             // adding absolute owner/opponent positions, then restore it.
             effect.forward_team_meter=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets;
-            effect.native_point_attachments=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
+            effect.native_point_attachments=&source==&msfortune_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
             effect.script_facing_positions=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
             effect.consume_immediate_ticks=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
             effect.generic = &source == &shared_effects;
@@ -4160,6 +4183,13 @@ struct Menu {
             effect.combat_entity = &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
             effect.initialize(request.spawn ? source.children[request.spawn->child] : source);
             effect.persistent_owner = fortune_head;
+            // The head is a combat entity: use the native record/physics
+            // evaluator through intro, detachment, commands and attachment.
+            if (fortune_head) {
+                effect.combat_entity = true;
+                effect.initialize_before_links = true;
+                effect.native_point_attachments = true;
+            }
             // Shadows and linked stance children follow authored owner-category
             // links across move phases instead of the summoning instance.
             effect.independent_owner=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
@@ -4318,25 +4348,6 @@ struct Menu {
                         effect.state.variables[0x35] = std::max(0.0f, effect.value(0x35) - 1);
                         // Head Spike strikes Fortune's own floating head on the kick's active record.
                         if (effect.move == 4 && fortune.move == 167 && fortune.hit) effect.start(5);
-                    }
-                    const bool calling = fortune.calling_head() && owner->hurt_group < 0 && !owner->blockstun &&
-                        !owner->fenrir_captured && owner->throw_phase != PracticeFighter::ThrowPhase::grabbed &&
-                        !effect.captured_target && effect.y == 0;
-                    parent.bits[21] = calling;
-                    if (!effect.hit_stop && (effect.move == 29 || effect.move == 30)) {
-                        if (!calling) {
-                            effect.start(31);
-                            effect.state.variables[0x9e] = 0.0f;
-                        } else {
-                            // The run animation aims for the authored pickup offset.
-                            const float target = std::clamp(owner->practice_x + (fortune.facing_right ? 75.0f : -75.0f),
-                                0.0f, practice_width);
-                            if (std::abs(target - effect.x) <= 30.0f) effect.start(32);
-                            else {
-                                effect.facing_right = target > effect.x;
-                                effect.state.variables[0x38] = effect.facing_right ? 1.0f : -1.0f;
-                            }
-                        }
                     }
                 }
             }
@@ -5586,124 +5597,129 @@ struct Menu {
         incoming.ringlet_spikes = std::move(point.ringlet_spikes);
         incoming.tricobezoar = std::move(point.tricobezoar);
         incoming.normal_facing_right = practice_facing_right(side);
+        const auto palette = practice_script_palette(side, slot);
+        const auto animate = [&](auto& actor, const auto& table) {
+            actor.state.palette = palette;
+            actor.animate(table);
+        };
         if (practice_slot_is_cerebella(side, slot)) {
             auto& bella = incoming.cerebella.emplace();
             bella.facing_right = incoming.normal_facing_right;
             bella.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 488u : 40u);
-            bella.animate(cerebella_assets);
+            animate(bella, cerebella_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_peacock(side, slot)) {
             auto& actor = incoming.peacock.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 468u : 41u);
-            actor.animate(peacock_assets);
+            animate(actor, peacock_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_squigly(side, slot)) {
             auto& actor = incoming.squigly.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 545u : 46u);
-            actor.animate(squigly_assets);
+            animate(actor, squigly_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_fukua(side, slot)) {
             auto& actor = incoming.fukua.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 450u : 42u);
-            actor.animate(fukua_assets);
+            animate(actor, fukua_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_double_actor(side, slot)) {
             auto& actor = incoming.double_actor.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 483u : 42u);
-            actor.animate(double_assets);
+            animate(actor, double_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_bigband(side, slot)) {
             auto& actor = incoming.bigband.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 495u : 42u);
-            actor.animate(bigband_assets);
+            animate(actor, bigband_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_eliza(side, slot)) {
             auto& actor = incoming.eliza.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 568u : 43u);
-            actor.animate(eliza_assets);
+            animate(actor, eliza_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_beowulf(side, slot)) {
             auto& actor = incoming.beowulf.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 592u : 42u);
-            actor.animate(beowulf_assets);
+            animate(actor, beowulf_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_annie(side, slot)) {
             auto& actor = incoming.annie.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 498u : 42u);
-            actor.animate(annie_assets);
+            animate(actor, annie_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_umbrella(side, slot)) {
             auto& actor = incoming.umbrella.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 510u : 44u);
-            actor.animate(umbrella_assets);
+            animate(actor, umbrella_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_marie(side, slot)) {
             auto& actor = incoming.marie.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 471u : 42u);
-            actor.animate(marie_assets);
+            animate(actor, marie_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_blackdahlia(side, slot)) {
             auto& actor = incoming.blackdahlia.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 501u : 43u);
-            actor.animate(blackdahlia_assets);
+            animate(actor, blackdahlia_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_valentine(side, slot)) {
             auto& actor = incoming.valentine.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 503u : 41u);
-            actor.animate(valentine_assets);
+            animate(actor, valentine_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_parasoul(side, slot)) {
             auto& actor = incoming.parasoul.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 493u : 40u);
-            actor.animate(parasoul_assets);
+            animate(actor, parasoul_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_painwheel(side, slot)) {
             auto& actor = incoming.painwheel.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 493u : 41u);
-            actor.animate(painwheel_assets);
+            animate(actor, painwheel_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_robofortune(side, slot)) {
             auto& actor = incoming.robofortune.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 466u : 44u);
-            actor.animate(robofortune_assets);
+            animate(actor, robofortune_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_msfortune(side, slot)) {
             auto& actor = incoming.msfortune.emplace();
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 469u : 44u);
-            actor.animate(msfortune_assets);
+            animate(actor, msfortune_assets);
             if (guard_tag) ++incoming.attack_instance;
         } else if (guard_tag) {
             incoming.active_normal = incoming.prepare_special(practice_assist_move(side, slot), false);
@@ -5713,6 +5729,7 @@ struct Menu {
         } else {
             incoming.landing = 1;
         }
+        bind_practice_palette(incoming, side, slot);
         point = std::move(incoming);
     }
 
@@ -5955,6 +5972,7 @@ struct Menu {
                 if (practice_slot_is_parasoul(side, slot)) fighter.parasoul.emplace().facing_right = facing_right;
                 if (practice_slot_is_msfortune(side, slot)) fighter.msfortune.emplace().facing_right = facing_right;
                 fighter.palette_slot = slot;
+                bind_practice_palette(fighter, side, slot);
                 fighter.attack_instance = (std::uint64_t{1} << 63) | practice_stage_tick;
                 hud_stats[side].notice = L"Assist";
                 hud_stats[side].notice_ticks = 45;
@@ -6166,6 +6184,7 @@ struct Menu {
             if (practice_slot_is_msfortune(side, 0)) practice_players[side].msfortune.emplace().facing_right = side == 0;
             practice_players[side].practice_x = practice_starts[side];
             practice_players[side].tension = training_value("OPT_STR_METERLEVEL", 5);
+            bind_practice_palette(practice_players[side], side, 0);
         }
         update_practice_camera(true);
     }
@@ -6873,6 +6892,7 @@ struct Menu {
             playback.root = &table;
             playback.initialize(table);
             const auto& enabled = fighter.scripted() ? fighter.scripted()->state : skullgirls::CerebellaPlayback::defaults();
+            playback.state.palette = practice_script_palette(side, practice_teams[side].active_slot);
             for (unsigned i = 0; i < playback.state.variables.size(); ++i)
                 playback.state.variables[i] = enabled.variables[i].value_or(0.0f);
             for (auto& bit : playback.state.bits) bit = false;
@@ -6924,6 +6944,7 @@ struct Menu {
             if (fighter.msfortune) { fighter.msfortune.emplace().facing_right = facing; fighter.msfortune->animate(msfortune_assets); }
             fighter.jump_height = fighter.jump_velocity = 0;
             fighter.script_state = {};
+            bind_practice_palette(fighter, side, practice_teams[side].active_slot);
             fighter.visual = {};
             fighter.idle_tick = 0;
         }
@@ -9328,6 +9349,7 @@ struct Menu {
         auto& actor = *fighter.msfortune;
         const auto& moves = msfortune_assets;
         if (moves.animations.empty()) return;
+        actor.bind_categories(moves);
         if (actor.move == 20) actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -9382,7 +9404,7 @@ struct Menu {
             else if (fighter.hurt_hold) --fighter.hurt_hold;
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
@@ -9401,7 +9423,6 @@ struct Menu {
             return;
         }
         fighter.crouching = grounded && fighter.practice_down;
-        if (actor.move == 161 && actor.recall_button && !(actor.held & actor.recall_button)) actor.start(162);
         const int relative = actor.facing_right ? direction : -direction;
         const auto old = actor.move;
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
@@ -9409,7 +9430,7 @@ struct Menu {
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         auto next = actor.transition(moves, old, [&](unsigned target) {
             return teching ? target == 147 || target == 156 || target == 219 || target == 223 :
-                target >= 21 && target <= 218 && (old != 161 || target != 162);
+                target >= 21 && target <= 218;
         }, oldest);
         if (next == actor.normals)
             next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 107 && target <= 149; });
@@ -9429,8 +9450,6 @@ struct Menu {
                 fighter.tension -= cost;
                 if (next >= 214 && next <= 217) fighter.snapback_reserve = next >= 216 ? 1 : 0;
                 actor.start(next);
-                if (next >= 157 && next <= 159 && actor.value(0x8b) != 0)
-                    actor.recall_button = (buttons | fighter.held_attack_buttons) & 3u;
                 if (actor.attacking()) ++fighter.attack_instance;
             }
         }
@@ -9749,6 +9768,7 @@ struct Menu {
         const float x2 = practice_players[1].practice_x;
         const auto advance_fighter = [&](std::size_t side, float opponent_x) {
             auto& fighter = practice_players[side];
+            bind_practice_palette(fighter, side, practice_teams[side].active_slot);
             if (practice_super_frozen() && fighter_visuals(fighter).freeze == 0) {
                 sample_super_freeze_inputs(fighter);
                 return;
@@ -11695,7 +11715,11 @@ struct Menu {
         }
     }
     std::size_t palette_cursor = 0;
-    struct Palette { unsigned number; skullgirls::SpriteBytes colors; };
+    struct Palette {
+        unsigned number;
+        skullgirls::SpriteBytes colors;
+        mutable std::shared_ptr<const skullgirls::FoitScriptPalette> script;
+    };
     std::array<std::vector<Palette>, roster.size()> palettes;
     std::array<std::vector<skullgirls::SelectFrame>, roster.size()> idle_frames;
     std::array<std::vector<std::size_t>, 2> locked_colors;

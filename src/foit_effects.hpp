@@ -168,6 +168,10 @@ struct FoitEffectPlayback {
 
     void initialize(const FoitMoveTable& definition) {
         table = &definition;
+        // FUN_00491c30 constructs ordinary child entities with the native
+        // character flag clear. Root character proxies override this context.
+        static const auto no_palette = std::make_shared<const FoitScriptPalette>();
+        state.palette = no_palette;
         for (unsigned i = 0; i < state.variables.size(); ++i) state.variables[i] = definition.initial_variables[i];
         for (auto& bit : state.bits) bit = false;
         defaults = state;
@@ -175,20 +179,16 @@ struct FoitEffectPlayback {
 
     // Resolve reads from related entities before passing the operation to the local evaluator.
     FoitExpression bind(FoitExpression expression, const FoitScriptState& parent) const {
+        const auto palette_flags = expression.left.flags;
+        const auto* palette_source = palette_flags == 9 ? &parent : palette_flags == 0x91 ? (spawner ? &*spawner : &parent) :
+            palette_flags == 0x11 ? &opponent : palette_flags == 1 ? &state : nullptr;
         if((expression.opcode==0x28||expression.opcode==0x29||expression.opcode==0x2c||expression.opcode==0x2d)&&expression.right.flags==0x24) {
             const auto flags=expression.left.flags;
             const auto* source=flags==9?&parent:flags==0x91?(spawner?&*spawner:&parent):flags==0x11?&opponent:flags==1?&state:nullptr;
             if(source) {
-                const auto point=std::find_if(source->points.begin(),source->points.end(),[&](const auto& p){return p.name==expression.right.value;});
-                float number=0.0f;
-                if(point!=source->points.end()) {
-                    const bool y=expression.opcode==0x29||expression.opcode==0x2d;
-                    number=float(point->position[y]);
-                    if(expression.opcode==0x28||expression.opcode==0x29) {
-                        number=std::trunc((number+source->point_offset[y])*source->variables[y?0xa5:0xa4].value_or(1.0f));
-                        number*=y?-1.0f:source->variables[0x38].value_or(1.0f)>0?1.0f:-1.0f;
-                    }
-                }
+                const float number=foit_named_point(*source,expression.right.value,
+                    expression.opcode==0x29||expression.opcode==0x2d,
+                    expression.opcode==0x28||expression.opcode==0x29);
                 // The original lookup returns its zero point when the current
                 // sprite has no matching tag; do not retain a previous pose.
                 expression.opcode=1;expression.left.flags=0;std::memcpy(&expression.left.value,&number,4);expression.right={0,0};
@@ -240,13 +240,29 @@ struct FoitEffectPlayback {
         expression.left = operand(expression.left);
         expression.right = operand(expression.right);
         if (expression.comparison) expression.destination = operand(expression.destination);
+        if (expression.opcode == 0x32 && palette_source) {
+            const auto result = foit_palette_matches(*palette_source,
+                expression.comparison ? expression.destination : expression.right, state);
+            if (result) {
+                expression.left = {0, *result ? 0x3f800000u : 0u};
+                expression.right = {0, 0};
+                if (expression.comparison) { expression.opcode = 0x12; expression.destination = {0, 0x3f800000u}; }
+                else expression.opcode = 1;
+            } else {
+                // Missing related context must not fall back to this child's palette.
+                expression.left = {0xff, 0};
+            }
+        }
         return expression;
     }
 
     void apply(const std::vector<FoitExpression>& script, FoitScriptState parent) {
         const auto previous_facing=value(0x38);
         for (const auto& original : script) {
-            auto expression = bind(original, parent);
+            // Palette-number binding consumes its numeric argument. Resolve
+            // the host's random operand first, then bind the entity query.
+            const bool palette_query = !original.comparison && original.opcode == 0x32;
+            auto expression = palette_query ? original : bind(original, parent);
             for (auto* operand : {&expression.left, &expression.right}) {
                 if (operand->flags != 4) continue;
                 float limit;
@@ -258,6 +274,7 @@ struct FoitEffectPlayback {
                 operand->flags = 0;
                 std::memcpy(&operand->value, &number, sizeof(number));
             }
+            if (palette_query) expression = bind(expression, parent);
             if(forward_team_meter&&!expression.comparison&&expression.destination.flags==0x19&&expression.destination.value==0x42) {
                 for(auto* item:{&expression.left,&expression.right})
                     if(item->flags==1&&item->value<state.variables.size()&&state.variables[item->value]) {
@@ -325,9 +342,12 @@ struct FoitEffectPlayback {
     }
 
     void start(unsigned target) {
-        if(persistent_owner && target!=move && (target==40 || target==43 || target==44 || target==48 || target==49 || target==51)) {
-            state.variables[1]=state.variables[2]=state.variables[3]=0.0f;
+        if(persistent_owner) {
+            // FUN_0049cdf0 runs for every move entry, including self loops.
             hit=nullptr;hit_resolved=false;
+            for (auto i : {0x66,0x67,0x8e}) state.variables[i]=0.0f;
+            state.variables[0x75]=0.75f;
+            state.variables[0x76]=0.30000001192092896f;
         }
         move = target;
         if(table && move<table->categories.size())state.move_categories=table->categories[move];
@@ -335,7 +355,7 @@ struct FoitEffectPlayback {
         record_duration = 0;
         state.variables[0x36] = defaults.variables[0x36];
         state.variables[0x37] = defaults.variables[0x37];
-        if (authored_timeline || combat_entity) {
+        if (authored_timeline || combat_entity || persistent_owner) {
             // FUN_0049cdf0 restores render scale on every move change. In
             // particular, an invisible intro proxy must yield to visible idle.
             for (auto i : {0x01, 0x02, 0x03, 0x6f, 0x84, 0x51}) state.variables[i] = 0.0f;
@@ -345,12 +365,10 @@ struct FoitEffectPlayback {
     }
 
     bool matches(FoitCondition condition, const FoitScriptState& parent) const {
-        if(persistent_owner)for(auto& step:condition.steps)
-            step.tests.erase(std::remove_if(step.tests.begin(),step.tests.end(),[](const auto& test){
-                return (test.opcode==0x20 || test.opcode==0x21) && test.left.flags==9 && test.left.value==0x27;
-            }),step.tests.end());
         for (auto& step : condition.steps)
             for (auto& test : step.tests) test = bind(test, parent);
+        if (condition.reject)
+            for (auto& test : condition.reject->tests) test = bind(test, parent);
         return match_foit_condition(condition, inputs, input_facing.value_or(facing_right), state).has_value();
     }
 
@@ -475,16 +493,14 @@ struct FoitEffectPlayback {
         x = value(0xa0); y = value(0xa1);
         const auto attachment=value(0x39);
         if(native_point_attachments&&(attachment==7||attachment==8||attachment==11)) {
-            // FUN_0049c4a0 uses FUN_004971f0 for named sprite-point
+            // FUN_0049c4c0 uses FUN_004971f0 for named sprite-point
             // attachments: owner (7), spawner (8), or opponent (11).
             const auto& source=attachment==11?opponent:attachment==8&&spawner?*spawner:parent;
             const float key=value(0x2d);std::uint32_t hash;std::memcpy(&hash,&key,4);
             const auto point=std::find_if(source.points.begin(),source.points.end(),[&](const auto& p){return p.name==hash;});
             if(point!=source.points.end()) {
-                const auto dx=std::trunc(float(point->position[0]+source.point_offset[0])*source.variables[0xa4].value_or(1.0f));
-                const auto dy=std::trunc(float(point->position[1]+source.point_offset[1])*source.variables[0xa5].value_or(1.0f));
-                x=source.variables[0xa0].value_or(x)+dx*(source.variables[0x38].value_or(1.0f)>0?1:-1);
-                y=source.variables[0xa1].value_or(y)-dy;
+                x=source.variables[0xa0].value_or(x)+foit_named_point(source,hash,false,true);
+                y=source.variables[0xa1].value_or(y)+foit_named_point(source,hash,true,true);
                 state.variables[0xa0]=x;state.variables[0xa1]=y;
             } else {
                 x=source.variables[0xa0].value_or(x);y=source.variables[0xa1].value_or(y);

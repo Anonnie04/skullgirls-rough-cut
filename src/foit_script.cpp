@@ -27,6 +27,30 @@ std::optional<std::int32_t> script_integer(float value)
     return std::nullopt;
 }
 
+// FUN_005d4a60 extracts a decimal digit, with position zero at the units.
+// The dispatchers select positions 0..9 and truncate both numeric operands.
+std::optional<float> digit_operation(std::uint8_t opcode, float left, float right)
+{
+    if (opcode < 0x37 || opcode > 0x72) return std::nullopt;
+    const auto number = script_integer(left);
+    if (!number) return std::nullopt;
+    const unsigned position = opcode <= 0x40 ? opcode - 0x37 : (opcode - 0x41) % 10;
+    std::int32_t divisor = 1;
+    for (unsigned i = 0; i < position; ++i) divisor *= 10;
+    const auto digit = *number < divisor ? 0 : (*number / divisor) % 10;
+    if (opcode <= 0x40) return float(digit);
+    const auto expected = script_integer(right);
+    if (!expected) return std::nullopt;
+    switch ((opcode - 0x41) / 10) {
+    case 0: return float(digit == *expected);
+    case 1: return float(digit < *expected);
+    case 2: return float(digit > *expected);
+    case 3: return float(digit <= *expected);
+    case 4: return float(digit >= *expected);
+    }
+    return std::nullopt;
+}
+
 std::optional<std::size_t> bit_index(FoitOperand operand)
 {
     const auto value = literal(operand.value);
@@ -65,9 +89,16 @@ std::optional<bool> compare(const FoitExpression& expression, const FoitScriptSt
         const bool found=std::find(tags.begin(),tags.end(),expression.destination.value)!=tags.end();
         return expression.opcode==0x20?found:!found;
     }
+    if (expression.opcode == 0x32 && expression.left.flags == 1) {
+        return foit_palette_matches(state, expression.destination, state);
+    }
     const auto left = read_operand(expression.left, state);
     const auto right = read_operand(expression.destination, state);
     if (!left || !right) return std::nullopt;
+    if (expression.opcode >= 0x41 && expression.opcode <= 0x72) {
+        const auto result = digit_operation(expression.opcode, *left, *right);
+        return result ? std::optional<bool>{*result != 0} : std::nullopt;
+    }
     switch (expression.opcode) {
     case 0x10: return *left < *right;
     case 0x11: return *left > *right;
@@ -173,6 +204,15 @@ FoitInputSample foit_input_sample(unsigned direction, unsigned pressed, unsigned
                 fresh >= required ? 0 : up >= required ? 1 : down >= required ? 3 : 4;
         }
     }
+    // FUN_0046c440 also feeds slot 0x0f to FUN_0046c5b0: LP and LK,
+    // plus at least one other button in either group, all in the same state.
+    // A fresh third button must not turn held LP+LK into a fresh chord edge.
+    const auto chord = [&](std::uint8_t value) {
+        return sample.buttons[0] == value && sample.buttons[3] == value &&
+            (sample.buttons[1] == value || sample.buttons[2] == value ||
+             sample.buttons[4] == value || sample.buttons[5] == value);
+    };
+    sample.buttons[12] = chord(0) ? 0 : chord(1) ? 1 : chord(3) ? 3 : 4;
     return sample;
 }
 
@@ -197,6 +237,32 @@ bool test_foit_expressions(const std::vector<FoitExpression>& expressions, const
     return true;
 }
 
+float foit_named_point(const FoitScriptState& state, std::uint32_t name, bool y, bool transformed)
+{
+    const auto point = std::find_if(state.points.begin(), state.points.end(),
+        [&](const auto& item) { return item.name == name; });
+    if (point == state.points.end()) return 0.0f;
+    if (!transformed) return float(point->position[y]);
+    // FUN_004971f0: apply the sprite origin and scale, truncate to an integer,
+    // then mirror X unless facing is exactly +1; Y changes coordinate systems.
+    const auto offset = std::int64_t(point->position[y]) + state.point_offset[y];
+    const auto scaled = script_integer(float(offset) * state.variables[y ? 0xa5 : 0xa4].value_or(1.0f));
+    if (!scaled) return 0.0f;
+    const float value = float(*scaled);
+    return y || state.variables[0x38].value_or(1.0f) != 1.0f ? -value : value;
+}
+
+std::optional<bool> foit_palette_matches(const FoitScriptState& state, FoitOperand number,
+                                         const FoitScriptState& variables)
+{
+    // FUN_00491b80 returns palette index + 1 for characters, zero otherwise.
+    if (!state.palette) return std::nullopt;
+    const auto value = read_operand(number, variables);
+    const auto requested = value ? script_integer(*value) : std::nullopt;
+    if (!requested) return std::nullopt;
+    return state.palette->number == *requested;
+}
+
 void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& state)
 {
     if (expression.comparison) return;
@@ -213,19 +279,34 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
     }
     if (!variable && !bit) return;
 
-    // FUN_00491a40 returns the named point on the current sprite. The
-    // expression evaluator selects its X (0x2c) or Y (0x2d) component.
-    if(variable&&(expression.opcode==0x2c||expression.opcode==0x2d)&&
-       expression.left.flags==1&&expression.right.flags==0x24) {
-        const auto point=std::find_if(state.points.begin(),state.points.end(),[&](const auto& p){return p.name==expression.right.value;});
-        *variable=point!=state.points.end()?float(point->position[expression.opcode==0x2d]):0.0f;
+    if (expression.opcode == 0x32 && expression.left.flags == 1) {
+        const auto result = foit_palette_matches(state, expression.right, state);
+        if (result) {
+            if (variable) *variable = float(*result);
+            else *bit = *result;
+        }
         return;
     }
-    if((expression.opcode==0x26 || expression.opcode==0x27) && variable &&
+
+    // Native named-point queries resolve the entity and hash, not arithmetic operands.
+    if ((expression.opcode == 0x28 || expression.opcode == 0x29 ||
+         expression.opcode == 0x2c || expression.opcode == 0x2d) &&
+        expression.left.flags == 1 && expression.right.flags == 0x24) {
+        const float result = foit_named_point(state, expression.right.value,
+            expression.opcode == 0x29 || expression.opcode == 0x2d,
+            expression.opcode == 0x28 || expression.opcode == 0x29);
+        if (variable) *variable = result;
+        else *bit = result != 0;
+        return;
+    }
+    if((expression.opcode==0x26 || expression.opcode==0x27) &&
        expression.left.flags==1 && expression.left.value==0x27 && expression.right.flags==0x24 && state.move_categories) {
         const auto& tags=*state.move_categories;
         const bool found=std::find(tags.begin(),tags.end(),expression.right.value)!=tags.end();
-        *variable=float(expression.opcode==0x26?found:!found);return;
+        const bool result=expression.opcode==0x26?found:!found;
+        if(variable)*variable=float(result);
+        else *bit=result;
+        return;
     }
     const auto left = read_operand(expression.left, state);
     const auto right = read_operand(expression.right, state);
@@ -252,6 +333,21 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         break;
     case 0x0e: if (*right == 0) return; result = *left; break;
     case 0x0f: if (*right != 0) return; result = *left; break;
+    case 0x1b: {
+        // FUN_004a18a0 returns R/G/B (0/1/2), not alpha. The dispatcher
+        // queries the current entity; A is a color index, not an entity slot.
+        if (!state.palette) return;
+        result = 0.0f;
+        if (state.palette->number != 0) {
+            const auto index = script_integer(*left);
+            const auto channel = script_integer(*right);
+            if (!index || !channel) return;
+            const auto& colors = state.palette->colors;
+            if (*index >= 0 && std::size_t(*index) < colors.size() / 4 && *channel >= 0 && *channel < 3)
+                result = float(colors[std::size_t(*index) * 4 + 2 - *channel]);
+        }
+        break;
+    }
     case 0x1c: case 0x1d: case 0x1e: {
         const auto a = script_integer(*left);
         const auto b = script_integer(*right);
@@ -299,7 +395,12 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
     case 0x23: result = *left == *right ? 1.0f : 0.0f; break;
     case 0x24: result = *left != *right ? 1.0f : 0.0f; break;
     case 0x25: result = *left < *right ? 1.0f : 0.0f; break;
-    default: return;
+    default: {
+        const auto digit = digit_operation(expression.opcode, *left, *right);
+        if (!digit) return;
+        result = *digit;
+        break;
+    }
     }
     if (variable) *variable = result;
     else *bit = result != 0;
@@ -312,10 +413,17 @@ void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScrip
     // separate condition evaluator and are ignored by FUN_0048c260.
     for (const auto& expression : expressions) {
         if (expression.comparison) continue;
-        if (expression.opcode == 8 && expression.left.flags == 1 && expression.destination.flags == 1 &&
-            expression.left.value < defaults.variables.size() && expression.destination.value < state.variables.size() &&
-            defaults.variables[expression.left.value] && state.variables[expression.destination.value]) {
-            state.variables[expression.destination.value] = defaults.variables[expression.left.value];
+        if (expression.opcode == 8 && expression.left.flags == 1 &&
+            expression.left.value < defaults.variables.size() && defaults.variables[expression.left.value]) {
+            // FUN_0048c0d0 reads the source slot's default; FUN_0048c150
+            // then writes through the ordinary destination resolver.
+            auto assignment = expression;
+            assignment.opcode = 1;
+            assignment.left = {0, 0};
+            const float value = *defaults.variables[expression.left.value];
+            std::memcpy(&assignment.left.value, &value, sizeof(value));
+            assignment.right = {0, 0};
+            apply_foit_assignment(assignment, state);
         } else {
             apply_foit_assignment(expression, state);
         }
