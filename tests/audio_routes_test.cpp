@@ -1,4 +1,5 @@
 #include "audio_routes.hpp"
+#include <cstring>
 #include "audio_playback.hpp"
 #include "story_scene.hpp"
 #include <iostream>
