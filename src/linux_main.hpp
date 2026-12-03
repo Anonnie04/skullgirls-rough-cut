@@ -2,16 +2,24 @@
 #ifndef SKULLGIRLS_NO_MAIN
 int main(int argc,char** argv) {
     try {
-        bool smoke=false, audio_smoke=false, no_audio=false;
-        std::filesystem::path requested;
+        bool smoke=false, audio_smoke=false, no_audio=false, validate_data=false;
+        std::filesystem::path requested, preferences;
         for(int i=1;i<argc;++i) {
             if(std::string_view(argv[i])=="--smoke-test") smoke=true;
             else if(std::string_view(argv[i])=="--audio-smoke-test") audio_smoke=true;
             else if(std::string_view(argv[i])=="--no-audio") no_audio=true;
+            else if(std::string_view(argv[i])=="--validate-data") validate_data=true;
+            else if(std::string_view(argv[i])=="--preferences-file") {
+                if(++i>=argc) throw std::runtime_error("--preferences-file requires an absolute file path");
+                preferences=argv[i];
+                if(!preferences.is_absolute()) throw std::runtime_error("--preferences-file requires an absolute file path");
+            }
+            else if(std::string_view(argv[i]).substr(0,2)=="--") throw std::runtime_error("Unknown option: "+std::string(argv[i]));
             else if(requested.empty()) requested=argv[i];
-            else throw std::runtime_error("Usage: skullgirls-main-menu [game data folder] [--smoke-test] [--audio-smoke-test] [--no-audio]");
+            else throw std::runtime_error("Usage: skullgirls-main-menu [game data folder] [--validate-data] [--preferences-file path] [--smoke-test] [--audio-smoke-test] [--no-audio]");
         }
         const auto data=skullgirls::resolve_runtime_data(std::filesystem::read_symlink("/proc/self/exe"),requested);
+        if(validate_data) { std::printf("Game data validated: %s\n",data.c_str()); return 0; }
         if (audio_smoke) { skullgirls::run_audio_smoke_test(data); return 0; }
         if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER)!=0) throw std::runtime_error(SDL_GetError());
         struct SdlRuntime { ~SdlRuntime(){ SDL_Quit(); } } sdl;
@@ -30,7 +38,7 @@ int main(int argc,char** argv) {
         std::fprintf(stderr,"Linux backend: SDL %d.%d.%d, OpenGL %s\n",SDL_MAJOR_VERSION,SDL_MINOR_VERSION,SDL_PATCHLEVEL,glGetString(GL_VERSION));
         auto menu=std::make_unique<Menu>();
         menu_instance=menu.get();
-        menu->load(data);
+        menu->load(data,preferences);
         if (!no_audio) menu->initialize_audio();
         std::fprintf(stderr,"Loaded game archives from %s\n",data.c_str());
         LinuxDib canvas{1280,720,std::vector<unsigned>(1280*720)};

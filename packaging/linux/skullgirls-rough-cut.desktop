@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Skullgirls Rough Cut
+Comment=Unofficial Skullgirls reconstruction using your installed original game data
+Exec=skullgirls-main-menu
+Icon=skullgirls-rough-cut
+Categories=Game;
+Terminal=false

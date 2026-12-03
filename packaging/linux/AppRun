@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+appdir=${APPDIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)}
+config=${XDG_CONFIG_HOME:-${HOME:?HOME is required}/.config}/skullgirls-rough-cut
+selection="$config/game-data.path"
+binary="$appdir/usr/bin/skullgirls-main-menu"
+setup=0 validate=0 game=''
+forward=()
+
+gui() { [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]]; }
+fail() {
+    printf 'Skullgirls Rough Cut: %s\n' "$*" >&2
+    if gui && command -v zenity >/dev/null; then
+        zenity --error --title='Skullgirls Rough Cut' --text="$*" 2>/dev/null || true
+    elif gui && command -v kdialog >/dev/null; then
+        kdialog --error "$*" --title 'Skullgirls Rough Cut' 2>/dev/null || true
+    fi
+    exit 1
+}
+usage() {
+    cat <<'HELP'
+Skullgirls Rough Cut AppImage
+Open this AppImage to play using your original installed Skullgirls game data.
+
+  --setup                    Choose a game folder and save it without playing
+  --game-data /absolute/path Select the original game, data01 or data02 folder
+  --validate-data            Check the selected game folder without opening a window
+  --no-audio                Disable audio
+  --smoke-test              Render the game's Linux smoke-test screenshots
+  --audio-smoke-test        Run the audio diagnostic
+  --version                 Display the preview version
+  --help                    Display this help
+
+Steam's normal and Flatpak installation folders are detected on first launch.
+Custom Steam libraries can be selected with Zenity/KDialog or --game-data.
+The original game must remain installed. No original assets are included.
+HELP
+}
+while (($#)); do
+    case $1 in
+        --help|-h) usage; exit 0 ;;
+        --version) cat "$appdir/usr/share/skullgirls-rough-cut/VERSION"; exit 0 ;;
+        --setup) setup=1 ;;
+        --validate-data) validate=1; forward+=("$1") ;;
+        --game-data)
+            (($# >= 2)) || fail '--game-data requires a folder.'
+            [[ -z $game ]] || fail 'Select only one game folder.'
+            game=$2; shift ;;
+        --no-audio|--smoke-test|--audio-smoke-test) forward+=("$1") ;;
+        --*) fail "Unknown option: $1. Use --help for available options." ;;
+        *) [[ -z $game ]] || fail 'Select only one game folder.'; game=$1 ;;
+    esac
+    shift
+done
+[[ $appdir == /* && $config == /* ]] || fail 'Application and configuration folders must be absolute paths.'
+((setup == 0 || validate == 0)) || fail '--setup and --validate-data are separate actions.'
+
+archives=(core.gfs ui.gfs ui-win.gfs sprites.gfs characters-foits.gfs characters-art.gfs
+          stages.gfs stages-textures.gfs stages-textures2d.gfs)
+valid_data() {
+    local archive
+    [[ -d $1 ]] || return 1
+    for archive in "${archives[@]}"; do [[ -f $1/$archive ]] || return 1; done
+}
+resolve_data() {
+    local candidate
+    [[ $1 == /* && $1 != *$'\n'* && $1 != *$'\r'* ]] || return 1
+    for candidate in "$1/data02" "$1/data01" "$1"; do
+        if valid_data "$candidate"; then (cd -- "$candidate" && pwd -P); return; fi
+    done
+    return 1
+}
+choose_game() {
+    if gui && command -v zenity >/dev/null; then
+        zenity --file-selection --directory --title='Choose your original Skullgirls game folder' --filename="$HOME/"
+    elif gui && command -v kdialog >/dev/null; then
+        kdialog --getexistingdirectory "$HOME" --title 'Choose your original Skullgirls game folder'
+    elif [[ -t 0 ]]; then
+        printf 'Original Skullgirls game folder (absolute path): ' >&2
+        IFS= read -r game
+        printf '%s\n' "$game"
+    else
+        fail 'Choose your original game folder with --setup --game-data /path/to/Skullgirls. A graphical folder picker needs Zenity or KDialog.'
+    fi
+}
+
+if [[ -n $game ]]; then
+    game=$(resolve_data "$game") || fail 'The selected folder is incomplete. Choose the original Skullgirls game folder, data01 or data02, containing the required GFS archives.'
+elif ((setup)); then
+    game=$(choose_game) || exit 1
+    game=$(resolve_data "$game") || fail 'The selected folder does not contain the required Skullgirls archives.'
+elif [[ -f $selection ]]; then
+    IFS= read -r game < "$selection" || fail 'The saved game-folder selection is invalid. Run this AppImage with --setup.'
+    game=$(resolve_data "$game") || fail 'The saved game folder is missing or incomplete. Run this AppImage with --setup to choose it again.'
+else
+    for root in "$HOME/.local/share/Steam" "$HOME/.steam/steam" "$HOME/.steam/root" \
+                "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
+        game=$(resolve_data "$root/steamapps/common/Skullgirls") || game=''
+        [[ -z $game ]] || break
+    done
+    if [[ -z $game ]]; then
+        ((validate == 0)) || fail 'Game data was not found. Pass --game-data /path/to/Skullgirls.'
+        game=$(choose_game) || exit 1
+        game=$(resolve_data "$game") || fail 'The selected folder does not contain the required Skullgirls archives.'
+    fi
+fi
+
+if ((validate == 0)); then
+    umask 077
+    mkdir -p -- "$config"
+    temporary=$(mktemp "$config/.game-data.XXXXXX")
+    trap 'rm -f -- "$temporary"' EXIT
+    printf '%s\n' "$game" > "$temporary"
+    mv -f -- "$temporary" "$selection"
+    trap - EXIT
+fi
+if ((setup)); then
+    printf 'Game folder saved. Open this AppImage to play.\n'
+    exit 0
+fi
+[[ -x $binary ]] || fail 'The AppImage is incomplete: the game executable is missing.'
+# Keep host folder-picker programs outside our bundled library environment.
+export LD_LIBRARY_PATH="$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$binary" "$game" --preferences-file "$config/rough-cut-audio.ini" "${forward[@]}"

@@ -1,0 +1,58 @@
+name: Linux AppImage
+on:
+  push:
+    branches: [codex/linux-appimage]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version
+        required: true
+        default: 0.1.0-preview.2
+permissions:
+  contents: read
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    env:
+      RELEASE_VERSION: ${{ inputs.version || '0.1.0-preview.2' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config libsdl2-dev libcairo2-dev libgl1-mesa-dev libfaudio0 desktop-file-utils patchelf curl shellcheck
+      - name: Check launcher and packaging scripts
+        run: |
+          bash -n packaging/linux/AppRun scripts/package-linux.sh
+          shellcheck packaging/linux/AppRun scripts/package-linux.sh
+          python3 tests/linux_apprun_test.py
+      - name: Configure Linux Release
+        run: cmake -S . -B build-release-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-release-linux --parallel 2
+      - name: Test without proprietary game assets
+        run: ctest --test-dir build-release-linux --output-on-failure --parallel 2
+      - name: Package AppImage
+        run: bash scripts/package-linux.sh "$RELEASE_VERSION"
+      - name: Validate packaged launch without FUSE or game assets
+        run: |
+          image="$PWD/build-release-linux-packages/Skullgirls-Rough-Cut-$RELEASE_VERSION-linux-x86_64.AppImage"
+          mkdir build-appimage-check
+          cd build-appimage-check
+          "$image" --appimage-extract >/dev/null
+          ./squashfs-root/AppRun --help
+          ./squashfs-root/AppRun --version
+          mkdir -p 'Original Game/data01'
+          for file in core.gfs ui.gfs ui-win.gfs sprites.gfs characters-foits.gfs characters-art.gfs stages.gfs stages-textures.gfs stages-textures2d.gfs; do
+            touch "Original Game/data01/$file"
+          done
+          ./squashfs-root/AppRun --validate-data --game-data "$PWD/Original Game"
+          if ./squashfs-root/AppRun --validate-data --game-data "$PWD/missing"; then exit 1; fi
+          LD_LIBRARY_PATH="$PWD/squashfs-root/usr/lib" python3 -c 'import ctypes; audio=ctypes.CDLL("libFAudio.so.0"); assert audio.FAudioCreate and audio.FAudio_CreateMasteringVoice'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: |
+            build-release-linux-packages/*.AppImage
+            build-release-linux-packages/SHA256SUMS.txt
+          if-no-files-found: error
