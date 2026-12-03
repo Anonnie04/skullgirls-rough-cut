@@ -22,6 +22,7 @@
 
 using BYTE = unsigned char;
 using UINT = unsigned;
+using INT = int;
 using WPARAM = unsigned;
 using LPARAM = std::intptr_t;
 using LRESULT = std::intptr_t;
@@ -87,8 +88,8 @@ constexpr int PixelFormat32bppPARGB=0, PixelFormat32bppARGB=1;
 
 namespace Gdiplus {
 constexpr int Ok=0, UnitPixel=0, WrapModeTileFlipXY=0, FontStyleRegular=0;
-constexpr int InterpolationModeBilinear=0, PixelOffsetModeHalf=0, SmoothingModeAntiAlias=0;
-constexpr int CombineModeIntersect=0, ImageLockModeWrite=0, CompositingModeSourceCopy=1;
+constexpr int InterpolationModeBilinear=0, InterpolationModeNearestNeighbor=1, PixelOffsetModeHalf=0, SmoothingModeAntiAlias=0;
+constexpr int CombineModeIntersect=0, ImageLockModeWrite=0, CompositingModeSourceCopy=1, CompositingModeSourceOver=0;
 // Cairo requires no process-wide graphics startup; retained for shared tests.
 struct GdiplusStartupInput {};
 inline int GdiplusStartup(ULONG_PTR* token,GdiplusStartupInput*,void*) { *token=1; return Ok; }
@@ -110,7 +111,11 @@ struct RectF {
     RectF(float x=0,float y=0,float w=0,float h=0):X(x),Y(y),Width(w),Height(h){}
     void Offset(float x,float y) { X+=x; Y+=y; }
 };
-struct Rect { int X,Y,Width,Height; Rect(int x,int y,int w,int h):X(x),Y(y),Width(w),Height(h){} };
+struct Rect {
+    int X,Y,Width,Height;
+    Rect(int x,int y,int w,int h):X(x),Y(y),Width(w),Height(h){}
+    operator RectF() const { return {float(X),float(Y),float(Width),float(Height)}; }
+};
 struct PointF { float X=0,Y=0; };
 struct ColorMatrix { float m[5][5]{}; };
 struct ImageAttributes {
@@ -169,7 +174,9 @@ struct Font { float size; Font(const wchar_t*,float s,int,int):size(s){} };
 class Graphics {
     std::unique_ptr<Bitmap> view;
     cairo_t* context;
-    int composition=0, depth=0;
+    int composition=CompositingModeSourceOver, interpolation=InterpolationModeBilinear, pixel_offset=PixelOffsetModeHalf;
+    struct State { int composition, interpolation, pixel_offset; };
+    std::vector<State> states;
     void source(Color c) { cairo_set_source_rgba(context,c.GetR()/255.,c.GetG()/255.,c.GetB()/255.,(c.value>>24)/255.); }
     void rectangle(RectF r) { cairo_rectangle(context,r.X,r.Y,r.Width,r.Height); }
     void ellipse(RectF r) {
@@ -182,13 +189,25 @@ public:
         dc->bitmap->width*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(dc->bitmap->pixels.data()))),
         context(cairo_create(view->surface)){}
     ~Graphics() { cairo_surface_flush(cairo_get_target(context)); cairo_destroy(context); }
-    int Save() { cairo_save(context); return ++depth; }
-    void Restore(int state) { while(depth>=state && depth>0) { cairo_restore(context); --depth; } }
+    int Save() {
+        cairo_save(context);
+        states.push_back({composition,interpolation,pixel_offset});
+        return int(states.size());
+    }
+    void Restore(int state) {
+        if(state<1)return;
+        while(int(states.size())>=state) {
+            const auto previous=states.back(); states.pop_back(); cairo_restore(context);
+            composition=previous.composition; interpolation=previous.interpolation; pixel_offset=previous.pixel_offset;
+        }
+    }
     void TranslateTransform(float x,float y) { cairo_translate(context,x,y); }
     void ScaleTransform(float x,float y) { cairo_scale(context,x,y); }
     void RotateTransform(float degrees) { cairo_rotate(context,degrees*3.141592653589793/180); }
-    void SetInterpolationMode(int) {}
-    void SetPixelOffsetMode(int) {}
+    void SetInterpolationMode(int mode) { interpolation=mode; }
+    int GetInterpolationMode() const { return interpolation; }
+    void SetPixelOffsetMode(int mode) { pixel_offset=mode; }
+    int GetPixelOffsetMode() const { return pixel_offset; }
     void SetSmoothingMode(int) {}
     void SetClip(RectF r,int=0) { rectangle(r); cairo_clip(context); }
     int GetCompositingMode() const { return composition; }
@@ -222,13 +241,13 @@ public:
         cairo_save(context); rectangle(bounds); cairo_clip(context);
         cairo_translate(context,bounds.X,bounds.Y); cairo_scale(context,bounds.Width/sw,bounds.Height/sh);
         cairo_set_source_surface(context,surface,-sx,-sy);
-        cairo_pattern_set_filter(cairo_get_source(context),CAIRO_FILTER_BILINEAR);
+        cairo_pattern_set_filter(cairo_get_source(context),interpolation==InterpolationModeNearestNeighbor?CAIRO_FILTER_NEAREST:CAIRO_FILTER_BILINEAR);
         cairo_paint_with_alpha(context,opacity); cairo_restore(context); return Ok;
     }
     int DrawImage(Bitmap* b,RectF r) { return DrawImage(b,r,0,0,b->width,b->height,UnitPixel); }
     int DrawImage(Bitmap* b,float x,float y,float w,float h) { return DrawImage(b,RectF{x,y,w,h}); }
-    void FillRectangle(SolidBrush* b,RectF r) { source(b->color); rectangle(r); cairo_fill(context); }
-    void FillRectangle(SolidBrush* b,float x,float y,float w,float h) { FillRectangle(b,{x,y,w,h}); }
+    void FillRectangle(const SolidBrush* b,RectF r) { source(b->color); rectangle(r); cairo_fill(context); }
+    void FillRectangle(const SolidBrush* b,float x,float y,float w,float h) { FillRectangle(b,{x,y,w,h}); }
     void DrawRectangle(Pen* p,RectF r) { source(p->color); cairo_set_line_width(context,p->width); rectangle(r); cairo_stroke(context); }
     void DrawRectangle(Pen* p,float x,float y,float w,float h) { DrawRectangle(p,{x,y,w,h}); }
     void FillEllipse(SolidBrush* b,RectF r) { source(b->color); ellipse(r); cairo_fill(context); }

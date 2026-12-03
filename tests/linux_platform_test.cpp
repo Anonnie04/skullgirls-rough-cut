@@ -1,0 +1,62 @@
+#include "linux_platform.hpp"
+#include <iostream>
+
+namespace {
+void check(bool result, const char* message) { if (!result) throw std::runtime_error(message); }
+Gdiplus::Color pixel(Gdiplus::Bitmap& image, int x, int y) {
+    Gdiplus::Color result; check(image.GetPixel(x,y,&result)==Gdiplus::Ok,"Read Cairo pixel"); return result;
+}
+}
+
+int main() {
+    using namespace Gdiplus;
+    try {
+        Bitmap image(8,4,PixelFormat32bppPARGB);
+        Graphics draw(&image);
+        draw.Clear(Color(0xff001122));
+        const auto saved=draw.Save();
+        const Rect region(2,1,3,2);
+        draw.SetClip(region);
+        draw.SetCompositingMode(CompositingModeSourceCopy);
+        const SolidBrush clear(Color::Transparent);
+        draw.FillRectangle(&clear,region);
+        check(pixel(image,2,1).GetAlpha()==0 && pixel(image,4,2).GetAlpha()==0,
+              "Clipped HUD clearing removes prior transparent pixels");
+        check(pixel(image,1,1).value==0xff001122 && pixel(image,5,1).value==0xff001122,
+              "Partial HUD redraw preserves pixels outside the integer clip");
+        draw.SetInterpolationMode(InterpolationModeNearestNeighbor);
+        draw.SetPixelOffsetMode(7);
+        const auto nested=draw.Save();
+        draw.SetInterpolationMode(InterpolationModeBilinear);
+        draw.SetCompositingMode(CompositingModeSourceOver);
+        draw.Restore(nested);
+        check(draw.GetInterpolationMode()==InterpolationModeNearestNeighbor && draw.GetPixelOffsetMode()==7 &&
+              draw.GetCompositingMode()==CompositingModeSourceCopy,"Nested graphics state restores drawing modes");
+        draw.Restore(saved);
+        check(draw.GetInterpolationMode()==InterpolationModeBilinear && draw.GetPixelOffsetMode()==PixelOffsetModeHalf &&
+              draw.GetCompositingMode()==CompositingModeSourceOver,"Outer graphics state restores modes");
+        const SolidBrush red(Color(128,255,0,0));
+        draw.FillRectangle(&red,Rect(0,0,1,1));
+        const auto blended=pixel(image,0,0);
+        check(blended.GetAlpha()==255 && blended.GetR()>=127 && blended.GetB()>0 && blended.GetB()<34,
+              "Restore returns Cairo to source-over compositing and removes the clip");
+
+        Bitmap source(2,1,PixelFormat32bppPARGB);
+        const std::uint32_t colors[]={0xffff0000,0xff0000ff};
+        std::memcpy(source.bytes,colors,sizeof(colors));
+        Bitmap scaled(4,1,PixelFormat32bppPARGB);
+        Graphics resize(&scaled);
+        resize.SetInterpolationMode(InterpolationModeNearestNeighbor);
+        resize.DrawImage(&source,RectF(0,0,4,1));
+        check(pixel(scaled,0,0).value==colors[0] && pixel(scaled,1,0).value==colors[0] &&
+              pixel(scaled,2,0).value==colors[1] && pixel(scaled,3,0).value==colors[1],
+              "Nearest-neighbor copying preserves rasterized HUD colors");
+        resize.SetInterpolationMode(InterpolationModeBilinear);
+        resize.Clear(Color::Transparent);
+        resize.DrawImage(&source,RectF(0,0,4,1));
+        check(pixel(scaled,1,0).GetR()>0 && pixel(scaled,1,0).GetB()>0,
+              "Bilinear scaling remains available for source sprite rendering");
+        std::cout<<"Linux HUD clipping, compositing, scaling and state restoration passed\n";
+        return 0;
+    } catch(const std::exception& error) { std::cerr<<error.what()<<'\n'; return 1; }
+}
