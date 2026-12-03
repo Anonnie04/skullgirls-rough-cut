@@ -78,6 +78,18 @@ Ubuntu build environment, alongside GGPO, FAudio-header and runtime notices.
 
 ## Validation boundaries
 
+The first successful package was built in [Linux AppImage run 3](https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/47109810630)
+from commit `0e4acf51d21df6c90d969a8c9aa3aabcedef58c0`. All 10 Linux CTest
+cases and all 10 launcher tests passed, followed by AppImage extraction,
+headless data-folder validation and loading the bundled FAudio library.
+The downloaded AppImage's SHA-256 was verified against its packaged checksum:
+`e159f1426f6848479a277d7419fa364da78da8c7840cb0db48b887b149a2a86c`.
+
+The Linux drawing adapter also supports the current HUD's integer clipping,
+const brushes, source-over compositing and interpolation state. Its headless
+`linux-platform-test` verifies partial transparent clears, nearest/bilinear
+scaling and nested state restoration using synthetic Cairo surfaces.
+
 The launcher tests exercise Steam/Flatpak discovery, `data01`-only installs,
 `data02` preference, saved configuration, spaces/Unicode/shell-special characters,
 invalid paths, GUI selection/cancellation and headless validation. The packaged
