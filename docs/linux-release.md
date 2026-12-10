@@ -13,8 +13,8 @@ Download the Linux `.AppImage` from the [GitHub Releases page](https://github.co
 then make it executable and launch it:
 
 ```bash
-chmod +x Skullgirls-Rough-Cut-0.1.0-preview.3-linux-x86_64.AppImage
-./Skullgirls-Rough-Cut-0.1.0-preview.3-linux-x86_64.AppImage
+chmod +x Skullgirls-Rough-Cut-0.1.0-preview.4-linux-x86_64.AppImage
+./Skullgirls-Rough-Cut-0.1.0-preview.4-linux-x86_64.AppImage
 ```
 
 The release also includes `SHA256SUMS.txt` covering the Windows installer and
@@ -27,7 +27,7 @@ custom Steam library it offers a folder picker when Zenity or KDialog is
 available. It also supports terminal setup:
 
 ```bash
-./Skullgirls-Rough-Cut-0.1.0-preview.3-linux-x86_64.AppImage \
+./Skullgirls-Rough-Cut-0.1.0-preview.4-linux-x86_64.AppImage \
   --setup --game-data '/path/to/steamapps/common/Skullgirls'
 ```
 
@@ -51,7 +51,7 @@ can be removed separately from the user's configuration directory.
 ## Building
 
 Run **Linux AppImage** manually in GitHub Actions with a version such as
-`0.1.0-preview.3`. It builds from that commit, runs all asset-independent CTest
+`0.1.0-preview.4`. It builds from that commit, runs all asset-independent CTest
 cases and launcher tests, packages the executable, checks the extracted package
 without FUSE using synthetic archive paths, and uploads the AppImage together
 with `SHA256SUMS.txt`. The `codex/linux-appimage` branch also triggers this
@@ -66,7 +66,7 @@ cmake -S . -B build-release-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TE
 cmake --build build-release-linux --parallel 2
 ctest --test-dir build-release-linux --output-on-failure --parallel 2
 python3 tests/linux_apprun_test.py
-bash scripts/package-linux.sh 0.1.0-preview.3
+bash scripts/package-linux.sh 0.1.0-preview.4
 ```
 
 The optional second/third packaging arguments select the build/output

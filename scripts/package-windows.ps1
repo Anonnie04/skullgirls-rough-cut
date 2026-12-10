@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '0.1.0-preview.3',
+    [string]$Version = '0.1.0-preview.4',
     [string]$BuildDirectory = (Join-Path $PSScriptRoot '../build-release'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../build-release-packages'),
     [string]$InnoCompiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'

@@ -116,7 +116,11 @@ struct Rect {
     Rect(int x,int y,int w,int h):X(x),Y(y),Width(w),Height(h){}
     operator RectF() const { return {float(X),float(Y),float(Width),float(Height)}; }
 };
-struct PointF { float X=0,Y=0; };
+struct PointF {
+    float X=0,Y=0;
+    PointF()=default;
+    PointF(float x,float y):X(x),Y(y){}
+};
 struct ColorMatrix { float m[5][5]{}; };
 struct ImageAttributes {
     ColorMatrix matrix{}; bool colored=false;

@@ -7,14 +7,14 @@ on:
       version:
         description: Preview version
         required: true
-        default: 0.1.0-preview.3
+        default: 0.1.0-preview.4
 permissions:
   contents: read
 jobs:
   appimage:
     runs-on: ubuntu-22.04
     env:
-      RELEASE_VERSION: ${{ inputs.version || '0.1.0-preview.3' }}
+      RELEASE_VERSION: ${{ inputs.version || '0.1.0-preview.4' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
