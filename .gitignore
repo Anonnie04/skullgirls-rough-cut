@@ -10,3 +10,6 @@
 *.pam
 *.exe
 *.dll
+
+__pycache__/
+*.py[cod]

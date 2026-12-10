@@ -44,17 +44,6 @@ struct UmbrellaPlayback : CerebellaPlayback {
         state.variables[0xa6]=1.0f;
         state.variables[0x1b]=1.0f;throw_damage_slot=0x73;defer_throw_damage=true;
     }
-    float meter_remainder=0.0f;
-    void sample(unsigned direction,unsigned pressed,unsigned buttons,bool grounded,unsigned meter) {
-        CerebellaPlayback::sample(direction,pressed,buttons,grounded,meter);
-        const float exact=std::clamp(float(meter)*100.0f+meter_remainder,0.0f,500.0f);
-        state.variables[0x42]=state.team_variables[0x42]=exact;
-    }
-    void publish_meter(unsigned& meter) {
-        const float exact=std::clamp(state.team_variables[0x42].value_or(float(meter)*100.0f),0.0f,500.0f);
-        meter=unsigned(exact/100.0f);meter_remainder=exact-float(meter)*100.0f;
-        state.variables[0x42]=exact;
-    }
     void start(unsigned target) {
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         const bool carry=(move==209&&target==210)||(move==210&&target==210)||(move==141&&target==142)||(move==142&&target==143)||
@@ -62,7 +51,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
             (move==173&&target==173)||(move==218&&target==219)||(move==219&&target==219)||
             (move==513&&target==514);
         CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;
-        state.variables[0x36]=gravity;state.variables[0xa4]=state.variables[0xa5]=1.0f;
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
     }
 
@@ -90,7 +79,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
         }
         for(auto* item:{&e.left,&e.right,&e.destination}) {
             if(item==&e.destination&&!e.comparison)continue;
-            if(item->flags==0x41&&captured_target&&item->value<target_state.variables.size())
+            if(e.comparison&&item->flags==0x41&&captured_target&&item->value<target_state.variables.size())
                 if(const auto number=target_state.variables[item->value]) {
                     item->flags=0;std::memcpy(&item->value,&*number,sizeof(float));
                 }
@@ -124,7 +113,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
         // The native damage trigger consumes the completed record, including
         // conditional damage variants, rather than a partially bound expression.
         if(captured_target&&value(0x73)!=0&&value(0x74)>0) {
-            throw_damage+=unsigned(value(0x74));state.variables[0x73]=0.0f;
+            queue_capture_damage(unsigned(value(0x74)));state.variables[0x73]=0.0f;
         }
     }
     void load_frame(const FoitAnimationFrame& frame) {
@@ -148,6 +137,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
             present(variant);
         }
         flush_capture_damage();
+        record_duration=ticks;
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -177,6 +167,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);

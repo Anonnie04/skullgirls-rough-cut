@@ -1,0 +1,204 @@
+#ifndef _WIN32
+#define SKULLGIRLS_NO_MAIN
+#endif
+#include "../src/main_menu.cpp"
+#include <iostream>
+
+namespace {
+void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
+bool close_value(float a,float b){return std::abs(a-b)<0.002f;}
+int character(std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());}
+void setup(Menu& m) {
+    m.load_movement_frames();m.load_robofortune();m.begin_local_versus();
+    m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    for(const auto* name:{"filia","robofortune"})m.palettes[character(name)].push_back({0,skullgirls::CharacterAssets(m.game_data,name).read_default_palette()});
+    m.practice_width=1700;m.practice_height=2000;m.practice_floor=64;m.practice_starts={400,1250};
+    skullgirls::SpriteArchive ui(m.game_data/"ui-win.gfs");
+    m.combat_scene=skullgirls::read_combat_scene(ui.read("ui/Win/InGame.gbs"));
+    for(unsigned i=0;i<2;++i)m.hud_atlas[i].load(ui.read("ui/Win/Textures/TA_1001_"+std::to_string(i+1)+".dds"));
+    m.reset_practice();m.practice_presentation={};
+    m.prepare_hud_portraits();
+}
+void border_layers(Menu& m) {
+    static const skullgirls::CombatScene::Animation still;
+    check(!m.combat_scene.find("P1_Background")->flip_x&&m.combat_scene.find("P2_Background")->flip_x,
+        "Original HUD frame keeps its independently authored P2 texture mirror");
+    for(unsigned frame:{0u,7u,14u,21u,28u,35u,42u}) {
+        Gdiplus::Bitmap actual(1280,180,PixelFormat32bppPARGB),reference(1280,180,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&actual);dc.Clear(Gdiplus::Color(255,45,45,45));
+            for(unsigned side=0;side<2;++side){m.practice_players[side].set_meter(500);m.combat_presentation.meters[side].frame=frame;}
+            m.paint_practice_hud(dc);}
+        {Gdiplus::Graphics dc(&reference);dc.Clear(Gdiplus::Color(255,45,45,45));dc.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            for(unsigned side=0;side<2;++side) {
+                const auto saved=dc.Save();dc.TranslateTransform(side?723.0f:-5.0f,0);
+                const auto prefix="P"+std::to_string(side+1);
+                // InGame.gbs child order: metal Background, full glow, then
+                // PortraitBg. The metal's alpha blends over the meter arc.
+                m.draw_combat_node(dc,*m.combat_scene.find(prefix+"_SuperBar_0"),still,0,side);
+                m.draw_combat_node(dc,*m.combat_scene.find(prefix+"_SuperBar_5"),m.combat_scene.animations.at(prefix+"_SuperMeter_FullGlow"),float(frame),side);
+                m.draw_combat_node(dc,*m.combat_scene.find(prefix+"_Background"),still,0,side);
+                m.draw_combat_node(dc,*m.combat_scene.find(prefix+"_SuperBallFull"),m.combat_scene.animations.at(prefix+"_SuperMeter_FullGlow"),float(frame),side);
+                m.draw_combat_node(dc,*m.combat_scene.find(prefix+"_PortraitBg"),still,0,side);
+                dc.Restore(saved);
+            }
+        }
+        for(const auto point:{std::pair{10,54},std::pair{1274,96}}) {
+            Gdiplus::Color a,b;actual.GetPixel(point.first,point.second,&a);reference.GetPixel(point.first,point.second,&b);
+            if(std::abs(int(a.GetR())-int(b.GetR()))>3||std::abs(int(a.GetG())-int(b.GetG()))>3||std::abs(int(a.GetB())-int(b.GetB()))>3)
+                std::cerr<<"Border phase "<<frame<<" point "<<point.first<<','<<point.second<<" actual "<<std::hex<<a.GetValue()<<" native layers "<<b.GetValue()<<std::dec<<'\n';
+            check(std::abs(int(a.GetR())-int(b.GetR()))<=3&&std::abs(int(a.GetG())-int(b.GetG()))<=3&&std::abs(int(a.GetB())-int(b.GetB()))<=3,
+                "Full-meter color must remain underneath the original metallic portrait border");
+        }
+    }
+}
+void resources(Menu& m) {
+    const skullgirls::FoitHit* jab=nullptr;
+    for(const auto& frame:m.filia_move_table.animations[97])if(frame.hit){jab=&*frame.hit;break;}
+    check(jab&&jab->meter>0,"Read original hit descriptor meter field");
+    for(unsigned training=0;training<2;++training)for(unsigned side=0;side<2;++side) {
+        m.local_versus=training==0;
+        auto& attacker=m.practice_players[side];auto& victim=m.practice_players[1-side];
+        attacker.set_meter(125.25f);victim.set_meter(160.75f);
+        m.apply_contact_meter(side,*jab,false,jab->damage);
+        if(!close_value(attacker.exact_meter(),125.25f+jab->meter))std::cerr<<"side="<<side<<" gain="<<jab->meter<<" attacker="<<attacker.exact_meter()<<" victim="<<victim.exact_meter()<<"\n";
+        check(close_value(attacker.exact_meter(),125.25f+jab->meter),"Hit awards original attacker meter above one stock");
+        check(close_value(victim.exact_meter(),160.75f+jab->meter*0.25f),"Hit awards original defender meter");
+        attacker.set_meter(125.25f);victim.set_meter(160.75f);
+        m.apply_contact_meter(side,*jab,true,0);
+        check(close_value(attacker.exact_meter(),125.25f+jab->meter*0.75f),"Blocked hit awards original attacker meter");
+        check(close_value(victim.exact_meter(),160.75f+jab->meter*0.1875f),"Blocked hit awards original defender meter");
+        attacker.set_meter(499.9f);victim.set_meter(499.9f);m.apply_contact_meter(side,*jab,false,jab->damage);
+        check(attacker.exact_meter()==500&&victim.exact_meter()==500,"Combat meter clamps at five stocks");
+    }
+    m.local_versus=true;
+    auto& filia=m.practice_players[0];filia.set_meter(0);
+    auto opponent=skullgirls::CerebellaPlayback::defaults();opponent.variables[0x53]=1.0f;
+    filia.script_state.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
+    for(const auto& frame:m.filia_move_table.animations[97])filia.apply_meter_script(frame.script);
+    check(close_value(filia.exact_meter(),1.3888888f),"Filia preserves authored fractional whiff gain");
+    filia.set_meter(125.25f);
+    for(const auto& frame:m.filia_move_table.animations[97])filia.apply_meter_script(frame.script);
+    check(close_value(filia.exact_meter(),125.25f),"Original whiff gain stops at one stock");
+    auto& robo=m.practice_players[1];robo.set_meter(149.25f);
+    robo.scripted()->sample(8,0,0,true,robo.tension);
+    robo.scripted()->publish_meter(robo.tension);
+    check(close_value(robo.exact_meter(),149.25f),"Sampling retains fractional meter");
+    const auto snapshot=m.capture_practice_state();robo.set_meter(0);m.load_practice_state(snapshot);
+    check(close_value(m.practice_players[1].exact_meter(),149.25f),"Save state restores fractional meter");
+    m.fighters[0].push_back(character("robofortune"));m.locked_colors[0].push_back(0);
+    m.practice_teams[0].health[1].reset_life(15500);m.practice_players[0].set_meter(249.25f);
+    m.tag_practice_fighter(0,1,Menu::PracticeTag::Kind::regular);
+    check(close_value(m.practice_players[0].exact_meter(),249.25f),"Tag keeps the team's fractional meter");
+}
+void scene(Menu& m) {
+    for(unsigned side=0;side<2;++side) {
+        const auto p="P"+std::to_string(side+1);
+        const auto* arc=m.combat_scene.find(p+"_SuperBar_5");check(arc&&arc->arc&&arc->arc_segments==120,"Read original full-stock arc geometry");
+        const auto& animation=m.combat_scene.animations.at(p+"_SuperMeter_FullGlow");
+        check(animation.frames==43,"Native full-meter loop length");
+        const auto a=animation.sample(*arc,0),b=animation.sample(*arc,7);
+        check(a.color!=b.color,"Full-meter loop changes original RGB arc colors");
+        const auto* ball=m.combat_scene.find(p+"_SuperBallFull");
+        check(animation.sample(*ball,0).color!=animation.sample(*ball,35).color,"Original portrait glow retains color tracks");
+        const auto* partial=m.combat_scene.find(p+"_SuperBar_1");
+        const auto& fill=m.combat_scene.animations.at(p+"_SuperBar1_Anim");
+        check(close_value(fill.sample(*partial,0).arc_sweep,155)&&close_value(fill.sample(*partial,999).arc_sweep,0),"Original partial-stock seek timeline");
+    }
+    auto& meter=m.combat_presentation.meters[0];meter={};meter.advance(500);check(meter.frame==0,"Full meter starts at the first color key");
+    for(unsigned i=0;i<43;++i)meter.advance(500);check(meter.frame==0,"RGB effect loops after 43 frames");
+    meter.advance(499);check(!meter.full&&meter.frame==0,"Spending meter stops full glow");
+    Menu::PracticeLife life;life.life=10000;life.recoverable_life=12000;
+    life.advance_life(true);check(life.displayed_life==10000&&life.damage_trail==15500,"Life drops immediately while the red layer holds through hitstun");
+    life.advance_life();check(close_value(life.damage_trail,15422.5f),"Native red-layer decay advances by half a percent per tick");
+    for(unsigned i=0;i<100;++i)life.advance_life();check(life.damage_trail==12000,"Red layer retains recoverable life");
+    life.life=15500;life.advance_life();check(life.damage_trail==15500,"Healing restores both health layers");
+}
+void combat(Menu& m) {
+    m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
+    m.local_versus=true;m.training=Menu::TrainingView::practice;
+    for(bool reversed:{false,true}) {
+        m.reset_practice();m.practice_presentation={};
+        auto& attacker=m.practice_players[0];auto& victim=m.practice_players[1];
+        attacker.practice_x=reversed?600.0f:500.0f;victim.practice_x=reversed?500.0f:600.0f;
+        attacker.set_meter(125.25f);victim.set_meter(125.25f);
+        m.practice_key('A',true);m.practice_tick();m.practice_key('A',false);
+        for(unsigned i=0;i<45;++i)m.practice_tick();
+        check(m.hud_stats[0].hits>0,"Live versus jab connects in both facings");
+        check(attacker.exact_meter()>125.25f&&victim.exact_meter()>125.25f,"Live versus hit regenerates both teams' special points");
+    }
+    m.reset_practice();m.practice_presentation={};m.practice_players[0].set_meter(125.25f);
+    for(unsigned i=0;i<120;++i)m.practice_tick();
+    check(close_value(m.practice_players[0].exact_meter(),125.25f),"Versus uses native combat gain rather than idle regeneration");
+    m.practice_players[0].set_meter(500);m.practice_tick();const auto frame=m.combat_presentation.meters[0].frame;
+    m.practice_paused=true;m.practice_tick();check(m.combat_presentation.meters[0].frame==frame,"Pause stops the RGB animation");m.practice_paused=false;
+    const auto a=m.practice_hud_state();m.practice_tick();const auto b=m.practice_hud_state();
+    check(!(a==b),"Full-meter RGB phase invalidates the HUD cache even without a stock change");
+    skullgirls::SpriteArchive metadata(m.game_data/"characters-foits.gfs");
+    const auto lines=skullgirls::read_foit_palette_line_colors(metadata.read("characters/filia.foit"));
+    check(!lines.empty(),"Read original per-palette outline colors");
+    const auto double_lines=skullgirls::read_foit_palette_line_colors(metadata.read("characters/double.foit"));
+    const auto marie_lines=skullgirls::read_foit_palette_line_colors(metadata.read("characters/marie.foit"));
+    check(double_lines.at(28)==0xffb70000&&marie_lines.at(11)==0xff040922,"Original Double 29 and Marie 12 use colored portrait outlines");
+    for(const auto& item:{std::pair<const char*,float>{"P1 Win Pip Frame 1",462},{"P2 Win Pip Frame 1",742}})
+        check(m.combat_scene.find(item.first)->transform.x==item.second,"Win frames retain original root coordinates");
+}
+void timing_and_assists(Menu& m) {
+    const auto table=skullgirls::CharacterAssets(m.game_data,"cerebella").read_animations();
+    skullgirls::CerebellaPlayback actor;actor.start(228);unsigned stocks=2;
+    for(unsigned tick=0;tick<7;++tick) {
+        actor.sample(8,0,0,true,stocks);actor.animate(table);actor.publish_meter(stocks);
+        check(stocks==(tick<6?2u:1u),"Cerebella spends at the native seventh-tick super-flash record");
+    }
+    for(unsigned tick=0;tick<20;++tick){actor.sample(8,0,0,true,stocks);actor.animate(table);actor.publish_meter(stocks);}
+    check(stocks==1,"Super debit executes once");
+    m.local_versus=true;m.fighters[0]={character("filia"),character("filia")};m.locked_colors[0]={0,0};
+    m.reset_practice();m.practice_presentation={};m.practice_players[0].set_meter(0);
+    m.practice_key('A',true);m.practice_key('X',true);m.practice_tick();
+    m.practice_key('A',false);m.practice_key('X',false);
+    check(m.practice_teams[0].assist.has_value()&&m.practice_players[0].active_normal<0,"Team chord calls the reserve without a point attack");
+    bool acted=false;
+    for(unsigned tick=0;tick<180&&m.practice_teams[0].assist;++tick) {
+        m.practice_tick();acted|=m.practice_teams[0].assist&&m.practice_teams[0].assist->phase==Menu::PracticeAssist::Phase::acting;
+    }
+    check(acted&&m.practice_players[0].exact_meter()>0,"Assist scripts award meter to the active team's bank");
+}
+#ifdef _WIN32
+void preview(Menu& m,const std::filesystem::path& output) {
+    m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
+    m.reset_practice();m.practice_presentation={};m.prepare_hud_portraits();
+    std::filesystem::create_directories(output);CLSID png;CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}",&png);
+    for(unsigned frame:{0u,7u,14u,21u,28u,35u,42u}) {
+        for(unsigned side=0;side<2;++side){m.practice_players[side].set_meter(500);m.combat_presentation.meters[side].frame=frame;}
+        Gdiplus::Bitmap image(1280,180,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
+        check(image.Save((output/(L"full-meter-"+std::to_wstring(frame)+L".png")).c_str(),&png)==Gdiplus::Ok,"Render HUD color key");
+    }
+    for(unsigned side=0;side<2;++side)m.practice_players[side].set_meter(side?475:150);
+    Gdiplus::Bitmap image(1280,180,PixelFormat32bppPARGB);
+    {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
+    check(image.Save((output/L"partial-meter.png").c_str(),&png)==Gdiplus::Ok,"Render partial meter");
+    skullgirls::SpriteArchive sprites(m.game_data/"sprites.gfs");
+    for(const auto& item:{std::pair<const char*,unsigned>{"double",29},{"marie",12}}) {
+        m.palettes[character(item.first)].push_back({item.second,skullgirls::read_dds_palette(sprites.read("sprites/"+std::string(item.first)+"_"+std::to_string(item.second)+"p.dds"))});
+    }
+    m.fighters[0]={character("double")};m.fighters[1]={character("marie")};m.practice_players={};m.practice_teams={};
+    m.prepare_hud_portraits();
+    Gdiplus::Bitmap outlines(1280,180,PixelFormat32bppPARGB);
+    {Gdiplus::Graphics dc(&outlines);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
+    check(outlines.Save((output/L"colored-outlines.png").c_str(),&png)==Gdiplus::Ok,"Render selected palette outline colors");
+}
+#endif
+}
+int main(int argc,char** argv) {
+    Gdiplus::GdiplusStartupInput startup;ULONG_PTR graphics=0;Gdiplus::GdiplusStartup(&graphics,&startup,nullptr);int result=0;
+    try {
+        check(argc>=2,"Pass game data directory");auto storage=std::make_unique<Menu>();auto& m=*storage;m.game_data=argv[1];
+        setup(m);border_layers(m);resources(m);scene(m);combat(m);timing_and_assists(m);
+#ifdef _WIN32
+        if(argc>2)preview(m,argv[2]);
+#endif
+        std::cout<<"Training/Versus fractional meter, native hit/block gains, tags, snapshots, RGB and life layers passed\n";
+    }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}
+    Gdiplus::GdiplusShutdown(graphics);return result;
+}

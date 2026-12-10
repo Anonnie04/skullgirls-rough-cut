@@ -100,7 +100,8 @@ inline HudPaletteMap read_hud_palette_map(const SpriteBytes& foit)
 // the PCX color indices themselves would blend unrelated palette groups.
 inline std::vector<std::uint32_t> colorize_hud_portrait(
     const HudPortraitLayer& colors, const HudPortraitLayer& shade,
-    const HudPortraitLayer& lines, const SpriteBytes& palette, const HudPaletteMap& palette_map)
+    const HudPortraitLayer& lines, const SpriteBytes& palette, const HudPaletteMap& palette_map,
+    std::uint32_t line_color=0)
 {
     const auto size = std::size_t(colors.width) * colors.height;
     if (!size || colors.pixels.size() != size || shade.pixels.size() != size || lines.pixels.size() != size ||
@@ -116,8 +117,11 @@ inline std::vector<std::uint32_t> colorize_hud_portrait(
         if (!index && !ink) continue;
         // Group sizes vary by character, including reserved transparent bands.
         const unsigned row = std::min<std::size_t>(palette_map[index], palette.size() / 64 - 1);
-        const double intensity = std::clamp((shade.pixels[i] - 100.0) / 155.0, 0.0, 1.0);
-        const double position = intensity * 15;
+        // Otter_fp.fx: u = intensity * 7/8 + 0.5/8. The original
+        // palette render target is 16 x 256 (0057de..); texture sampling
+        // therefore addresses x = 14*intensity + 0.5, with clamp addressing.
+        const double intensity = (shade.pixels[i] - 100.0) / 155.0;
+        const double position = std::clamp(intensity * 14 + 0.5, 0.0, 15.0);
         const unsigned left = static_cast<unsigned>(position), right = std::min(left + 1, 15u);
         const double fraction = position - left;
         const auto sample = [&](unsigned channel) {
@@ -130,10 +134,9 @@ inline std::vector<std::uint32_t> colorize_hud_portrait(
         const double alpha = std::max((encoded_alpha - (encoded_alpha >= 128 ? 128 : 0)) * 2 / 255, ink);
         const auto byte = [](double v) { return std::uint32_t(std::lround(std::clamp(v, 0.0, 255.0))); };
         result[i] = byte(alpha * 255) << 24;
-        if (index) {
-            for (unsigned channel = 0; channel < 3; ++channel)
-                result[i] |= byte(sample(channel) * (1 - ink)) << (channel * 8);
-        }
+        for (unsigned channel = 0; channel < 3; ++channel)
+            result[i] |= byte((index?sample(channel):0) * (1 - ink)+
+                double((line_color>>(channel*8))&255)*ink) << (channel * 8);
     }
     return result;
 }

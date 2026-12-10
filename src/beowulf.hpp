@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cerebella.hpp"
+#include <limits>
 
 namespace skullgirls {
 
@@ -13,6 +14,7 @@ struct BeowulfPlayback : CerebellaPlayback {
     // full EX/regrab and Hype HUD/announcer presentation.
     FoitScriptState opponent;
     bool native_hit_pending=false;
+    unsigned cached_link=std::numeric_limits<unsigned>::max();
 
     BeowulfPlayback() {
         move=20;mirror_script_positions=true;
@@ -36,7 +38,7 @@ struct BeowulfPlayback : CerebellaPlayback {
         state.variables[0xa4]=1.0f;
         state.variables[0xa5]=1.0f;
         state.variables[0xa6]=1.0f;
-        state.variables[0x1b]=1.0f;throw_damage_slot=0x73;
+        state.variables[0x1b]=1.0f;throw_damage_slot=0x73;defer_throw_damage=true;
     }
     void start(unsigned target) {
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
@@ -45,7 +47,8 @@ struct BeowulfPlayback : CerebellaPlayback {
             (target==153&&(move==152||move==153))||(target==158&&(move==157||move==158))||
             (target==160&&(move==159||move==160))||(target==593&&(move==592||move==593));
         CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;
-        state.variables[0x36]=gravity;state.variables[0xa4]=state.variables[0xa5]=1.0f;
+        cached_link=std::numeric_limits<unsigned>::max();
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
     }
 
@@ -67,7 +70,7 @@ struct BeowulfPlayback : CerebellaPlayback {
         }
         for(auto* item:{&e.left,&e.right,&e.destination}) {
             if(item==&e.destination&&!e.comparison)continue;
-            if(item->flags==0x41&&captured_target&&item->value<target_state.variables.size())
+            if(e.comparison&&item->flags==0x41&&captured_target&&item->value<target_state.variables.size())
                 if(const auto number=target_state.variables[item->value]) {
                     item->flags=0;std::memcpy(&item->value,&*number,sizeof(float));
                 }
@@ -80,12 +83,17 @@ struct BeowulfPlayback : CerebellaPlayback {
     }
     bool matches(FoitCondition condition,unsigned oldest=63) const {
         for(auto& step:condition.steps)for(auto& test:step.tests)test=bind_opponent(test);
+        if(condition.reject)for(auto& test:condition.reject->tests)test=bind_opponent(test);
         return match_foit_condition(condition,inputs,facing_right,state,oldest).has_value();
     }
     template<class Accept>
-    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
+    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63,bool* selected=nullptr) const {
+        if(selected)*selected=false;
         for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&matches(link.condition,oldest))return link.target;
+            if(accept(link.target)&&matches(link.condition,oldest)) {
+                if(selected)*selected=true;
+                return link.target;
+            }
         return source;
     }
     void apply(const std::vector<FoitExpression>& script) {
@@ -93,11 +101,49 @@ struct BeowulfPlayback : CerebellaPlayback {
             if(e.opcode==0x2b&&e.left.flags==1){native_hit_pending=false;continue;}
             // Grab scripts can write a victim slot and read it again in the
             // same record. Bind each expression against the live target.
+            const bool released=release_target;const float released_pose=release_pose;
             CerebellaPlayback::apply({bind_opponent(e)});
+            // Native attachment/release runs after the completed record chain.
+            release_target=released;release_pose=released_pose;
         }
     }
 
-    void load_frame(const FoitAnimationFrame& frame) {
+    static std::int32_t native_integer(float number) {
+        // CVTTSS2SI, including the x86 indefinite result.
+        if(!std::isfinite(number)||double(number)<-2147483648.0||double(number)>=2147483648.0)
+            return std::numeric_limits<std::int32_t>::min();
+        return std::int32_t(number);
+    }
+    void flush_capture_damage() {
+        if(!captured_target)return;
+        const auto hits=std::max(0,native_integer(value(0x73)));
+        const auto damage=native_integer(value(0x74));
+        if(hits||damage) {
+            FoitDamageRequest request{};
+            request.move=move;request.source=state;request.victim=target_state;request.descriptor=hit;
+            request.native_capture=true;request.capture_hits=unsigned(hits);request.capture_damage=damage;
+            throw_damage_requests.push_back(std::move(request));
+            // The host drains hit-only and negative-damage callbacks too.
+            throw_damage=1;
+        }
+        // FUN_004978c0 leaves these values intact. The next evaluator pass
+        // clears them before any record scripts are evaluated.
+        if(value(0x6f)<0){release_target=true;release_pose=value(0x6f);}
+    }
+    void reset_record_transients() {
+        for(auto slot:{0x3d,0x3f,0x3a,0x3e,0x73,0x74,0x78,0x6b,0x6e,0x93,0x96,0x97,0x88,0x8c})
+            state.variables[slot]=0.0f;
+    }
+    void advance_timers() {
+        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
+            const auto timer=native_integer(value(slot));
+            // 80 stores a truncated zero too; the other native branches
+            // leave sub-unit nonzero values alone when CVTTSS2SI returns zero.
+            if(timer||slot==0x80)
+                state.variables[slot]=float(timer>0?timer-1:timer<0?timer+1:0);
+        }
+    }
+    void load_frame(const FoitAnimationFrame& frame,bool settle=true) {
         const auto descriptor=[&](const auto& data) {
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
@@ -108,7 +154,7 @@ struct BeowulfPlayback : CerebellaPlayback {
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
-        state.variables[0x3a]=0.0f;apply(frame.script);descriptor(frame);ticks=frame.ticks;
+        reset_record_transients();apply(frame.script);descriptor(frame);ticks=frame.ticks;
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
@@ -117,7 +163,8 @@ struct BeowulfPlayback : CerebellaPlayback {
             // Evaluate each conditional record once before its own state writes.
             present(variant);
         }
-        if(value(0x3a)!=0)ticks=0;
+        if(settle)flush_capture_damage();
+        record_duration=ticks;
     }
 
     bool attacking() const { return (move>=112&&move<=342)||(move>=592&&move<=594)||move==543||move==544||move==400||move==558||move==559; }
@@ -145,65 +192,75 @@ struct BeowulfPlayback : CerebellaPlayback {
     }
 
     void animate(const FoitMoveTable& moves) {
+        animate(moves,[]{});
+    }
+    template<class SettleCapture>
+    void animate(const FoitMoveTable& moves,SettleCapture&& settle_capture) {
         bind_defaults(moves);
-        if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
-        const bool continuing=ticks!=0&&record!=0;
-        unsigned passes = 0;
-        while (!ticks && passes++ < 32) {
-            const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) {
-                load_frame(clip[record++]);
-                if(!ticks&&(move==112||move==116)) {
-                    // Native links run between immediate records. The hold
-                    // gate is cleared by the next record in these normals.
-                    const auto held_move=transition(moves,move,[&](unsigned id){return (move==112&&id==113)||(move==116&&id==117);});
-                    if(held_move!=move)start(held_move);
+        if(animate_movement(moves,stand,normals))return;
+        // FUN_00498ae0: one update, followed by at most 500 immediate
+        // updates. FUN_004985c0 caches an eligible link; the next update
+        // consumes it before advancing the record clock (FUN_00499980).
+        for(unsigned pass=0;pass<=500;++pass) {
+            if(cached_link!=std::numeric_limits<unsigned>::max()) {
+                start(cached_link);
+            }
+            if(move<moves.categories.size())state.move_categories=moves.categories[move];
+            bool enter=record==0;
+            if(!enter) {
+                if(ticks)--ticks;
+                enter=ticks==0;
+            }
+            if(enter) {
+                if(record>=moves.animations.at(move).size()) {
+                    start(moves.successors.at(move));
+                    if(move<moves.categories.size())state.move_categories=moves.categories[move];
                 }
+                const auto& clip=moves.animations.at(move);
+                if(clip.empty())break;
+                load_frame(clip.at(record++),false);
+            } else {
+                reset_record_transients();
+                const auto& frame=moves.animations.at(move).at(record-1);
+                const auto live=[&](const auto& data) {
+                    if(data.script_flags&1)return;
+                    const auto saved=state;
+                    apply(data.script);
+                    if(data.script_flags&2) {
+                        for(unsigned i=0;i<state.variables.size();++i)
+                            if(i!=0x5d&&i!=0x54&&i!=0x56&&i!=0x5b)state.variables[i]=saved.variables[i];
+                    } else if(data.script_flags&(4|8))
+                        for(auto i:{0xa0,0xa1,0x9e,0x9f})state.variables[i]=saved.variables[i];
+                    if(data.clear_hit)hit=nullptr;
+                    if(data.hit&&hit!=&*data.hit){hit=&*data.hit;hit_resolved=false;}
+                    FoitAnimationFrame events{};events.script=data.script;
+                    visual.enter(events,state,inputs,facing_right);
+                    for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
+                };
+                live(frame);
+                for(const auto& variant:frame.variants)if(matches(variant.condition))live(variant);
             }
-            else {
-                const auto target = transition(moves, move, [&](unsigned id) {
-                    return (move>=53&&move<=71&&id>=55&&id<=107)||
-                        (move>=112&&move<=164&&id>=112&&id<=164)||
-                        (move>=184&&move<=342&&id>=171&&id<=342)||
-                        ((move==139||move==140||move==543||move==544)&&(id==140||id==543||id==544))||
-                        (move>=592&&move<=594&&id>=592&&id<=594)||(move==400&&id==558);
-                });
-                start(target != move ? target : moves.successors.at(move));
-                if(move<moves.categories.size())state.move_categories=moves.categories[move];
-            }
+            apply(moves.scripts.at(move));
+            apply_tick(moves);
+            // FUN_0049a7f0 republishes 3e after record scripts, before
+            // immediate link tests. It is not left at its reset value.
+            if(native_integer(value(0x3e))==0)
+                state.variables[0x3e]=(value(5)==0||value(0xa1)>0)?1.0f:2.0f;
+            const bool immediate=value(0x3a)!=0;
+            // The non-immediate native path reaches its timer block before
+            // the final attachment callback. Immediate passes skip timers.
+            if(!immediate)advance_timers();
+            if(immediate||value(0x6f)!=0)flush_capture_damage();
+            // Health/hit bookkeeping must finish before a link reads the
+            // captured victim. The host supplies settlement without storing
+            // callbacks or host pointers in rollback state.
+            if(!throw_damage_requests.empty())settle_capture();
+            if(!immediate)break;
+            bool selected=false;
+            const auto next=transition(moves,move,[](unsigned){return true;},63,&selected);
+            if(selected)cached_link=next;
         }
-        if(continuing) {
-            const auto& frame=moves.animations.at(move).at(record-1);
-            const auto live=[&](const auto& data) {
-                if(data.script_flags&1)return;
-                const auto saved=state;
-                apply(data.script);
-                if(data.script_flags&2) {
-                    for(unsigned i=0;i<state.variables.size();++i)
-                        if(i!=0x5d&&i!=0x54&&i!=0x56&&i!=0x5b)state.variables[i]=saved.variables[i];
-                } else if(data.script_flags&(4|8))
-                    for(auto i:{0xa0,0xa1,0x9e,0x9f})state.variables[i]=saved.variables[i];
-                if(data.clear_hit)hit=nullptr;
-                if(data.hit&&hit!=&*data.hit){hit=&*data.hit;hit_resolved=false;}
-                FoitAnimationFrame events{};events.script=data.script;
-                visual.enter(events,state,inputs,facing_right);
-                for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
-            };
-            // FUN_0049a7f0 evaluates unflagged records and their conditions
-            // every tick; entry-only scripts keep their authored flag.
-            live(frame);
-            for(const auto& variant:frame.variants)if(matches(variant.condition))live(variant);
-        }
-        if (ticks) --ticks;
-        state.variables[0x3a] = 0.0f;
-        apply(moves.scripts.at(move));
-        apply_tick(moves);
-        state.variables[0x3a] = 0.0f;
-        age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
+        age=std::min(age+1,static_cast<unsigned>(inputs.size()));
     }
 };
 

@@ -20,7 +20,7 @@ struct BigBandPlayback : CerebellaPlayback {
         // accidentally inherit another character's values.
         for(unsigned slot=0;slot<0xb1;++slot)state.variables[slot]=0.0f;
         state.variables[0x26]=240.0f;
-        state.variables[0x36]=gravity;state.variables[0x37]=1.5f;
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0x37]=1.5f;
         state.variables[0x38]=1.0f;state.variables[0x3e]=2.0f;
         state.variables[0x40]=state.variables[0x41]=14300.0f;
         state.variables[0x44]=1.0f;state.variables[0x45]=1.35f;
@@ -38,7 +38,7 @@ struct BigBandPlayback : CerebellaPlayback {
             (target==171&&move==170) || (target==184&&move==183) ||
             (target==204&&(move==203||move==204)) || (target==498&&move==497);
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
-        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=gravity;
+        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=script_defaults().variables[0x36];
         // FUN_0049cdf0 restores both render scales on every move change.
         state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
@@ -77,6 +77,7 @@ struct BigBandPlayback : CerebellaPlayback {
             // Evaluate each conditional record once before its own state writes.
             present(variant);
         }
+        record_duration=ticks;
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -107,6 +108,7 @@ struct BigBandPlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         // The loop entry copies the contact serial to b0. Consume the
         // previous tick's contact first, before that entry can hide it.
         const bool contact_tick=move==204&&record!=0;

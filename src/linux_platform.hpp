@@ -209,6 +209,12 @@ public:
     void SetPixelOffsetMode(int mode) { pixel_offset=mode; }
     int GetPixelOffsetMode() const { return pixel_offset; }
     void SetSmoothingMode(int) {}
+    void FillPolygon(const SolidBrush* brush,const PointF* points,int count) {
+        if(count<3)return;
+        cairo_move_to(context,points[0].X,points[0].Y);
+        for(int i=1;i<count;++i)cairo_line_to(context,points[i].X,points[i].Y);
+        cairo_close_path(context);source(brush->color);cairo_fill(context);
+    }
     void SetClip(RectF r,int=0) { rectangle(r); cairo_clip(context); }
     int GetCompositingMode() const { return composition; }
     void SetCompositingMode(int mode) { composition=mode; cairo_set_operator(context,mode==CompositingModeSourceCopy?CAIRO_OPERATOR_SOURCE:CAIRO_OPERATOR_OVER); }

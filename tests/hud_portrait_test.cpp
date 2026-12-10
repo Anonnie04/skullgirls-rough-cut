@@ -21,12 +21,15 @@ int main() {
         skullgirls::HudPortraitLayer lines{6, 1, {255, 255, 127, 255, 0, 255}};
         skullgirls::HudPaletteMap map{}; map[3]=1; map[8]=2;
         const auto pixels = skullgirls::colorize_hud_portrait(colors, shade, lines, palette, map);
-        check((pixels[0] & 255) == 0 && (pixels[1] & 255) == 240, "Portrait shade endpoints");
+        check((pixels[0] & 255) == 8 && (pixels[1] & 255) == 232, "Original shader samples half a texel inside its sixteen-column ramp");
         check(((pixels[0] >> 24) & 255) == 254, "Decode palette lighting flag");
         check(((pixels[2] >> 16) & 255) == 75, "Independent, sixteen-step outline");
         check(pixels[3] == 0, "Empty PCX background stays transparent");
         check(pixels[4] == 0xff000000, "Outline-only pixels remain opaque black");
         check(((pixels[5] >> 8) & 255) == 200, "PCX color-group remapping");
+        const auto colored_ink=skullgirls::colorize_hud_portrait(colors,shade,lines,palette,map,0x00e08040);
+        check(colored_ink[4]==0xffe08040,"Outline-only pixels use the selected palette's original line color");
+        check(((colored_ink[2]>>16)&255)==187,"Mix the authored line color before filtering portrait pixels");
         shade.width = 5;
         bool rejected = false;
         try { skullgirls::colorize_hud_portrait(colors, shade, lines, palette, map); }

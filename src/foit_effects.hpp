@@ -3,6 +3,7 @@
 #include <memory>
 
 #include "foit_script.hpp"
+#include "foit_damage.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -123,9 +124,10 @@ struct FoitEffectPlayback {
     bool persistent_owner = false;
     bool independent_owner = false;
     bool initialize_before_links = false;
-    // Round presentation uses the original live record evaluator. Combat's
-    // character adapters still own their input/collision and movement clocks.
+    // Presentation and locomotion use the original live record evaluator.
+    // Fighter adapters integrate separately after their input/collision work.
     bool authored_timeline = false;
+    unsigned movement_first = 0, movement_end = 0;
     bool combat_entity = false;
     unsigned record_duration = 0;
     FoitInputHistory inputs;
@@ -141,7 +143,10 @@ struct FoitEffectPlayback {
     FoitScriptState opponent;
     FoitScriptState capture_state;
     bool captured_target = false;
+    float capture_release_pose = 0;
+    const std::array<float, 0xb1>* captured_defaults = nullptr;
     unsigned capture_damage = 0;
+    std::vector<FoitDamageRequest> capture_damage_requests;
     std::vector<FoitExpression> parent_writes;
     std::vector<FoitExpression> spawner_writes;
     std::uint32_t random_state = 0x9e3779b9u;
@@ -179,6 +184,10 @@ struct FoitEffectPlayback {
 
     // Resolve reads from related entities before passing the operation to the local evaluator.
     FoitExpression bind(FoitExpression expression, const FoitScriptState& parent) const {
+        if(movement_end && table==root)for(auto* item:{&expression.left,&expression.right,&expression.destination}) {
+            if(item->flags==9)item->flags=1;
+            else if(item->flags==0x28)item->flags=0x20;
+        }
         const auto palette_flags = expression.left.flags;
         const auto* palette_source = palette_flags == 9 ? &parent : palette_flags == 0x91 ? (spawner ? &*spawner : &parent) :
             palette_flags == 0x11 ? &opponent : palette_flags == 1 ? &state : nullptr;
@@ -259,6 +268,23 @@ struct FoitEffectPlayback {
     void apply(const std::vector<FoitExpression>& script, FoitScriptState parent) {
         const auto previous_facing=value(0x38);
         for (const auto& original : script) {
+            if (original.opcode==0x19 || original.opcode==0x1a ||
+                original.left.flags == 0x41 || original.left.flags == 0x60 ||
+                original.right.flags == 0x41 || original.right.flags == 0x60 ||
+                original.destination.flags == 0x41 || original.destination.flags == 0x60) {
+                // Resolve self/parent operands in this child, then execute the
+                // capture operation before the next authored expression.
+                auto expression = original;
+                const auto related = [&](FoitOperand operand) {
+                    if (operand.flags == 0x41 || operand.flags == 0x60) return operand;
+                    FoitExpression probe{1,false,operand,{0,0},{1,0x7f}};
+                    return bind(probe,parent).left;
+                };
+                expression.left=related(expression.left);expression.right=related(expression.right);
+                apply_foit_capture_expression(expression,state,defaults,
+                    captured_target?&capture_state:nullptr,captured_defaults);
+                continue;
+            }
             // Palette-number binding consumes its numeric argument. Resolve
             // the host's random operand first, then bind the entity query.
             const bool palette_query = !original.comparison && original.opcode == 0x32;
@@ -282,17 +308,6 @@ struct FoitEffectPlayback {
                     }
                 parent_writes.push_back(expression);apply_foit_assignment(expression,parent);
                 parent.variables[0x42]=parent.team_variables[0x42];continue;
-            }
-            if (captured_target && !expression.comparison && expression.destination.flags == 0x41) {
-                for (auto* operand : {&expression.left, &expression.right}) {
-                    if (operand->flags != 1 || operand->value >= state.variables.size() || !state.variables[operand->value]) continue;
-                    const float number = *state.variables[operand->value];
-                    operand->flags = 0;
-                    std::memcpy(&operand->value, &number, sizeof(number));
-                }
-                expression.destination.flags = 1;
-                apply_foit_assignment(expression, capture_state);
-                continue;
             }
             if (!expression.comparison && (expression.destination.flags == 9 || expression.destination.flags == 0x91 || expression.destination.flags == 0x28 || expression.destination.flags == 0xb0)) {
                 // Resolve child operands now; the caller commits these owner handshakes
@@ -336,15 +351,20 @@ struct FoitEffectPlayback {
             state.variables[0x9e]=-value(0x9e);facing_right=value(0x38)>0;
         }
         if (captured_target && value(0x73) != 0 && value(0x74) > 0) {
-            capture_damage += static_cast<unsigned>(value(0x74));
+            const auto damage=static_cast<unsigned>(value(0x74));
+            capture_damage_requests.push_back({damage,move,state,capture_state,hit,table});
+            capture_damage += damage;
             state.variables[0x73] = 0.0f;
         }
+        if(captured_target && value(0x6f)<0)capture_release_pose=value(0x6f);
     }
 
     void start(unsigned target) {
         if(persistent_owner) {
             // FUN_0049cdf0 runs for every move entry, including self loops.
-            hit=nullptr;hit_resolved=false;
+            // The descriptor survives until a record clears or replaces it.
+            // Bite installs its hit before entering the Bite_Loop lunge.
+            hit_resolved=false;
             for (auto i : {0x66,0x67,0x8e}) state.variables[i]=0.0f;
             state.variables[0x75]=0.75f;
             state.variables[0x76]=0.30000001192092896f;
@@ -372,7 +392,8 @@ struct FoitEffectPlayback {
         return match_foit_condition(condition, inputs, input_facing.value_or(facing_right), state).has_value();
     }
 
-    void advance_authored(FoitScriptState parent) {
+    void advance_authored(FoitScriptState parent, bool integrate_motion = true) {
+        const auto permitted=[&](unsigned target){return !movement_end || (target>=movement_first && target<movement_end);};
         if(move<table->categories.size())state.move_categories=table->categories[move];
         // FUN_00499980 tests links before advancing the record clock;
         // FUN_0049a7f0 reevaluates conditional record data every tick.
@@ -384,7 +405,7 @@ struct FoitEffectPlayback {
         // A newly created or restarted entity enters its first record before
         // expiry links inspect values initialized by that record.
         if(!initialize_before_links || record || ticks) for (const auto& link : table->transitions[move]) {
-            if (link.target != move && matches(link.condition, parent)) { start(link.target); break; }
+            if (link.target != move && permitted(link.target) && matches(link.condition, parent)) { start(link.target); break; }
         }
         if (table!=root && floor_collision && y <= 0 && value(0x9f) < 0 && (value(0x3b) == 1 || value(0x3b) == 2))
             state.variables[0x9f] = 0.0f;
@@ -407,7 +428,7 @@ struct FoitEffectPlayback {
                 if (record == table->animations[move].size()) {
                     auto successor = table->successors[move];
                     for (const auto& link : table->transitions[move])
-                        if (link.target != move && matches(link.condition, parent)) { successor = link.target; break; }
+                        if (link.target != move && permitted(link.target) && matches(link.condition, parent)) { successor = link.target; break; }
                     start(successor);
                     continue;
                 }
@@ -508,7 +529,8 @@ struct FoitEffectPlayback {
             }
         }
         facing_right = value(0x38) > 0;
-        const auto mode = value(0x3b);
+        if(!integrate_motion)return;
+        const int mode = int(value(0x3b));
         if (mode != 4) {
             x += value(0x9e) * (facing_right ? 1 : -1);
             y += value(0x9f);
@@ -516,8 +538,7 @@ struct FoitEffectPlayback {
             // Landing links test the incoming downward velocity on the next
             // update. Clipping to the floor must not erase that evidence.
             if (floor_collision && (mode == 1 || mode == 2 || hit) && y <= 0 && value(0x9f) < 0) y = 0;
-            if (mode == 1 || mode == 3) state.variables[0x9e] = std::copysign(
-                std::max(0.0f, std::abs(value(0x9e)) - value(0x37)), value(0x9e));
+            if (mode == 1 || mode == 3) state.variables[0x9e] = foit_horizontal_drag(value(0x9e),value(0x37));
         }
     }
 
@@ -609,7 +630,7 @@ struct FoitEffectPlayback {
         }
         x = value(0xa0);
         y = value(0xa1);
-        const auto mode = value(0x3b);
+        const int mode = int(value(0x3b));
         facing_right = value(0x38) > 0;
         if (mode != 4) {
             x += value(0x9e) * (facing_right ? 1.0f : -1.0f);
@@ -619,8 +640,7 @@ struct FoitEffectPlayback {
                 y = 0;
                 if (!persistent_owner) state.variables[0x9f] = 0.0f;
             }
-            if (mode == 1 || mode == 3) state.variables[0x9e] = std::copysign(
-                std::max(0.0f, std::abs(value(0x9e)) - value(0x37)), value(0x9e));
+            if (mode == 1 || mode == 3) state.variables[0x9e] = foit_horizontal_drag(value(0x9e),value(0x37));
         }
     }
 };

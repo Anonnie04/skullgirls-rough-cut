@@ -65,6 +65,8 @@ struct FoitTransition {
 struct FoitHit {
     std::uint16_t stun, stop, damage;
     std::uint8_t height, strength;
+    float meter = 0; // Descriptor + 0x2c, published to victim slot 0x59.
+    float minimum_scaling = 0; // Descriptor + 0x04, consumed by FUN_0049dd80.
     std::array<std::vector<FoitExpression>, 4> scripts;
 };
 
@@ -132,6 +134,7 @@ FoitAnimationAsset read_foit_animation_asset(const SpriteBytes& foit, std::size_
 bool is_versioned_foit(const SpriteBytes& foit);
 SpriteBytes read_dds_palette(const SpriteBytes& dds);
 SpriteBytes read_legacy_palette(const SpriteBytes& foit);
+std::vector<std::uint32_t> read_foit_palette_line_colors(const SpriteBytes& foit);
 
 class SpritePaletteLookup {
 public:

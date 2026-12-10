@@ -40,17 +40,6 @@ struct AnniePlayback : CerebellaPlayback {
         state.variables[0xa6]=1.0f;
         state.variables[0x1b]=1.0f;throw_damage_slot=0x73;
     }
-    float meter_remainder=0.0f;
-    void sample(unsigned direction,unsigned pressed,unsigned buttons,bool grounded,unsigned meter) {
-        CerebellaPlayback::sample(direction,pressed,buttons,grounded,meter);
-        const float exact=std::clamp(float(meter)*100.0f+meter_remainder,0.0f,500.0f);
-        state.variables[0x42]=state.team_variables[0x42]=exact;
-    }
-    void publish_meter(unsigned& meter) {
-        const float exact=std::clamp(state.team_variables[0x42].value_or(float(meter)*100.0f),0.0f,500.0f);
-        meter=unsigned(exact/100.0f);meter_remainder=exact-float(meter)*100.0f;
-        state.variables[0x42]=exact;
-    }
     void start(unsigned target) {
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         const bool carry=(move==149&&target==150)||(move==180&&target==181)||
@@ -59,7 +48,7 @@ struct AnniePlayback : CerebellaPlayback {
             (target==181&&move==181)||(target==192&&move==192)||
             (target==235&&move==235)||(target==499&&(move==498||move==499));
         CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;
-        state.variables[0x36]=gravity;state.variables[0xa4]=state.variables[0xa5]=1.0f;
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
     }
 
@@ -81,7 +70,7 @@ struct AnniePlayback : CerebellaPlayback {
         }
         for(auto* item:{&e.left,&e.right,&e.destination}) {
             if(item==&e.destination&&!e.comparison)continue;
-            if(item->flags==0x41&&captured_target&&item->value<target_state.variables.size())
+            if(e.comparison&&item->flags==0x41&&captured_target&&item->value<target_state.variables.size())
                 if(const auto number=target_state.variables[item->value]) {
                     item->flags=0;std::memcpy(&item->value,&*number,sizeof(float));
                 }
@@ -131,6 +120,7 @@ struct AnniePlayback : CerebellaPlayback {
             // Evaluate each conditional record once before its own state writes.
             present(variant);
         }
+        record_duration=ticks;
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -160,6 +150,7 @@ struct AnniePlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);

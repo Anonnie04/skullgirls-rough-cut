@@ -556,8 +556,9 @@ launcher-to-air chain. The intro suite includes Squigly's variants and skips.
 Windows render previews can be regenerated with
 `squigly-moves-test <data-directory> --preview`.
 
-Daisy Pusher and Raging Dragon remain disabled with `TODO(SQUIGLY)` comments
-until their original opponent capture backend is recovered. Center Stage's
+Daisy Pusher now uses its original capture and damage records (500, then 2000),
+one-stock command, child presentation, final attachment and victim crumple.
+Raging Dragon remains disabled pending its child capture/counter lifecycle. Center Stage's
 special camera/opponent-control behavior and Silver Chord's exact guard-stun
 behavior still need recovery; their full mechanics are not claimed. This pass
 has no Squigly reference-video or measured frame-pacing comparison.
@@ -1332,6 +1333,133 @@ palette groups, lighting alpha, and invalid layer dimensions using synthetic
 data. The Linux smoke check additionally captures damaged solo/duo/trio HUDs
 as `linux-hud-1.png` through `linux-hud-3.png` in its working directory.
 
+### Character voice restoration, December 2026
+
+Character select now requests the original P1/P2 character callout on the first
+fighter pick, before palette confirmation. Confirming that palette does not
+repeat the callout. The original UISound aliases still select the installed
+announcer recording and language.
+
+Combat sound conditions now receive the live player number, health, hitstop,
+hitstun and character-name operands, including the opponent identity used for
+matchup-specific lines (`FUN_0048bf30`). The native new-hit bit is set on impact
+and consumed by authored hurt records. Older playback adapters now retain the
+chosen conditional record's sounds after its script changes that condition;
+this restores hurt lines that were being dropped on a second condition check.
+Filia's legacy sprite-based defense path runs a separate original FOIT reaction
+timeline for voices, without applying that timeline's movement or effect writes
+to combat. Its grounded and airborne clocks are included in Training snapshots
+and pause. Robo-Fortune's live reaction player also forwards its original sound
+and effect queues before the recovery handoff releases that player.
+
+Silent sound choices (mode 3) retain their five forwarding destinations and
+script-value writes while creating no audio source. This follows
+`FUN_00481710`: forwarding occurs before the mode-3 return. Executing that
+original x86 function against the verified executable retained all five test
+hashes and returned a false playback flag, matching the restored behavior.
+`scripts/compare-sound-forwarding.py` repeats this comparison for 259 cases
+against the pinned executable hash (requires pefile and Unicorn). Helper
+sources use distinct actor channels so their effects do not replace their owner's voice;
+forwarded speech continues to use the destination fighter's channel.
+
+The audio-output smoke check now requires an actual voice-bus recording from
+each installed EN/JP fighter bank, rather than accepting any character sound.
+It also checks silent forwarding without a source voice. `voice-moves-test`
+exercises authored normal-attack, hurt and entrance voice groups through live
+combat playback for the playable roster; the audio parser regression separately
+covers a conditional sound record whose script clears its own condition bit.
+Filia's reaction voice state retains the selected palette and related-entity
+metadata for authored sound conditions. The Windows Release build and all 44
+registered checks passed: 15 core tests, 28 existing gameplay/presentation tests,
+and the new eighteen-fighter voice integration test. The real audio-output
+smoke check processed voice recordings from all 34 installed EN/JP fighter banks
+and all 252 playable character callouts across the seven announcer banks.
+Original recordings remain in the user's local game archives.
+
+### Match-start graphics, December 2026
+
+The preview now reads the original `PrePostHud.gbs` views `Match Intro`,
+`1v1 Match Intro`, `Showtime Animation`, and `Action Animation`, including
+`OnActivate` defaults and their authored `Intro Animation` tracks. The source
+textures in `ui-win.gfs` supply the Ladies/Gentlemen lettering, flipping coin,
+scrolling filmstrips, checkerboard flash, five-frame Showtime lettering, glows,
+and numbered Take/Action artwork. The timelines contain 130, 85, 89, and 89
+frames respectively, at the existing 60 Hz presentation clock. Proprietary
+artwork is loaded locally and is not committed.
+
+The view pairing and round-number substitutions follow `UIHudHandler` around
+`FUN_0062e8c0`, `FUN_00636210` (intro event 0x14 and start event 5), and
+`FUN_0062fae0`. First match entrances use Ladies/Gentlemen, then Showtime;
+later solo Local Versus rounds use Take with the current round number, then
+Action. Skipping character entrances switches to the start overlay immediately.
+The overlay ends at the original timeline length, freezes with pause, and is
+included in Training save/restore. A quick reset clears it without starting a
+new intro. Existing combat and announcer start events retain their timing.
+
+`match_start-moves-test runtime/data02` checks activation defaults, native
+frame counts and flipbook visibility keys, all seven original number textures,
+record truncation, the entrance/skip handoff, solo/team selection, pause,
+Training save/restore, and reset cleanup. An optional output-directory argument
+renders 24 Windows PNG checkpoints across the four views for visual inspection.
+Match-start sampling follows `FUN_006b03d0`'s thousandth quantization and
+`FUN_006b7820`'s power easing; seven native x86 easing outputs are regression
+references. `FUN_006adef0` also supplies animated pivots. The shared renderer
+uses authored positions, sizes, rotations and byte colors; this is not a claim
+of complete original-executable pixel parity. The Windows Release build and
+all 43 registered CTests passed after this addition (15 core and 28 gameplay/
+presentation checks).
+
+### Windows HUD and meter comparison, December 2026
+
+Training and Versus retain fractional team meter in the original 0..500 units.
+All character adapters publish native script gains and costs, including child
+entities and assists, and tags and save states retain the remainder. Versus
+gains meter from the original attack, hit and block scripts; it does not gain
+meter merely by standing idle. Whiff gain stops at one stock, as authored in
+the move scripts. Older adapters previously ignored positive writes or dropped
+everything below a complete stock. Super debits now occur at the authored
+super-flash record, after startup, rather than on command acceptance.
+
+The relevant Windows references are:
+
+| Original code/data | Restored behavior |
+| --- | --- |
+| `0048bec0`, `0048bf30`, `0048c260` | Opponent operands and team-meter arithmetic |
+| `00484500`, `0049e470` | Hit descriptor's floating-point meter field and victim slot `0x59` |
+| Character FOIT `s./c./j.Hit` and `BlockStunStart` entries | Authored meter awards for attacker and defender |
+| `006335b0`, `006337d0` | Stock arcs, fractional fill seeks, and per-player full-meter tracks |
+| `005da130`, `005da510` | Arc radius, thickness, winding, segment counts, integer geometry and byte color interpolation |
+| `0063dde0`, `00632510` | Immediate life fill, held red layer, recoverable-life target and 0.005-per-tick trail decay |
+| `0057cf50`, `Otter_fp.fx` | Sixteen-column portrait palette and shader sampling at `14 * intensity + 0.5` |
+| `004852d0`, `004a16f0` | Palette-specific outline colors, including Double 29 and Marie 12 |
+
+The five-stock effect uses the original `P1/P2_SuperMeter_FullGlow` color and
+opacity keys, with its 43-frame loop. Its phase participates in HUD cache
+invalidation and save states and stops while paused. Partial stocks use the
+original thousand-frame `SuperBar` seek tracks. Round-marker frames retain
+their root scene coordinates instead of inheriting the portrait group's
+translation and reflection.
+
+`hud-moves-test` covers Training/Versus hit and block awards, fractional stock
+boundaries, native whiff limits, both live combat facings, snapshots, tags,
+assist sharing, native debit timing, full-meter cache animation and pause,
+red-life behavior and authored outline colors. On Windows, passing an output
+directory after the game-data argument also writes the seven RGB key-frame
+renders, a partial-meter render, and Double/Marie colored-outline samples.
+`foit-meter-test` covers the shared fractional resource adapter.
+
+`scripts/compare-foit-meter.py` compares the compiled evaluator with the original
+x86 dispatcher using isolated synthetic entities. The checked executable has
+SHA-256 `c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509`.
+The 6,912 finite arithmetic cases for current-entity, opponent and point-team
+operands matched bit for bit. This checks those arithmetic paths; it does not
+establish whole-game or whole-HUD pixel parity. The preview's existing health
+totals and other character-specific HUD systems remain separate from this pass.
+All 42 registered Windows Release CTest checks passed after these changes. The
+portable runtime executable was refreshed from that build. The Linux renderer
+has matching polygon support and a regression fixture, but a Linux build was
+not run for this pass.
+
 ## Loading performance
 
 The original mounts a GFS package through `FUN_004e5950`. It parses the
@@ -2035,3 +2163,195 @@ Boss Marie), and EN/JP story voices. On Windows it observes source frames
 processed; on Linux its diagnostic captures nonzero mixed PCM. Neither proves
 that the user's physical speakers are unmuted. Original audio assets remain
 local and are not committed.
+
+
+## Shared capture and throw exits (2026-12-04)
+
+The captured-entity operand path recovered from `FUN_0048bec0`,
+`FUN_0048c0d0`, `FUN_0048c150` and `FUN_0048c260` now resolves victim slots
+(0x41), victim bits (0x60) and the victim's own default values. Root and child
+scripts execute these operations in order, so a later expression sees the
+preceding attacker or victim write. A missing capture relation does not fall
+back to the attacker. Bit writes use the original integer truncation.
+
+The host follows the signed capture-pose lifecycle in `FUN_0049a7f0` and
+`FUN_004978c0`: a negative pose makes the final attachment before release;
+victim b0 selects a reaction rather than requesting immediate release. A frame's
+release request remains pending if the later move script rewrites its pose;
+projectile-to-owner capture signals wait for the owner's first attachment record.
+Victim poses are looked up by the original Throw_Stun name. The capture host
+restores the active record's capture controls after the adapter's move script,
+so frame-specific poses override the move default. The selected victim record's
+presentation writes also run: pose four hides the body, and a later visible
+pose restores its scale. Held-victim drawing uses that state for visibility,
+rotation, scale and opacity. Root and child attachment
+use the original Victim sprite point, origin, facing and integer offsets, plus
+the victim's Head/Shoulder/Hips/Knees/Feet/Victim anchor, rotation and scale.
+The release runs the victim's actual Throw_Stun_Exit_And_DeathVO_Check table
+and subsequent timelines, including crumple, slide, wall bounce, floor impact,
+air stun and wake-up. Its independent clock and state survive snapshots;
+a new hit interrupts it. Legacy Filia's absent variables are initialized from
+her own FOIT defaults before running that timeline.
+
+Daisy Pusher is enabled through its original quarter-circle-back LP+LK command.
+Its successful capture executes the original 500- and 2000-damage records,
+child spawns, authored 3+6 victim meter gains and crumple release. Tests cover both facings, meter rejection and
+one-stock cost, hit/whiff, interruption, and return of control. Existing throw
+and child-capture paths use the shared operand and release handling.
+
+`foit-capture-test` checks ordered reads/writes, victim defaults, bits, missing
+relations and state copies. `capture-moves-test` checks six authored release
+paths against Filia, Squigly and Parasoul in both facings, recovery,
+interruption and state restore. `scripts/compare-foit-capture.py` executes
+19,456 finite arithmetic/default-query cases in the original x86 dispatcher and compares
+raw results with the reconstruction: zero mismatches against the pinned
+Windows executable. This comparison covers operand arithmetic and defaults, not complete
+combat parity. A separate `scripts/compare-capture-position.py` check executes
+the original attachment calculation on 672 supplied sprite/rotation/facing/scale
+cases: zero mismatches. That check stubs pose selection and stage clipping;
+those are not included in its result. `skullgirls-foit-dump <data-directory> <character>` exports the
+full decoded root/child tables for further callback audits.
+
+Remaining capture work includes throw damage scaling and deferred lethal-damage
+handling, secondary capture/counter callbacks,
+Fukua's five-bar landing/bomb callbacks, Raging Dragon, and Valentine revival.
+These findings do not enable those blocked commands or establish whole-match
+visual/timing parity. Installer/release work remains deferred.
+
+
+Final validation: the Windows Release build and all 46 registered CTest checks
+pass. The Daisy Pusher render preview was inspected after the hidden-victim
+record was restored. The build and runtime preview executables have matching
+SHA-256 0667F3064237B722AB5026C8992A872392258657BEB510C2A25E5984D0AA7956.
+Linux binaries and installer/release packages were not rebuilt in this pass.
+
+## Character movement audit (2026-12-04)
+
+The roster's original movement defaults, native functions and verification
+scope are recorded in [character-movement.md](character-movement.md). All 18
+FOIT profiles supply their own gravity, friction, air-action counters and
+takeoff timers. The 17 FOIT fighter adapters now evaluate live locomotion
+records after move scripts, including entry-only/temporary flags and
+conditional variants. Host reaction physics uses the active authored gravity
+and friction; default queries in launch expressions use the victim's table.
+Filia's run loop now reads as 13 in agreement with `RunFwd`, and her stop
+inherits the incoming speed and applies friction. Her ordinary airborne
+hitstun uses 1.5 gravity.
+
+Initial air-action slots do not themselves grant an action. Marie and Umbrella
+have no air-dash links, Umbrella and Black Dahlia have no ordinary double-jump entry, and
+Robo-Fortune's air dash requires an additional runtime bit. Eliza's jump
+records restore gravity from her default slot 52. These conditions are
+preserved by evaluating the original character data.
+
+`movement-data-test` exercises all profiles, character-specific resets,
+record priority/continuation and Filia's walk/run constants. The pinned-x86
+`scripts/compare-movement.py` comparison passes 25,920 cases with no float-bit
+mismatches. This covers unclipped movement integration, not complete input,
+floor/stage collision or full-match timing parity. `movement-moves-test`
+checks the actual host paths in both facings, including authored walking,
+jump/hurt gravity, conditional reaction overrides, air-action restrictions,
+launch defaults and deterministic movement state restoration.
+
+The regression pass also preserves host-set freeze/presentation controls when
+entering the shared movement evaluator. Related-entity queries now read an
+active throw-exit timeline's state and categories instead of its suspended
+idle adapter; Eliza's existing super tests pass at their original positions.
+
+Movement-pass validation: the Windows Release build and all 48 registered
+CTest checks pass (90.91 seconds at parallelism four). The unclipped native
+physics comparison passes 25,920 cases with zero mismatches. Build and runtime
+preview SHA-256 both equal
+`A432A264CC14DE2EB86D834182E468122FBAA0DC387E419D3CF9BFD46DCC0FE4`.
+Installer/release packaging remains deferred.
+
+## Shared native damage scaling (2026-12-05)
+
+`FUN_0049dd80`'s calculation is reconstructed in `foit_damage.cpp`, including
+the 20%/27.5% base minimum, descriptor overrides, original Lv3/Lv5 and flag-25
+categories, negative capture minimum, maximum-undizzy branches, signed damage
+and SSE integer conversion. The descriptor minimum previously skipped by the
+decoder is now retained, and the original spawn reset clears live undizzy
+without changing the definition's limit. Live body, helper and captured-damage
+paths supply their own contexts to the shared calculation before life and
+combo statistics are updated. Fortune's head transfer applies scaling once.
+Capture requests retain record-time inputs across immediate records, so Daisy
+Pusher's later 55% cap does not scale its preceding 2000-damage impact.
+
+See [damage-scaling.md](damage-scaling.md) for the recovered rules and scope.
+The pinned-executable comparison passes 10,824 arithmetic/factor cases with
+zero mismatches. Native category queries are supplied by the harness.
+Per-record combo/proration clocks, full capture request ordering/counters,
+deferred lethal-damage settlement and later team multipliers remain separate
+work; this does not enable the remaining blocked capture/revival commands.
+
+Damage-pass validation (2026-12-05): the x86 MSVC 19.40 Release/Ninja build and
+all 50 CTest checks pass, including Daisy Pusher's original 2500-damage,
+hit/whiff, meter, interruption and release assertions. The rebuilt runner
+matches 10,824 original damage arithmetic/factor cases with zero mismatches.
+Record-time capture inputs are checked for root and child requests and saved
+states. Build/runtime preview SHA-256 both equal
+`BF63F40C176BFD63EA5F3B1424367AA00ECDE0755B366E5A7D2307FDE3FED6C1`.
+The isolated verification build is `output/damage-audit/verify-build`;
+installer/release packaging remains deferred.
+
+### Selection speech and Fortune's bite (2026-12-05)
+
+Character confirmations now consume the native announcer choice's UI WAV
+forwarding operand, so the fighter speaks alongside the announcer. Independent
+P1/P2 quote channels replace the previous pick's speech. Missing legacy paths
+use the shipped canonical confirmation (including Soviet-announcer Marie).
+
+Fortune's head retains its hit descriptor across the Bite-to-Bite_Loop change.
+Capture uses the victim's own state/defaults, and spawned bite animations keep
+their head-spawner context while the body is idle. The original four helper
+animations each repeat twice, delivering eight scripted damage pulses. The
+implicit captured-point queries now position those animations from the victim's
+current captured pose. Blocking uses the original bounce link.
+
+See [voice-bite-fixes.md](voice-bite-fixes.md). Validation: all 50 CTest checks
+pass (49 in the full run, with the corrected public-input/bounce fixture passing
+on rerun). The native audio smoke check independently clears and verifies both
+sources for all 252 confirmations across seven announcer banks, plus Fortune's
+EN/JP bite voice. The x86 Release build and local runtime preview were updated;
+installer/release packaging remains deferred.
+
+### Cerebella hitbox continuations (2026-12-05)
+
+The shared fighter move reset now retains the active descriptor as in
+`FUN_0049cdf0`. Cerebella's three Rush Punch startups author their descriptors
+before entering move 192; the old reset removed the hit while its collision
+boxes were active. Her per-tick contact alternatives now run as well, allowing
+the authored recovery link and explicit hit clear to end each lunge normally.
+Temporary override expression modes use the native variable restoration rules.
+
+Grab Bag's falling move 158 retains the startup descriptor and now selects its
+original catch successor, 162, against an airborne opponent. The focused
+regression passes descriptor handoffs, all three lunge strengths' hit/whiff
+behavior, and falling catches in both facings in Training and Versus.
+See [cerebella-hitboxes.md](cerebella-hitboxes.md).
+
+Validation: the x86 Release rebuild and all 50 CTest checks pass (128.01
+seconds). Build/runtime preview SHA-256 both equal
+`28BF2D3BD67FEADC319E6804618116246AE8DA0325F6573045AAC1F8E6766C63`.
+
+### Cerebella visibility and portrait border (2026-12-05)
+
+The disappearance report did not recur in a fresh Training session, and the
+user confirmed it was no longer happening. Movement regression checks now
+require drawable poses and visible pixels for walking, dashing, jumping and
+crouching in both facings, through GDI+ and Direct3D on Windows.
+
+The portrait meter now draws beneath the metallic HUD frame, and the full
+glow precedes the opaque portrait backing, following `InGame.gbs` child order.
+The frame and backing use their native scene nodes and atlas sampling. RPSG
+texture-flip flags are retained so the P2 frame and backing mirror correctly.
+Both rims are checked against native layer composition at all seven RGB keys.
+
+The HUD, Cerebella, sprite-GPU and match-start tests pass. The refreshed local
+preview and verified build both hash to
+`8D1799568F8B82704A4A983E5716736494CA981D6F827D1D00A5FE4FF608FDCF`.
+See [visibility-and-hud-border.md](visibility-and-hud-border.md).
+
+Final validation: the complete x86 Release rebuild and all 50 CTest checks pass
+(196.88 seconds), including the new movement-pixel and border-composition checks.

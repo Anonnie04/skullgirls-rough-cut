@@ -18,7 +18,7 @@ struct SquiglyPlayback : CerebellaPlayback {
         // accidentally inherit another character's values.
         for(unsigned slot=0;slot<0xb1;++slot)state.variables[slot]=0.0f;
         state.variables[0x26]=240.0f;
-        state.variables[0x36]=gravity;state.variables[0x37]=1.5f;
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0x37]=1.5f;
         state.variables[0x38]=1.0f;state.variables[0x3e]=2.0f;
         state.variables[0x40]=state.variables[0x41]=14300.0f;
         state.variables[0x44]=1.0f;state.variables[0x45]=1.35f;
@@ -36,15 +36,16 @@ struct SquiglyPlayback : CerebellaPlayback {
         // Divekick_Dive inherits that descriptor instead of defining a new one.
         const bool dive=target==272 && (move==271 || move==272);
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
-        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=gravity;
+        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=script_defaults().variables[0x36];
         if(dive){hit=previous_hit;hit_resolved=resolved;}
     }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
-    unsigned grab_successor() const { return move==144?145u:move==152?154u:0; }
+    unsigned grab_successor() const { return move==144?145u:move==152?154u:move==286?287u:0; }
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);

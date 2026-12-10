@@ -126,6 +126,50 @@ void hype(Menu& m){
  m.practice_keys_held[0]=0;for(unsigned t=0;t<100;++t)m.practice_tick();
  check(a.move==21,"Releasing held LP exits its native hold");
 }
+void grab_sequence(Menu& m){
+ m.load_annie();m.fighters[1]={character("annie")};
+ m.palettes[character("annie")].push_back({0,skullgirls::CharacterAssets(m.game_data,"annie").read_default_palette()});
+ m.prepare_practice_bitmaps();m.prepare_combat_art();
+ for(bool facing:{true,false}){
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.beowulf;
+  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;
+  a.facing_right=facing;
+  a.start(169);++f.attack_instance;
+  const auto advance=[&](unsigned keys){
+   if(!facing)keys=(keys&~3u)|((keys&1u)?2u:0u)|((keys&2u)?1u:0u);
+   m.practice_keys_held[0]=keys;m.practice_tick();
+  };
+  const auto wait=[&](unsigned move){
+   for(unsigned n=0;n<300&&a.move!=move;++n)advance(0);
+   std::cout<<"SEQUENCE target "<<move<<" got "<<a.move<<" damage "<<m.hud_stats[0].damage<<" hits "<<m.hud_stats[0].hits<<" captured "<<a.captured_target<<'\n';
+   check(a.move==move&&a.captured_target,"Grab sequence retains victim at "+std::to_string(move));
+  };
+  wait(267);a.state.variables[0x64]=3.0f;advance(16|32|2);
+  check(a.state.bits[16].value_or(false),"Two punches select EX Fisherman Slam");
+  wait(318);wait(267);
+  advance(16|2);check(a.move==317,"Regrab accepts the final Fisherman Slam");
+  for(unsigned n=0;n<500;++n)advance(0);
+  std::cout<<"SEQUENCE end "<<a.move<<" damage "<<m.hud_stats[0].damage<<" hits "<<m.hud_stats[0].hits<<" captured "<<a.captured_target<<'\n';
+  check(!a.captured_target&&!a.attacking()&&m.hud_stats[0].hits==3,"Grab entry counts independently of both slams, then releases and recovers");
+ }
+}
+void capture_channels(Menu& m){
+ m.reset_practice();auto& a=*m.practice_players[0].beowulf;
+ a.captured_target=true;a.target_state=m.capture_state_for(m.practice_players[1]);
+ a.target_state.variables[0x26]=0.0f;a.target_state.variables[0x53]=1.0f;
+ a.target_state.variables[0x16]=a.target_state.variables[0x83]=0.0f;
+ const auto before=m.hud_stats[1].life;
+ const auto settle=[&](float hits,float damage){
+  const auto expression=[](unsigned slot,float value){std::uint32_t bits;std::memcpy(&bits,&value,4);return skullgirls::FoitExpression{1,false,{0,bits},{0,0},{1,slot}};};
+  skullgirls::FoitAnimationFrame frame{};frame.ticks=1;frame.script={expression(0x73,hits),expression(0x74,damage)};
+  a.load_frame(frame);m.record_capture_damage(0,a.throw_damage,a.throw_damage_requests,m.beowulf_assets,a.state,a.target_state,a.hit);
+  check(a.throw_damage==0&&a.throw_damage_requests.empty(),"Native capture callback drains exactly once");
+ };
+ settle(2,0);check(m.hud_stats[0].hits==2&&m.hud_stats[0].damage==0&&m.hud_stats[1].life==before,"Hit-only callback updates HUD count without health loss");
+ settle(0,250);check(m.hud_stats[0].hits==2&&m.hud_stats[0].damage==250&&m.hud_stats[1].life==before-250,"Damage-only callback leaves the native hit count unchanged");
+ settle(0,-100);check(m.hud_stats[0].hits==2&&m.hud_stats[1].life==before-150,"Signed capture damage restores health without inventing a hit");
+}
 void snapshot(Menu& m){
  for(unsigned entry:{234u,191u,169u}){
  m.practice_keys_held={};m.practice_keys_previous={};
@@ -233,10 +277,10 @@ int main(int argc,char** argv)
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/beowulf-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--capture-gameplay"){capture_channels(*m);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);}else if(std::filesystem::path(argv[2])==L"--grab-sequence")grab_sequence(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/beowulf-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Beowulf movement, normals, specials, chair pickup, grab finishers, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);std::cout<<"Beowulf movement, normals, specials, chair pickup, grab finishers, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

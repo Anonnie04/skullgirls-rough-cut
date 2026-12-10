@@ -22,6 +22,9 @@ struct FoitScriptPalette {
 
 // A missing value means that the host has not implemented that engine variable.
 struct FoitScriptState {
+    // Native operand 0x11 follows entity + 0x2d8 (the opponent).
+    // Immutable input keeps snapshots independent of later opponent updates.
+    std::shared_ptr<const std::array<std::optional<float>, 0xb1>> opponent_variables;
     std::shared_ptr<const FoitScriptPalette> palette;
     std::vector<FoitNamedPoint> points;
     // FUN_0044d080 subtracts the layer offset before FUN_004971f0 adds
@@ -39,11 +42,21 @@ std::optional<unsigned> match_foit_condition(const FoitCondition& condition, con
                                              unsigned oldest_trigger = FoitInputHistory{}.size() - 1);
 // Named sprite coordinates; transformed points are offsets, not absolute positions.
 float foit_named_point(const FoitScriptState& state, std::uint32_t name, bool y, bool transformed);
+// FUN_0049a7f0, including the native positive-zero stop result.
+float foit_horizontal_drag(float velocity,float friction);
 std::optional<bool> foit_palette_matches(const FoitScriptState& state, FoitOperand number,
                                          const FoitScriptState& variables);
 void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& state);
 bool test_foit_expressions(const std::vector<FoitExpression>& expressions, const FoitScriptState& state);
 void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScriptState& state,
                        const FoitScriptState& defaults);
+// The capture relation is native entity + 0x2dc. Resolve sources before
+// redirecting the destination, including default-value and bit operands.
+void apply_foit_capture_expression(const FoitExpression& expression, FoitScriptState& state,
+    const FoitScriptState& defaults, FoitScriptState* captured,
+    const std::array<float, 0xb1>* captured_defaults = nullptr);
+std::array<float,2> foit_capture_position(const FoitScriptState& controller,
+    const FoitScriptState& victim,const SpriteFrame* attacker_frame,const SpriteFrame* victim_frame,
+    float x,float y);
 
 }

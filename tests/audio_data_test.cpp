@@ -1,6 +1,7 @@
 #include "audio_data.hpp"
 #include "audio_playback.hpp"
 #include "foit_effects.hpp"
+#include "cerebella.hpp"
 #include "sprite_asset.hpp"
 #include <iostream>
 #include <stdexcept>
@@ -33,6 +34,15 @@ int main(int argc,char** argv){try{
     check(visual.pending_sounds.size()==1,"Frame cues fire once on entry");
     visual.enter_records(table,0,1,state,inputs,true);check(visual.pending_sounds.size()==2 && visual.pending_sounds.back().first==30,"Next record cue");
     visual.enter_records(table,0,0,state,inputs,true);check(visual.pending_sounds.size()==3,"Restart replays entry cues");
+    CerebellaPlayback actor;actor.state.bits[0]=true;
+    FoitAnimationFrame hurt{};hurt.ticks=1;hurt.variants.resize(1);
+    auto& variant=hurt.variants.front();variant.condition.window=1;variant.condition.steps.resize(1);
+    variant.condition.steps.front().directions={9,9,9};variant.condition.steps.front().buttons.fill(10);
+    variant.condition.steps.front().tests.push_back({0x15,true,{0x20,0},{0,0},{0,0}});
+    variant.script.push_back({1,false,{0,0},{0,0},{0x20,0}});variant.sounds={777};
+    actor.load_frame(hurt);
+    check(actor.state.bits[0]==false && actor.visual.pending_sounds.size()==1 && actor.visual.pending_sounds.front().first==777,
+        "A native hurt record queues its voice even when its script clears the condition bit");
     SoundGroup group;group.choices.resize(3);
     std::mt19937 random(7);std::optional<std::size_t> previous;
     for(unsigned i=0;i<1000;++i){auto selected=select_sound_choice(group,random,previous);
@@ -54,7 +64,7 @@ int main(int argc,char** argv){try{
     check(forwarded.script_value==-1,"Sound script writes use signed bytes");
     names[3].clear();check(sound_event_result(forwarding,names).forwarded[4]==0x1505,"Missing target leaves the literal hash");
     forwarding.mode=3;const auto muted=sound_event_result(forwarding,names);
-    check(muted.forwarded==std::array<std::uint32_t,5>{} && muted.script_value==-1,"Mode 3 writes the script value without forwarding");
+    check(muted.forwarded==std::array<std::uint32_t,5>{42,hash("filia"),hash("cerebella"),hash("peacock"),0x1505} && muted.script_value==-1,"Mode 3 suppresses waves while retaining script writes and forwarding");
     struct Target { std::uint64_t identity; };
     std::vector<std::pair<unsigned,unsigned>> delivered;
     dispatch_sound_events(Target{1},10,[&](Target& target,unsigned id){

@@ -91,6 +91,7 @@ void specials(Menu& menu, bool facing) {
             (c.move==189 && f.peacock->move==190) || (c.move==193 && f.peacock->move==194) ||
             (c.move==197 && f.peacock->move==198),
             "Special command "+menu.peacock_assets.names[c.move]+" got="+menu.peacock_assets.names[f.peacock->move]);
+        if(c.cost)for(unsigned i=0;i<60&&f.tension==5;++i)tick(f,8);
         check(f.tension==5-c.cost,"Command meter cost");
         for(unsigned i=0;i<1000 && f.peacock->attacking();++i) tick(f,8);
         check(!f.peacock->attacking(),"Special recovers "+menu.peacock_assets.names[c.move]+" stuck="+std::to_string(f.peacock->move));
@@ -110,6 +111,7 @@ void specials(Menu& menu, bool facing) {
         actor.start(149);
         tick(f,8);
         check((actor.move==208)==(meter>=3),"Goodfellas throw cancel requires three bars");
+        if(meter>=3)for(unsigned i=0;i<60&&f.tension==meter;++i)tick(f,8);
         check(f.tension==(meter>=3?meter-3:meter),"Goodfellas spends meter once");
         for(unsigned i=0;i<1000 && actor.attacking();++i)tick(f,8);
         check(!actor.attacking(),"Goodfellas/throw recovery completes");

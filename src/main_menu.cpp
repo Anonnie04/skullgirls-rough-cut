@@ -23,6 +23,7 @@
 #include "select_idle.hpp"
 #include "foit.hpp"
 #include "foit_script.hpp"
+#include "foit_damage.hpp"
 #include "cerebella.hpp"
 #include "peacock.hpp"
 #include "parasoul.hpp"
@@ -1169,6 +1170,8 @@ struct Menu {
 #endif
     std::array<Texture, 2> hud_atlas;
     skullgirls::CombatScene combat_scene;
+    std::array<skullgirls::CombatScene,4> match_start_scenes;
+    std::map<unsigned,std::unique_ptr<Texture>> match_start_textures;
     skullgirls::CombatPresentation combat_presentation;
     std::map<unsigned,std::wstring> combo_sayings;
     std::array<std::unique_ptr<Texture>, roster.size()> super_portraits;
@@ -1181,11 +1184,13 @@ struct Menu {
         std::array<unsigned, 5> attack_stats{};
         std::size_t active_slot = 0;
         unsigned meter = 0, hitstun = 0;
+        float exact_meter = 0;
+        unsigned meter_frame = 0;
         bool assist_ready = false;
 
         bool operator==(const HudOverlaySide& other) const {
-            return std::tie(life_bars, attack_stats, active_slot, meter, hitstun, assist_ready) ==
-                std::tie(other.life_bars, other.attack_stats, other.active_slot, other.meter, other.hitstun, other.assist_ready);
+            return std::tie(life_bars, attack_stats, active_slot, meter, exact_meter, meter_frame, hitstun, assist_ready) ==
+                std::tie(other.life_bars, other.attack_stats, other.active_slot, other.meter, other.exact_meter, other.meter_frame, other.hitstun, other.assist_ready);
         }
     };
     using HudOverlayState = std::pair<std::size_t, std::array<HudOverlaySide, 2>>;
@@ -1204,20 +1209,22 @@ struct Menu {
     };
     struct PracticeLife {
         unsigned life = 15500;
-        float displayed_life = 15500, damage_trail = 15500;
+        float displayed_life = 15500, damage_trail = 15500, recoverable_life = 15500;
 
         void reset_life(unsigned value) {
             life = value;
-            displayed_life = damage_trail = static_cast<float>(value);
+            displayed_life = damage_trail = recoverable_life = static_cast<float>(value);
         }
 
-        void advance_life() {
+        void advance_life(bool stunned=false) {
             const float target = static_cast<float>(life);
-            const auto approach = [](float current, float target, float rate) {
-                return std::abs(current - target) < 1.0f ? target : current + (target - current) * rate;
-            };
-            displayed_life = approach(displayed_life, target, 0.28f);
-            damage_trail = std::max(displayed_life, approach(damage_trail, target, 0.09f));
+            displayed_life=target;
+            recoverable_life=std::max(target,recoverable_life);
+            // FUN_0063dde0 holds the red layer during hitstun, then advances
+            // it by 0.005 of a full bar per tick, snapping upward on healing.
+            const float red=target>0?recoverable_life:0;
+            if(red>damage_trail)damage_trail=red;
+            else if(!stunned)damage_trail=std::max(red,damage_trail-15500.0f*0.005f);
         }
     };
     struct PracticeHudStats : PracticeLife {
@@ -1334,6 +1341,7 @@ struct Menu {
         enum class ForwardDash { start, extend, loop, stop };
         ForwardDash forward_dash = ForwardDash::start;
         unsigned dash_frame = 0, dash_tick = 0, movement_sprite = 0, walk_tick = 0;
+        float dash_velocity = 0;
         unsigned idle_tick = 0;
         int walk_direction = 0;
         enum class GroundTransition { none, stand_turn, crouch_turn, backwalk_stop };
@@ -1359,7 +1367,12 @@ struct Menu {
         // Normal transitions in moves 97–116 search age zero through age five.
         std::array<NormalInput, 6> normal_inputs{};
         skullgirls::FoitInputHistory script_inputs{};
-        skullgirls::FoitScriptState script_state{};
+        skullgirls::FoitScriptState script_state=[] {
+            skullgirls::FoitScriptState state;
+            state.variables[0x26]=state.variables[0x16]=state.variables[0x83]=0.0f;
+            state.variables[0x53]=1.0f;
+            return state;
+        }();
         unsigned script_held_buttons = 0;
         unsigned next_script_record = 0, script_move_age = 0;
         struct SpecialCommand {
@@ -1391,6 +1404,33 @@ struct Menu {
         }
         std::optional<Tricobezoar> tricobezoar;
         unsigned tension = 5;
+        float meter_remainder = 0;
+        float exact_meter() const {
+            return std::clamp(float(tension)*100+(scripted()?scripted()->meter_remainder:meter_remainder),0.0f,500.0f);
+        }
+        void set_meter(float value) {
+            value=std::clamp(value,0.0f,500.0f);tension=unsigned(value/100);
+            meter_remainder=value-float(tension)*100;
+            script_state.variables[0x42]=script_state.team_variables[0x42]=value;
+            if(auto* actor=scripted()) {
+                actor->meter_remainder=meter_remainder;
+                actor->state.variables[0x42]=actor->state.team_variables[0x42]=value;
+            }
+        }
+
+        // Execute the authored meter calculation without importing movement or
+        // health writes into Filia's legacy animation adapter.
+        void apply_meter_script(const std::vector<skullgirls::FoitExpression>& expressions) {
+            if(std::none_of(expressions.begin(),expressions.end(),[](const auto& e){
+                return e.destination.flags==0x19&&e.destination.value==0x42;
+            }))return;
+            auto calculation=script_state;
+            for(auto& slot:calculation.variables)if(!slot)slot=0.0f;
+            calculation.variables[0x53]=1.0f;
+            calculation.team_variables[0x42]=exact_meter();
+            skullgirls::apply_foit_script(expressions,calculation,skullgirls::CerebellaPlayback::defaults());
+            set_meter(calculation.team_variables[0x42].value_or(exact_meter()));
+        }
         int queued_followup = -1;
         unsigned normal_frame = 0, normal_tick = 0, normal_pose = 0;
         bool normal_facing_right = true, normal_contact = false, rapid_jab_whiff = false;
@@ -1406,6 +1446,9 @@ struct Menu {
         unsigned guard_tick = 0, guard_pose = 0;
         bool guard_special_height = false;
         int hurt_group = -1;
+        bool reaction_voice_pending=false;
+        skullgirls::FoitPlaybackState<skullgirls::FoitEffectPlayback> reaction_voice;
+        skullgirls::FoitPlaybackState<skullgirls::FoitEffectPlayback> throw_reaction;
         skullgirls::HurtPhase hurt_phase = skullgirls::hurt_entry;
         skullgirls::HurtHeight hurt_height = skullgirls::HurtHeight::mid;
         bool hurt_facing_right = true;
@@ -1450,9 +1493,14 @@ struct Menu {
                 hit_stop=std::max(hit_stop,hit.stop);
                 return;
             }
+            reaction_voice_pending=true;reaction_voice.reset();
+            throw_reaction.reset();
             visual.freeze = visual.super_mode = 0;
             blockbuster_playback.reset();
-            if (auto* actor = scripted()) { actor->visual.freeze = 0; actor->reacting = false; }
+            // The native new-hit bit is consumed by the selected hurt record.
+            // Do not reassert it every hitstun tick after the record clears it.
+            script_state.bits[0]=true;
+            if (auto* actor = scripted()) { actor->visual.freeze = 0; actor->reacting = false; actor->state.bits[0]=true; }
             const auto reaction = forced.type != skullgirls::HeavyReaction::none ? forced :
                 skullgirls::filia_heavy_reaction(move, jump_height > 0);
             throw_phase = ThrowPhase::none;
@@ -1827,7 +1875,7 @@ struct Menu {
                 if (heavy_reaction == Reaction::air_launch)
                     practice_x = std::clamp(practice_x + recoil_x, left, right);
                 jump_height = std::max(0.0f, jump_height + jump_velocity);
-                jump_velocity = jump_height > 0 ? jump_velocity - 1.0f : 0.0f;
+                jump_velocity = jump_height > 0 ? jump_velocity - skullgirls::filia_gravity : 0.0f;
                 if (jump_height == 0 && group == skullgirls::air_mid) {
                     // Move 235 returns airborne hitstun to the standing reaction dispatcher.
                     if (hurt_hold) {
@@ -2019,12 +2067,23 @@ struct Menu {
                     record -= unsigned(table.animations[part].size());
                 }
             }
+            if(active_normal>skullgirls::rapid_crouch_lp && !blockbuster_playback) {
+                const unsigned begin=visual.source==int(source)?visual.next_record:0;
+                const auto& frames=table.animations[source];
+                for(unsigned i=begin;i<=record&&i<frames.size();++i) {
+                    apply_meter_script(frames[i].script);
+                    for(const auto& variant:frames[i].variants)
+                        if(skullgirls::match_foit_condition(variant.condition,script_inputs,normal_facing_right,script_state))
+                            apply_meter_script(variant.script);
+                }
+            }
             visual.enter_records(table, source, record, script_state, script_inputs, normal_facing_right);
         }
 
         unsigned apply_normal_script(const skullgirls::FoitMoveTable& moves) {
             const auto& records = moves.animations[skullgirls::filia_foit_normals[active_normal]];
             const auto apply = [&](const auto& expressions) {
+                apply_meter_script(expressions);
                 for (const auto& expression : expressions) {
                     const auto dst = expression.destination.value;
                     if ((expression.destination.flags == 1 && (dst == 0x7f || dst == 0xae || dst == 0xb0)) ||
@@ -2125,14 +2184,15 @@ struct Menu {
             playback.state.variables[0x17] = practice_x<opponent_x?1.0f:-1.0f;
             playback.state.variables[0x38] = normal_facing_right ? 1.0f : -1.0f;
             playback.state.variables[0x0d] = (practice_x>=right?2.0f:practice_x<=left?-2.0f:0.0f)*(normal_facing_right?1:-1);
-            playback.state.variables[0x42] = float(tension) * 100.0f;
-            playback.state.team_variables[0x42] = float(tension) * 100.0f;
+            playback.state.variables[0x42] = exact_meter();
+            playback.state.team_variables[0x42] = exact_meter();
             playback.state.variables[0x47] = visual.freeze;
             playback.state.variables[0x3e] = jump_height<=0 && jump_velocity<=0?2.0f:1.0f;
             playback.x = practice_x;
             playback.y = jump_height;
             playback.visual = std::move(visual);
             playback.advance_authored(playback.state);
+            set_meter(playback.state.team_variables[0x42].value_or(exact_meter()));
             visual = std::move(playback.visual);
             practice_x = std::clamp(playback.x, left, right);
             jump_height = std::max(0.0f, playback.y);
@@ -2399,7 +2459,7 @@ struct Menu {
                 script_state.variables[0x06] = 0.0f;
                 script_state.variables[0x3e] = airborne ? 1.0f : 2.0f;
                 script_state.variables[0x36] = skullgirls::filia_gravity;
-                script_state.variables[0x42] = float(tension) * 100.0f;
+                script_state.variables[0x42] = script_state.team_variables[0x42] = exact_meter();
                 script_state.variables[0x47] = visual.freeze;
                 script_state.variables[0x85] = 1.0f; // Point fighter can spend meter.
                 script_state.variables[0x9e] = jump_facing_right ? jump_horizontal : -jump_horizontal;
@@ -2595,7 +2655,7 @@ struct Menu {
                     snapback_reserve = (snap_chord & 4u) ? 1u : 0u;
                 }
                 if (next_normal >= skullgirls::tricobezoar) {
-                    tension -= next_normal == skullgirls::tricobezoar ? 3 : 1;
+                    if(!scripts)tension -= next_normal == skullgirls::tricobezoar ? 3 : 1;
                     normal_facing_right = facing;
                     blockbuster_ticks = 0;
                     fenrir_connected = false;
@@ -2743,7 +2803,11 @@ struct Menu {
                 const auto step_dash = [&](const auto& frames) {
                     const auto& frame = frames[dash_frame];
                     movement_sprite = frame.sprite;
-                    movement = dash_facing_right ? frame.velocity : -frame.velocity;
+                    const bool stopping=dash_direction>0 && forward_dash==ForwardDash::stop;
+                    const float velocity=stopping?dash_velocity:frame.velocity;
+                    movement=dash_facing_right?velocity:-velocity;
+                    const float drag=scripts?scripts->initial_variables[0x37]:1.5f;
+                    dash_velocity=skullgirls::foit_horizontal_drag(velocity,drag);
                     if (++dash_tick < frame.ticks) return false;
                     dash_tick = 0;
                     if (++dash_frame < frames.size()) return false;
@@ -4016,7 +4080,11 @@ struct Menu {
                 state.variables[0xa1] = practice_presentation.actors[side].intro->y;
                 return state;
             }
-        auto state = fighter.scripted() ? fighter.scripted()->state : fighter.script_state;
+        // A throw exit owns the victim's active native timeline. Related-entity
+        // queries must see its hitstun categories and variables, not the idle
+        // adapter suspended underneath it (Sekhmet checks these every tick).
+        auto state = fighter.throw_reaction ? fighter.throw_reaction->state :
+            fighter.scripted() ? fighter.scripted()->state : fighter.script_state;
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             if (&fighter == &practice_players[side]) state.palette = practice_script_palette(side, practice_teams[side].active_slot);
             else if (practice_teams[side].assist && &fighter == &practice_teams[side].assist->fighter)
@@ -4034,7 +4102,7 @@ struct Menu {
             }
         }
 
-        if(const auto* actor=fighter.scripted();actor && (fighter.msfortune || (native_categories&&!state.move_categories))) {
+        if(const auto* actor=fighter.scripted();!fighter.throw_reaction && actor && (fighter.msfortune || (native_categories&&!state.move_categories))) {
         const auto& root = fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
             fighter.cerebella ? static_cast<const skullgirls::FoitMoveTable&>(cerebella_assets) : filia_move_table;
             if(actor->move<root.categories.size())state.move_categories=root.categories[actor->move];
@@ -4051,8 +4119,9 @@ struct Menu {
                     for(unsigned axis=0;axis<2;++axis)state.point_offset[axis]=-sprite.origin[axis];
                 }
         state.variables[0x53] = state.variables[0x53].value_or(1.0f);
-        state.variables[0x0a] = fighter.hurt_group >= 0 ? 1.0f : 0.0f;
-        state.variables[0x35] = float(fighter.blockstun);
+        state.variables[0x0a] = fighter.fenrir_captured ||
+            fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed ? 1.0f : 0.0f;
+        if(!fighter.throw_reaction)state.variables[0x35] = float(fighter.blockstun);
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             if (&fighter == &practice_players[side]) {
                 state.variables[0x40] = float(hud_stats[side].life)+(fighter.eliza?fighter.eliza->health_remainder:0.0f);
@@ -4079,6 +4148,32 @@ struct Menu {
             &root == &msfortune_assets ? "msfortune" : &root == &painwheel_assets ? "painwheel" : "hitspark";
     }
 
+    void bind_practice_voice_context(skullgirls::FoitScriptState& state,std::size_t side,std::size_t slot,
+                                     const std::string& self) const {
+        // FUN_0048bf30: 2f/31 name self, 30 follows opponent's opponent,
+        // 32 names the opponent, and 33 names a captured target.
+        const auto encode=[](const std::string& name) {
+            const auto hash=name.empty()?0u:skullgirls::sound_hash(name);float value;
+            std::memcpy(&value,&hash,4);return value;
+        };
+        const auto& team=practice_teams[side];
+        const auto& enemy=practice_teams[1-side];
+        const auto point=team.active_slot<fighters[side].size()?std::string(roster[fighters[side][team.active_slot]]):"";
+        const auto opponent=enemy.active_slot<fighters[1-side].size()?std::string(roster[fighters[1-side][enemy.active_slot]]):"";
+        state.variables[0x2f]=state.variables[0x31]=encode(self);
+        state.variables[0x30]=encode(point);state.variables[0x32]=encode(opponent);
+        const auto* owner=&practice_players[side];
+        if(slot!=team.active_slot && team.assist && team.assist->actor.slot==slot)owner=&team.assist->fighter;
+        const bool captured=owner->fenrir_connected || owner->throw_phase==PracticeFighter::ThrowPhase::capture ||
+            (owner->scripted() && owner->scripted()->captured_target);
+        state.variables[0x33]=encode(captured?opponent:"");
+        state.variables[0x19]=float(side+1);
+        const float health=slot==team.active_slot?float(hud_stats[side].life):
+            slot<team.health.size()?float(team.health[slot].life):0.0f;
+        state.variables[0x40]=health+(owner->eliza?owner->eliza->health_remainder:0.0f);
+        state.variables[0x34]=float(owner->hit_stop);state.variables[0x35]=float(owner->hurt_hold?owner->hurt_hold:owner->blockstun);
+    }
+
     void dispatch_practice_sound(const skullgirls::FoitMoveTable& root, std::uint32_t id,
                                 const skullgirls::FoitScriptState& context, std::size_t side,
                                 std::size_t slot, float x, std::uint64_t entity_id) {
@@ -4100,6 +4195,7 @@ struct Menu {
                 fighter = &assist->fighter;
             }
             auto* state = fighter->scripted() ? &fighter->scripted()->state : &fighter->script_state;
+            if(fighter->robofortune && fighter->robofortune->reaction)state=&fighter->robofortune->reaction->state;
             if (member == practice_teams[team].active_slot && practice_presentation.actors[team].intro)
                 state = &practice_presentation.actors[team].intro->state;
             return Target{1 + team * 3 + member, 0, team, member, roster[fighters[team][member]],
@@ -4126,10 +4222,17 @@ struct Menu {
             // captured target is represented by this simulation.
             skullgirls::AudioEventNames names{self, enemy,
                 roster[fighters[target.side][practice_teams[target.side].active_slot]], ""};
+            if(!target.entity)bind_practice_voice_context(target.state,target.side,target.slot,self);
+            else {
+                // Helpers have their own variables/health but the same related
+                // entity names used by the native sound condition evaluator.
+                auto related=target.state;bind_practice_voice_context(related,target.side,target.slot,self);
+                for(unsigned slot=0x2f;slot<=0x33;++slot)target.state.variables[slot]=related.variables[slot];
+            }
             if (target.live && target.live->variables[0x98]) target.state.variables[0x98] = target.live->variables[0x98];
             const auto result = audio->event(target.bank, event, target.state,
                 std::clamp((target.x - practice_width * 0.5f) / 640.f, -1.f, 1.f),
-                unsigned(target.side * 3 + target.slot), names);
+                target.entity?(0x80000000u | unsigned(target.entity & 0x7fffffffu)):unsigned(target.side * 3 + target.slot), names);
             if (result.script_value && target.live) target.live->variables[0x98] = *result.script_value;
             return result;
         }, [&](const Target& source, unsigned destination) {
@@ -4163,6 +4266,7 @@ struct Menu {
             if (source.animations.empty()) continue;
             if (request.spawn && request.spawn->child >= source.children.size()) continue;
             const bool fortune_head = &source == &msfortune_assets && request.spawn && request.spawn->child == 0;
+            const bool fortune_head_helper = &source == &msfortune_assets && spawner_id;
             if (fortune_head && std::any_of(practice_effects.begin(), practice_effects.end(), [&](const auto& effect) {
                 return effect.persistent_owner && effect.side == side && effect.palette_slot == slot && effect.alive;
             })) continue;
@@ -4174,13 +4278,13 @@ struct Menu {
             effect.preserve_world_velocity_on_turn=&source==&squigly_assets;
             // Eliza's servants temporarily set native facing to +1 while
             // adding absolute owner/opponent positions, then restore it.
-            effect.forward_team_meter=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets;
+            effect.forward_team_meter=true;
             effect.native_point_attachments=&source==&msfortune_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
             effect.script_facing_positions=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
             effect.consume_immediate_ticks=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
             effect.generic = &source == &shared_effects;
             effect.authored_timeline = practice_presentation.phase == PracticePresentation::Phase::intro;
-            effect.combat_entity = &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
+            effect.combat_entity = fortune_head_helper || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
             effect.initialize(request.spawn ? source.children[request.spawn->child] : source);
             effect.persistent_owner = fortune_head;
             // The head is a combat entity: use the native record/physics
@@ -4192,9 +4296,9 @@ struct Menu {
             }
             // Shadows and linked stance children follow authored owner-category
             // links across move phases instead of the summoning instance.
-            effect.independent_owner=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
+            effect.independent_owner=fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
                 (&source==&robofortune_assets && request.spawn && (request.spawn->child==2 || request.spawn->child==57));
-            effect.initialize_before_links=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets || &source==&valentine_assets ||
+            effect.initialize_before_links=fortune_head || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets || &source==&valentine_assets ||
                 (&source==&robofortune_assets && request.spawn && request.spawn->child==57);
             if (fortune_head) effect.state.bits[20] = request.parent.bits[20];
             effect.side = side;
@@ -4268,6 +4372,54 @@ struct Menu {
         }
     }
 
+    void collect_filia_reaction_voice(PracticeFighter& fighter,std::size_t side,std::size_t slot) {
+        if(fighter.scripted())return;
+        if(fighter.hurt_group<0) {fighter.reaction_voice.reset();fighter.reaction_voice_pending=false;return;}
+        auto context=effect_parent_state(fighter);
+        bind_practice_voice_context(context,side,slot,"filia");
+        if(std::exchange(fighter.reaction_voice_pending,false)) {
+            // Filia's legacy defense adapter animates sprites directly. Run the
+            // original reaction record evaluator for sound cues alongside it.
+            // Its physics, effects and script writes stay in this private actor.
+            constexpr std::array<std::string_view,6> entries{"s.HitMid1","c.HitHigh1","c.HitLow1","s.HitLow1","j.Hit_HitstopFrame","s.HitHigh1"};
+            auto name=entries.at(unsigned(fighter.hurt_group));
+            using Reaction=skullgirls::HeavyReaction;
+            switch(fighter.heavy_reaction) {
+            case Reaction::sweep:name="Hit_Tripped";break;
+            case Reaction::ground_bounce:name="Floorbounce_Fly";break;
+            case Reaction::knockback:name="Hit_Knockback";break;
+            case Reaction::sliding:name="Hit_Sliding";break;
+            case Reaction::ceiling_bounce:name="Hit_CeilingBounce";break;
+            case Reaction::crumple:name="Hit_Crumple";break;
+            case Reaction::stagger:name="Hit_Stagger";break;
+            case Reaction::freeze:name="Hit_Freeze";break;
+            default:break;
+            }
+            const auto found=std::find(filia_move_table.names.begin(),filia_move_table.names.end(),name);
+            if(found==filia_move_table.names.end())return;
+            auto& voice=fighter.reaction_voice.emplace();voice.root=&filia_move_table;voice.initialize(filia_move_table);
+            for(unsigned i=0;i<context.variables.size();++i)if(context.variables[i])voice.state.variables[i]=context.variables[i];
+            for(unsigned i=0;i<context.bits.size();++i)if(context.bits[i])voice.state.bits[i]=context.bits[i];
+            voice.state.bits[20]=true;
+            voice.state.palette=context.palette;voice.state.points=context.points;voice.state.point_offset=context.point_offset;
+            voice.state.opponent_variables=context.opponent_variables;voice.state.team_variables=context.team_variables;
+            voice.defaults=voice.state;voice.authored_timeline=true;
+            voice.facing_right=fighter.hurt_facing_right;voice.start(unsigned(found-filia_move_table.names.begin()));
+        }
+        if(!fighter.reaction_voice)return;
+        auto& voice=*fighter.reaction_voice;
+        for(unsigned variable:{0x19u,0x34u,0x35u,0x40u,0x98u})if(context.variables[variable])voice.state.variables[variable]=context.variables[variable];
+        voice.opponent=effect_parent_state(practice_players[1-side]);
+        voice.x=fighter.practice_x;voice.y=fighter.jump_height;
+        voice.facing_right=fighter.hurt_facing_right;
+        voice.state.variables[0x9f]=fighter.jump_velocity;
+        voice.advance(context,true,fighter.hit_stop || practice_super_frozen());
+        fighter.script_state.bits[0]=voice.state.bits[0];
+        const auto sounds=std::exchange(voice.visual.pending_sounds,{});voice.visual.pending.clear();
+        voice.parent_writes.clear();voice.spawner_writes.clear();
+        for(const auto& sound:sounds)dispatch_practice_sound(filia_move_table,sound.first,sound.second,side,slot,fighter.practice_x,0);
+    }
+
     void collect_practice_visuals(PracticeFighter& fighter, std::size_t side, std::size_t slot) {
         const auto& root = fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
             fighter.cerebella ? static_cast<const skullgirls::FoitMoveTable&>(cerebella_assets) : filia_move_table;
@@ -4298,6 +4450,7 @@ struct Menu {
                 }
         }
         auto& timeline = practice_presentation.actors[side].intro;
+        if(!timeline)collect_filia_reaction_voice(fighter,side,slot);
         auto& visual = timeline ? timeline->visual : fighter_visuals(fighter);
         spawn_practice_visuals(visual, root, side, slot, timeline ? timeline->x : fighter.practice_x, timeline ? timeline->y : fighter.jump_height,
             timeline ? timeline->facing_right : !fighter.mirror(practice_facing_right(side)), fighter.attack_instance);
@@ -4314,6 +4467,7 @@ struct Menu {
                 owner = &team.assist->fighter;
                 on_screen = true;
             }
+            if(owner!=&practice_players[effect.side])owner->set_meter(practice_players[effect.side].exact_meter());
             // A held item remains independent of the summoning animation.
             if (!frozen && effect.root == &peacock_assets && effect.table == &peacock_assets.children[32]) {
                 if (!effect.combat_entity) effect.state.variables[0x81] = std::max(0.0f, effect.value(0x81) - 1.0f);
@@ -4394,24 +4548,34 @@ struct Menu {
                 effect.state.variables[0xa0] = effect.x;
                 effect.state.variables[0xa1] = effect.y;
             }
+            if (effect.capture_damage && !frozen) record_capture_damage(effect.side,effect.capture_damage,effect.capture_damage_requests,
+                *effect.root,effect.state,effect.capture_state,effect.hit);
             if (effect.captured_target && !frozen) {
                 auto& victim = practice_players[1 - effect.side];
-                if (effect.capture_damage) record_practice_damage(effect.side, std::exchange(effect.capture_damage, 0u));
-                if (!effect.alive || effect.capture_state.variables[0xb0].value_or(0) != 0) {
-                    constexpr skullgirls::NormalHit release{0,20,0,3};
-                    victim.take_hit(release, effect.capture_state.variables[0x38].value_or(-1) > 0, -1,
-                        {skullgirls::HeavyReaction::knockback, std::abs(effect.capture_state.variables[0x9e].value_or(0)),
-                            effect.capture_state.variables[0x9f].value_or(0)});
-                    effect.captured_target = false;
+                synchronize_capture_meter(victim,effect.capture_state);
+                if (!effect.alive || (effect.value(0x6f)==0 && effect.record>0)) {
+                    release_scripted_victim(victim,effect.capture_state);
+                    effect.captured_target = false;effect.capture_release_pose=0;
+                    effect.state.variables[0x09]=0.0f;
                 } else {
                     victim.throw_phase = PracticeFighter::ThrowPhase::grabbed;
-                    const auto& poses = victim.squigly ? squigly_assets.animations[437] : victim.fukua ? fukua_assets.animations[340] : victim.double_actor ? double_assets.animations[375] : victim.bigband ? bigband_assets.animations[384] : victim.eliza ? eliza_assets.animations[458] : victim.beowulf ? beowulf_assets.animations[482] : victim.annie ? annie_assets.animations[390] : victim.umbrella ? umbrella_assets.animations[402] : victim.marie ? marie_assets.animations[363] : victim.blackdahlia ? blackdahlia_assets.animations[390] : victim.valentine ? valentine_assets.animations[395] : victim.robofortune ? robofortune_assets.animations[357] : victim.painwheel ? painwheel_assets.animations[387] : victim.msfortune ? msfortune_assets.animations[358] : victim.parasoul ? parasoul_assets.animations[369] : victim.peacock ? peacock_assets.animations[359] :
-                        victim.cerebella ? cerebella_assets.animations[378] : filia_move_table.animations[336];
-                    const auto pose = static_cast<unsigned>(std::max(1.0f, effect.value(0x6f)));
-                    const auto sprite = poses[std::min<std::size_t>(pose-1,poses.size()-1)].sprites[1];
-                    if (sprite>1) { victim.movement_sprite=sprite; if(victim.scripted())victim.scripted()->pose=sprite; }
-                    victim.practice_x=std::clamp(effect.x+effect.value(0x70)*(effect.facing_right?1:-1),0.0f,practice_width);
-                    victim.jump_height=std::max(0.0f,effect.y+effect.value(0x71));victim.jump_velocity=0;
+                    prepare_captured_pose(victim,effect.capture_state,effect.capture_release_pose<0?effect.capture_release_pose:effect.value(0x6f));
+                    const auto& attacker_frames=capture_effect_metadata(effect.root);
+                    const auto& victim_frames=practice_metadata(victim);
+                    const auto position=skullgirls::foit_capture_position(effect.state,effect.capture_state,
+                        effect.pose&&effect.pose<=attacker_frames.size()?&attacker_frames[effect.pose-1]:nullptr,
+                        victim.sprite()&&victim.sprite()<=victim_frames.size()?&victim_frames[victim.sprite()-1]:nullptr,
+                        effect.x,effect.y);
+                    victim.practice_x=std::clamp(position[0],0.0f,practice_width);
+                    victim.jump_height=std::max(0.0f,position[1]);victim.jump_velocity=0;
+                    effect.capture_state.variables[0xa0]=victim.practice_x;
+                    effect.capture_state.variables[0xa1]=victim.jump_height;
+                    victim.throw_facing_right=effect.capture_state.variables[0x38].value_or(1)>0;
+                    if(auto* actor=victim.scripted())actor->facing_right=victim.throw_facing_right;
+                    if(effect.capture_release_pose<0) {
+                        release_scripted_victim(victim,effect.capture_state);effect.captured_target=false;effect.capture_release_pose=0;
+                        effect.state.variables[0x09]=0.0f;
+                    }
                     if(effect.move==5 && (effect.x<95 || effect.x>practice_width-95)) effect.start(6);
                 }
             }
@@ -4419,17 +4583,18 @@ struct Menu {
             auto& owner_state = intro ? intro->state : owner->scripted() ? owner->scripted()->state : owner->script_state;
             const bool health_write=!intro&&owner->eliza&&std::any_of(effect.parent_writes.begin(),effect.parent_writes.end(),[](const auto& e){return e.destination.flags==1&&e.destination.value==0x40;});
             if(health_write)owner_state.variables[0x40]=parent.variables[0x40];
-            if (!effect.persistent_owner || on_screen)
-                for (const auto& expression : effect.parent_writes) skullgirls::apply_foit_assignment(expression, owner_state);
+            for (const auto& expression : effect.parent_writes)
+                if(!effect.persistent_owner || on_screen ||
+                    (expression.destination.flags==0x19&&expression.destination.value==0x42))
+                    skullgirls::apply_foit_assignment(expression, owner_state);
             if(health_write) {
                 auto& life=on_screen?hud_stats[effect.side].life:practice_teams[effect.side].health[effect.palette_slot].life;
                 const float exact=std::clamp(owner_state.variables[0x40].value_or(float(life)),1.0f,float(training_life()));
                 life=unsigned(std::ceil(exact));owner->eliza->health_remainder=exact-float(life);
             }
-            if(!intro&&owner->annie)owner->annie->publish_meter(owner->tension);
-            if(!intro&&owner->umbrella)owner->umbrella->publish_meter(owner->tension);
-            if(!intro&&owner->marie)owner->marie->publish_meter(owner->tension);
-            if(!intro&&owner->blackdahlia)owner->blackdahlia->publish_meter(owner->tension);
+            if(!intro&&owner->scripted())owner->scripted()->publish_meter(owner->tension);
+            else if(!intro)owner->set_meter(owner_state.team_variables[0x42].value_or(owner->exact_meter()));
+            if(!intro&&owner!=&practice_players[effect.side])practice_players[effect.side].set_meter(owner->exact_meter());
             effect.parent_writes.clear();
             if (effect.spawner_id) {
                 auto source = std::find_if(practice_effects.begin(), practice_effects.end(),
@@ -4509,7 +4674,9 @@ struct Menu {
             const auto impact=projectile_overlap(effect,target,!target.mirror(practice_facing_right(1-effect.side)));
             if(!impact)continue;
             effect.report_contact(false);effect.captured_target=true;effect.state.variables[0x09]=1.0f;
-            effect.capture_state=effect_parent_state(target);effect.capture_state.variables[0xb0]=0.0f;
+            effect.capture_state=capture_state_for(target);
+            effect.capture_state.variables[0x0a]=1.0f;
+            effect.captured_defaults=&practice_move_table(target).initial_variables;
             effect.start(shadow?6u:albus?2u:marie_hand?3u:4u);target.throw_phase=PracticeFighter::ThrowPhase::grabbed;
             target.active_normal=target.queued_followup=-1;target.normal_hit=nullptr;target.hit_stop=0;
             spawn_combat_spark(effect.side,CombatEffect::grab,*impact);
@@ -4529,7 +4696,9 @@ struct Menu {
             effect.report_contact(blocked);
             if(blocked) {spawn_combat_spark(effect.side,CombatEffect::block,*impact);continue;}
             effect.captured_target=true;effect.state.variables[0x09]=1.0f;
-            effect.capture_state=effect_parent_state(target);effect.capture_state.variables[0xb0]=0.0f;
+            effect.capture_state=capture_state_for(target);
+            effect.capture_state.variables[0x0a]=1.0f;
+            effect.captured_defaults=&practice_move_table(target).initial_variables;
             target.throw_phase=PracticeFighter::ThrowPhase::grabbed;target.active_normal=target.queued_followup=-1;
             target.normal_hit=nullptr;target.hit_stop=0;spawn_combat_spark(effect.side,CombatEffect::grab,*impact);
         }
@@ -4561,8 +4730,8 @@ struct Menu {
                 if(!owner.umbrella||owner.umbrella->captured_target||
                    (owner.umbrella->move!=233&&owner.umbrella->move!=234)||target.jump_height>0||target.hurt_group>=0||target.blockstun)continue;
                 auto& actor=*owner.umbrella;effect.report_contact(false);effect.start(4);
-                actor.captured_target=true;actor.release_target=false;
-                actor.target_state=effect_parent_state(target,true);actor.target_state.variables[0xb0]=0.0f;
+                actor.captured_target=true;actor.capture_attached=false;actor.release_target=false;
+                actor.target_state=capture_state_for(target);actor.captured_defaults=&practice_move_table(target).initial_variables;
                 actor.state.variables[0xaf]=effect.x;actor.start(238);
                 if(!umbrella_assets.animations[238].empty())actor.load_frame(umbrella_assets.animations[238][actor.record++]);
                 target.throw_phase=PracticeFighter::ThrowPhase::grabbed;
@@ -4571,12 +4740,19 @@ struct Menu {
             }
             const auto& hit = *effect.hit;
             const bool head_bite=effect.root==&msfortune_assets && effect.persistent_owner && (effect.move==51 || effect.move==52);
+            if(head_bite && practice_guard(effect.side,{0,hit.stun,hit.stop,hit.height&3u},effect.x>=target.practice_x,&hit)) {
+                // Bite_Loop's authored contact-without-capture link owns the
+                // blocked bounce; a guarded hit must not establish a grab.
+                effect.report_contact(true);
+                spawn_combat_spark(effect.side,CombatEffect::block,*impact);continue;
+            }
             if ((effect.root == &parasoul_assets && effect.table == &parasoul_assets.children[45]) || head_bite) {
                 if (effect.captured_target || target.jump_height>0 || target.hurt_group>=0 || target.blockstun) continue;
                 effect.captured_target = true;
-                for(auto& slot:effect.capture_state.variables)slot=0.0f;
-                effect.capture_state.variables[0x38]=effect.facing_right?-1.0f:1.0f;
-                effect.capture_state.variables[0x53]=1.0f;
+                effect.capture_state=capture_state_for(target);
+                effect.captured_defaults=&practice_move_table(target).initial_variables;
+                effect.capture_state.variables[0x0a]=1.0f;
+                effect.state.variables[0x09]=1.0f;
                 effect.report_contact(false);
                 effect.start(head_bite?54u:4u);
                 target.throw_phase=PracticeFighter::ThrowPhase::grabbed;
@@ -4585,14 +4761,14 @@ struct Menu {
                 continue;
             }
             const skullgirls::NormalHit contact{0, hit.stun, hit.stop, hit.height & 3u};
-            const bool blocked = contact.height_mask && practice_guard(effect.side, contact, effect.x >= target.practice_x);
+            const bool blocked = contact.height_mask && practice_guard(effect.side, contact, effect.x >= target.practice_x,&hit);
             effect.report_contact(blocked);
             effect.hit_stop = hit.stop;
             if (blocked) spawn_combat_spark(effect.side, CombatEffect::block, *impact);
             else {
                 target.take_hit(contact, effect.x >= target.practice_x, -1,
                     practice_hit_reaction(effect.side, cerebella_hit_reaction(hit, target)));
-                record_practice_damage(effect.side, hit.damage);
+                record_practice_damage(effect.side, hit.damage,-1,0,&hit,&effect.state);
                 spawn_combat_spark(effect.side, hit.strength <= 1 ? CombatEffect::light :
                     hit.strength == 2 ? CombatEffect::medium : CombatEffect::heavy, *impact);
             }
@@ -4703,17 +4879,20 @@ struct Menu {
         return speeds[training_value("OPT_STR_SLOWMOTION")];
     }
 
-    static skullgirls::HeavyReaction cerebella_hit_reaction(const skullgirls::FoitHit& hit,
-                                                            const PracticeFighter& defender) {
+    skullgirls::HeavyReaction cerebella_hit_reaction(const skullgirls::FoitHit& hit,
+                                                            const PracticeFighter& defender) const {
         using Reaction = skullgirls::HeavyReaction;
         const bool airborne = defender.jump_height > 0 || defender.jump_velocity > 0;
-        auto state = skullgirls::CerebellaPlayback::defaults();
+        auto defaults=skullgirls::CerebellaPlayback::defaults();
+        const auto& table=practice_move_table(defender);
+        for(unsigned i=0;i<table.initial_variables.size();++i)defaults.variables[i]=table.initial_variables[i];
+        auto state=defaults;
         state.variables[0x07] = defender.hurt_group >= 0 ? 1.0f : 0.0f;
         state.variables[0x35] = float(hit.stun);
         state.variables[0x3b] = airborne ? 2.0f : 3.0f;
         state.variables[0x9f] = defender.jump_velocity;
         const auto& script = hit.scripts[airborne ? 0 : 1];
-        skullgirls::apply_foit_script(script, state, skullgirls::CerebellaPlayback::defaults());
+        skullgirls::apply_foit_script(script, state, defaults);
         const auto value = [&](unsigned slot) { return state.variables[slot].value_or(0.0f); };
         auto type = value(0x3b) == 2 || airborne ? Reaction::air_launch : Reaction::none;
         for (const auto& expression : script) {
@@ -4735,7 +4914,10 @@ struct Menu {
         state.variables[0x1b]=1.0f;
         state.variables[0x18]=defender.practice_x<attacker.practice_x?-1.0f:1.0f;
         state.variables[0x35]=float(hit.stun);
-        state.variables[0x36]=defender.robofortune?skullgirls::CerebellaPlayback::gravity:skullgirls::filia_gravity;
+        auto defaults=skullgirls::CerebellaPlayback::defaults();
+        const auto& definition=practice_move_table(defender);
+        for(unsigned i=0;i<definition.initial_variables.size();++i)defaults.variables[i]=definition.initial_variables[i];
+        state.variables[0x36]=definition.initial_variables[0x36];
         state.variables[0x38]=attacker.practice_x>=defender.practice_x?1.0f:-1.0f;
         state.variables[0x3b]=airborne?2.0f:3.0f;
         state.variables[0x9f]=defender.jump_velocity;
@@ -4754,7 +4936,7 @@ struct Menu {
                     operand->flags=0;std::memcpy(&operand->value,&number,sizeof(number));
                 }
                 skullgirls::apply_foit_assignment(expression,attacker.blockbuster_playback->state);
-            } else skullgirls::apply_foit_assignment(expression,state);
+            } else skullgirls::apply_foit_script({expression},state,defaults);
         }
         const auto value=[&](unsigned slot){return state.variables[slot].value_or(0.0f);};
         const auto reaction=unsigned(std::max(0.0f,value(0x5d)));
@@ -5263,7 +5445,8 @@ struct Menu {
         }
     }
 
-    bool practice_guard(std::size_t side, const skullgirls::NormalHit& hit, bool facing_attacker) {
+    bool practice_guard(std::size_t side, const skullgirls::NormalHit& hit, bool facing_attacker,
+                        const skullgirls::FoitHit* source=nullptr) {
         auto& defender = practice_players[1 - side];
         auto& stats = hud_stats[side];
         const auto& tag = practice_teams[1 - side].tag;
@@ -5299,6 +5482,8 @@ struct Menu {
         defender.begin_guard_stun(airborne, low, hit.height_mask, facing_attacker);
         stats.notice = L"Block";
         stats.notice_ticks = 45;
+        if(!source)source=current_practice_hit(practice_players[side]);
+        if(source)apply_contact_meter(side,*source,true,0);
         return true;
     }
 
@@ -5730,6 +5915,7 @@ struct Menu {
             incoming.landing = 1;
         }
         bind_practice_palette(incoming, side, slot);
+        incoming.set_meter(point.exact_meter()-float(guard_tag)*100);
         point = std::move(incoming);
     }
 
@@ -6183,7 +6369,7 @@ struct Menu {
             if (practice_slot_is_parasoul(side, 0)) practice_players[side].parasoul.emplace().facing_right = side == 0;
             if (practice_slot_is_msfortune(side, 0)) practice_players[side].msfortune.emplace().facing_right = side == 0;
             practice_players[side].practice_x = practice_starts[side];
-            practice_players[side].tension = training_value("OPT_STR_METERLEVEL", 5);
+            practice_players[side].set_meter(float(training_value("OPT_STR_METERLEVEL", 5))*100);
             bind_practice_palette(practice_players[side], side, 0);
         }
         update_practice_camera(true);
@@ -6265,7 +6451,7 @@ struct Menu {
             if (!count) return false;
             setting.choice = (setting.choice + (key == VK_RIGHT ? 1 : count - 1)) % count;
             if (setting.keyword == "OPT_STR_METERLEVEL")
-                for (auto& fighter : practice_players) fighter.tension = static_cast<unsigned>(setting.choice);
+                for (auto& fighter : practice_players) fighter.set_meter(float(setting.choice)*100);
             if (setting.keyword == "OPT_STR_LIFEBAR_LEVEL" ||
                 (setting.keyword == "OPT_STR_LIFEBAR_SETTING" && setting.choice == 2)) {
                 for (auto& stats : hud_stats) stats.reset_life(training_life());
@@ -6459,7 +6645,11 @@ struct Menu {
 
             // The head's script transfers 55 percent of strike damage without a knockout.
             const auto life = hud_stats[target_side].life;
-            if (life > 100) record_practice_damage(side, std::min(life - 100, damage * 55 / 100));
+            const auto* source=current_practice_hit(fighter);
+            auto scaling=practice_damage_context(side,source,nullptr,&head.state);
+            scaling.victim_is_owner=false;scaling.reciprocal_capture=false;
+            const auto scaled=unsigned(std::max(0,skullgirls::foit_scale_damage(std::int32_t(damage),scaling).damage));
+            if (life > 100) record_practice_damage_result(side,std::min(life-100,scaled*55/100),-1,0,source);
             spawn_combat_spark(side, CombatEffect::medium, *impact);
             break;
         }
@@ -6599,6 +6789,10 @@ struct Menu {
             auto& spikes = fighter.ringlet_spikes;
             spikes.erase(std::remove_if(spikes.begin(), spikes.end(),
                 [](RingletSpike& spike) { return !spike.advance(); }), spikes.end());
+            fighter.set_meter(practice_players[side].exact_meter());
+            auto& assist_state=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
+            const auto opponent_context=effect_parent_state(opponent);
+            assist_state.opponent_variables=std::make_shared<const decltype(opponent_context.variables)>(opponent_context.variables);
             if (fighter.cerebella) tick_cerebella(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.peacock) tick_peacock(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.robofortune) tick_robofortune(fighter, opponent.practice_x, left, right, side == 0);
@@ -6617,6 +6811,7 @@ struct Menu {
             else if (fighter.parasoul) tick_parasoul(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.msfortune) tick_msfortune(fighter, opponent.practice_x, left, right, side == 0);
             else fighter.tick(opponent.practice_x, left, right, side == 0, practice_ceiling(), filia_scripts());
+            practice_players[side].set_meter(fighter.exact_meter());
             const auto outward_facing = !fighter.mirror(fighter.practice_x <= opponent.practice_x);
             if (fighter.hurt_group < 0 && opponent.normal_hit && opponent.striking_normal >= 0 &&
                 opponent.movement_sprite >= 198) {
@@ -6640,14 +6835,15 @@ struct Menu {
                 const bool facing = !opponent.mirror(practice_facing_right(1 - side));
                 const auto strike = [&](const skullgirls::NormalHit& hit, int move, unsigned damage,
                                         float origin_x, bool forward, Gdiplus::PointF impact) {
-                    if (practice_guard(side, hit, origin_x >= opponent.practice_x)) {
+                    const auto* source=current_practice_hit(fighter);
+                    if (practice_guard(side, hit, origin_x >= opponent.practice_x,source)) {
                         spawn_combat_spark(side, CombatEffect::block, impact);
                         return false;
                     }
                     opponent.take_hit(hit, !forward, move, practice_hit_reaction(side,
                         move == skullgirls::ringlet_spike ? skullgirls::ringlet_spike_reaction :
                             skullgirls::HeavyReaction{}));
-                    record_practice_damage(side, damage, move, fighter.attack_instance);
+                    record_practice_damage(side, damage, move, fighter.attack_instance,source);
                     spawn_combat_spark(side, CombatEffect::medium, impact);
                     return true;
                 };
@@ -6860,7 +7056,25 @@ struct Menu {
         }
     }
 
+    void start_match_graphics(bool entrances) {
+        using Stage=skullgirls::CombatPresentation::MatchStart::Stage;
+        const bool later_round=local_versus && fighters[0].size()==1 && fighters[1].size()==1 &&
+            (versus_match.wins[0] || versus_match.wins[1]);
+        combat_presentation.match_start={entrances?(later_round?Stage::round_intro:Stage::intro):
+            (later_round?Stage::action:Stage::showtime),0,1+versus_match.wins[0]+versus_match.wins[1]};
+    }
+
+    void advance_match_graphics() {
+        auto& graphic=combat_presentation.match_start;
+        if(!graphic.visible())return;
+        const auto& scene=match_start_scenes[graphic.view()];
+        const auto animation=scene.animations.find("Intro Animation");
+        if(animation==scene.animations.end() || ++graphic.frame>=animation->second.frames)
+            graphic.stage=skullgirls::CombatPresentation::MatchStart::Stage::none;
+    }
+
     void announce_practice_start() {
+        start_match_graphics(false);
         if (audio && !network_mode)
             audio->announce(local_versus && (versus_match.wins[0] || versus_match.wins[1]) ? "RoundAction" : "MatchStart");
     }
@@ -6869,6 +7083,7 @@ struct Menu {
         const auto choice = training_value("PRACTICE_FILIA_INTRO");
         practice_presentation = {};
         practice_presentation.phase = PracticePresentation::Phase::intro;
+        start_match_graphics(true);
         const unsigned cycle = practice_intro_cycle++;
         bool any = false;
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
@@ -7214,6 +7429,7 @@ struct Menu {
         auto& actor = *fighter.peacock;
         const auto& moves = peacock_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
         if (fighter.fenrir_captured || fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed) return;
@@ -7263,16 +7479,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -7299,15 +7515,11 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 38) next = relative < 0 ? 39 : 36;
-            } else if (fighter.practice_up && (old <= 31 || (old == 36 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 54 : relative < 0 ? 56 : 55) : (old == 36 ? 53 : 52);
             } else if (next == 32) next = relative < 0 ? 39 : 36;
         }
         if (next != old && next != actor.normals) {
             const unsigned cost = next == 208 ? 3 : next == 201 || next == 207 || (next >= 215 && next <= 219) ? 1 : 0;
             if (fighter.tension >= cost) {
-                fighter.tension -= cost;
                 if (next >= 215 && next <= 218) fighter.snapback_reserve = next >= 217 ? 1 : 0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
@@ -7316,8 +7528,8 @@ struct Menu {
         if (actor.move >= 20 && actor.move <= 25 && grounded)
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
-        const auto spent = std::exchange(actor.spent_meter, 0u);
-        fighter.tension -= std::min(fighter.tension, spent);
+        actor.spent_meter=0;
+        actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 152 && actor.move <= 156) && !(actor.move >= 160 && actor.move <= 164))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = actor.move == 147 || actor.move == 157;
@@ -7338,6 +7550,7 @@ struct Menu {
         auto& actor = *fighter.painwheel;
         const auto& moves = painwheel_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if (actor.move==20) actor.animate(moves);
         actor.state.variables[0x1e]=0.0f;
         actor.state.variables[0x1b]=1.0f;
@@ -7390,16 +7603,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -7426,15 +7639,11 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 39) next = relative < 0 ? 39 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 55 : relative < 0 ? 57 : 56) : (old == 37 ? 53 : 52);
             } else if (next == 33) next = relative < 0 ? 39 : 37;
         }
         if (next != old && next != actor.normals) {
             const unsigned cost = next == 236 ? 3 : next == 231 || next == 230 ? 2 : next == 222 || next == 233 || next == 225 || (next >= 243 && next <= 247) ? 1 : 0;
             if (fighter.tension >= cost) {
-                fighter.tension -= cost;
                 if (next >= 243 && next <= 246) fighter.snapback_reserve = next >= 245 ? 1 : 0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
@@ -7444,6 +7653,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
 
+        actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 154 && actor.move <= 158) && !(actor.move >= 168 && actor.move <= 172))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = actor.move == 146 || actor.move == 159;
@@ -7467,6 +7677,7 @@ struct Menu {
         auto& actor = *fighter.squigly;
         const auto& moves = squigly_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -7521,16 +7732,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -7548,9 +7759,8 @@ struct Menu {
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         auto next = actor.transition(moves, old, [&](unsigned target) {
-            // TODO(SQUIGLY): Daisy Pusher and the Raging Dragon capture backend
-            // need the original opponent-context/child grab lifecycle.
-            if(target==286 || target==289)return false;
+            // Raging Dragon still needs its child capture/counter lifecycle.
+            if(target==289)return false;
             return teching ? target == 151 || target == 160 || target == 298 || target == 302 : target >= 21 && target <= 297;
         }, oldest);
         if (next == actor.normals)
@@ -7560,9 +7770,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 43) next = relative < 0 ? 43 : 40;
-            } else if (fighter.practice_up && (old <= 35 || (old == 40 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 59 : relative < 0 ? 61 : 60) : (old == 40 ? 58 : 57);
             } else if (next == 36) next = relative < 0 ? 43 : 40;
         }
         if (next != old && next != actor.normals) {
@@ -7577,7 +7784,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 147 && actor.move <= 151) && !(actor.move >= 156 && actor.move <= 160))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -7605,6 +7812,7 @@ struct Menu {
         auto& actor = *fighter.fukua;
         const auto& moves = fukua_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -7659,16 +7867,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -7698,9 +7906,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 41) next = relative < 0 ? 41 : 38;
-            } else if (fighter.practice_up && (old <= 33 || (old == 38 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 47 : relative < 0 ? 49 : 48) : (old == 38 ? 46 : 45);
             } else if (next == 34) next = relative < 0 ? 41 : 38;
         }
         if (next != old && next != actor.normals) {
@@ -7715,7 +7920,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 128 && actor.move <= 132) && !(actor.move >= 139 && actor.move <= 143))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -7743,6 +7948,7 @@ struct Menu {
         actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -7798,16 +8004,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -7838,9 +8044,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 39) next = relative < 0 ? 39 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 55 : relative < 0 ? 57 : 56) : (old == 37 ? 54 : 53);
             } else if (next == 33) next = relative < 0 ? 39 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -7855,7 +8058,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 139 && actor.move <= 143) && !(actor.move >= 147 && actor.move <= 151))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -7886,6 +8089,7 @@ struct Menu {
         actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -7941,16 +8145,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -7982,9 +8186,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 55 : relative < 0 ? 57 : 56) : (old == 37 ? 54 : 53);
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -7999,7 +8200,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 146 && actor.move <= 150) && !(actor.move >= 155 && actor.move <= 159))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -8028,6 +8229,7 @@ struct Menu {
         actor.opponent.variables[0xa0]=opponent_x;
         if(actor.captured_target)actor.target_state.variables[0x40]=float(hud_stats[tie_right?1:0].life);
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8083,16 +8285,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -8120,9 +8322,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 56 : relative < 0 ? 58 : 57) : (old == 37 ? 55 : 54);
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -8174,6 +8373,7 @@ struct Menu {
         actor.opponent.variables[0xa0]=opponent_x;
         if(actor.captured_target)actor.target_state.variables[0x40]=float(hud_stats[tie_right?1:0].life);
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8229,16 +8429,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -8266,9 +8466,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 56 : relative < 0 ? 58 : 57) : (old == 37 ? 55 : 53);
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -8320,6 +8517,7 @@ struct Menu {
         actor.opponent.variables[0xa0]=opponent_x;
         if(actor.captured_target)actor.target_state.variables[0x40]=float(hud_stats[tie_right?1:0].life);
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8375,16 +8573,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -8412,9 +8610,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 42) next = relative < 0 ? 42 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 57 : relative < 0 ? 59 : 58) : (old == 37 ? 56 : 55);
             } else if (next == 33) next = relative < 0 ? 42 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -8467,6 +8662,7 @@ struct Menu {
         actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8522,16 +8718,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -8559,9 +8755,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 55 : relative < 0 ? 57 : 56) : (old == 37 ? 54 : 53);
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -8613,6 +8806,7 @@ struct Menu {
         actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8668,16 +8862,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -8694,12 +8888,13 @@ struct Menu {
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
+        bool selected=false;
         auto next = actor.transition(moves, old, [&](unsigned target) {
             if(old==400&&target==558)return true;
             if(old>=592&&old<=594&&target>=592&&target<=594)return true;
             if((old==139||old==140||old==543||old==544)&&(target==140||target==543||target==544))return true;
             return teching?target==175||target==183||target==343||target==347:target>=21&&target<=342;
-        }, oldest);
+        }, oldest, &selected);
         if (next == actor.normals)
             next = actor.transition(moves, actor.normals, [](unsigned target) { return target>=112&&target<=177; });
         const bool free_ground = grounded && old >= 21 && old <= 49;
@@ -8707,12 +8902,9 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 56 : relative < 0 ? 58 : 57) : (old == 37 ? 54 : 53);
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
-        if (next != old && next != actor.normals) {
+        if ((next != old || selected) && next != actor.normals) {
             const unsigned cost=next==234||next==237?1:next==241||next==254?3:next>=338&&next<=341?1:0;
             if(fighter.tension>=cost) {
                 if(next>=338&&next<=341)fighter.snapback_reserve=next>=340?1:0;
@@ -8722,9 +8914,15 @@ struct Menu {
         }
         if (actor.move >= 21 && actor.move <= 26 && grounded)
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
-        actor.animate(moves);
+        actor.animate(moves,[&]{
+            const std::size_t side=tie_right?0u:1u;
+            record_capture_damage(side,actor.throw_damage,actor.throw_damage_requests,moves,
+                actor.state,actor.target_state,actor.hit);
+            actor.target_state.variables[0x40]=float(hud_stats[1-side].life);
+            actor.target_state.variables[0x41]=hud_stats[1-side].recoverable_life;
+        });
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 171 && actor.move <= 175) && !(actor.move >= 179 && actor.move <= 183))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -8763,6 +8961,7 @@ struct Menu {
         actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8818,16 +9017,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -8855,9 +9054,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
-            } else if (fighter.practice_up && (old <= 32 || (old == 37 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 56 : relative < 0 ? 58 : 57) : (old == 37 ? 55 : 54);
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
         if (next != old && next != actor.normals) {
@@ -8872,7 +9068,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 157 && actor.move <= 161) && !(actor.move >= 168 && actor.move <= 172))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -8907,6 +9103,7 @@ struct Menu {
         auto& actor = *fighter.valentine;
         const auto& moves = valentine_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
         if (fighter.fenrir_captured || fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed) return;
@@ -8960,16 +9157,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -9000,9 +9197,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 39) next = relative < 0 ? 39 : 36;
-            } else if (fighter.practice_up && (old <= 31 || (old == 36 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 54 : relative < 0 ? 56 : 55) : (old == 36 ? 53 : 52);
             } else if (next == 32) next = relative < 0 ? 39 : 36;
         }
         if (next != old && next != actor.normals) {
@@ -9018,7 +9212,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 155 && actor.move <= 159) && !(actor.move >= 165 && actor.move <= 169))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -9043,6 +9237,7 @@ struct Menu {
         auto& actor = *fighter.parasoul;
         const auto& moves = parasoul_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
         if (fighter.fenrir_captured || fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed) return;
@@ -9092,16 +9287,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -9128,15 +9323,11 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 38) next = relative < 0 ? 38 : 36;
-            } else if (fighter.practice_up && (old <= 31 || (old == 36 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 53 : relative < 0 ? 55 : 54) : (old == 36 ? 52 : 51);
             } else if (next == 32) next = relative < 0 ? 38 : 36;
         }
         if (next != old && next != actor.normals) {
             const unsigned cost = next == 221 ? 3 : next == 220 || next == 224 || (next >= 225 && next <= 229) ? 1 : 0;
             if (fighter.tension >= cost) {
-                fighter.tension -= cost;
                 if (next >= 225 && next <= 228) fighter.snapback_reserve = next >= 227 ? 1 : 0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
@@ -9146,6 +9337,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
 
+        actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 169 && actor.move <= 173) && !(actor.move >= 178 && actor.move <= 182))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = actor.move == 165 || actor.move == 174;
@@ -9166,6 +9358,7 @@ struct Menu {
         auto& actor = *fighter.robofortune;
         const auto& moves = robofortune_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         if (actor.move == 20) actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -9216,6 +9409,7 @@ struct Menu {
                 reaction.state=actor.state;
                 for (auto& slot:reaction.state.variables) if (!slot) slot=0.0f;
                 for (auto& bit:reaction.state.bits) bit=false;
+                reaction.state.bits[0]=actor.state.bits[0].value_or(false);
                 reaction.state.bits[20]=true;
                 reaction.state.variables[0x1b]=1.0f;
                 reaction.state.variables[0xa4]=reaction.state.variables[0xa5]=reaction.state.variables[0xa6]=1.0f;
@@ -9247,7 +9441,9 @@ struct Menu {
             auto& reaction=*actor.reaction;
             reaction.inputs=actor.inputs;
             reaction.state.variables[0x38]=reaction.facing_right?1.0f:-1.0f;
+            reaction.state.variables[0x34]=float(fighter.hit_stop);
             reaction.state.variables[0x35]=float(fighter.hurt_hold);
+            reaction.state.variables[0x40]=actor.state.variables[0x40];
             reaction.state.variables[0x07]=1.0f;
             reaction.state.variables[0x0f]=left;
             reaction.state.variables[0x10]=right;
@@ -9255,6 +9451,17 @@ struct Menu {
             reaction.state.variables[0x3e]=grounded?2.0f:1.0f;
             reaction.x=fighter.practice_x;reaction.y=fighter.jump_height;
             reaction.advance_authored(reaction.state);
+            actor.state.bits[0]=reaction.state.bits[0];
+            actor.state.variables[0x98]=reaction.state.variables[0x98];
+            // The live reaction owns these records. Forward its presentation
+            // queues before recovery can release that actor.
+            auto& presentation=reaction.visual;
+            actor.visual.pending_sounds.insert(actor.visual.pending_sounds.end(),
+                std::make_move_iterator(presentation.pending_sounds.begin()),std::make_move_iterator(presentation.pending_sounds.end()));
+            actor.visual.pending.insert(actor.visual.pending.end(),
+                std::make_move_iterator(presentation.pending.begin()),std::make_move_iterator(presentation.pending.end()));
+            presentation.pending_sounds.clear();presentation.pending.clear();
+            actor.visual.freeze=presentation.freeze;actor.visual.super_mode=presentation.super_mode;
             if (fighter.hurt_hold) --fighter.hurt_hold;
             fighter.practice_x=std::clamp(reaction.x,left,right);
             fighter.jump_height=std::max(0.0f,reaction.y);
@@ -9305,9 +9512,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 41) next = relative < 0 ? 41 : 38;
-            } else if (fighter.practice_up && (old <= 33 || (old == 38 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 57 : relative < 0 ? 59 : 58) : (old == 38 ? 56 : 55);
             } else if (next == 34) next = relative < 0 ? 41 : 38;
         }
         if (next != old && next != actor.normals) {
@@ -9324,7 +9528,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
         if(const auto meter=actor.state.team_variables[0x42])
-            fighter.tension=std::min(fighter.tension,unsigned(std::max(0.0f,*meter)/100));
+            actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 148 && actor.move <= 152) && !(actor.move >= 157 && actor.move <= 161))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -9349,6 +9553,7 @@ struct Menu {
         auto& actor = *fighter.msfortune;
         const auto& moves = msfortune_assets;
         if (moves.animations.empty()) return;
+        actor.bind_defaults(moves);
         actor.bind_categories(moves);
         if (actor.move == 20) actor.animate(moves);
         fighter.normal_hit = nullptr;
@@ -9402,16 +9607,16 @@ struct Menu {
             actor.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
                 fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - actor.value(0x36) : 0;
             }
             if (!grounded || !guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                if (grounded) fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - actor.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) actor.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 actor.reacting = false;
@@ -9439,15 +9644,11 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7u) && (punches & (punches - 1)) && !(buttons & 56u))) {
                 if (old <= 41) next = relative < 0 ? 41 : 38;
-            } else if (fighter.practice_up && (old <= 33 || (old == 38 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 57 : relative < 0 ? 59 : 58) : (old == 38 ? 56 : 55);
             } else if (next == 34) next = relative < 0 ? 41 : 38;
         }
         if (next != old && next != actor.normals) {
             const unsigned cost = next == 209 ? 3 : next == 205 || next == 201 || (next >= 214 && next <= 218) ? 1 : 0;
             if (fighter.tension >= cost) {
-                fighter.tension -= cost;
                 if (next >= 214 && next <= 217) fighter.snapback_reserve = next >= 216 ? 1 : 0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
@@ -9457,6 +9658,7 @@ struct Menu {
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
 
+        actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 143 && actor.move <= 147) && !(actor.move >= 152 && actor.move <= 156))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = actor.move == 139 || actor.move == 148;
@@ -9479,6 +9681,7 @@ struct Menu {
         auto& bella = *fighter.cerebella;
         const auto& moves = cerebella_assets;
         if (moves.animations.empty()) return;
+        bella.bind_defaults(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
         if (fighter.fenrir_captured || fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed) {
@@ -9541,16 +9744,16 @@ struct Menu {
             bella.facing_right = fighter.hurt_facing_right;
             if (guard) --fighter.blockstun;
             else if (fighter.hurt_hold) --fighter.hurt_hold;
+            if (fighter.blockstun || fighter.hurt_hold) bella.animate(moves);
             if (!grounded) {
                 fighter.jump_height = std::max(0.0f, fighter.jump_height + fighter.jump_velocity);
-                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - Bella::gravity : 0;
+                fighter.jump_velocity = fighter.jump_height > 0 ? fighter.jump_velocity - bella.value(0x36) : 0;
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
             } else if (!guard) {
                 fighter.practice_x = std::clamp(fighter.practice_x + fighter.recoil_x, left, right);
-                fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - 1.5f), fighter.recoil_x);
+                fighter.recoil_x = std::copysign(std::max(0.0f, std::abs(fighter.recoil_x) - bella.value(0x37)), fighter.recoil_x);
             }
-            if (fighter.blockstun || fighter.hurt_hold) bella.animate(moves);
-            else {
+            if (!fighter.blockstun && !fighter.hurt_hold) {
                 fighter.guard_phase = PracticeFighter::GuardPhase::none;
                 fighter.hurt_group = -1;
                 bella.reacting = false;
@@ -9580,10 +9783,6 @@ struct Menu {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
             if (repeated || ((buttons & 7) && (punches & (punches - 1)) && !(buttons & 56))) {
                 if (old_move <= 35) next = relative < 0 ? 38 : 36;
-            } else if (fighter.practice_up && (old_move <= 31 || (old_move == 36 && relative > 0))) {
-                next = skullgirls::filia_super_jump(fighter.dash_input_history) ?
-                    (relative > 0 ? 45u : relative < 0 ? 47u : 46u) :
-                    (old_move == 36 ? 54u : relative > 0 ? 52u : relative < 0 ? 53u : 51u);
             } else if (next == 32) {
                 next = relative < 0 ? 38 : 36;
             }
@@ -9593,7 +9792,6 @@ struct Menu {
         if (next != old_move && next != Bella::normals) {
             const unsigned cost = next == 227 ? 3 : next == 218 || next == 228 || (next >= 234 && next <= 238) ? 1 : 0;
             if (fighter.tension >= cost) {
-                fighter.tension -= cost;
                 const bool is_command = cost || (next >= Bella::first_attack && (!bella.attacking() || next <= 137));
                 bella.start(next);
                 if (is_command) ++fighter.attack_instance;
@@ -9604,6 +9802,7 @@ struct Menu {
             bella.state.variables[0x9f] = 0.0f;
         }
         bella.animate(moves);
+        bella.publish_meter(fighter.tension);
         if (teching && !(bella.move >= 142 && bella.move <= 146) && !(bella.move >= 151 && bella.move <= 155))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = (bella.move >= 134 && bella.move <= 138) || bella.move == 147 || bella.move == 148;
@@ -9646,8 +9845,10 @@ struct Menu {
     // Run one simulation step, from input and team actions through contact and effects.
     void practice_tick() {
         if (practice_paused) return;
+        advance_match_graphics();
         const bool super_frozen = practice_super_frozen();
         ++combat_presentation.tick;
+        for(std::size_t side=0;side<2;++side)combat_presentation.meters[side].advance(practice_players[side].exact_meter());
         for (std::size_t side=0;side<practice_players.size();++side) {
             const auto& fighter=practice_players[side];
             const auto& visual=fighter.scripted() ? fighter.scripted()->visual : fighter.visual;
@@ -9667,13 +9868,23 @@ struct Menu {
         super_flash_amount = std::clamp(super_flash_amount + (super_frozen ? 1.0f / 14 : -0.1f), 0.0f, 1.0f);
         for (auto& team : practice_teams)
             for (auto& health : team.health) health.advance_life();
-        for (auto& stats : hud_stats) {
-            stats.advance_life();
+        for (std::size_t side=0;side<hud_stats.size();++side) {
+            auto& stats=hud_stats[side];
+            stats.advance_life(practice_players[side].hurt_group>=0);
             auto& sparks = stats.sparks;
             if (!super_frozen) for (auto& spark : sparks) ++spark.age;
             sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [&](const CombatSpark& spark) {
                 return spark.age >= combat_effects[static_cast<std::size_t>(spark.effect)].ticks;
             }), sparks.end());
+        }
+        for(std::size_t side=0;side<2;++side) {
+            auto bind=[&](PracticeFighter& fighter,std::size_t slot) {
+                if(slot>=fighters[side].size())return;
+                auto& state=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
+                bind_practice_voice_context(state,side,slot,roster[fighters[side][slot]]);
+            };
+            bind(practice_players[side],practice_teams[side].active_slot);
+            if(auto& assist=practice_teams[side].assist)bind(assist->fighter,assist->actor.slot);
         }
         // During intros and results, advance presentation and effects, then return before normal
         // combat.
@@ -9768,11 +9979,16 @@ struct Menu {
         const float x2 = practice_players[1].practice_x;
         const auto advance_fighter = [&](std::size_t side, float opponent_x) {
             auto& fighter = practice_players[side];
+            auto& script=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
+            const auto opponent=effect_parent_state(practice_players[1-side]);
+            script.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
+            script.team_variables[0x40]=float(hud_stats[side].life);
             bind_practice_palette(fighter, side, practice_teams[side].active_slot);
             if (practice_super_frozen() && fighter_visuals(fighter).freeze == 0) {
                 sample_super_freeze_inputs(fighter);
                 return;
             }
+            if(advance_throw_reaction(fighter,side,left,right))return;
             if (fighter.blockbuster_playback)
                 fighter.blockbuster_playback->opponent = effect_parent_state(practice_players[1 - side]);
             if (fighter.peacock) {
@@ -9951,7 +10167,7 @@ struct Menu {
                     player.hurt_group >= 0 || player.blockstun) continue;
                 if (bella.grab_successor()) {
                     const bool airborne_target = opponent.jump_height > 0 || opponent.jump_velocity > 0;
-                    const bool aerial_grab = bella.move == 147 || bella.move == 157 || bella.move == 178;
+                    const bool aerial_grab = bella.move == 147 || bella.move == 157 || bella.move == 158 || bella.move == 178;
                     const bool ground_grab = (bella.move >= 134 && bella.move <= 137) ||
                         bella.move == 166 || bella.move == 173 || bella.move == 218;
                     if ((aerial_grab && !airborne_target) || (ground_grab && airborne_target) ||
@@ -10062,6 +10278,7 @@ struct Menu {
                             (!player.umbrella||actor.move==186||actor.move==196) &&
                             (!player.painwheel || actor.move == 146 || actor.move == 159) &&
                             (!player.valentine || actor.move==152 || actor.move==161) &&
+                            (!player.squigly || actor.move==144 || actor.move==152) &&
                             (!player.fukua || (actor.move>=120&&actor.move<=123) || actor.move==133 || actor.move==134) &&
                             (!player.beowulf || actor.move==169 || actor.move==176) &&
                             (!player.eliza || actor.move==154 || actor.move==162) &&
@@ -10069,12 +10286,12 @@ struct Menu {
                             begin_practice_throw_tech(side, actor.move == (player.blackdahlia ? 149u : player.marie ? 147u : player.umbrella ? 196u : player.annie ? 165u : player.beowulf ? 176u : player.eliza ? 162u : player.bigband ? ((actor.move==194)?194u:(actor.move==152)?152u:151u) : player.double_actor ? 144u : player.fukua ? (actor.move==134?134u:133u) : player.squigly ? 152u : player.valentine ? 161u : player.robofortune ? 153u : player.painwheel ? 159u : player.msfortune ? 148u : player.parasoul ? 174u : 157u), impacts[side]);
                             continue;
                         }
-                        actor.captured_target = true;
-                        actor.release_target = false;
-                        for (auto& slot : actor.target_state.variables) slot = 0.0f;
-                        actor.target_state.variables[0x38] = facing_attacker ? 1.0f : -1.0f;
-                        actor.target_state.variables[0x53] = 1.0f;
-                        if(player.blackdahlia||player.marie||player.umbrella||player.annie||player.eliza||player.beowulf){actor.target_state=effect_parent_state(opponent);actor.target_state.variables[0xb0]=0.0f;}
+                        actor.captured_target = true;actor.capture_attached=false;
+                        actor.release_target = false;actor.release_pose=0;
+                        actor.target_state=capture_state_for(opponent);
+                        actor.target_state.variables[0xb0]=0.0f;
+                        actor.target_state.variables[0x0a]=1.0f;
+                        actor.captured_defaults=&practice_move_table(opponent).initial_variables;
                         if(player.blackdahlia) {
                             auto& dahlia=*player.blackdahlia;dahlia.start(success);
                             const auto& clip=blackdahlia_assets.animations[success];
@@ -10089,6 +10306,7 @@ struct Menu {
                             const auto& clip=umbrella_assets.animations[success];
                             if(!clip.empty())umbrella.load_frame(clip[umbrella.record++]);
                         } else actor.start(success);
+                        actor.state.variables[0x09]=1.0f;
                         opponent.throw_phase = PracticeFighter::ThrowPhase::grabbed;
                         opponent.active_normal = opponent.queued_followup = -1;
                         opponent.normal_hit = nullptr;
@@ -10119,12 +10337,14 @@ struct Menu {
                             begin_practice_throw_tech(side, bella.move == 147, impacts[side]);
                             continue;
                         }
-                        bella.captured_target = true;
-                        bella.release_target = false;
-                        for (auto& slot : bella.target_state.variables) slot = 0.0f;
-                        bella.target_state.variables[0x38] = opponent.mirror(practice_facing_right(1 - side)) ? -1.0f : 1.0f;
-                        bella.target_state.variables[0x53] = 1.0f;
+                        bella.captured_target = true;bella.capture_attached=false;
+                        bella.release_target = false;bella.release_pose=0;
+                        bella.target_state=capture_state_for(opponent);
+                        bella.target_state.variables[0xb0]=0.0f;
+                        bella.target_state.variables[0x0a]=1.0f;
+                        bella.captured_defaults=&practice_move_table(opponent).initial_variables;
                         bella.start(success);
+                        bella.state.variables[0x09]=1.0f;
                         opponent.throw_phase = PracticeFighter::ThrowPhase::grabbed;
                         opponent.active_normal = opponent.queued_followup = -1;
                         opponent.normal_hit = nullptr;
@@ -10204,10 +10424,14 @@ struct Menu {
         using Phase = PracticeFighter::ThrowPhase;
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             auto& attacker = practice_players[side];
-            if (!attacker.scripted() || !attacker.scripted()->captured_target) continue;
+            if (!attacker.scripted()) continue;
             auto& bella = *attacker.scripted();
             auto& defender = practice_players[1 - side];
-            if (bella.throw_damage) record_practice_damage(side, std::exchange(bella.throw_damage, 0u));
+            if (bella.throw_damage) record_capture_damage(side,bella.throw_damage,bella.throw_damage_requests,
+                practice_move_table(attacker),bella.state,bella.target_state,bella.hit);
+            if(!bella.captured_target)continue;
+            refresh_capture_controls(attacker,defender);
+            synchronize_capture_meter(defender,bella.target_state);
             const bool buer = attacker.painwheel && (bella.move == 186 || bella.move == 188 ||
                 bella.move == 190 || bella.move == 193 || bella.move == 196 || bella.move == 199);
             // Buer's zero-damage catch leads to a separate damaging hitbox.
@@ -10218,33 +10442,44 @@ struct Menu {
                     practice_hit_reaction(side, cerebella_hit_reaction(source, defender)));
                 record_practice_damage(side, source.damage);
                 bella.report_contact(false);
-                bella.captured_target = bella.release_target = false;
+                bella.captured_target = bella.release_target = false;bella.release_pose=0;
+                bella.state.variables[0x09]=0.0f;
                 continue;
             }
-            if ((bella.release_target && !buer) || !attacker.scripted_attacking() || attacker.hurt_group >= 0) {
-                const float forward = bella.target_state.variables[0x38].value_or(-1.0f);
-                const float horizontal = bella.target_state.variables[0x9e].value_or(0.0f);
-                const float upward = bella.target_state.variables[0x9f].value_or(0.0f);
-                constexpr skullgirls::NormalHit release{0, 20, 0, 3};
-                defender.take_hit(release, forward > 0, -1,
-                    {skullgirls::HeavyReaction::knockback, std::abs(horizontal), upward});
-                bella.captured_target = bella.release_target = false;
+            const bool final_attachment=bella.release_target && !buer;
+            if(bella.value(0x6f)!=0)bella.capture_attached=true;
+            if ((!final_attachment && bella.capture_attached && bella.value(0x6f)==0 && bella.record>0 && bella.value(0x3a)==0) || !attacker.scripted_attacking() || attacker.hurt_group >= 0) {
+                release_scripted_victim(defender,bella.target_state);
+                bella.captured_target = bella.release_target = false;bella.release_pose=0;
+                bella.state.variables[0x09]=0.0f;
                 continue;
             }
             defender.throw_phase = Phase::grabbed;
-            const auto pose = static_cast<unsigned>(std::max(1.0f, bella.value(0x6f)));
-            const auto& table = defender.squigly ? squigly_assets.animations[437] : defender.fukua ? fukua_assets.animations[340] : defender.double_actor ? double_assets.animations[375] : defender.bigband ? bigband_assets.animations[384] : defender.eliza ? eliza_assets.animations[458] : defender.beowulf ? beowulf_assets.animations[482] : defender.annie ? annie_assets.animations[390] : defender.umbrella ? umbrella_assets.animations[402] : defender.marie ? marie_assets.animations[363] : defender.blackdahlia ? blackdahlia_assets.animations[390] : defender.valentine ? valentine_assets.animations[395] : defender.robofortune ? robofortune_assets.animations[357] : defender.painwheel ? painwheel_assets.animations[387] : defender.msfortune ? msfortune_assets.animations[358] : defender.parasoul ? parasoul_assets.animations[369] : defender.peacock ? peacock_assets.animations[359] :
-                defender.cerebella ? cerebella_assets.animations[378] : filia_move_table.animations[336];
-            const auto& frame = table[std::min<std::size_t>(pose - 1, table.size() - 1)];
-            if (frame.sprites[1] > 1) {
-                defender.movement_sprite = frame.sprites[1];
-                if (defender.scripted()) defender.scripted()->pose = frame.sprites[1];
-            }
-            const float forward = bella.facing_right ? 1.0f : -1.0f;
-            defender.practice_x = std::clamp(attacker.practice_x + bella.value(0x70) * forward, left, right);
-            defender.jump_height = std::max(0.0f, attacker.jump_height + bella.value(0x71));
+            // A projectile can signal capture before its owner's first
+            // attachment record. Keep that handoff pending until 6f is set.
+            if(!bella.capture_attached)continue;
+            prepare_captured_pose(defender,bella.target_state,final_attachment?bella.release_pose:bella.value(0x6f));
+            const auto& attacker_frames=practice_metadata(attacker);
+            const auto& victim_frames=practice_metadata(defender);
+            const auto position=skullgirls::foit_capture_position(bella.state,bella.target_state,
+                attacker.sprite()&&attacker.sprite()<=attacker_frames.size()?&attacker_frames[attacker.sprite()-1]:nullptr,
+                defender.sprite()&&defender.sprite()<=victim_frames.size()?&victim_frames[defender.sprite()-1]:nullptr,
+                attacker.practice_x,attacker.jump_height);
+            defender.practice_x=std::clamp(position[0],left,right);
+            defender.jump_height=std::max(0.0f,position[1]);
             defender.jump_velocity = 0;
-
+            bella.target_state.variables[0xa0]=defender.practice_x;
+            bella.target_state.variables[0xa1]=defender.jump_height;
+            defender.throw_facing_right=bella.target_state.variables[0x38].value_or(1)>0;
+            if(auto* victim=defender.scripted()) {
+                victim->facing_right=defender.throw_facing_right;
+                victim->state.variables[0x38]=bella.target_state.variables[0x38];
+            }
+            if(final_attachment) {
+                release_scripted_victim(defender,bella.target_state);
+                bella.captured_target=bella.release_target=false;bella.release_pose=0;
+                bella.state.variables[0x09]=0.0f;
+            }
         }
     }
 
@@ -10263,7 +10498,8 @@ struct Menu {
                     defender.active_normal = defender.queued_followup = -1;
                 }
                 if (playback.capture_damage) {
-                    record_practice_damage(side, std::exchange(playback.capture_damage, 0u));
+                    record_capture_damage(side,playback.capture_damage,playback.capture_damage_requests,
+                        *playback.root,playback.state,playback.capture_state,playback.hit);
                     spawn_combat_spark(side, CombatEffect::heavy, {defender.practice_x, defender.jump_height});
                 }
                 if (defender.fenrir_captured) {
@@ -10313,7 +10549,353 @@ struct Menu {
         }
     }
 
-    void record_practice_damage(std::size_t side, unsigned damage, int move = -1, std::uint64_t instance = 0) {
+    const skullgirls::FoitMoveTable& practice_move_table(const PracticeFighter& fighter) const {
+        return fighter.squigly?squigly_assets:fighter.fukua?fukua_assets:fighter.double_actor?double_assets:
+            fighter.bigband?bigband_assets:fighter.eliza?eliza_assets:fighter.beowulf?beowulf_assets:
+            fighter.annie?annie_assets:fighter.umbrella?umbrella_assets:fighter.marie?marie_assets:
+            fighter.blackdahlia?blackdahlia_assets:fighter.valentine?valentine_assets:
+            fighter.robofortune?robofortune_assets:fighter.painwheel?painwheel_assets:
+            fighter.msfortune?msfortune_assets:fighter.parasoul?parasoul_assets:
+            fighter.peacock?peacock_assets:fighter.cerebella?cerebella_assets:filia_move_table;
+    }
+
+    void release_scripted_victim(PracticeFighter& victim,const skullgirls::FoitScriptState& captured) {
+        const auto& table=practice_move_table(victim);
+        const auto found=std::find(table.names.begin(),table.names.end(),"Throw_Stun_Exit_And_DeathVO_Check");
+        if(found==table.names.end()) {victim.throw_phase=PracticeFighter::ThrowPhase::none;return;}
+        // The victim's original exit dispatcher selects standing/crouching/air
+        // stun, crumple, slide, bounce or knockdown from b0 and 5d.
+        const auto value=[&](unsigned slot){return captured.variables[slot].value_or(0.0f);};
+        victim.take_hit({0,unsigned(std::max(0.0f,value(0x35))),0,3},value(0x38)>0,-1);
+        auto& reaction=victim.throw_reaction.emplace();reaction.root=&table;reaction.initialize(table);
+        reaction.state=captured;reaction.state.variables[0x0a]=0.0f;
+        for(unsigned i=0;i<reaction.state.variables.size();++i)
+            if(!reaction.state.variables[i])reaction.state.variables[i]=table.initial_variables[i];
+        for(auto& bit:reaction.state.bits)if(!bit)bit=false;
+        reaction.state.bits[20]=true;
+        reaction.state.variables[0x06]=0.0f;
+        reaction.state.variables[0xa0]=reaction.x=victim.practice_x;
+        reaction.state.variables[0xa1]=reaction.y=victim.jump_height;
+        reaction.state.variables[0x34]=0.0f;
+        reaction.authored_timeline=true;reaction.floor_collision=true;
+        reaction.facing_right=value(0x38)>0;
+        reaction.start(unsigned(found-table.names.begin()));
+        victim.reaction_voice_pending=false;
+        if(auto* actor=victim.scripted()){actor->hit=nullptr;actor->visual.freeze=0;}
+    }
+
+    const skullgirls::FoitAnimationFrame* captured_victim_frame(const PracticeFighter& victim,float selector) const {
+        const auto& table=practice_move_table(victim);
+        const auto found=std::find(table.names.begin(),table.names.end(),"Throw_Stun");
+        if(found==table.names.end())return nullptr;
+        const auto& frames=table.animations[found-table.names.begin()];
+        if(frames.empty())return nullptr;
+        const auto pose=std::size_t(std::max(1.0f,std::abs(selector)))-1;
+        return &frames[std::min(pose,frames.size()-1)];
+    }
+
+    void refresh_capture_controls(PracticeFighter& fighter,const PracticeFighter& opponent) {
+        auto& actor=*fighter.scripted();const auto& table=practice_move_table(fighter);
+        if(!actor.record || actor.move>=table.animations.size() || actor.record>table.animations[actor.move].size())return;
+        // Native FUN_0049a7f0 applies the move script before the active
+        // record's controls. Character adapters have separate movement clocks;
+        // recover the effective capture fields at their original host stage.
+        const auto context=effect_parent_state(fighter);
+        actor.state.points=context.points;actor.state.point_offset=context.point_offset;
+        skullgirls::FoitPlaybackState<skullgirls::FoitEffectPlayback> storage;
+        const auto probe=[&]() -> skullgirls::FoitEffectPlayback& {
+            if(!storage) {
+                auto& value=storage.emplace();value.root=value.table=&table;
+                value.opponent=effect_parent_state(opponent);value.inputs=actor.inputs;
+                value.facing_right=actor.facing_right;value.captured_target=true;
+            }
+            storage->state=actor.state;storage->capture_state=actor.target_state;
+            return *storage;
+        };
+        const auto execute=[&](const auto& script) {
+            for(const auto& original:script) {
+                if(original.comparison || original.destination.flags!=1 ||
+                    original.destination.value<0x6f || original.destination.value>0x72)continue;
+                const auto expression=original.opcode==8?original:probe().bind(original,actor.state);
+                skullgirls::apply_foit_capture_expression(expression,actor.state,actor.script_defaults(),
+                    &actor.target_state,actor.captured_defaults);
+            }
+        };
+        const auto& frame=table.animations[actor.move][actor.record-1];
+        execute(frame.script);
+        for(const auto& variant:frame.variants)if(probe().matches(variant.condition,actor.state))execute(variant.script);
+        if(const auto& tick=table.tick_overrides[actor.move];tick) {
+            if(probe().matches(tick->condition,actor.state))execute(tick->frame.script);
+            for(const auto& variant:tick->frame.variants)if(probe().matches(variant.condition,actor.state))execute(variant.script);
+        }
+        if(actor.value(0x6f)<0){actor.release_target=true;actor.release_pose=actor.value(0x6f);}
+    }
+
+    void prepare_captured_pose(PracticeFighter& victim,skullgirls::FoitScriptState& captured,float selector) {
+        const auto* frame=captured_victim_frame(victim,selector);if(!frame)return;
+        const auto& table=practice_move_table(victim);
+        const auto found=std::find(table.names.begin(),table.names.end(),"Throw_Stun");
+        skullgirls::FoitScriptState defaults;
+        for(unsigned i=0;i<table.initial_variables.size();++i)defaults.variables[i]=table.initial_variables[i];
+        const auto apply=[&](const auto& script) {
+            for(const auto& expression:script) {
+                const auto slot=expression.destination.value;
+                if(expression.destination.flags==1 && (slot==0x7a || (slot>=0xa4&&slot<=0xa6)))
+                    skullgirls::apply_foit_capture_expression(expression,captured,defaults,nullptr);
+            }
+        };
+        apply(table.scripts[found-table.names.begin()]);apply(frame->script);
+        for(const auto& variant:frame->variants)
+            if(skullgirls::match_foit_condition(variant.condition,victim.script_inputs,
+                captured.variables[0x38].value_or(1)>0,captured))apply(variant.script);
+        if(frame->sprites[1]>1) {
+            victim.movement_sprite=frame->sprites[1];
+            if(victim.scripted())victim.scripted()->pose=frame->sprites[1];
+        }
+        const auto pose=victim.sprite();
+        if(pose && pose<=practice_metadata(victim).size()) {
+            const auto& sprite=practice_metadata(victim)[pose-1];captured.points=sprite.points;
+            for(unsigned axis=0;axis<2;++axis)captured.point_offset[axis]=-sprite.origin[axis];
+        }
+    }
+
+    const skullgirls::FoitScriptState* captured_visual_state(std::size_t side) const {
+        if(practice_players[side].throw_phase!=PracticeFighter::ThrowPhase::grabbed)return nullptr;
+        const auto* actor=practice_players[1-side].scripted();
+        if(actor&&actor->captured_target)return &actor->target_state;
+        for(const auto& effect:practice_effects)if(effect.side==1-side && effect.captured_target)return &effect.capture_state;
+        return nullptr;
+    }
+
+    const std::vector<skullgirls::SpriteFrame>& capture_effect_metadata(const skullgirls::FoitMoveTable* root) const {
+        for(const auto* asset:{&cerebella_assets,&peacock_assets,&parasoul_assets,&msfortune_assets,&painwheel_assets,
+            &robofortune_assets,&valentine_assets,&squigly_assets,&fukua_assets,&double_assets,&bigband_assets,
+            &eliza_assets,&beowulf_assets,&annie_assets,&umbrella_assets,&marie_assets,&blackdahlia_assets})
+            if(root==asset)return asset->sprites;
+        return combat_metadata;
+    }
+
+    skullgirls::FoitScriptState capture_state_for(const PracticeFighter& victim) const {
+        auto state=effect_parent_state(victim,true);
+        const auto& table=practice_move_table(victim);
+        skullgirls::FoitScriptState defaults;
+        for(unsigned i=0;i<state.variables.size();++i) {
+            defaults.variables[i]=table.initial_variables[i];
+            if(!state.variables[i])state.variables[i]=table.initial_variables[i];
+        }
+        for(auto& bit:state.bits)if(!bit)bit=false;
+        state.bits[20]=true;
+        const auto found=std::find(table.names.begin(),table.names.end(),"Throw_Stun");
+        if(found!=table.names.end()) {
+            const auto move=std::size_t(found-table.names.begin());
+            state.move_categories=table.categories[move];
+            skullgirls::apply_foit_script(table.scripts[move],state,defaults);
+        }
+        state.variables[0x0a]=1.0f;state.variables[0xb0]=0.0f;
+        state.variables[0x42]=state.team_variables[0x42]=victim.exact_meter();
+        for(std::size_t side=0;side<practice_players.size();++side)if(&victim==&practice_players[side])
+            state.variables[0x38]=victim.mirror(practice_facing_right(side))?-1.0f:1.0f;
+        return state;
+    }
+
+    void synchronize_capture_meter(PracticeFighter& victim,skullgirls::FoitScriptState& captured) {
+        // Commit the authored victim writes alongside gains awarded by the
+        // damage host, then refresh the relation for the next record.
+        const auto previous=captured.team_variables[0x42].value_or(victim.exact_meter());
+        const auto delta=captured.variables[0x42].value_or(previous)-previous;
+        if(delta!=0)victim.set_meter(victim.exact_meter()+delta);
+        captured.variables[0x42]=captured.team_variables[0x42]=victim.exact_meter();
+    }
+
+    bool advance_throw_reaction(PracticeFighter& victim,std::size_t side,float left,float right) {
+        if(!victim.throw_reaction)return false;
+        if(victim.hit_stop){--victim.hit_stop;return true;}
+        auto& reaction=*victim.throw_reaction;
+        reaction.opponent=effect_parent_state(practice_players[1-side]);
+        reaction.state.variables[0x40]=float(hud_stats[side].life);
+        reaction.state.variables[0x0d]=reaction.x<=left?-1.0f:reaction.x>=right?1.0f:0.0f;
+        const unsigned edges=std::exchange(victim.pressed_punches,0u) | (std::exchange(victim.pressed_kicks,0u)<<3);
+        victim.update_script_inputs(skullgirls::filia_input_direction(
+            int(victim.practice_right)-int(victim.practice_left),int(victim.practice_up)-int(victim.practice_down)),edges);
+        reaction.inputs=victim.script_inputs;
+        const float stun=reaction.value(0x35);
+        if(stun>0)reaction.state.variables[0x35]=std::max(0.0f,stun-1);
+        reaction.advance({},true);
+        victim.practice_x=reaction.x=std::clamp(reaction.x,left,right);
+        victim.jump_height=std::max(0.0f,reaction.y);victim.jump_velocity=reaction.value(0x9f);
+        victim.movement_sprite=reaction.pose;victim.hurt_facing_right=reaction.facing_right;
+        victim.hurt_hold=unsigned(std::max(0.0f,reaction.value(0x35)));
+        victim.active_normal=-1;victim.normal_hit=nullptr;
+        auto& visual=victim.scripted()?victim.scripted()->visual:victim.visual;
+        for(auto& request:reaction.visual.pending)visual.pending.push_back(std::move(request));
+        for(auto& sound:reaction.visual.pending_sounds)visual.pending_sounds.push_back(std::move(sound));
+        reaction.visual.pending.clear();reaction.visual.pending_sounds.clear();
+        const auto& name=reaction.table->names[reaction.move];
+        const bool finished=name=="Stand"||name=="s.Stand"||name=="Crouch"||name=="JumpFall"||name=="Idle";
+        if(auto* actor=victim.scripted()) {
+            actor->pose=reaction.pose;actor->state=reaction.state;actor->facing_right=reaction.facing_right;
+        } else victim.script_state=reaction.state;
+        if(finished) {
+            if(auto* actor=victim.scripted())actor->start(reaction.move);
+            victim.hurt_group=-1;victim.heavy_reaction=skullgirls::HeavyReaction::none;
+            victim.throw_reaction.reset();
+        }
+        return true;
+    }
+
+    const skullgirls::FoitHit* current_practice_hit(const PracticeFighter& fighter) const {
+        if(fighter.blockbuster_playback)return fighter.blockbuster_playback->hit;
+        if(fighter.scripted())return fighter.scripted()->hit;
+        const auto& visual=fighter.visual;
+        if(visual.source<0 || std::size_t(visual.source)>=filia_move_table.animations.size())return nullptr;
+        const skullgirls::FoitHit* hit=nullptr;
+        const auto& frames=filia_move_table.animations[visual.source];
+        for(unsigned i=0;i<std::min(visual.next_record,unsigned(frames.size()));++i) {
+            const auto& f=frames[i];if(f.clear_hit)hit=nullptr;if(f.hit)hit=&*f.hit;
+            for(const auto& v:f.variants)if(skullgirls::match_foit_condition(v.condition,fighter.script_inputs,fighter.normal_facing_right,fighter.script_state)) {
+                if(v.clear_hit)hit=nullptr;if(v.hit)hit=&*v.hit;
+            }
+        }
+        return hit;
+    }
+
+    void apply_contact_meter(std::size_t side,const skullgirls::FoitHit& hit,bool blocked,unsigned damage) {
+        auto& attacker=practice_players[side];auto& victim=practice_players[1-side];
+        const auto& table=practice_move_table(victim);
+        const auto stance=victim.jump_height>0?"j.":victim.crouching?"c.":"s.";
+        const auto label=std::string(stance)+(blocked?"BlockStunStart":"Hit");
+        const auto found=std::find(table.names.begin(),table.names.end(),label);
+        if(found==table.names.end())return;
+        const auto move=std::size_t(found-table.names.begin());
+        auto state=effect_parent_state(victim);
+        for(auto& value:state.variables)if(!value)value=0.0f;
+        state.variables[0x40]=float(hud_stats[1-side].life);
+        state.variables[0x41]=hud_stats[1-side].recoverable_life;
+        state.variables[0x54]=float(damage);state.variables[0x59]=state.variables[0x5c]=hit.meter;
+        state.variables[0x15]=float(training_value("OPT_STR_DEATHALLOWED"));
+        state.team_variables[0x40]=float(hud_stats[1-side].life);
+        state.team_variables[0x42]=victim.exact_meter();
+        auto opponent=effect_parent_state(attacker);
+        opponent.variables[0x42]=attacker.exact_meter();
+        const auto apply=[&](const auto& expressions) {
+            bool meter=false;
+            for(auto e:expressions) {
+                for(auto* operand:{&e.left,&e.right})if(operand->flags==0x11 && operand->value<opponent.variables.size()) {
+                    const auto value=opponent.variables[operand->value];
+                    if(value){operand->flags=0;std::memcpy(&operand->value,&*value,4);}
+                }
+                if(e.destination.flags==0x11 && e.destination.value==0x42) {
+                    // Operand resolution stays in the victim's context even
+                    // when the destination belongs to the attacker.
+                    for(auto* operand:{&e.left,&e.right})if(operand->value<state.variables.size() &&
+                        (operand->flags==1 || operand->flags==0x19)) {
+                        const auto value=operand->flags==1?state.variables[operand->value]:state.team_variables[operand->value];
+                        if(value){operand->flags=0;std::memcpy(&operand->value,&*value,4);}
+                    }
+                    e.destination.flags=1;skullgirls::apply_foit_assignment(e,opponent);meter=true;
+                } else skullgirls::apply_foit_script({e},state,skullgirls::CerebellaPlayback::defaults());
+                meter|=e.destination.flags==0x19&&e.destination.value==0x42;
+            }
+            return meter;
+        };
+        // The immediate entry records initialize scratch multipliers before
+        // the native damage/block record awards meter to both teams.
+        for(const auto& frame:table.animations[move]) {
+            bool meter=apply(frame.script);
+            for(const auto& variant:frame.variants)
+                if(skullgirls::match_foit_condition(variant.condition,victim.script_inputs,victim.normal_facing_right,state))
+                    meter|=apply(variant.script);
+            if(meter)break;
+        }
+        victim.set_meter(state.team_variables[0x42].value_or(victim.exact_meter()));
+        attacker.set_meter(opponent.variables[0x42].value_or(attacker.exact_meter()));
+        if(training_value("OPT_STR_LIFEBAR_SETTING")!=2)
+            hud_stats[1-side].recoverable_life=std::max(0.0f,state.variables[0x41].value_or(hud_stats[1-side].recoverable_life));
+    }
+
+    void record_capture_damage(std::size_t side,unsigned& pending,
+        std::vector<skullgirls::FoitDamageRequest>& requests,const skullgirls::FoitMoveTable& root,
+        const skullgirls::FoitScriptState& source,const skullgirls::FoitScriptState& victim,
+        const skullgirls::FoitHit* descriptor) {
+        const auto amount=std::exchange(pending,0u);
+        auto queued=std::exchange(requests,{});
+        if(queued.empty()) {record_practice_damage(side,amount,-1,0,descriptor,&source,&victim);return;}
+        for(auto& request:queued) {
+            const auto& definition=request.definition?*request.definition:root;
+            if(request.move<definition.categories.size())request.source.move_categories=definition.categories[request.move];
+            if(request.native_capture) {
+                auto& stats=hud_stats[side];
+                if(request.capture_hits) {
+                    if(!stats.combo){stats.damage=stats.hits=0;stats.combo_attacks={};}
+                    stats.combo=true;stats.hits+=request.capture_hits;
+                }
+                if(request.capture_damage) {
+                    const auto context=practice_damage_context(side,request.descriptor,&request.source,&request.victim);
+                    const auto scaled=skullgirls::foit_scale_damage(request.capture_damage,context).damage;
+                    if(scaled>0)record_practice_damage_result(side,unsigned(scaled),-1,0,request.descriptor,false);
+                    else if(scaled<0&&training_value("OPT_STR_LIFEBAR_SETTING")!=2) {
+                        auto& victim_stats=hud_stats[1-side];
+                        victim_stats.life=unsigned(std::min<double>(double(std::numeric_limits<unsigned>::max()),
+                            double(victim_stats.life)-double(scaled)));
+                        victim_stats.recoverable_life=float(victim_stats.life);
+                    }
+                }
+                continue;
+            }
+            record_practice_damage(side,request.damage,-1,0,request.descriptor,&request.source,&request.victim);
+        }
+    }
+
+    skullgirls::FoitDamageContext practice_damage_context(std::size_t side,
+        const skullgirls::FoitHit* source=nullptr,const skullgirls::FoitScriptState* source_state=nullptr,
+        const skullgirls::FoitScriptState* captured_state=nullptr) const {
+        const auto& attacker=practice_players[side];
+        const auto& victim=practice_players[1-side];
+        const auto target=captured_state?*captured_state:effect_parent_state(victim);
+        auto controller=source_state?*source_state:attacker.blockbuster_playback?attacker.blockbuster_playback->state:effect_parent_state(attacker);
+        if(!source_state&&!attacker.blockbuster_playback) {
+            // Older attack adapters do not all publish move categories. Read
+            // the actual active definition rather than carrying idle tags.
+            const auto& definition=practice_move_table(attacker);
+            const int active=attacker.scripted()?int(attacker.scripted()->move):attacker.visual.source;
+            if(active>=0&&std::size_t(active)<definition.categories.size())controller.move_categories=definition.categories[active];
+        }
+        const auto value=[](const auto& state,unsigned slot,float fallback=0.0f){return state.variables[slot].value_or(fallback);};
+        skullgirls::FoitDamageContext scaling;
+        scaling.scaling=value(target,0x53,1);
+        scaling.minimum_scaling=source?source->minimum_scaling:0;
+        scaling.undizzy=value(target,0x26);
+        scaling.undizzy_limit=practice_move_table(victim).initial_variables[0x26];
+        scaling.point=value(target,0x1b,1);
+        scaling.state_16=value(target,0x16);scaling.state_83=value(target,0x83);
+        scaling.capture_minimum=value(controller,0x78);
+        scaling.reciprocal_capture=value(target,0x0a)!=0 &&
+            (captured_state || (!source_state && (attacker.fenrir_connected ||
+                (attacker.scripted()&&attacker.scripted()->captured_target))));
+        scaling.attacker_flag25=controller.bits[25].value_or(false);
+        scaling.attacker_categories=skullgirls::foit_damage_categories(controller);
+        scaling.victim_categories=skullgirls::foit_damage_categories(target);
+        return scaling;
+    }
+
+    void record_practice_damage(std::size_t side, unsigned damage, int move = -1, std::uint64_t instance = 0,
+                                const skullgirls::FoitHit* source=nullptr,
+                                const skullgirls::FoitScriptState* source_state=nullptr,
+                                const skullgirls::FoitScriptState* captured_state=nullptr) {
+        auto& victim=practice_players[1-side];
+        auto& attacker=practice_players[side];
+        if(auto* actor=victim.scripted())actor->bind_defaults(practice_move_table(victim));
+        if(auto* actor=attacker.scripted())actor->bind_defaults(practice_move_table(attacker));
+        if(!source&&!source_state)source=current_practice_hit(attacker);
+        const auto scaling=practice_damage_context(side,source,source_state,captured_state);
+        damage=unsigned(std::max(0,skullgirls::foit_scale_damage(std::int32_t(damage),scaling).damage));
+        record_practice_damage_result(side,damage,move,instance,source);
+    }
+
+    // Commit damage already processed by the native arithmetic. Secondary
+    // consumers such as Fortune's head apply their transfer after scaling.
+    void record_practice_damage_result(std::size_t side,unsigned damage,int move= -1,
+        std::uint64_t instance=0,const skullgirls::FoitHit* source=nullptr,bool count_hit=true) {
         auto& victim=practice_players[1-side];
         if(victim.eliza&&std::exchange(victim.eliza->armored_contact,false)&&damage) {
             auto& armor=*victim.eliza;
@@ -10329,6 +10911,7 @@ struct Menu {
             if(training_value("OPT_STR_LIFEBAR_SETTING")!=2)armor.health_remainder=exact-float(displayed);
         }
         if (!damage) return;
+        if(source)apply_contact_meter(side,*source,false,damage);
         if (side == 0) recent_dummy_contact = 25;
         auto& stats = hud_stats[side];
         if (!stats.combo) {
@@ -10344,11 +10927,12 @@ struct Menu {
         stats.last_hit = damage;
         stats.damage += damage;
         stats.maximum = std::max(stats.maximum, stats.damage);
-        ++stats.hits;
+        if(count_hit)++stats.hits;
         auto& life = hud_stats[1 - side].life;
         if (training_value("OPT_STR_LIFEBAR_SETTING") != 2) {
             const unsigned minimum = !training_value("OPT_STR_DEATHALLOWED");
             life = std::max(minimum, life - std::min(life, damage));
+            if(!source)hud_stats[1-side].recoverable_life=float(life);
         }
     }
 
@@ -10367,10 +10951,13 @@ struct Menu {
             const auto index = load("_colors.pcx");
             const auto shade = load("_shade.pcx");
             const auto lines = load("_lines.pcx");
-            const auto& palette = palettes[fighter][locked_colors[side][slot]].colors;
-            const auto palette_map=skullgirls::read_hud_palette_map(
-                characters.read("characters/" + std::string(roster[fighter]) + ".foit"));
-            const auto pixels = skullgirls::colorize_hud_portrait(index, shade, lines, palette, palette_map);
+            const auto& selected_palette = palettes[fighter][locked_colors[side][slot]];
+            const auto metadata=characters.read("characters/" + std::string(roster[fighter]) + ".foit");
+            const auto palette_map=skullgirls::read_hud_palette_map(metadata);
+            const auto line_colors=skullgirls::read_foit_palette_line_colors(metadata);
+            const auto palette_number=std::max(selected_palette.number,1u)-1;
+            const auto line_color=palette_number<line_colors.size()?line_colors[palette_number]:0;
+            const auto pixels = skullgirls::colorize_hud_portrait(index, shade, lines, selected_palette.colors, palette_map,line_color);
             skullgirls::SelectFrame portrait{};
             portrait.width = index.width;
             portrait.height = index.height;
@@ -10586,13 +11173,15 @@ struct Menu {
             auto& state = result.second[side];
             state.active_slot = team.active_slot;
             state.meter = point.tension;
+            state.exact_meter=point.exact_meter();
+            if(state.exact_meter==500)state.meter_frame=combat_presentation.meters[side].frame;
             state.assist_ready = !team.assist && !team.tag && !team.departing &&
                 !team.assist_cooldown && next_practice_reserve(side).has_value();
             for (std::size_t slot = 0; slot < fighters[side].size(); ++slot) {
                 const bool active = slot == team.active_slot;
                 const PracticeLife& life = active ? static_cast<const PracticeLife&>(stats) : team.health[slot];
                 const float width = active ? 375.0f : 286.0f;
-                state.life_bars[slot] = {hud_life_width(life.displayed_life, width), hud_life_width(life.damage_trail, width)};
+                state.life_bars[slot] = {hud_life_width(float(life.life), width), hud_life_width(life.damage_trail, width)};
             }
             if (attack_data) state.attack_stats = {stats.life, stats.last_hit, stats.damage, stats.maximum, stats.hits};
             if (attack_data == 2 && point.hurt_group >= 0) state.hitstun = point.hurt_hold;
@@ -10693,8 +11282,40 @@ struct Menu {
             const auto& team = practice_teams[side];
             const auto& hud = overlay.second[side];
             const auto count = fighters[side].size();
+            const auto stock = std::min(hud.meter,5u);
+            static const skullgirls::CombatScene::Animation still;
+            const auto prefix="P"+std::to_string(side+1);
+            const auto draw_hud_art=[&](const std::string& name,const skullgirls::CombatScene::Animation& animation,float frame) {
+                const auto saved=dc.Save();
+                if(side){dc.TranslateTransform(562,0);dc.ScaleTransform(-1,1);}
+                if(const auto* object=combat_scene.find(prefix+name))draw_combat_node(dc,*object,animation,frame,side);
+                dc.Restore(saved);
+            };
+            // FUN_006337d0 seeks the authored 1..1000 arc timeline;
+            // FUN_006335b0 binds a separate full-glow animation per player.
+            const auto meter_art=[&](bool glow) {
+                const auto draw=[&](const std::string& node,const std::string& animation,float frame) {
+                    const auto found=combat_scene.animations.find(prefix+animation);
+                    if(found!=combat_scene.animations.end())draw_hud_art(node,found->second,frame);
+                };
+                if(glow) {
+                    if(hud.exact_meter==500)draw("_SuperBallFull","_SuperMeter_FullGlow",float(hud.meter_frame));
+                } else {
+                    draw_hud_art("_SuperBar_0",still,0);
+                    if(hud.exact_meter==500)draw("_SuperBar_5","_SuperMeter_FullGlow",float(hud.meter_frame));
+                    else {
+                        if(stock)draw("_SuperBar_"+std::to_string(stock),"_SuperBar"+std::to_string(stock)+"_Anim",1);
+                        if(stock<5) {
+                            const auto fraction=hud.exact_meter/100-float(stock);
+                            const int frame=std::clamp(1000-int(fraction*1000),1,1000);
+                            draw("_SuperBar_"+std::to_string(stock+1),"_SuperBar"+std::to_string(stock+1)+"_Anim",float(frame));
+                        }
+                    }
+                }
+            };
             tile(0, 592, 579, 1165, 663, {170, 52, 382, 56});
-            tile(0, 592, 752, 1435, 1006, {4, 13, 562, 169});
+            meter_art(false);
+            draw_hud_art("_Background",still,0);
             const auto draw_life = [&](const std::array<int, 2>& bars, Gdiplus::RectF bounds, unsigned row) {
                 const float fill = static_cast<float>(bars[0]);
                 const float trail = static_cast<float>(bars[1]);
@@ -10751,19 +11372,12 @@ struct Menu {
                 if (hud.assist_ready) tile(0, 789, 526, 851, 559, {205.59f, 105, 41, 22});
                 else tile(1, 873, 66, 934, 99, {205.59f, 105, 41, 22});
             }
-            const auto stock = hud.meter;
-            // The authored CCRA SuperBar_0..5 objects use these stock colors.
-            constexpr Gdiplus::ARGB meter_colors[] = {
-                0xff000000, 0xff008000, 0xff40e0d0, 0xff8a2be2, 0xfff08080, 0xffffa500
-            };
-            const Gdiplus::RectF arc(9.38f, -8.864f, 178.89f, 181.11f);
-            Gdiplus::Pen meter_edge(Gdiplus::Color(255, 64, 30, 16), 13);
-            Gdiplus::Pen meter{Gdiplus::Color(meter_colors[stock]), 9};
-            dc.DrawArc(&meter_edge, arc, 44, 155);
-            dc.DrawArc(&meter, arc, 44, 155);
+            // Native scene order keeps the meter under the metallic frame,
+            // and the full glow under the opaque portrait backing.
+            meter_art(true);
             // PortraitBg has an opaque black interior; the palettized portrait
             // follows it in the original scene's draw order.
-            tile(0, 88, 864, 325, 1092, {17, 8, 158, 152});
+            draw_hud_art("_PortraitBg",still,0);
             const auto& portrait = hud_portraits[side][team.active_slot];
             if (portrait) {
                 const auto portrait_clip = dc.Save();
@@ -10771,8 +11385,6 @@ struct Menu {
                 dc.DrawImage(portrait.get(), Gdiplus::RectF(-3, -174, 202, 288));
                 dc.Restore(portrait_clip);
             }
-            for (const float x : {462.0f, 500.0f})
-                tile(0, 1341, 515, 1396, 570, {x, 125, 37, 37});
             struct CharacterHudArt {
                 std::string_view fighter;
                 std::array<int, 5> symbol, name; // atlas page, left, top, right, bottom
@@ -10809,6 +11421,11 @@ struct Menu {
             tile(art.symbol[0], art.symbol[1], art.symbol[2], art.symbol[3], art.symbol[4], {30, 21, 51, 51});
             tile(0, 88, 1370, 362, 1415, {39, 128, 118, 20});
             dc.Restore(mirrored);
+            // Win-pip frames are root controls, outside P1/P2_Bar. Applying
+            // the portrait group's -5 translation shifted and mirrored them.
+            for(unsigned pip=1;pip<=2;++pip)
+                if(const auto* node=combat_scene.find("P"+std::to_string(side+1)+" Win Pip Frame "+std::to_string(pip)))
+                    draw_combat_node(dc,*node,still,0,side);
             constexpr int digits[][2] = {{1341, 300}, {538, 1043}, {674, 1043},
                 {2, 1247}, {2, 1383}, {2, 1519}};
             const auto* digit = digits[stock];
@@ -10972,7 +11589,7 @@ struct Menu {
     }
 
     void draw_combat_tile(Gdiplus::Graphics& dc, unsigned id, Gdiplus::RectF bounds,
-                          float opacity=1) const {
+                          float opacity=1, std::array<float,3> tint={1,1,1}) const {
         const auto found=combat_scene.tiles.find(id);
         if (found==combat_scene.tiles.end()) return;
         const auto& tile=found->second;
@@ -11006,19 +11623,20 @@ struct Menu {
         if(sprite_renderer_active) {
             try {
                 const float w=float(image->GetWidth()),h=float(image->GetHeight());
-                sprite_renderer->queue(dc,*image,bounds,{1,1,1,std::clamp(opacity,0.0f,1.0f)},combat_gpu_tiles[id],
+                sprite_renderer->queue(dc,*image,bounds,{tint[0],tint[1],tint[2],std::clamp(opacity,0.0f,1.0f)},combat_gpu_tiles[id],
                     {source_x/w,source_y/h,(source_x+width)/w,(source_y+height)/h});
                 return;
             } catch(const std::exception&) {fail_sprite_renderer(dc);}
         }
 #endif
 
-        if (opacity>=1) {
+        if (opacity>=1 && tint==std::array<float,3>{1,1,1}) {
             dc.DrawImage(image,bounds,source_x,source_y,width,height,Gdiplus::UnitPixel);
             return;
         }
         Gdiplus::ColorMatrix matrix{};
         for (unsigned i=0;i<5;++i) matrix.m[i][i]=1;
+        for(unsigned i=0;i<3;++i)matrix.m[i][i]=tint[i];
         matrix.m[3][3]=std::clamp(opacity,0.0f,1.0f);
         Gdiplus::ImageAttributes attributes; attributes.SetColorMatrix(&matrix);
         dc.DrawImage(image,bounds,source_x,source_y,width,height,Gdiplus::UnitPixel,&attributes);
@@ -11053,20 +11671,41 @@ struct Menu {
 
     void draw_combat_node(Gdiplus::Graphics& dc, const skullgirls::CombatScene::Node& node,
                           const skullgirls::CombatScene::Animation& animation, float tick,
-                          std::size_t side, float opacity=1) const {
-        if (node.name.find("OFF")!=std::string::npos || node.name.find("Wear_")!=std::string::npos) return;
+                          std::size_t side, float opacity=1, const skullgirls::CombatScene* start_scene=nullptr) const {
+        if (!start_scene && (node.name.find("OFF")!=std::string::npos || node.name.find("Wear_")!=std::string::npos)) return;
         const auto transform=animation.sample(node,tick);
         opacity*=transform.opacity;
         if (opacity<=0) return;
         const auto saved=dc.Save();
         dc.TranslateTransform(transform.x,transform.y);
         dc.RotateTransform(transform.rotation);
-        dc.TranslateTransform(-node.pivot_x,-node.pivot_y);
-        if (!node.children.empty()) {
+        dc.TranslateTransform(start_scene?-transform.pivot_x:-node.pivot_x,start_scene?-transform.pivot_y:-node.pivot_y);
+        if(node.flip_x){dc.TranslateTransform(transform.width,0);dc.ScaleTransform(-1,1);}
+        if(node.flip_y){dc.TranslateTransform(0,transform.height);dc.ScaleTransform(1,-1);}
+        if(node.arc) {
+            // ArcControl::Draw (005da130): integer half-thickness, authored
+            // segment count and winding, centered in the control's bounds.
+            const auto byte=[](float value){return BYTE(std::lround(std::clamp(value,0.0f,1.0f)*255));};
+            Gdiplus::SolidBrush brush(Gdiplus::Color(byte(opacity),byte(transform.color[0]),byte(transform.color[1]),byte(transform.color[2])));
+            std::vector<Gdiplus::PointF> points;
+            const auto segments=std::min(node.arc_segments,4096u);
+            if(segments && transform.arc_sweep>0) {
+                for(unsigned edge=0;edge<2;++edge)for(unsigned i=0;i<=segments;++i) {
+                    const auto step=edge?segments-i:i;
+                    const float degrees=transform.arc_start+(node.arc_clockwise?1:-1)*transform.arc_sweep*float(step)/float(segments);
+                    const float radians=degrees*0.017453292519943295f;
+                    const float direction=node.arc_clockwise?1.0f:-1.0f;
+                    const float radius=transform.arc_radius+(edge?-1:1)*float(unsigned(transform.arc_width)/2);
+                    points.emplace_back(transform.width/2+direction*radius*std::cos(radians),
+                        transform.height/2+direction*radius*std::sin(radians));
+                }
+                dc.FillPolygon(&brush,points.data(),int(points.size()));
+            }
+        } else if (!node.children.empty()) {
             if (node.transform.width && node.transform.height)
                 dc.ScaleTransform(transform.width/node.transform.width,transform.height/node.transform.height);
-            for (const auto& child:node.children) draw_combat_node(dc,child,animation,tick,side,opacity);
-        } else if (node.name=="P1_Face01" || node.name=="P2_Face01") {
+            for (const auto& child:node.children) draw_combat_node(dc,child,animation,tick,side,opacity,start_scene);
+        } else if (!start_scene && (node.name=="P1_Face01" || node.name=="P2_Face01")) {
             const auto id=fighters[side][practice_teams[side].active_slot];
             if (super_portraits[id]) {
                 prepare_super_portrait(id);
@@ -11096,7 +11735,71 @@ struct Menu {
                 dc.DrawImage(super_portrait_tints[id]?super_portrait_tints[id].get():texture.pixels(),Gdiplus::RectF(0,0,transform.width,transform.height),
                     0,0,float(texture.width),float(texture.height),Gdiplus::UnitPixel,&attributes);
             }
-        } else draw_combat_tile(dc,node.texture,{0,0,transform.width,transform.height},opacity);
+        } else if(start_scene) {
+            auto id=node.texture;
+            if(node.name=="Number Forward" || node.name=="Number Reverse")
+                id=0xf0010034u+std::clamp(combat_presentation.match_start.round,1u,7u);
+            draw_match_start_tile(dc,id,{0,0,transform.width,transform.height},opacity,transform.color);
+        } else draw_combat_tile(dc,node.texture,{0,0,transform.width,transform.height},opacity,transform.color);
+        dc.Restore(saved);
+    }
+
+    void load_match_start_art(skullgirls::SpriteArchive& archive) {
+        const auto bytes=archive.read("ui/Win/PrePostHud.gbs");
+        const std::array<std::string_view,4> views{"Match Intro","1v1 Match Intro","Showtime Animation","Action Animation"};
+        match_start_textures.clear();
+        for(unsigned i=0;i<views.size();++i) {
+            auto& scene=match_start_scenes[i];
+            scene=skullgirls::read_combat_scene(bytes,views[i]);
+            const auto load=[&](auto&& self,const auto& nodes)->void {
+                for(const auto& node:nodes) {
+                    self(self,node.children);
+                    if(!node.texture || node.texture==0xf001ffffu || match_start_textures.count(node.texture))continue;
+                    const auto name=std::find_if(scene.texture_names.begin(),scene.texture_names.end(),[&](const auto& item){return item.second==node.texture;});
+                    if(name==scene.texture_names.end())throw std::runtime_error("Missing match-start texture");
+                    auto path="ui/Win/"+name->first;path.replace(path.size()-4,4,".dds");
+                    auto texture=std::make_unique<Texture>();texture->load(archive.read(path));
+                    match_start_textures.emplace(node.texture,std::move(texture));
+                }
+            };
+            load(load,scene.nodes);
+        }
+        for(unsigned round=1;round<=7;++round) {
+            const auto id=0xf0010034u+round;
+            if(match_start_textures.count(id))continue;
+            auto texture=std::make_unique<Texture>();
+            texture->load(archive.read("ui/Win/Textures/Prehud/coin_number_0"+std::to_string(round)+".dds"));
+            match_start_textures.emplace(id,std::move(texture));
+        }
+    }
+
+    void draw_match_start_tile(Gdiplus::Graphics& dc,unsigned id,Gdiplus::RectF bounds,
+                               float opacity,std::array<float,3> tint) const {
+        if(id==0xf001ffffu) {
+            const auto byte=[](float v){return BYTE(std::lround(std::clamp(v,0.0f,1.0f)*255));};
+            Gdiplus::SolidBrush brush(Gdiplus::Color(byte(opacity),byte(tint[0]),byte(tint[1]),byte(tint[2])));
+            dc.FillRectangle(&brush,bounds);return;
+        }
+        const auto found=match_start_textures.find(id);
+        if(found==match_start_textures.end())return;
+        const auto& texture=*found->second;
+        Gdiplus::ColorMatrix matrix{};
+        for(unsigned i=0;i<5;++i)matrix.m[i][i]=1;
+        for(unsigned i=0;i<3;++i)matrix.m[i][i]=tint[i];
+        matrix.m[3][3]=std::clamp(opacity,0.0f,1.0f);
+        Gdiplus::ImageAttributes attributes;attributes.SetColorMatrix(&matrix);
+        dc.DrawImage(texture.pixels(),bounds,0,0,float(texture.width),float(texture.height),Gdiplus::UnitPixel,&attributes);
+    }
+
+    void paint_match_start(Gdiplus::Graphics& dc) const {
+        const auto& graphic=combat_presentation.match_start;
+        if(!graphic.visible())return;
+        const auto& scene=match_start_scenes[graphic.view()];
+        const auto animation=scene.animations.find("Intro Animation");
+        if(animation==scene.animations.end())return;
+        const auto saved=dc.Save();
+        dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
+        for(const auto& node:scene.nodes)draw_combat_node(dc,node,animation->second,float(graphic.frame),0,1,&scene);
         dc.Restore(saved);
     }
 
@@ -11311,6 +12014,16 @@ struct Menu {
                     continue;
                 }
                 const bool mirror = player.mirror(practice_facing_right(side));
+                if(const auto* captured=captured_visual_state(side)) {
+                    const auto sx=captured->variables[0xa4].value_or(1),sy=captured->variables[0xa5].value_or(1);
+                    if(sx==0 || sy==0)continue;
+                    const auto saved=dc.Save();
+                    dc.TranslateTransform(x,shadow?floor:floor-player.jump_height);
+                    dc.ScaleTransform(sx,sy);
+                    dc.RotateTransform(captured->variables[0x7a].value_or(0)*(mirror?1.0f:-1.0f));
+                    draw_practice_frame(dc,side,player.sprite(),0,0,mirror,shadow,{},captured->variables[0xa6].value_or(1));
+                    dc.Restore(saved);continue;
+                }
                 if (player.scripted() || player.movement_sprite) {
                     draw_practice_frame(dc, side, player.sprite(), x,
                         shadow ? floor : floor - player.jump_height, mirror, shadow);
@@ -11411,6 +12124,7 @@ struct Menu {
             draw_text(dc, result, {320, 159, 640, 60}, 42, Gdiplus::StringAlignmentCenter);
             draw_text(dc, local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
         }
+        paint_match_start(dc);
         if (practice_paused) paint_practice_pause(dc);
     }
 
@@ -12168,6 +12882,7 @@ struct Menu {
                     while (!*roster[fighter_cursor] || fighter_cursor == 10);
                 }
                 if (!choosing_palette) {
+                    if (audio) audio->ui(std::string("charconfirm.") + roster[fighter_cursor] + (player ? ".p2.wav" : ".p1.wav"));
                     if (key == VK_RETURN) {
                         choosing_palette = true;
                         nameplate(player, team.size(), fighter_cursor, false);
@@ -12184,7 +12899,6 @@ struct Menu {
                 }
                 choosing_palette = false;
                 const auto color = available_palette(fighter_cursor, palette_cursor);
-                if (audio) audio->ui(std::string("charconfirm.") + roster[fighter_cursor] + (player ? ".p2.wav" : ".p1.wav"));
                 team.push_back(fighter_cursor);
                 locked_colors[player].push_back(color);
                 palette_cursor = 0;
@@ -12763,6 +13477,7 @@ struct Menu {
             texture.load(ui_win.read("ui/Win/Textures/" + name + ".dds"));
         };
         combat_scene = skullgirls::read_combat_scene(ui_win.read("ui/Win/InGame.gbs"));
+        load_match_start_art(ui_win);
         load_texture(hud_atlas[0], "TA_1001_1");
         load_texture(hud_atlas[1], "TA_1001_2");
         hud_tiles.clear();

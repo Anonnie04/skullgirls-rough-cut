@@ -56,7 +56,12 @@ int main() {
         resize.DrawImage(&source,RectF(0,0,4,1));
         check(pixel(scaled,1,0).GetR()>0 && pixel(scaled,1,0).GetB()>0,
               "Bilinear scaling remains available for source sprite rendering");
-        std::cout<<"Linux HUD clipping, compositing, scaling and state restoration passed\n";
+        Bitmap polygon(8,8,PixelFormat32bppPARGB);Graphics polygon_draw(&polygon);polygon_draw.Clear(Color::Transparent);
+        const SolidBrush green(Color(0xff00ff00));const PointF vertices[]={{1,1},{6,1},{6,6},{1,6}};
+        polygon_draw.FillPolygon(&green,vertices,4);
+        check(pixel(polygon,3,3).value==0xff00ff00&&pixel(polygon,0,0).GetAlpha()==0,
+            "HUD arc polygon filling respects bounds and color");
+        std::cout<<"Linux HUD polygons, clipping, compositing, scaling and state restoration passed\n";
         return 0;
     } catch(const std::exception& error) { std::cerr<<error.what()<<'\n'; return 1; }
 }

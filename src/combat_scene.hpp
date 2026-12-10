@@ -3,6 +3,7 @@
 #include "sprite_asset.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <string>
@@ -15,22 +16,40 @@ namespace skullgirls {
 struct CombatScene {
     struct Transform {
         float x = 0, y = 0, width = 0, height = 0, rotation = 0, opacity = 1;
+        std::array<float, 3> color{1,1,1};
+        float arc_radius = 0, arc_width = 0, arc_start = 0, arc_sweep = 0;
+        float pivot_x = 0, pivot_y = 0;
     };
     struct Node {
         unsigned id = 0, texture = 0;
         std::string name;
         float pivot_x = 0, pivot_y = 0;
+        bool arc = false;
+        unsigned arc_segments = 0;
+        bool arc_clockwise = true;
         Transform transform;
         std::vector<Node> children;
+        bool flip_x = false, flip_y = false;
     };
     struct Tile {
         unsigned page = 0;
         std::array<float, 4> uv{};
     };
-    struct Key { unsigned frame; Transform transform; };
+    struct Key { unsigned frame; Transform transform; int easing=0, strength=0; };
     struct Animation {
         unsigned frames = 0;
+        bool native_timing = false;
         std::map<unsigned, std::vector<Key>> tracks;
+        // FUN_006b7820: power easing, with the original 0..100 strength.
+        static float ease(float t,int mode,int strength) {
+            if(!mode || !strength)return t;
+            const float exponent=float(std::clamp(strength,0,100))/100.0f*4.0f+1.0f;
+            const auto power=[&](float x){return float(std::pow(double(x),double(exponent)));};
+            if(mode==1)return power(t);
+            if(mode==2)return float(1.0-double(power(1.0f-t)));
+            if(t<0.5f)return power(t*2)*0.5f;
+            return float(0.5+(1.0-double(power(1.0f-(t-0.5f)*2)))*0.5);
+        }
         Transform sample(const Node& node, float frame) const {
             const auto found = tracks.find(node.id);
             if (found == tracks.end() || found->second.empty()) return node.transform;
@@ -40,12 +59,27 @@ struct CombatScene {
             if (next == keys.begin()) return next->transform;
             const auto& previous = *(next - 1);
             if (next == keys.end()) return previous.transform;
-            const float t = (frame - previous.frame) / float(next->frame - previous.frame);
+            float t = (frame - previous.frame) / float(next->frame - previous.frame);
+            // FUN_006b03d0 truncates the interpolation fraction before easing.
+            if(native_timing)t=ease(std::trunc(t*1000.0f)/1000.0f,previous.easing,previous.strength);
             const auto mix = [t](float a, float b) { return a + (b - a) * t; };
+            const auto position = [t,this](float a,float b) { return native_timing?(1-t)*a+t*b:a+(b-a)*t; };
             const auto& a = previous.transform;
             const auto& b = next->transform;
-            return {mix(a.x,b.x), mix(a.y,b.y), mix(a.width,b.width), mix(a.height,b.height),
-                mix(a.rotation,b.rotation), mix(a.opacity,b.opacity)};
+            Transform result{position(a.x,b.x), position(a.y,b.y), position(a.width,b.width), position(a.height,b.height),
+                position(a.rotation,b.rotation), mix(a.opacity,b.opacity)};
+            result.pivot_x=position(a.pivot_x,b.pivot_x);result.pivot_y=position(a.pivot_y,b.pivot_y);
+            for(unsigned i=0;i<3;++i)result.color[i]=mix(a.color[i],b.color[i]);
+            // ArcControl::ApplyKeyframe (005da510) stores integer geometry
+            // and truncates interpolated byte colors before drawing.
+            result.arc_radius=std::trunc(mix(a.arc_radius,b.arc_radius));result.arc_width=std::trunc(mix(a.arc_width,b.arc_width));
+            result.arc_start=std::trunc(mix(a.arc_start,b.arc_start));result.arc_sweep=std::trunc(mix(a.arc_sweep,b.arc_sweep));
+            const auto color_byte=[&](float from,float to) {
+                return std::trunc(mix(std::round(from*255),std::round(to*255)))/255;
+            };
+            for(unsigned i=0;i<3;++i)result.color[i]=color_byte(a.color[i],b.color[i]);
+            result.opacity=color_byte(a.opacity,b.opacity);
+            return result;
         }
     };
     std::vector<Node> nodes;
@@ -65,7 +99,7 @@ struct CombatScene {
     }
 };
 
-inline CombatScene read_combat_scene(const SpriteBytes& data) {
+inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view view_name="HUD") {
     const std::string_view bytes(reinterpret_cast<const char*>(data.data()), data.size());
     const auto word = [&](std::size_t at) {
         if (at > bytes.size() || bytes.size() - at < 4) throw std::runtime_error("Truncated combat scene");
@@ -73,6 +107,9 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
     };
     const auto real = [&](std::size_t at) {
         const auto bits = word(at); float value; std::memcpy(&value, &bits, 4); return value;
+    };
+    const auto color = [](std::uint32_t argb) {
+        return std::array<float,3>{float((argb>>16)&255)/255,float((argb>>8)&255)/255,float(argb&255)/255};
     };
     const auto name = [&](std::size_t at, std::size_t length) {
         if (at > bytes.size() || length > bytes.size() - at) throw std::runtime_error("Truncated combat scene name");
@@ -91,9 +128,9 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
     for (unsigned i = 0; i < word(20); ++i) {
         const auto at = textures + i * 284;
         const auto page = word(at + 264);
-        if (page != 0xe90203e8u && page != 0xe90203e9u) continue;
+        if (view_name=="HUD" && page != 0xe90203e8u && page != 0xe90203e9u) continue;
         scene.texture_names.emplace(name(at + 4,260), word(at));
-        scene.tiles.emplace(word(at), CombatScene::Tile{page - 0xe90203e8u,
+        scene.tiles.emplace(word(at), CombatScene::Tile{view_name=="HUD" ? page - 0xe90203e8u : page,
             {real(at+268),real(at+272),real(at+276),real(at+280)}});
     }
     const auto objects = [&](auto&& self, std::size_t at, std::size_t limit, unsigned count,
@@ -107,8 +144,21 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
             node.id = word(at+8); node.name = name(at+12,64);
             node.pivot_x = real(at+84); node.pivot_y = real(at+88);
             node.transform = {real(at+76),real(at+80),real(at+92),real(at+96),real(at+100),float(word(at+108)>>24)/255};
+            node.transform.color=color(word(at+108));
+            node.transform.pivot_x=node.pivot_x;node.transform.pivot_y=node.pivot_y;
+            if(tag=="CCRA") {
+                if(end-at<140)throw std::runtime_error("Truncated HUD arc");
+                node.arc=true;
+                node.arc_segments=word(at+112);node.arc_clockwise=word(at+136)!=0;
+                node.transform.arc_radius=float(word(at+116));node.transform.arc_width=float(word(at+120));
+                node.transform.color=color(word(at+124));node.transform.opacity*=float(word(at+124)>>24)/255;
+                node.transform.arc_sweep=float(word(at+128));node.transform.arc_start=float(word(at+132));
+            }
             if (tag == "PRGG") node.children = self(self,at+116,end,word(at+112),depth+1);
-            else if (tag == "RPSG") node.texture = word(at+112);
+            else if (tag == "RPSG") {
+                node.texture = word(at+112);
+                if(end-at>=132){node.flip_x=word(at+124)!=0;node.flip_y=word(at+128)!=0;}
+            }
             result.push_back(std::move(node));
             at = end;
         }
@@ -117,7 +167,7 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
     auto view = 56ull + word(44);
     for (unsigned i=0;i<word(28);++i) {
         const auto end = end_record(view,140,bytes.size());
-        if (name(view+12,64) == "HUD") {
+        if (name(view+12,64) == view_name) {
             const auto object_table = view + 140 + word(view+132);
             scene.nodes = objects(objects,object_table,end,word(view+120),0);
             const auto table = view + 140 + word(view+136);
@@ -125,9 +175,11 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
             for (auto at=table+12;at<table_end;) {
                 const auto animation_end = end_record(at,96,table_end);
                 const auto title = name(at+8,64);
-                if (title.find("Super_Anim_") != std::string::npos || title.find("Combo_") != std::string::npos) {
+                if (view_name!="HUD" || title.find("Super_Anim_") != std::string::npos || title.find("Combo_") != std::string::npos ||
+                    title.find("SuperBar") != std::string::npos || title.find("SuperMeter") != std::string::npos) {
                     CombatScene::Animation animation;
                     animation.frames = word(at+72);
+                    animation.native_timing=view_name!="HUD";
                     auto track = at+96;
                     for (unsigned j=0;j<word(at+84);++j) {
                         const auto track_end = end_record(track,16,animation_end);
@@ -135,11 +187,19 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
                         for (unsigned k=0;k<word(track+12);++k) {
                             const auto key_end = end_record(key,88,track_end);
                             const auto kind = bytes.substr(key+52,4);
-                            if (kind=="TLPG" || kind=="TLPS") {
+                            if (kind=="TLPG" || kind=="TLPS" || kind=="TLRA") {
                                 if (kind=="TLPS" && key_end-key<92) throw std::runtime_error("Truncated HUD color key");
+                                if (kind=="TLRA" && key_end-key<108) throw std::runtime_error("Truncated HUD arc key");
                                 const float opacity = kind=="TLPS" ? float(word(key+88)>>24)/255 : 1;
-                                animation.tracks[word(track+8)].push_back({word(key+8),
-                                    {real(key+68),real(key+72),real(key+76),real(key+80),real(key+84),opacity}});
+                                CombatScene::Transform transform{real(key+68),real(key+72),real(key+76),real(key+80),real(key+84),opacity};
+                                transform.pivot_x=real(key+60);transform.pivot_y=real(key+64);
+                                if(kind=="TLPS")transform.color=color(word(key+88));
+                                if(kind=="TLRA") {
+                                    transform.arc_radius=float(word(key+88));transform.arc_width=float(word(key+92));
+                                    transform.color=color(word(key+96));transform.opacity=float(word(key+96)>>24)/255;
+                                    transform.arc_sweep=float(word(key+100));transform.arc_start=float(word(key+104));
+                                }
+                                animation.tracks[word(track+8)].push_back({word(key+8),transform,int(word(key+12)),int(word(key+16))});
                             }
                             key=key_end;
                         }
@@ -153,7 +213,18 @@ inline CombatScene read_combat_scene(const SpriteBytes& data) {
         }
         view=end;
     }
-    if (!scene.find("P1_Filmstrip") || !scene.animations.count("P1_Super_Anim_In")) throw std::runtime_error("Missing original super presentation");
+    if (view_name=="HUD" && (!scene.find("P1_Filmstrip") || !scene.animations.count("P1_Super_Anim_In"))) throw std::runtime_error("Missing original super presentation");
+    if (scene.nodes.empty()) throw std::runtime_error("Missing combat scene view");
+    if (view_name!="HUD") {
+        // Activation establishes persistent values for controls omitted from the
+        // subsequent timeline (including invisible editor reference sprites).
+        const auto activation=scene.animations.find("OnActivate");
+        if (activation==scene.animations.end()) throw std::runtime_error("Missing combat scene activation");
+        const auto activate=[&](auto&& self,auto& nodes)->void {
+            for(auto& node:nodes) { node.transform=activation->second.sample(node,0);self(self,node.children); }
+        };
+        activate(activate,scene.nodes);
+    }
     return scene;
 }
 
@@ -188,9 +259,27 @@ struct CombatPresentation {
         }
         bool visible() const { return hits>1 && (running || age<65); }
     };
+    struct MatchStart {
+        // UIHudHandler selects the numbered intro/action pair on later solo
+        // rounds, and the ladies/gentlemen/showtime pair for a new match.
+        enum class Stage { none, intro, round_intro, showtime, action };
+        Stage stage=Stage::none;
+        unsigned frame=0, round=1;
+        bool visible() const { return stage!=Stage::none; }
+        unsigned view() const { return stage==Stage::intro?0:stage==Stage::round_intro?1:stage==Stage::showtime?2:3; }
+    } match_start;
     std::array<Cutin,2> cutins{};
     std::array<Combo,2> combos{};
     std::array<std::vector<Ghost>,2> ghosts;
+    struct Meter {
+        bool full = false;
+        unsigned frame = 0;
+        void advance(float value) {
+            frame=value==500 && full ? (frame+1)%43 : 0;
+            full=value==500;
+        }
+    };
+    std::array<Meter,2> meters{};
     unsigned tick = 0;
 };
 

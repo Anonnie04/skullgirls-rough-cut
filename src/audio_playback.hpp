@@ -24,7 +24,7 @@ inline std::size_t select_sound_choice(const SoundGroup& group, std::mt19937& ra
 inline AudioEventResult sound_event_result(const SoundChoice& choice,const AudioEventNames& names) {
     AudioEventResult result;
     if(choice.script_value) result.script_value=float(static_cast<std::int8_t>(choice.script_value));
-    if(choice.mode==3) return result;
+    // FUN_00481710 resolves forwarding before mode 3 suppresses wave playback.
     for(unsigned i=0;i<5;++i) {
         auto hash=std::uint32_t(choice.modifiers[i*2]);
         const auto source=choice.modifiers[i*2+1];

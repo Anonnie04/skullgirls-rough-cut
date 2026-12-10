@@ -46,7 +46,7 @@ void commands(Menu& m,bool facing){
  }
 }
 void super_commands(Menu& m,bool facing){
- for(unsigned buttons:{24u,40u,48u,3u})for(bool enough:{false,true}){
+ for(unsigned buttons:{24u,40u,48u,3u,9u})for(bool enough:{false,true}){
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.squigly;f.practice_x=800;a.facing_right=facing;
   m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?5:0;
@@ -57,7 +57,7 @@ void super_commands(Menu& m,bool facing){
   input(2,0);input(3,0);input(4,buttons);
   const bool super=a.move>=282&&a.move<=288;
   check(super==enough,"Super input respects meter: buttons="+std::to_string(buttons)+" move="+std::to_string(a.move));
-  if(enough)check(buttons==3?a.move==288:a.move>=282&&a.move<=285,"Native command chooses intended super");
+  if(enough)check(buttons==3?a.move==288:buttons==9?a.move==286:a.move>=282&&a.move<=285,"Native command chooses intended super");
  }
  m.practice_keys_held={};m.practice_keys_previous={};
 }
@@ -82,7 +82,7 @@ void combat(Menu& m,bool facing){
  }
 }
 void grabs(Menu& m){
- for(unsigned move:{144u,152u}){
+ for(unsigned move:{144u,152u,286u}){
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.squigly;
   f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move);++f.attack_instance;
   if(move==152){f.jump_height=300;m.practice_players[1].jump_height=300;a.state.variables[0x3b]=2.0f;}
@@ -90,7 +90,37 @@ void grabs(Menu& m){
   for(unsigned n=0;n<1000;++n){m.practice_tick();caught|=a.captured_target;damage=std::max(damage,m.hud_stats[0].damage);}
   std::cout<<"GRAB "<<move<<" caught "<<caught<<" damage "<<damage<<" end "<<a.move<<" captured "<<a.captured_target<<'\n';
   check(caught && damage>0 && !a.captured_target && !a.attacking(),"Throw captures, damages, releases and recovers: "+std::to_string(move));
+  if(move==286)check(damage==2500,"Daisy Pusher uses the two original damage records, 500 and 2000");
  }
+}
+void daisy(Menu& m){
+ for(bool facing:{false,true})for(bool connects:{false,true}){
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.squigly;auto& victim=m.practice_players[1];
+  f.practice_x=850;victim.practice_x=850+(facing?1:-1)*(connects?100:650);a.facing_right=facing;
+  victim.set_meter(0);
+  a.start(286);++f.attack_instance;unsigned damage=0;bool captured=false,crumple=false,hidden=false;
+  for(unsigned n=0;n<1000;++n){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);captured|=a.captured_target;
+   if(victim.throw_reaction)crumple|=victim.throw_reaction->table->names[victim.throw_reaction->move]=="Hit_Crumple";
+   if(const auto* state=m.captured_visual_state(1))hidden|=state->variables[0xa4]==0;
+  }
+  check(captured==connects && damage==(connects?2500u:0u),"Daisy Pusher connects or whiffs without invented damage");
+  check(!a.captured_target&&!a.attacking()&&!victim.throw_reaction,"Daisy Pusher and its victim return control");
+  check(f.tension==4,"Daisy Pusher spends exactly one stock on hit or whiff");
+  if(connects)check(crumple,"Daisy Pusher releases into the victim's authored crumple");
+  if(connects)check(hidden,"Daisy Pusher hides its buried victim using the original throw-pose script");
+  if(connects)check(victim.exact_meter()==9.0f,"Daisy Pusher forwards its original 3+6 victim meter writes");
+ }
+ m.reset_practice();m.practice_presentation={};
+ auto& f=m.practice_players[0];auto& a=*f.squigly;auto& victim=m.practice_players[1];
+ f.practice_x=700;victim.practice_x=800;a.start(286);++f.attack_instance;
+ for(unsigned n=0;n<300&&!a.captured_target;++n)m.practice_tick();
+ check(a.captured_target,"Daisy Pusher interruption fixture must capture");
+ const auto before=m.hud_stats[0].damage;f.take_hit({0,30,0,3},false,-1);
+ for(unsigned n=0;n<1000;++n)m.practice_tick();
+ check(!a.captured_target && victim.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed && !victim.throw_reaction,
+  "Interrupting the attacker must free the captured victim");
+ check(m.hud_stats[0].damage<=before,"Interrupted Daisy Pusher must not apply its later damage records");
 }
 void snapshot(Menu& m){
  m.begin_netplay_match(1234);m.practice_presentation={};auto& a=*m.practice_players[0].squigly;a.start(285);
@@ -160,9 +190,14 @@ void preview(Menu& m,const std::filesystem::path& output){
  m.prepare_hud_portraits();m.prepare_combat_art();
  m.practice_background=std::make_unique<Texture>();m.practice_background->load(skullgirls::read_sprite_asset(m.game_data/"stages-textures2d.gfs","stages/textures/2D/stage_class_notes-alt.dds"),Texture::Encoding::stage_rgb);
  std::filesystem::create_directories(output);CLSID png;CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}",&png);
- for(auto move:{115u,132u,136u,191u,285u}){m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];f.squigly->start(move);++f.attack_instance;
+ for(auto move:{115u,132u,136u,191u,285u,286u}){m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];f.squigly->start(move);++f.attack_instance;
   if(move==136){f.jump_height=400;f.squigly->state.variables[0x3b]=2.0f;}
-  for(unsigned t=0;t<(move==285?45u:12u);++t)m.practice_tick();
+  if(move==286) {
+   f.practice_x=700;m.practice_players[1].practice_x=800;
+   for(unsigned t=0;t<300&&!f.squigly->captured_target;++t)m.practice_tick();
+   for(unsigned t=0;t<50;++t)m.practice_tick();
+   check(m.captured_visual_state(1)&&m.captured_visual_state(1)->variables[0xa4]==0,"Daisy preview reaches the hidden-victim record");
+  }else for(unsigned t=0;t<(move==285?45u:12u);++t)m.practice_tick();
   Gdiplus::Bitmap canvas(1280,720,PixelFormat32bppPARGB);{Gdiplus::Graphics dc(&canvas);dc.Clear(Gdiplus::Color(255,0,0,0));m.paint_practice(dc);}
   check(canvas.Save((output/(std::to_string(move)+".png")).c_str(),&png)==Gdiplus::Ok,"Render Squigly preview");
  }
@@ -190,5 +225,5 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);super_commands(*m,true);super_commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Squigly movement, normals, specials, super meter/presentation, combat, throws, stance charges, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);super_commands(*m,true);super_commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);daisy(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Squigly movement, normals, specials, super meter/presentation, combat, throws, stance charges, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

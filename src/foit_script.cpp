@@ -67,6 +67,10 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
     case 1:
         if (operand.value < state.variables.size()) return state.variables[operand.value];
         break;
+    case 0x11:
+        if(state.opponent_variables && operand.value<state.opponent_variables->size())
+            return (*state.opponent_variables)[operand.value];
+        break;
     case 0x19:
         if (operand.value < state.team_variables.size()) return state.team_variables[operand.value];
         break;
@@ -237,6 +241,13 @@ bool test_foit_expressions(const std::vector<FoitExpression>& expressions, const
     return true;
 }
 
+float foit_horizontal_drag(float velocity,float friction)
+{
+    if(velocity>friction)return velocity-friction;
+    if(velocity < -friction)return velocity+friction;
+    return 0.0f;
+}
+
 float foit_named_point(const FoitScriptState& state, std::uint32_t name, bool y, bool transformed)
 {
     const auto point = std::find_if(state.points.begin(), state.points.end(),
@@ -403,7 +414,120 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
     }
     }
     if (variable) *variable = result;
-    else *bit = result != 0;
+    else if (const auto integer = script_integer(result)) *bit = *integer != 0;
+}
+
+std::array<float,2> foit_capture_position(const FoitScriptState& controller,
+    const FoitScriptState& victim,const SpriteFrame* attacker_frame,const SpriteFrame* victim_frame,
+    float x,float y)
+{
+    const auto hash=[](const char* name) {
+        std::uint32_t value=0x1505;
+        while(*name){const auto ch=unsigned(*name++);value=value*33u^(ch>='a'&&ch<='z'?ch-'a'+'A':ch);}
+        return value;
+    };
+    const auto point=[&](const SpriteFrame* frame,const char* name) {
+        if(!frame)return std::array<float,2>{0,0};
+        const auto found=std::find_if(frame->points.begin(),frame->points.end(),
+            [&](const auto& point){return point.name==hash(name);});
+        if(found==frame->points.end())return std::array<float,2>{0,0};
+        return std::array<float,2>{float(found->position[0]-frame->origin[0]),float(found->position[1]-frame->origin[1])};
+    };
+    const auto value=[&](unsigned slot){return controller.variables[slot].value_or(0.0f);};
+    const auto anchor=point(attacker_frame,"Victim");
+    const auto facing=value(0x38)==1?1.0f:-1.0f;
+    x=std::trunc(x)+(anchor[0]+std::trunc(value(0x70)))*facing;
+    y=std::trunc(y)-anchor[1]+std::trunc(value(0x71));
+    const int selector=int(value(0x72));
+    if(selector && attacker_frame && victim_frame) {
+        const char* names[]{"","Head","Shoulder","Hips","Knees","Feet","Victim"};
+        const auto offset=selector>=1&&selector<=6?point(victim_frame,names[selector]):std::array<float,2>{0,0};
+        const float origin_x=float(victim_frame->origin[0]-victim_frame->primary_layer_offset[0]);
+        const float origin_y=float(victim_frame->origin[1]-victim_frame->primary_layer_offset[1]);
+        const float radians=-((victim.variables[0x7a].value_or(0)*3.1415927f)/180.0f);
+        const float cosine=float(std::cos(double(radians))),sine=float(std::sin(double(radians)));
+        const float px=origin_x+offset[0],py=origin_y+offset[1];
+        const float dx=std::trunc(cosine*px-sine*py)-std::trunc(cosine*origin_x-sine*origin_y);
+        const float dy=std::trunc(sine*px+cosine*py)-std::trunc(sine*origin_x+cosine*origin_y);
+        x-=std::trunc(dx*victim.variables[0xa4].value_or(1))*(victim.variables[0x38].value_or(1)==1?1:-1);
+        y+=std::trunc(dy*victim.variables[0xa5].value_or(1));
+    }
+    return {x,y};
+}
+
+void apply_foit_capture_expression(const FoitExpression& original, FoitScriptState& state,
+    const FoitScriptState& defaults, FoitScriptState* captured,
+    const std::array<float, 0xb1>* captured_defaults)
+{
+    if (original.comparison) return;
+    auto expression = original;
+    const bool destination_captured = expression.destination.flags == 0x41 || expression.destination.flags == 0x60;
+    if (destination_captured && !captured) return;
+    // FUN_0048c150 leaves the engine-owned slots 0..0x24 read-only.
+    if(expression.destination.flags==0x41 && expression.destination.value<=0x24)return;
+    const auto source = [&](FoitOperand operand) -> const FoitScriptState* {
+        return operand.flags == 0x41 || operand.flags == 0x60 ? captured : &state;
+    };
+    const auto number = [](float value) {
+        FoitOperand operand{0, 0}; std::memcpy(&operand.value, &value, 4); return operand;
+    };
+    const auto bind = [&](FoitOperand operand) {
+        if (operand.flags != 0x41 && operand.flags != 0x60 && !destination_captured) return operand;
+        const auto* context = source(operand);
+        if (!context) return FoitOperand{0xff, 0};
+        if (operand.flags == 0x41) operand.flags = 1;
+        else if (operand.flags == 0x60) operand.flags = 0x20;
+        const auto value = read_operand(operand, *context);
+        return value ? number(*value) : FoitOperand{0xff, 0};
+    };
+    const auto* context = source(original.left);
+    if ((expression.opcode==0x19 || expression.opcode==0x1a) && original.left.flags==0x24) {
+        // FUN_0048c260 queries entity +2dc implicitly for these two
+        // operations; A is the captured sprite's point name, not a slot.
+        const float value=captured?foit_named_point(*captured,original.left.value,expression.opcode==0x1a,true):0.0f;
+        expression.opcode=1;expression.left=number(value);expression.right={0,0};
+    } else if (expression.opcode == 8 && (original.left.flags == 1 || original.left.flags == 0x41)) {
+        const auto slot = original.left.value;
+        std::optional<float> value;
+        if (original.left.flags == 0x41) {
+            if (captured && captured_defaults && slot < captured_defaults->size()) value = (*captured_defaults)[slot];
+        } else if (slot < defaults.variables.size()) value = defaults.variables[slot];
+        if (!value) return;
+        expression.opcode = 1; expression.left = number(*value); expression.right = {0, 0};
+    } else if ((original.left.flags == 0x41 || (destination_captured && original.left.flags == 1)) && context &&
+        (expression.opcode == 0x32 || expression.opcode == 0x28 || expression.opcode == 0x29 ||
+         expression.opcode == 0x2c || expression.opcode == 0x2d || expression.opcode == 0x26 || expression.opcode == 0x27)) {
+        // These operations query an entity, rather than reading its numeric slot.
+        std::optional<float> result;
+        if(expression.opcode==0x32) {
+            auto argument=original.right;
+            const auto* argument_state=source(argument);
+            if(!argument_state)return;
+            if(argument.flags==0x41)argument.flags=1;
+            else if(argument.flags==0x60)argument.flags=0x20;
+            const auto value=read_operand(argument,*argument_state);
+            if(!value)return;
+            if(const auto match=foit_palette_matches(*context,number(*value),state))result=float(*match);
+        } else if(original.right.flags==0x24) {
+            if(expression.opcode==0x26 || expression.opcode==0x27) {
+                if(original.left.value==0x27 && context->move_categories) {
+                    const auto& tags=*context->move_categories;
+                    const bool found=std::find(tags.begin(),tags.end(),original.right.value)!=tags.end();
+                    result=float(expression.opcode==0x26?found:!found);
+                }
+            } else result=foit_named_point(*context,original.right.value,
+                expression.opcode==0x29 || expression.opcode==0x2d,
+                expression.opcode==0x28 || expression.opcode==0x29);
+        }
+        if(!result)return;
+        expression.opcode=1;expression.left=number(*result);expression.right={0,0};
+    } else {
+        expression.left = bind(expression.left); expression.right = bind(expression.right);
+    }
+    if (destination_captured) {
+        expression.destination.flags = original.destination.flags == 0x41 ? 1 : 0x20;
+        apply_foit_assignment(expression, *captured);
+    } else apply_foit_assignment(expression, state);
 }
 
 void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScriptState& state,

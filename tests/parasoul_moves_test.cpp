@@ -129,6 +129,7 @@ void specials(Menu& menu, bool facing) {
         auto f=ready(c.air);
         for(auto i=c.motion.begin();i!=c.motion.end();++i)tick(f,*i,i+1==c.motion.end()?c.buttons:0);
         check(f.parasoul->move==c.move,"Command "+menu.parasoul_assets.names[c.move]+" got="+menu.parasoul_assets.names[f.parasoul->move]);
+        if(c.cost)for(unsigned i=0;i<60&&f.tension==5;++i)tick(f,8);
         check(f.tension==5-c.cost,"Command meter cost");finishes(f,c.move);
         if(c.cost){auto empty=ready(c.air);empty.tension=c.cost-1;for(auto i=c.motion.begin();i!=c.motion.end();++i)tick(empty,*i,i+1==c.motion.end()?c.buttons:0);check(empty.parasoul->move!=c.move && empty.tension==c.cost-1,"Insufficient meter rejects command");}
     }

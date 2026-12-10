@@ -53,7 +53,7 @@ struct ElizaPlayback : CerebellaPlayback {
             (target==186&&(move==184||move==185)) || (target==196&&move==195) ||
             (target==569&&(move==568||move==569));
         CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;
-        state.variables[0x36]=gravity;state.variables[0xa4]=state.variables[0xa5]=1.0f;
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
     }
 
@@ -121,6 +121,7 @@ struct ElizaPlayback : CerebellaPlayback {
             // Evaluate each conditional record once before its own state writes.
             present(variant);
         }
+        record_duration=ticks;
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -151,6 +152,7 @@ struct ElizaPlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);

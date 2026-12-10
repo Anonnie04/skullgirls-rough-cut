@@ -20,7 +20,7 @@ struct DoublePlayback : CerebellaPlayback {
         // accidentally inherit another character's values.
         for(unsigned slot=0;slot<0xb1;++slot)state.variables[slot]=0.0f;
         state.variables[0x26]=240.0f;
-        state.variables[0x36]=gravity;state.variables[0x37]=1.5f;
+        state.variables[0x36]=script_defaults().variables[0x36];state.variables[0x37]=1.5f;
         state.variables[0x38]=1.0f;state.variables[0x3e]=2.0f;
         state.variables[0x40]=state.variables[0x41]=14300.0f;
         state.variables[0x44]=1.0f;state.variables[0x45]=1.35f;
@@ -38,7 +38,7 @@ struct DoublePlayback : CerebellaPlayback {
             (target==172&&(move==171||move==172)) || (target==175&&(move==174||move==175)) ||
             (target==178&&(move==177||move==178));
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
-        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=gravity;
+        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=script_defaults().variables[0x36];
         // FUN_0049cdf0 restores both render scales on every move change.
         state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
@@ -78,6 +78,7 @@ struct DoublePlayback : CerebellaPlayback {
             // that condition after its write and lose the associated spawn.
             present(variant);
         }
+        record_duration=ticks;
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -108,6 +109,7 @@ struct DoublePlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);

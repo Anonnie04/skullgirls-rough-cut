@@ -231,6 +231,7 @@ void specials(Menu& menu, bool facing) {
         auto f=ready(c.air);
         for(auto i=c.motion.begin();i!=c.motion.end();++i)tick(f,*i,i+1==c.motion.end()?c.buttons:0);
         check(f.msfortune->move==c.move,"Command "+menu.msfortune_assets.names[c.move]+" got="+menu.msfortune_assets.names[f.msfortune->move]);
+        if(c.cost)for(unsigned i=0;i<60&&f.tension==5;++i)tick(f,8);
         check(f.tension==5-c.cost,"Command meter cost");if(c.move!=209)finishes(f,c.move);
         if(c.cost){auto empty=ready(c.air);empty.tension=c.cost-1;for(auto i=c.motion.begin();i!=c.motion.end();++i)tick(empty,*i,i+1==c.motion.end()?c.buttons:0);check(empty.msfortune->move!=c.move && empty.tension==c.cost-1,"Insufficient meter rejects command");}
     }
@@ -406,6 +407,63 @@ void head_lifecycle(Menu& menu) {
         }), "A departing head releases its held victim");
 }
 
+void head_bite(Menu& menu) {
+    struct Probe final:skullgirls::AudioOutput {
+        unsigned bites=0;
+        void ui(const std::string&)override{} void music(const std::string&,const std::string&)override{}
+        void stage_music(const std::string&,const std::string&)override{} void prepare_character(const std::string&)override{}
+        void volumes(float,float,float)override{} void pause_combat(bool)override{} void stop_combat()override{} void tick()override{}
+        skullgirls::AudioEventResult event(const std::string& bank,unsigned id,const skullgirls::FoitScriptState&,float,unsigned actor,const skullgirls::AudioEventNames&)override {
+            if(bank=="msfortune" && id==1528162272u && (actor&0x80000000u))++bites;
+            return {};
+        }
+    };
+    auto probe=std::make_shared<Probe>();menu.audio=probe;
+    const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    menu.fighters[0]={id("msfortune")};menu.fighters[1]={id("filia")};
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    for(bool versus:{false,true}) for(bool facing:{false,true}) for(bool guard:{false,true}) {
+        menu.local_versus=versus;
+        menu.reset_practice();menu.practice_presentation={};
+        auto& fighter=menu.practice_players[0];auto& target=menu.practice_players[1];
+        fighter.practice_x=facing?300.0f:1400.0f;target.practice_x=facing?1000.0f:700.0f;
+        fighter.msfortune->start(164);fighter.msfortune->facing_right=facing;
+        for(unsigned i=0;i<180;++i)menu.practice_tick();
+        auto head=[&]() -> skullgirls::FoitEffectPlayback& {return *std::find_if(menu.practice_effects.begin(),menu.practice_effects.end(),[](auto& e){return e.persistent_owner&&e.side==0;});};
+        head().start(16);head().x=target.practice_x+(facing?-80.0f:80.0f);head().y=0;
+        head().state.variables[0xa0]=head().x;head().state.variables[0xa1]=0;
+        head().state.variables[0x9e]=head().state.variables[0x9f]=0;
+        head().state.variables[0x38]=facing?1.0f:-1.0f;head().facing_right=facing;
+        menu.hud_stats[0].hits=menu.hud_stats[0].damage=0;
+        probe->bites=0;
+        menu.practice_key(VK_DOWN,true);menu.practice_tick();
+        menu.practice_key(facing?VK_LEFT:VK_RIGHT,true);menu.practice_tick();
+        menu.practice_key(VK_DOWN,false);menu.practice_key('D',true);menu.practice_tick();
+        menu.practice_key('D',false);menu.practice_key(facing?VK_LEFT:VK_RIGHT,false);
+        bool entered=head().move==51,captured=false,bounced=false;unsigned held=0;
+        for(unsigned i=0;i<180;++i){
+            // Start guarding near the end of startup so walking backward
+            // does not turn the blocked-contact fixture into a whiff.
+            if(guard&&i==15)menu.practice_key(facing?'L':'J',true);
+            menu.practice_tick();entered|=head().move==51;captured|=head().captured_target;
+            // Bite_Bounce is an immediate record; observe the backward,
+            // upward motion it authors after its successor has been entered.
+            bounced|=head().value(0x9e)<0 && head().y>0;if(head().captured_target)++held;
+        }
+        if(guard)menu.practice_key(facing?'L':'J',false);
+        check(entered,"Quarter-circle-back HP enters Nom Nom Nom in both facings");
+        if(guard)check(!captured&&bounced&&menu.hud_stats[0].blocked_hits&&!menu.hud_stats[0].damage&&!probe->bites,
+            "Blocking Nom Nom Nom follows the authored bounce without capturing or biting; capture="+std::to_string(captured)+" bounce="+std::to_string(bounced)+" blocks="+std::to_string(menu.hud_stats[0].blocked_hits)+" damage="+std::to_string(menu.hud_stats[0].damage));
+        else {
+            check(captured&&held>=60,"Nom Nom Nom holds its victim through the bite sequence; held="+std::to_string(held));
+            // Four spawned Bite animations each repeat twice (authored af=2).
+            check(menu.hud_stats[0].damage>0 && menu.hud_stats[0].hits==8,"Nom Nom Nom delivers all eight authored damage pulses; hits="+std::to_string(menu.hud_stats[0].hits));
+            check(probe->bites==1,"Nom Nom Nom requests its own head voice once through the live sound dispatcher");
+        }
+        check(target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,"Nom Nom Nom releases its victim");
+    }
+    menu.local_versus=false;menu.audio.reset();
+}
 void head_and_combat(Menu& menu) {
     const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     menu.fighters[0]={id("msfortune")};menu.fighters[1]={id("filia")};menu.locked_colors[0]=menu.locked_colors[1]={0};
@@ -482,7 +540,7 @@ int main(int argc, char** argv)
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; load_with_retry(menu);
         check(menu.msfortune_assets.animations.size()==545 && menu.msfortune_frames[2].width,"Ms. Fortune assets load");
-        category_playback(menu);commands(menu,true); commands(menu,false); recall_cancel_timing(menu);specials(menu,true);specials(menu,false);training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_and_combat(menu);
+        category_playback(menu);commands(menu,true); commands(menu,false); recall_cancel_timing(menu);specials(menu,true);specials(menu,false);training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_bite(menu);head_and_combat(menu);
         std::cout<<"Ms. Fortune moves, projectiles, throws, and Training integration passed\n";
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;

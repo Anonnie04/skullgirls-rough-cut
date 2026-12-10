@@ -27,6 +27,7 @@ struct MsFortunePlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         bind_categories(moves);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {

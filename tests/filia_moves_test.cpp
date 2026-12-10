@@ -313,6 +313,7 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
         fighter = ready(command.airborne, command.cost);
         motion(fighter, command.directions, command.buttons);
         enter(fighter, command.move, command.name);
+        for(unsigned i=0;i<60&&fighter.tension==command.cost;++i)tick(fighter);
         check(fighter.tension == 0, std::string(command.name) + " meter spend" + facing);
         if (command.move != fenrir_start) {
             finish(fighter, command.name);
@@ -358,6 +359,7 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
         fighter = ready(false, 1);
         motion(fighter, {2, 1, 0}, buttons);
         enter(fighter, filia_snapback, "Snapback");
+        for(unsigned i=0;i<60&&fighter.tension==1;++i)tick(fighter);
         check(fighter.snapback_reserve == (buttons == 36) && fighter.tension == 0,
             std::string("Snapback reserve and meter") + facing);
         finish(fighter, "Snapback");

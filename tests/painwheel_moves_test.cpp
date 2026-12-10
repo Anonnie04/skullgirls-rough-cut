@@ -148,6 +148,7 @@ void specials(Menu& menu,bool facing) {
         if(c.air){f.jump_height=1000;actor.start(99);actor.state.variables[0x3b]=2.0f;}
         for(auto i=c.motion.begin();i!=c.motion.end();++i)tick(f,*i,i+1==c.motion.end()?c.buttons:0);
         check(actor.move==c.move,"Command "+menu.painwheel_assets.names[c.move]+" got="+menu.painwheel_assets.names[actor.move]);
+        if(c.cost)for(unsigned i=0;i<60&&f.tension==5;++i)tick(f,8);
         check(f.tension==5-c.cost,"Command meter cost "+std::to_string(c.move));
         if(c.move==200 || c.move==201) {
             for(unsigned i=0;i<20;++i)tick(f,7);

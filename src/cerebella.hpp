@@ -20,10 +20,14 @@ struct CerebellaPlayback {
     unsigned move = stand, record = 0, ticks = 0, age = 0, pose = 2, held = 0;
     bool facing_right = true, hit_resolved = false, reacting = false;
     bool captured_target = false, release_target = false;
+    float release_pose = 0;
+    bool capture_attached = false;
     bool mirror_script_positions = false;
     unsigned throw_damage = 0;
+    std::vector<FoitDamageRequest> throw_damage_requests;
     unsigned throw_damage_slot = 0x78;
     bool defer_throw_damage = false;
+    const std::array<float, 0xb1>* captured_defaults = nullptr;
     FoitScriptState target_state = [] {
         FoitScriptState value;
         for (auto& slot : value.variables) slot = 0.0f;
@@ -36,6 +40,15 @@ struct CerebellaPlayback {
     FoitScriptState state = defaults();
     std::shared_ptr<const FoitScriptState> character_defaults;
     FoitVisualState visual;
+    FoitPlaybackState<FoitEffectPlayback> movement;
+    unsigned record_duration = 0;
+    float meter_remainder = 0;
+
+    void publish_meter(unsigned& meter) {
+        const float exact=std::clamp(state.team_variables[0x42].value_or(float(meter)*100+meter_remainder),0.0f,500.0f);
+        meter=unsigned(exact/100);meter_remainder=exact-float(meter)*100;
+        state.variables[0x42]=exact;
+    }
 
     void bind_defaults(const FoitMoveTable& table) {
         if (character_defaults) return;
@@ -44,8 +57,10 @@ struct CerebellaPlayback {
             authored->variables[i] = table.initial_variables[i];
         // Bind before the first authored frame. Do not reset live state on
         // subsequent ticks, or erase resources when restoring a snapshot.
-        state.variables[0x36] = authored->variables[0x36];
-        state.variables[0x37] = authored->variables[0x37];
+        for(auto slot:{0x36,0x37,0x7c,0x7d,0x80,0x81,0x82})state.variables[slot]=authored->variables[slot];
+        // FUN_00496c30 copies the defaults, then clears live undizzy. The
+        // definition's 26 remains the limit queried by FUN_0049dd80.
+        state.variables[0x26]=0.0f;
         character_defaults = std::move(authored);
     }
 
@@ -83,7 +98,7 @@ struct CerebellaPlayback {
         case 134: case 136: return 139;
         case 135: case 137: return 140;
         case 147: return 149;
-        case 157: return 162;
+        case 157: case 158: return 162;
         case 166: return 167;
         case 173: return 174;
         case 178: return 179;
@@ -96,9 +111,12 @@ struct CerebellaPlayback {
     float value(unsigned slot) const { return state.variables[slot].value_or(0.0f); }
 
     void start(unsigned target) {
+        movement.reset();record_duration=0;
         move = target;
         record = ticks = age = 0;
-        hit = nullptr;
+        // FUN_0049cdf0 resets contact counters, but the active descriptor
+        // survives until a record explicitly clears or replaces it. Rush
+        // Punch installs its descriptor before entering the active lunge.
         hit_resolved = false;
         // FUN_0049cdf0 runs for conditional links and default successors,
         // including a move's link back to itself.
@@ -122,8 +140,8 @@ struct CerebellaPlayback {
         held = buttons | pressed;
         state.variables[0x05] = grounded ? 1.0f : 0.0f;
         state.variables[0x3e] = grounded ? 2.0f : 1.0f;
-        state.variables[0x42] = float(meter) * 100.0f;
-        state.team_variables[0x42] = float(meter) * 100.0f;
+        const float exact=std::clamp(float(meter)*100+meter_remainder,0.0f,500.0f);
+        state.variables[0x42] = state.team_variables[0x42] = exact;
         state.variables[0x3a] = 0.0f;
     }
 
@@ -161,27 +179,36 @@ struct CerebellaPlayback {
                 hit_resolved = false;
             }
         };
+        const auto present = [&](const auto& data) {
+            // Capture the chosen record before its writes can invalidate the
+            // condition. Rechecking a hurt record after it clears bit 0 loses VO.
+            FoitAnimationFrame events{};events.script=data.script;events.sounds=data.sounds;
+            visual.enter(events,state,inputs,facing_right);
+            for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
+        };
         state.variables[0x3a] = 0.0f;
         apply(frame.script);
         descriptor(frame);
         ticks = frame.ticks;
         if (frame.sprites[1] > 1) pose = frame.sprites[1];
+        present(frame);
         for (const auto& variant : frame.variants) {
             if (!match_foit_condition(variant.condition, inputs, facing_right, state)) continue;
             apply(variant.script);
             descriptor(variant);
             if (variant.duration) ticks = *variant.duration;
+            present(variant);
         }
+        record_duration=ticks;
         if (value(0x3a) != 0) ticks = 0;
-        visual.enter(frame, state, inputs, facing_right);
     }
 
     void apply(const std::vector<FoitExpression>& script) {
         const float previous_facing = value(0x38);
-        if(!mirror_script_positions)apply_foit_script(script,state,script_defaults());
-        else for(const auto& expression:script) {
+        for(const auto& expression:script) {
             const float previous_x=value(0xa0);
-            apply_foit_script({expression},state,script_defaults());
+            apply_foit_capture_expression(expression,state,script_defaults(),
+                captured_target ? &target_state : nullptr,captured_defaults);
             if(mirror_script_positions && value(0x38)<0 && expression.destination.flags==1 &&
                expression.destination.value==0xa0 && expression.left.flags==1 && expression.left.value==0xa0 &&
                (expression.opcode==2 || expression.opcode==3))state.variables[0xa0]=previous_x-(value(0xa0)-previous_x);
@@ -196,34 +223,54 @@ struct CerebellaPlayback {
             state.variables[0x9e] = -value(0x9e);
         }
         if (!captured_target) return;
-        for (const auto& original : script) {
-            if (original.comparison || original.destination.flags != 0x41) continue;
-            auto expression = original;
-            const auto operand = [&](FoitOperand item) {
-                if (item.flags == 0x41) item.flags = 1;
-                else if (item.flags == 1 && item.value < state.variables.size() && state.variables[item.value]) {
-                    const float number = *state.variables[item.value];
-                    item.flags = 0;
-                    std::memcpy(&item.value, &number, sizeof(number));
-                }
-                return item;
-            };
-            expression.destination.flags = 1;
-            expression.left = operand(expression.left);
-            expression.right = operand(expression.right);
-            apply_foit_assignment(expression, target_state);
-        }
         if (!defer_throw_damage && value(throw_damage_slot) != 0 && value(0x74) > 0) {
-            throw_damage += static_cast<unsigned>(value(0x74));
+            queue_capture_damage(static_cast<unsigned>(value(0x74)));
             state.variables[throw_damage_slot] = 0.0f;
         }
-        release_target = target_state.variables[0xb0].value_or(0.0f) != 0;
+        // FUN_0049a7f0 attaches using abs(6f), then severs the relation
+        // when 6f is negative. Victim b0 selects its later exit reaction.
+        if(value(0x6f)<0) {release_target=true;release_pose=value(0x6f);}
+    }
+
+    void queue_capture_damage(unsigned damage) {
+        throw_damage_requests.push_back({damage,move,state,target_state,hit,nullptr});
+        throw_damage+=damage;
+    }
+
+    bool animate_movement(const FoitMoveTable& table,unsigned first,unsigned end) {
+        if(move<first || move>=end)return false;
+        if(!movement) {
+            auto& playback=movement.emplace();playback.root=&table;playback.initialize(table);
+            playback.authored_timeline=true;playback.initialize_before_links=true;
+            playback.movement_first=first;playback.movement_end=end;
+        }
+        auto& playback=*movement;
+        playback.state=state;playback.visual=std::move(visual);playback.inputs=inputs;
+        // Host presentation and native slots represent the same latched
+        // controls. Preserve externally set freeze/mode until a script writes
+        // them, instead of replaying stale zero-valued adapter slots.
+        playback.state.variables[0x47]=playback.visual.freeze;
+        playback.state.variables[0x48]=playback.visual.super_mode;
+        playback.move=move;playback.record=record;playback.ticks=ticks;
+        playback.record_duration=record_duration;playback.pose=pose;playback.facing_right=facing_right;
+        playback.x=value(0xa0);playback.y=value(0xa1);
+        if(state.opponent_variables)playback.opponent.variables=*state.opponent_variables;
+        if(!record&&!ticks)playback.start(move);
+        // The common native evaluator reads this character's move/default
+        // tables. The host integrates once after records and live variants.
+        playback.advance_authored(state,false);
+        state=playback.state;visual=std::move(playback.visual);move=playback.move;
+        record=playback.record;ticks=playback.ticks;record_duration=playback.record_duration;
+        pose=playback.pose;facing_right=playback.facing_right;hit=playback.hit;hit_resolved=playback.hit_resolved;
+        age=std::min(age+1,unsigned(inputs.size()));
+        return true;
     }
 
     // Finish loaded records before reading their successor. The bound also keeps
     // asset-authored immediate cycles from stalling a Training tick.
     void animate(const FoitMoveTable& moves, bool follow_successors = true) {
         bind_defaults(moves);
+        if(follow_successors && animate_movement(moves,stand,normals))return;
         if (move == 558 && value(0xa9) <= 0) start(559);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
@@ -245,23 +292,47 @@ struct CerebellaPlayback {
         }
         if (ticks) --ticks;
         apply(moves.scripts[move]);
+        if (const auto& tick = moves.tick_overrides.at(move); tick) {
+            const auto execute = [&](const auto& data) {
+                const auto saved=state;
+                FoitAnimationFrame events{};events.script=data.script;events.sounds=data.sounds;
+                visual.enter(events,state,inputs,facing_right);
+                for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
+                apply(data.script);
+                if(data.clear_hit)hit=nullptr;
+                if(data.hit){hit=&*data.hit;hit_resolved=false;}
+                if(data.script_flags&2) {
+                    for(unsigned i=0;i<state.variables.size();++i)
+                        if(i!=0x5d && i!=0x54 && i!=0x56 && i!=0x5b)state.variables[i]=saved.variables[i];
+                } else if(data.script_flags&(4|8)) {
+                    for(auto i:{0xa0,0xa1,0x9e,0x9f})state.variables[i]=saved.variables[i];
+                }
+            };
+            // Native override alternatives have independent conditions. The
+            // lunge's contact alternative latches a9 so its recovery link can
+            // end the attack before another loop resets the contact counters.
+            if(match_foit_condition(tick->condition,inputs,facing_right,state))execute(tick->frame);
+            for(const auto& variant:tick->frame.variants)
+                if(match_foit_condition(variant.condition,inputs,facing_right,state))execute(variant);
+        }
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }
 
     void integrate(float& x, float& height, float& velocity, float left, float right) {
-        const auto mode = value(0x3b);
+        const int mode = int(value(0x3b));
         if (mode == 4) return;
         const float horizontal = value(0x9e);
         x = std::clamp(x + (facing_right ? horizontal : -horizontal), left, right);
         height = std::max(0.0f, height + value(0x9f));
         velocity = value(0x9f);
         if (mode == 1 || mode == 2) velocity -= value(0x36);
-        if (height == 0 && velocity < 0) velocity = 0;
+        // Landing links in the original tables test grounded AND 9f < 0.
+        // Keep the incoming downward velocity until that link enters the
+        // authored landing record, which clears both velocity components.
         state.variables[0x9f] = velocity;
         if (mode == 1 || mode == 3) {
-            const float friction = std::max(0.0f, value(0x37));
-            state.variables[0x9e] = std::copysign(std::max(0.0f, std::abs(horizontal) - friction), horizontal);
+            state.variables[0x9e] = foit_horizontal_drag(horizontal,value(0x37));
         }
     }
 };

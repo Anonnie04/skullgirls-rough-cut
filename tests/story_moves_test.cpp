@@ -24,8 +24,10 @@ void check_local_announcements(Menu& menu, StoryAudioSpy& audio, bool versus) {
     menu.team_size = {1, 1};
     menu.training_input('A', true, false);
     menu.training_input(VK_RETURN, false, false);
+    check(audio.ui_cues.back() == "charconfirm.filia.p1.wav", "P1 fighter selection requests the callout before palette confirmation");
+    const auto p1_calls=std::count(audio.ui_cues.begin(),audio.ui_cues.end(),"charconfirm.filia.p1.wav");
     menu.training_input('A', true, false);
-    check(audio.ui_cues.back() == "charconfirm.filia.p1.wav", "P1 palette confirmation requests the P1 announcer cue");
+    check(std::count(audio.ui_cues.begin(),audio.ui_cues.end(),"charconfirm.filia.p1.wav")==p1_calls,"Palette confirmation does not repeat the character callout");
     menu.training_input(versus ? 'F' : 'Z', !versus, false);
     menu.training_input(versus ? 'F' : 'Z', !versus, false);
     check(menu.training == Menu::TrainingView::stage_select && audio.ui_cues.back() == "charconfirm.filia.p2.wav",

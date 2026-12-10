@@ -235,7 +235,7 @@ void read_expression(Reader& reader, std::vector<FoitExpression>* expressions = 
 
 // FUN_004852d0 / FUN_0048b050: walk the embedded palette metadata so
 // FUN_004927d0's following root slot block can be read structurally.
-void skip_entity_palette(Reader& reader)
+void skip_entity_palette(Reader& reader, std::vector<std::uint32_t>* line_colors=nullptr)
 {
     const auto palettes = reader.number(2);
     const auto gradients = reader.number(1);
@@ -268,7 +268,8 @@ void skip_entity_palette(Reader& reader)
             reader.take(reader.number(4));
             if (reader.number(1)) { expression(); reader.take(1); }
         }
-        reader.take(4);
+        const auto line_color=reader.number(4); // FUN_004852d0: palette + 0x38.
+        if(line_colors)line_colors->push_back(line_color);
         count = reader.number(1);
         for (unsigned j = 0; j < count; ++j) {
             reader.take(4); expression(); reader.take(1);
@@ -358,12 +359,16 @@ std::uint16_t read_animation_ticks(Reader& reader, FoitAnimationFrame* frame = n
             // Serialized order from FUN_00484500.
             FoitHit hit{};
             hit.stun = static_cast<std::uint16_t>(reader.number(2));
-            reader.take(4);
+            const auto minimum_bits=reader.number(4);
+            std::memcpy(&hit.minimum_scaling,&minimum_bits,4);
+            if(!std::isfinite(hit.minimum_scaling))throw std::runtime_error("Invalid FOIT hit minimum scaling");
             hit.height = static_cast<std::uint8_t>(reader.number(1));
             hit.damage = static_cast<std::uint16_t>(reader.number(2));
             reader.take(2); // The high half of this word is separate from base damage.
             hit.strength = static_cast<std::uint8_t>(reader.number(1));
-            reader.take(4);
+            const auto meter_bits=reader.number(4);
+            std::memcpy(&hit.meter,&meter_bits,4);
+            if(!std::isfinite(hit.meter))throw std::runtime_error("Invalid FOIT hit meter");
             hit.stop = static_cast<std::uint16_t>(reader.number(2));
             reader.take(9);
             const auto flags = reader.number(1);
@@ -546,6 +551,16 @@ bool is_versioned_foit(const SpriteBytes& foit)
 {
     Reader header(foit, 4);
     return header.number(4) == 0x4e535256;
+}
+
+std::vector<std::uint32_t> read_foit_palette_line_colors(const SpriteBytes& foit)
+{
+    if(!is_versioned_foit(foit))return {};
+    Reader header(foit);Reader reader(foit,header.number(4));
+    reader.string();reader.take(4);
+    std::vector<std::uint32_t> result;
+    if(reader.number(1))skip_entity_palette(reader,&result);
+    return result;
 }
 
 // Older files store grouped palette colors inside FOIT. Expand them into shade rows.

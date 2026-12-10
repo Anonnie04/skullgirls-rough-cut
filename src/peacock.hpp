@@ -24,6 +24,7 @@ struct PeacockPlayback : CerebellaPlayback {
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
+        if(animate_movement(moves,stand,normals))return;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
@@ -44,16 +45,22 @@ struct PeacockPlayback : CerebellaPlayback {
         if (const auto& tick = moves.tick_overrides.at(move); tick &&
             match_foit_condition(tick->condition, inputs, facing_right, state)) {
             const auto& frame = tick->frame;
+            const auto present=[&](const auto& data) {
+                FoitAnimationFrame events{};events.script=data.script;events.sounds=data.sounds;
+                visual.enter(events,state,inputs,facing_right);
+                for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
+            };
             apply(frame.script);
             if (frame.clear_hit) hit = nullptr;
             if (frame.hit) { hit = &*frame.hit; hit_resolved = false; }
+            present(frame);
             for (const auto& variant : frame.variants) {
                 if (!match_foit_condition(variant.condition, inputs, facing_right, state)) continue;
                 apply(variant.script);
                 if (variant.clear_hit) hit = nullptr;
                 if (variant.hit) { hit = &*variant.hit; hit_resolved = false; }
+                present(variant);
             }
-            visual.enter(frame, state, inputs, facing_right);
         }
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));

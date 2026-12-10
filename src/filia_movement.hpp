@@ -62,9 +62,9 @@ constexpr std::array dash_backward{
 constexpr std::array dash_forward_extend{
     MovementFrame{98, 4, 14}};
 constexpr std::array dash_forward_loop{
-    MovementFrame{99, 4, 14}, MovementFrame{100, 4, 14}, MovementFrame{101, 2, 14},
-    MovementFrame{102, 4, 14}, MovementFrame{103, 4, 14}, MovementFrame{104, 4, 14},
-    MovementFrame{105, 2, 14}, MovementFrame{106, 4, 14}};
+    MovementFrame{99, 4, 13}, MovementFrame{100, 4, 13}, MovementFrame{101, 2, 13},
+    MovementFrame{102, 4, 13}, MovementFrame{103, 4, 13}, MovementFrame{104, 4, 13},
+    MovementFrame{105, 2, 13}, MovementFrame{106, 4, 13}};
 constexpr std::array dash_forward_stop{
     MovementFrame{94, 8, 14}, MovementFrame{93, 4, 14}};
 
