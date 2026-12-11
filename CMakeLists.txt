@@ -165,7 +165,7 @@ if(UNIX AND NOT APPLE)
         target_compile_features(linux-sprite-gpu-test PRIVATE cxx_std_17)
         target_link_libraries(linux-sprite-gpu-test PRIVATE PkgConfig::LINUX_PLATFORM)
         add_test(NAME linux-sprite-gpu COMMAND linux-sprite-gpu-test)
-        set_tests_properties(linux-sprite-gpu PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=offscreen" SKIP_RETURN_CODE 77)
+        set_tests_properties(linux-sprite-gpu PROPERTIES SKIP_RETURN_CODE 77)
     endif()
     add_executable(skullgirls-main-menu src/main_menu.cpp src/menu_timings.cpp src/title_scene.cpp src/fighter_select.cpp src/select_idle.cpp)
     target_link_libraries(skullgirls-main-menu PRIVATE skullgirls_sprite_assets skullgirls_audio skullgirls_netplay PkgConfig::LINUX_PLATFORM Threads::Threads ${CMAKE_DL_LIBS})
@@ -254,13 +254,18 @@ if(TARGET story_roster-moves-test AND TARGET skullgirls-main-menu)
     add_custom_target(story-preview-check DEPENDS skullgirls-main-menu
         story-test story-roster-test story-moves-test story_roster-moves-test)
 endif()
-if(BUILD_TESTING)
+if(BUILD_TESTING AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/core.gfs"
+   AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/ui-win.gfs")
     add_executable(settings-data-test tests/settings_data_test.cpp)
     target_link_libraries(settings-data-test PRIVATE skullgirls_sprite_assets)
     add_test(NAME settings-data COMMAND settings-data-test "${SKULLGIRLS_TEST_DATA_DIR}")
 endif()
 
-if(BUILD_TESTING AND TARGET skullgirls_audio)
+if(BUILD_TESTING AND TARGET skullgirls_audio
+   AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/core.gfs"
+   AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/ui-win.gfs"
+   AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/music-win.gfs"
+   AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/characters-win.gfs")
     add_executable(audio-settings-test tests/audio_settings_test.cpp)
     target_link_libraries(audio-settings-test PRIVATE skullgirls_audio)
     add_test(NAME audio-settings COMMAND audio-settings-test "${SKULLGIRLS_TEST_DATA_DIR}")

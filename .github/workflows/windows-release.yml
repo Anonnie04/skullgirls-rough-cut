@@ -8,6 +8,10 @@ on:
         description: Preview version
         required: true
         default: 0.1.0-preview.5
+      publish:
+        description: Publish this installer to GitHub Packages
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -35,3 +39,15 @@ jobs:
             build-release-packages/*-setup.exe
             build-release-packages/SHA256SUMS.txt
           if-no-files-found: error
+  publish:
+    if: (github.ref_type == 'tag' && github.event_name == 'push') || (inputs.publish && github.ref_name == github.event.repository.default_branch)
+    needs: installer
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-installer.yml
+    with:
+      platform: windows
+      version: ${{ inputs.version || github.ref_name }}
+      run_id: ${{ github.run_id }}
