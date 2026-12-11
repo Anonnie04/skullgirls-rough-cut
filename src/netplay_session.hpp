@@ -50,7 +50,7 @@ public:
         std::function<void(Event,int)> event;
     };
     struct Stats {int frame=0,confirmed=-1;unsigned rollbacks=0,resimulated_frames=0;};
-    NetplaySession(unsigned local_side,Callbacks,std::shared_ptr<NetplayTransport>,int local_delay=0,int remote_delay=0);
+    NetplaySession(unsigned local_side,Callbacks,std::shared_ptr<NetplayTransport>,int local_delay=0,int remote_delay=0,int local_sample_delay=0);
     ~NetplaySession();
     NetplaySession(const NetplaySession&)=delete;
     NetplaySession& operator=(const NetplaySession&)=delete;

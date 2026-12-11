@@ -45,9 +45,9 @@ int main(){try{
     check(bytes.size()==21 && bytes[18]==0xef && bytes[19]==0xbe && bytes[20]==1,"Original 21-byte input layout");
     check(NetInput::decode(bytes).encode()==bytes,"Input codec roundtrip");bytes[20]=255;
     check(!NetInput::decode(bytes).start,"Original boolean decoder accepts exactly one");
-    for(int delay:{0,3}){
+    for(int delay:{0,3})for(int sample_delay:{0,2}){
         Bus bus;Model a,b,expected;unsigned events=0;
-        NetplaySession peers0(0,callbacks(a,events),bus.endpoints[0],delay,0);
+        NetplaySession peers0(0,callbacks(a,events),bus.endpoints[0],delay,0,sample_delay);
         NetplaySession peers1(1,callbacks(b,events),bus.endpoints[1],0,delay);
         check(peers0.step(input(0,0))==NetplaySession::Result::not_synchronized && a.frame==0,"Wait for original running event");
         peers0.notify(NetplaySession::Event::running);peers1.notify(NetplaySession::Event::running);
@@ -58,7 +58,7 @@ int main(){try{
             if(b.frame<frames)peers1.step(input(b.frame,1));
         }
         for(unsigned n=0;n<40;++n){++bus.now;bus.pump();peers0.idle();peers1.idle();}
-        for(unsigned f=0;f<frames;++f)advance(expected,{f<unsigned(delay)?NetInput{}:input(f-delay,0),input(f,1)});
+        for(unsigned f=0;f<frames;++f)advance(expected,{f<unsigned(delay+sample_delay)?NetInput{}:input(f-delay-sample_delay,0),input(f,1)});
         check(a.frame==frames && b.frame==frames,"Both simulated peers progress");
         check(a.value==expected.value && b.value==expected.value && a.rng==b.rng,"Rollback converges to confirmed-input execution");
         check(peers0.stats().rollbacks && peers1.stats().rollbacks && peers0.stats().resimulated_frames,"Late inputs trigger actual GGPO rollback");

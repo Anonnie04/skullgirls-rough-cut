@@ -176,7 +176,7 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
                 const auto animation_end = end_record(at,96,table_end);
                 const auto title = name(at+8,64);
                 if (view_name!="HUD" || title.find("Super_Anim_") != std::string::npos || title.find("Combo_") != std::string::npos ||
-                    title.find("SuperBar") != std::string::npos || title.find("SuperMeter") != std::string::npos) {
+                    title.find("SuperBar") != std::string::npos || title.find("SuperMeter") != std::string::npos || title.find("Tournament_Mode_")==0) {
                     CombatScene::Animation animation;
                     animation.frames = word(at+72);
                     animation.native_timing=view_name!="HUD";

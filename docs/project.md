@@ -1,4 +1,4 @@
-﻿# Skullgirls: Rough Cut
+# Skullgirls: Rough Cut
 
 An unofficial C++17 reconstruction of parts of the Skullgirls 2nd Encore
 Windows build, with native Windows and Linux previews. The project loads assets
@@ -9,6 +9,14 @@ The preview covers the title screen, main menu, Training Options,
 character and palette selection, stage selection, local Versus, and a playable Training
 Room for Filia, Cerebella, Peacock, Parasoul, Ms. Fortune, Painwheel, Robo-Fortune, Valentine, Squigly, Fukua, Double, Big Band, Eliza, Beowulf, Annie, Umbrella, Marie, and Black Dahlia.
 The command-line tools inspect GFS archives and export sprite layers and frames.
+
+## Original Settings and Video Settings (2026-12-10)
+
+Help & Options now reads the original game, voice and video settings configs.
+Focus mute, screen size, alternate HUD, input delays, language, opponent voice
+preference, story autoplay and the video Apply page have runtime consumers.
+[Recovered functions, behavior and validation](original-settings.md) records the
+native references and remaining platform/parity limitations.
 
 ## Steam Controller over Bluetooth (2026-11-27)
 
@@ -755,8 +763,9 @@ when both are available. No missing depot is fabricated or downloaded.
 `build-linux.sh` builds the native playable `skullgirls-main-menu` preview,
 the three asset tools, and runs the six portable tests without requiring
 CMake. The Linux backend shares the Windows preview's menus, sprite decoding,
-and training simulation. SDL2 handles the window and keyboard events, OpenGL
-draws 3D stages and presents frames, and Cairo supplies the 2D drawing adapter.
+and training simulation. SDL2 handles the window and keyboard events. OpenGL
+draws the stage, fighters, combat effects and super cut-ins into a GPU framebuffer
+and presents it. Cairo supplies the menu and HUD overlays and the fallback path.
 It does not require Wine. The installed Linux game's ELF imports show
 `libSDL2-2.0.so.0`, `SDL_GL_CreateContext`, `SDL_GL_SwapWindow`, SDL input and
 timing functions, and `libFAudio.so.0`. The remake follows that window/graphics
@@ -1561,7 +1570,10 @@ Textures are uploaded once per cached image; tint and opacity are applied by
 the shader instead of repeated CPU color-matrix draws. Prepared sprites use
 premultiplied pixels. Queued draws retain their fallback bitmap ownership.
 Hardware initialization or rendering failure falls back to the CPU renderer.
-This is a Windows backend; the Cairo path is retained for Linux.
+The Linux OpenGL backend uses the same ordered sprite layers and keeps the 3D
+stage texture on the GPU during normal play. Cairo overlays upload between
+layers. Stage readback remains available for the Cairo fallback, and the Linux
+smoke test reads back the composited frame for screenshots.
 
 The classroom distortion seen in earlier previews came from the test fixture:
 it compressed the authored 3750×2000 scene into its 1700×2000 combat arena.

@@ -296,7 +296,7 @@ float4 pixel(P i):SV_TARGET {float4 c=art.Sample(filtering,i.uv);return c*float4
         const auto saved=dc.Save();dc.ResetTransform();dc.ResetClip();dc.Clear(Gdiplus::Color::Transparent);dc.Restore(saved);
     }
 
-    void present(Gdiplus::Graphics& dc,bool vsync=true) {
+    void present(Gdiplus::Graphics& dc,bool vsync=true,float screen_percent=100) {
         flush_overlay(dc);
         RECT client{};GetClientRect(swap_window,&client);const UINT w=client.right,h=client.bottom;
         if(!w || !h){abort_frame();return;}
@@ -307,7 +307,9 @@ float4 pixel(P i):SV_TARGET {float4 c=art.Sample(filtering,i.uv);return c*float4
             check(device->CreateRenderTargetView(back.Get(),nullptr,&back_view));swap_width=w;swap_height=h;
         }
         const float black[]={0,0,0,1};context->ClearRenderTargetView(back_view.Get(),black);
-        const auto viewport=fitted_viewport(w,h);
+        auto viewport=fitted_viewport(w,h);
+        const float scale=std::clamp(screen_percent/100.f,.7f,1.f);
+        viewport.Width*=scale;viewport.Height*=scale;viewport.TopLeftX=(w-viewport.Width)*.5f;viewport.TopLeftY=(h-viewport.Height)*.5f;
         composite(frame_texture.Get(),back_view.Get(),&viewport);
         render_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-frame_started).count();
         const auto start=std::chrono::steady_clock::now();const auto status=swap_chain->Present(vsync?1:0,0);check(status);

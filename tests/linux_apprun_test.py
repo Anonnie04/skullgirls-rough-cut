@@ -67,7 +67,14 @@ class AppRunTest(unittest.TestCase):
         self.assertEqual(args[1:3], ["--preferences-file", str(self.config / "skullgirls-rough-cut/rough-cut-audio.ini")])
         self.assertEqual(args[3:], ["--no-audio"])
         self.assertEqual(self.selection.read_text(), str(data) + "\n")
-        self.assertTrue((self.root / "libraries").read_text().startswith(str(self.appdir / "usr/lib")))
+        self.assertEqual((self.root / "libraries").read_text().split(":")[:3],
+                         ["/usr/lib/x86_64-linux-gnu", "/usr/lib64", str(self.appdir / "usr/lib")])
+
+    def test_snap_autodetection(self):
+        data = self.data(self.home / "snap/steam/common/.local/share/Steam/steamapps/common/Skullgirls/data01")
+        self.run_app()
+        self.assertEqual(self.record.read_text().splitlines()[0], str(data))
+        self.assertEqual(self.selection.read_text(), str(data) + "\n")
 
     def test_flatpak_autodetection(self):
         data = self.data(self.home / ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Skullgirls/data01")

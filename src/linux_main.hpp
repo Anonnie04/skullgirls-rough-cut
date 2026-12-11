@@ -35,10 +35,26 @@ int main(int argc,char** argv) {
         if(!context) throw std::runtime_error(SDL_GetError());
         struct Context { SDL_GLContext value; ~Context(){SDL_GL_DeleteContext(value);} } context_owner{context};
         SDL_GL_SetSwapInterval(0);
-        std::fprintf(stderr,"Linux backend: SDL %d.%d.%d, OpenGL %s\n",SDL_MAJOR_VERSION,SDL_MINOR_VERSION,SDL_PATCHLEVEL,glGetString(GL_VERSION));
+        std::fprintf(stderr,"Linux backend: SDL %d.%d.%d, OpenGL %s (%s)\n",
+            SDL_MAJOR_VERSION,SDL_MINOR_VERSION,SDL_PATCHLEVEL,glGetString(GL_VERSION),glGetString(GL_RENDERER));
         auto menu=std::make_unique<Menu>();
         menu_instance=menu.get();
         menu->load(data,preferences);
+        std::vector<std::array<unsigned,2>> modes;
+        const auto display=SDL_GetWindowDisplayIndex(window.get());
+        for(int i=0;i<SDL_GetNumDisplayModes(display);++i){SDL_DisplayMode mode{};if(SDL_GetDisplayMode(display,i,&mode)==0)modes.push_back({unsigned(mode.w),unsigned(mode.h)});}
+        SDL_DisplayMode desktop{};SDL_GetCurrentDisplayMode(display,&desktop);
+        menu->configure_video_resolutions(std::move(modes),desktop.w>0?unsigned(desktop.w):16384);
+        menu->apply_video_backend=[native=window.get()](const skullgirls::OriginalVideoSettings& settings){
+            if(SDL_SetWindowFullscreen(native,0)!=0)throw std::runtime_error(SDL_GetError());
+            if(settings.mode==1){SDL_DisplayMode mode{};mode.w=settings.fullscreen_width;mode.h=settings.fullscreen_height;
+                if(SDL_SetWindowDisplayMode(native,&mode)!=0||SDL_SetWindowFullscreen(native,SDL_WINDOW_FULLSCREEN)!=0)throw std::runtime_error(SDL_GetError());}
+            else if(settings.mode==2){if(SDL_SetWindowFullscreen(native,SDL_WINDOW_FULLSCREEN_DESKTOP)!=0)throw std::runtime_error(SDL_GetError());}
+            else {SDL_SetWindowSize(native,settings.window_width,settings.window_height);SDL_SetWindowPosition(native,SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED);}
+        };
+        if(menu->audio_preferences.original_settings.count("OPT_INT_VIDEO_SCREEN_MODE")){
+            try{menu->apply_video_backend(menu->applied_video_settings());}catch(const std::exception& error){menu->video_error=error.what();menu->apply_video_backend({});}
+        }
         if (!no_audio) menu->initialize_audio();
         std::fprintf(stderr,"Loaded game archives from %s\n",data.c_str());
         LinuxDib canvas{1280,720,std::vector<unsigned>(1280*720)};
@@ -51,20 +67,49 @@ int main(int argc,char** argv) {
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
         glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,1280,720,0,GL_BGRA,GL_UNSIGNED_BYTE,nullptr);
+        menu->prepare_sprite_renderer();
+        if(!menu->sprite_renderer && smoke)
+            throw std::runtime_error("OpenGL sprite renderer unavailable for smoke test");
         const auto present=[&] {
-            std::fill(canvas.pixels.begin(),canvas.pixels.end(),0xff000000);
-            menu->paint(&dc);
+            if(menu->sprite_renderer) {
+                try {
+                    auto& renderer=*menu->sprite_renderer;
+                    renderer.begin_frame(canvas.pixels.data());
+                    {
+                        Gdiplus::Graphics raster(&dc);
+                        menu->paint(raster);
+                        renderer.flush_overlay(raster);
+                    }
+                    renderer.end_frame(smoke);
+                } catch(const std::exception& error) {
+                    if(smoke) throw;
+                    std::fprintf(stderr,"OpenGL frame failed: %s. Using Cairo composition.\n",error.what());
+                    menu->sprite_renderer_active=false;
+                    menu->sprite_renderer_failed=true;
+                    menu->sprite_renderer.reset();
+                }
+            }
+            if(menu->sprite_renderer) {
+                glBindFramebuffer(GL_FRAMEBUFFER,0);
+            } else {
+                std::fill(canvas.pixels.begin(),canvas.pixels.end(),0xff000000);
+                menu->paint(&dc);
+            }
             int w,h; SDL_GL_GetDrawableSize(window.get(),&w,&h);
             glViewport(0,0,w,h); glClearColor(0,0,0,1); glClear(GL_COLOR_BUFFER_BIT);
-            const int width=std::min(w,h*16/9),height=width*9/16;
+            const int width=int(std::min(w,h*16/9)*menu->screen_size_percent()/100),height=width*9/16;
             glViewport((w-width)/2,(h-height)/2,width,height);
-            glDisable(GL_DEPTH_TEST); glDisable(GL_ALPHA_TEST); glDisable(GL_BLEND);
-            glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D,screen);
-            glTexSubImage2D(GL_TEXTURE_2D,0,0,0,1280,720,GL_BGRA,GL_UNSIGNED_BYTE,canvas.pixels.data());
-            glMatrixMode(GL_PROJECTION); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-            glColor4f(1,1,1,1); glBegin(GL_QUADS);
-            glTexCoord2f(0,1);glVertex2f(-1,-1);glTexCoord2f(1,1);glVertex2f(1,-1);
-            glTexCoord2f(1,0);glVertex2f(1,1);glTexCoord2f(0,0);glVertex2f(-1,1);glEnd();
+            skullgirls::SpriteGpu::prepare_quads();
+            glDisable(GL_BLEND);
+            if(menu->sprite_renderer) {
+                menu->sprite_renderer->present();
+            } else {
+                glBindTexture(GL_TEXTURE_2D,screen);
+                glTexSubImage2D(GL_TEXTURE_2D,0,0,0,1280,720,GL_BGRA,GL_UNSIGNED_BYTE,canvas.pixels.data());
+                glColor4f(1,1,1,1); glBegin(GL_QUADS);
+                glTexCoord2f(0,1);glVertex2f(-1,-1);glTexCoord2f(1,1);glVertex2f(1,-1);
+                glTexCoord2f(1,0);glVertex2f(1,1);glTexCoord2f(0,0);glVertex2f(-1,1);glEnd();
+            }
             SDL_GL_SwapWindow(window.get());
         };
         const auto key=[](SDL_Keycode code)->unsigned {
@@ -186,6 +231,7 @@ int main(int argc,char** argv) {
                 else if(event.type==SDL_KEYDOWN || event.type==SDL_KEYUP) {
                     if(auto mapped=key(event.key.keysym.sym)) window_proc(window.get(),event.type==SDL_KEYDOWN?WM_KEYDOWN:WM_KEYUP,mapped,event.key.repeat?(1L<<30):0);
                 } else if(event.type==SDL_MOUSEBUTTONDOWN) window_proc(window.get(),WM_LBUTTONDOWN,0,0);
+                else if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED) window_proc(window.get(),WM_SETFOCUS,0,0);
                 else if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) window_proc(window.get(),WM_KILLFOCUS,0,0);
             }
             const auto now=Clock::now();

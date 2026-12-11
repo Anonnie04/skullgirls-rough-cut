@@ -40,7 +40,11 @@ class GameAudio final : public AudioOutput {
     FAudioMasteringVoice* master=nullptr;
     SpriteArchive ui_archive, music_archive, character_archive;
     std::unique_ptr<SpriteArchive> japanese_archive,story_archive,story_japanese_archive;
-    AudioPreferences preferences;
+    AudioPreferences preferences,opponent_preferences;
+    std::optional<unsigned> opponent_side,event_side;
+    bool window_focused=true;
+    StoryVoiceStatus story_status;
+
     static constexpr unsigned announcer_actor=10000,story_voice_actor=10001,story_fx_actor=10002,selection_actor=10010;
     std::map<std::string,SoundBank> japanese_banks;
     std::map<std::string,bool> use_japanese;
@@ -57,7 +61,7 @@ class GameAudio final : public AudioOutput {
     std::atomic<std::uint64_t> rendered_samples{0}, nonzero_samples{0};
     unsigned quantum=0;
 
-    float volume(const Voice& voice)const {return voice.gain*voice.fade*gains[unsigned(voice.bus)];}
+    float volume(const Voice& voice)const {return audio_focus_muted(preferences,window_focused)?0:voice.gain*voice.fade*gains[unsigned(voice.bus)];}
     static float music_fade(const Voice& voice, Clock::time_point now) {
         const auto progress = std::clamp(std::chrono::duration<float>(now - voice.changed).count() / .25f, 0.f, 1.f);
         return voice.retiring ? voice.fade_origin * (1.f - progress) : progress;
@@ -225,28 +229,50 @@ public:
         // The caller prefers stage-authored Music_Intro / Music_Loop overrides.
         music("blankmusic","blankmusic");
     }
-    void prepare_character(const std::string& name) override {
-        if(banks.count(name))return;
-        unsigned alternate=preferences.character_alternate.count(name)?preferences.character_alternate.at(name):0;
-        bool jp=preferences.character_japanese.count(name)&&preferences.character_japanese.at(name);
+    void prepare_character(const std::string& name) override {prepare_character_route(name,preferences,name);}
+    void focus(bool focused) override {
+        if(window_focused==focused)return;window_focused=focused;
+        for(const auto& voice:playing)if(voice.handle)api.FAudioVoice_SetVolume(voice.handle,volume(voice),0);
+    }
+    void clear_opponent_voices() override {
+        opponent_side.reset();previous_choices.clear();
+        for(auto it=banks.begin();it!=banks.end();)if(it->first.find("@opponent")!=std::string::npos)it=banks.erase(it);else ++it;
+        for(auto it=japanese_banks.begin();it!=japanese_banks.end();)if(it->first.find("@opponent")!=std::string::npos)it=japanese_banks.erase(it);else ++it;
+    }
+    void opponent_voices(const AudioPreferences& p,unsigned side) override {
+        if(side>1)throw std::invalid_argument("Opponent side must be 0 or 1");
+        clear_opponent_voices();opponent_preferences=p;opponent_side=side;
+    }
+    AudioEventResult event_for_side(unsigned side,const std::string& name,std::uint32_t id,const FoitScriptState& state,float pan,unsigned actor,const AudioEventNames& names={}) override {
+        const auto previous=event_side;event_side=side;
+        try {const auto result=event(name,id,state,pan,actor,names);event_side=previous;return result;}
+        catch(...){event_side=previous;throw;}
+    }
+    void prepare_character_route(const std::string& name,const AudioPreferences& route_preferences,const std::string& cache) {
+        if(banks.count(cache))return;
+        unsigned alternate=route_preferences.character_alternate.count(name)?route_preferences.character_alternate.at(name):0;
+        bool jp=route_preferences.character_japanese.count(name)&&route_preferences.character_japanese.at(name);
         std::string stem="characters/"+name+(alternate?"_alt"+std::to_string(alternate):"");
-        if(name=="hitspark") {auto route=announcer_route(preferences.announcer);jp=route.japanese;stem=route.path.substr(0,route.path.find(".snd-wav"));}
+        if(name=="hitspark") {auto route=announcer_route(route_preferences.announcer);jp=route.japanese;stem=route.path.substr(0,route.path.find(".snd-wav"));}
         const auto japanese_stem=stem;
-        if(name=="hitspark"&&jp) {const auto route=announcer_route(preferences.announcer-4);stem=route.path.substr(0,route.path.find(".snd-wav"));}
+        if(name=="hitspark"&&jp) {const auto route=announcer_route(route_preferences.announcer-4);stem=route.path.substr(0,route.path.find(".snd-wav"));}
         auto bytes=character_archive.read_if_present(stem+".snd-wav");
         if(!bytes){stem="characters/"+name;bytes=character_archive.read_if_present(stem+".snd-wav");}
         if(!bytes)throw std::runtime_error("Missing sound bank: "+name);
-        banks.emplace(name,read_sound_bank(*bytes));use_japanese[name]=jp;
+        banks.emplace(cache,read_sound_bank(*bytes));use_japanese[cache]=jp;
         if(jp&&japanese_archive) {
             auto voice=japanese_archive->read_if_present(japanese_stem+".snd-wav_jpvoice");
             if(!voice)voice=japanese_archive->read_if_present("characters/"+name+".snd-wav_jpvoice");
-            if(voice)japanese_banks.emplace(name,read_sound_bank(*voice));
+            if(voice)japanese_banks.emplace(cache,read_sound_bank(*voice));
         }
     }
     AudioEventResult event(const std::string& name,std::uint32_t id,const FoitScriptState& context,float pan,unsigned actor,const AudioEventNames& names = {}) override {
-        const auto base=banks.find(name);if(base==banks.end())return {};
-        const auto jp=japanese_banks.find(name);
-        const SoundBank* selected=use_japanese[name]&&jp!=japanese_banks.end()?&jp->second:&base->second;
+        const bool remote=name!="hitspark"&&event_side&&opponent_side&&use_opponent_voices(preferences,*event_side,*opponent_side);
+        const auto cache=remote?name+"@opponent":name;
+        if(remote)prepare_character_route(name,opponent_preferences,cache);
+        const auto base=banks.find(cache);if(base==banks.end())return {};
+        const auto jp=japanese_banks.find(cache);
+        const SoundBank* selected=use_japanese[cache]&&jp!=japanese_banks.end()?&jp->second:&base->second;
         auto event=selected->events.find(id);
         if(event==selected->events.end()&&selected!=&base->second){selected=&base->second;event=selected->events.find(id);}
         if(event==selected->events.end())return name!="hitspark"?this->event("hitspark",id,context,pan,actor,names):AudioEventResult{};
@@ -260,7 +286,9 @@ public:
         }return {};
     }
     void configure(const AudioPreferences& p) override {
-        reset_banks();preferences=p;volumes(p.effects,p.music,p.voices);
+        reset_banks();preferences=p;
+        const float master=audio_master_gain(p);
+        volumes(p.effects*master,p.music*master,p.voices*master);
     }
     void announce_event(const std::string& event_name,const std::string& slot,const std::string& fallback_sound={}) {
         prepare_character("hitspark");FoitScriptState state;for(auto& v:state.variables)v=0;for(auto& bit:state.bits)bit=false;
@@ -297,16 +325,28 @@ public:
     }
 
     void announce(const std::string& slot) override {announce_event("Announcer",slot);}
-    void stop_story() override {for(auto& v:playing)if(v.actor==story_voice_actor||v.actor==story_fx_actor)destroy(v);}
+    void stop_story() override {story_status={};for(auto& v:playing)if(v.actor==story_voice_actor||v.actor==story_fx_actor)destroy(v);}
     // Keep one spoken story line active. Look for the English recording if the selected Japanese
     // line is unavailable.
     void story_voice(const std::string& key) override {
+        story_status={};
         for(auto& v:playing)if(v.actor==story_voice_actor)destroy(v);
         auto path=story_voice_path(key,preferences.story_japanese);if(path.empty())return;
         std::optional<SpriteBytes> bytes;
         if(preferences.story_japanese&&story_japanese_archive)bytes=story_japanese_archive->read_if_present(path);
         if(!bytes&&story_archive)bytes=story_archive->read_if_present(story_voice_path(key,false));
-        if(bytes){auto wave=std::make_shared<AudioWave>(read_audio_wave(*bytes));submit({wave},Bus::voices,false,1,0,story_voice_actor,false);}
+        if(bytes){auto wave=std::make_shared<AudioWave>(read_audio_wave(*bytes));story_status={true,true,0,double(wave->frames)/wave->sample_rate};submit({wave},Bus::voices,false,1,0,story_voice_actor,false);}
+    }
+    StoryVoiceStatus story_voice_status() override {
+        auto status=story_status;status.playing=false;
+        for(const auto& voice:playing)if(voice.handle&&voice.actor==story_voice_actor){
+            FAudioVoiceState state{};api.FAudioSourceVoice_GetState(voice.handle,&state,0);
+            status.playing=state.BuffersQueued!=0;
+            if(!voice.waves.empty())status.seconds=double(state.SamplesPlayed)/voice.waves.front()->sample_rate;
+            return status;
+        }
+        if(status.available)status.seconds=status.duration;
+        return status;
     }
     void story_sound(const std::string& path,float gain=1) override {
         const auto name=path.rfind("ui/Win/",0)==0?path:"ui/Win/"+path;
@@ -355,6 +395,29 @@ public:
             if(!state.BuffersQueued)destroy(voice);
         }
         playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Voice& v){return !v.handle;}),playing.end());
+    }
+    void verify_settings() {
+        const auto check=[](bool ok,const char* text){if(!ok)throw std::runtime_error(text);};
+        AudioPreferences p;p.effects=p.music=p.voices=1;p.original_settings["OPT_INT_MASTER_VOL"]="50";p.original_settings["OPT_STR_FOCUS_MUTE"]="Yes";
+        configure(p);
+        auto silence=std::make_shared<AudioWave>();silence->channels=1;silence->sample_rate=48000;silence->frames=48000;
+        const std::uint8_t format[]={1,0,1,0,0x80,0xbb,0,0,0,0x77,1,0,2,0,16,0,0,0};silence->format.assign(format,format+18);silence->data.resize(96000);
+        const auto handle=submit({silence},Bus::effects,false,1,0,90000,false);
+        const auto gain=[&]{for(const auto& voice:playing)if(voice.handle==handle)return volume(voice);return -1.f;};
+        check(gain()==.5f,"Native master percent reaches a live source");focus(false);check(gain()==0,"Focus mute silences a live source");
+#ifdef _WIN32
+        float actual=1;handle->GetVolume(&actual);check(actual==0,"XAudio2 source receives focus mute");
+#endif
+        focus(true);check(gain()==.5f,"Focus restores the configured master gain");
+        p.original_settings["OPT_INT_MASTER_VOL"]="0";configure(p); // Keep all fixture speech silent.
+        prepare_character("filia");AudioPreferences peer;peer.character_japanese["filia"]=true;opponent_voices(peer,1);
+        FoitScriptState context;event_for_side(1,"filia",0,context,0,3);
+        check(banks.count("filia@opponent")&&use_japanese["filia@opponent"]&&!use_japanese["filia"],"Peer character voice uses an independent bank route");
+        p.original_settings["OPT_STR_ONLINE_OPPONENT_VOICE_CHOICE"]="No";configure(p);prepare_character("filia");event_for_side(1,"filia",0,context,0,3);
+        check(!banks.count("filia@opponent")&&!use_japanese["filia"],"Opponent switch restores local voice preference");
+        story_voice("Filia Intro 100");const auto status=story_voice_status();check(status.available&&status.duration>0,"Story autoplay observes real recording duration");
+        stop_story();check(!story_voice_status().available,"Story stop clears speech status");
+        std::fprintf(stderr,"Native audio settings: live master gain, focus mute/restore, independent peer banks and story speech status passed\n");
     }
     void verify() {
         for(const auto* name:{"filia","cerebella","peacock","parasoul","msfortune","painwheel","hitspark"})prepare_character(name);
@@ -555,5 +618,6 @@ std::shared_ptr<AudioOutput> create_game_audio(const std::filesystem::path& data
     return std::make_shared<GameAudio>(data);
 }
 std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data) {return create_game_audio(data);}
+void run_audio_settings_test(const std::filesystem::path& data) {GameAudio audio(data);audio.verify_settings();}
 void run_audio_smoke_test(const std::filesystem::path& data) {GameAudio audio(data,true);audio.verify();}
 }

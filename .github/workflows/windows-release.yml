@@ -1,18 +1,25 @@
 name: Windows release installer
 on:
+  push:
+    tags: ['v[0-9]*']
   workflow_dispatch:
     inputs:
       version:
         description: Preview version
         required: true
-        default: 0.1.0-preview.4
+        default: 0.1.0-preview.5
 permissions:
   contents: read
 jobs:
   installer:
     runs-on: windows-2022
+    env:
+      RELEASE_VERSION: ${{ inputs.version || '0.1.0-preview.5' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Read version from release tag
+        if: github.ref_type == 'tag'
+        run: '"RELEASE_VERSION=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_ENV'
       - name: Configure Win32 Release
         run: cmake -S . -B build-release -A Win32 -DBUILD_TESTING=ON
       - name: Build
@@ -20,12 +27,10 @@ jobs:
       - name: Test without proprietary game assets
         run: ctest --test-dir build-release -C Release --output-on-failure
       - name: Package installer
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
         run: ./scripts/package-windows.ps1 -Version $env:RELEASE_VERSION
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-installer
+          name: windows-installer-${{ env.RELEASE_VERSION }}
           path: |
             build-release-packages/*-setup.exe
             build-release-packages/SHA256SUMS.txt

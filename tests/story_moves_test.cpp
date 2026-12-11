@@ -1,4 +1,4 @@
-#ifndef _WIN32
+﻿#ifndef _WIN32
 #define SKULLGIRLS_NO_MAIN
 #endif
 #include "../src/main_menu.cpp"
@@ -94,14 +94,18 @@ int main(int argc,char** argv)
  m->audio_preferences_file=std::filesystem::absolute("build/audio-check/settings-test.ini");
  std::filesystem::create_directories(m->audio_preferences_file.parent_path());
  m->selected=7;for(unsigned i=0;i<m->options[7].size();++i)if(m->options[7][i].keyword=="Settings")m->cursor=i;
- m->activate_menu_option();check(m->audio_settings,"Options opens voice settings");
- m->audio_cursor=3;const auto old_jp=m->audio_preferences.story_japanese;m->audio_input(VK_RIGHT,false);
+ m->activate_menu_option();check(m->original_settings_open,"Options opens original settings");
+ for(unsigned i=0;i<m->original_settings_rows.size();++i)if(m->original_settings_rows[i].keyword=="voiceSettings.ini")m->original_settings_cursor=i;
+ m->original_settings_input(VK_RETURN,false);check(m->audio_settings,"Voice submenu opens");
+ const auto voice_rows=m->audio_rows();
+ const auto audio_row=[&](const char* key){const auto found=std::find_if(voice_rows.begin(),voice_rows.end(),[&](const auto& r){return r.character==key;});check(found!=voice_rows.end(),"Voice row exists");return found-voice_rows.begin();};
+ m->audio_cursor=audio_row("story");const auto old_jp=m->audio_preferences.story_japanese;m->audio_input(VK_RIGHT,false);
  check(m->audio_preferences.story_japanese!=old_jp&&audio->configured==1,"Story language configures audio");
  check(skullgirls::read_audio_preferences(m->audio_preferences_file).story_japanese==!old_jp,"Voice settings saved separately");
- m->audio_cursor=4;m->audio_input(VK_RIGHT,false);check(audio->announcements.back()=="MatchStart","Announcer selector previews original event");
+ m->audio_cursor=audio_row("announcer");m->audio_input(VK_RIGHT,false);check(audio->announcements.back()=="MatchStart","Announcer selector previews original event");
  const auto settings = m->audio_preferences_file;
  m->audio_preferences_file = settings.parent_path();
- m->audio_cursor = 3;
+ m->audio_cursor=audio_row("story");
  check(m->audio_input(VK_RIGHT, false) && m->audio_save_failed && m->audio_preferences.story_japanese == old_jp,
        "A failed settings save keeps the live choices usable");
  check(skullgirls::read_audio_preferences(settings).story_japanese == !old_jp, "A failed save preserves the previous settings file");
@@ -111,7 +115,7 @@ int main(int argc,char** argv)
 #ifdef _WIN32
  snapshot(*m,L"audio-settings.png");
 #endif
- m->audio_input(VK_ESCAPE,false);check(!m->audio_settings,"Exit audio settings");std::filesystem::remove(m->audio_preferences_file);
+ m->audio_input(VK_ESCAPE,false);check(!m->audio_settings,"Exit audio settings");m->original_settings_input(VK_ESCAPE,false);std::filesystem::remove(m->audio_preferences_file);
 
  m->begin_local_versus();
  m->training_input(VK_ESCAPE, false, true);

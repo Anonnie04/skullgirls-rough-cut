@@ -38,7 +38,7 @@ inline int CompareStringOrdinal(const wchar_t* a,int,const wchar_t* b,int,int ig
 constexpr int VK_BACK=8, VK_RETURN=13, VK_SHIFT=16, VK_ESCAPE=27;
 constexpr int VK_LEFT=37, VK_UP=38, VK_RIGHT=39, VK_DOWN=40;
 constexpr int VK_F6=117, VK_F7=118, VK_F8=119, VK_F9=120;
-constexpr unsigned WM_LBUTTONDOWN=1, WM_KILLFOCUS=2, WM_KEYUP=3, WM_KEYDOWN=4, WM_DESTROY=5;
+constexpr unsigned WM_LBUTTONDOWN=1, WM_KILLFOCUS=2, WM_KEYUP=3, WM_KEYDOWN=4, WM_DESTROY=5, WM_SETFOCUS=6;
 constexpr int RDW_INVALIDATE=0, RDW_UPDATENOW=0;
 inline bool linux_running = true;
 inline std::string utf8(const std::wstring& value) {
@@ -208,6 +208,18 @@ public:
     void TranslateTransform(float x,float y) { cairo_translate(context,x,y); }
     void ScaleTransform(float x,float y) { cairo_scale(context,x,y); }
     void RotateTransform(float degrees) { cairo_rotate(context,degrees*3.141592653589793/180); }
+    cairo_matrix_t transform() const {
+        cairo_matrix_t matrix;
+        cairo_get_matrix(context,&matrix);
+        return matrix;
+    }
+    void flush() { cairo_surface_flush(cairo_get_target(context)); }
+    void clear_overlay() {
+        cairo_save(context);
+        cairo_reset_clip(context);
+        Clear(Color::Transparent);
+        cairo_restore(context);
+    }
     void SetInterpolationMode(int mode) { interpolation=mode; }
     int GetInterpolationMode() const { return interpolation; }
     void SetPixelOffsetMode(int mode) { pixel_offset=mode; }

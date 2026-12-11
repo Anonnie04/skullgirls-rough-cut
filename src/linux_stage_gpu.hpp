@@ -11,6 +11,10 @@ struct StageGpu {
         try {
             glGenFramebuffers(1,&framebuffer); glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
             glGenTextures(1,&target); glBindTexture(GL_TEXTURE_2D,target);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
             glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_BGRA,GL_UNSIGNED_BYTE,nullptr);
             glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,target,0);
             glGenRenderbuffers(1,&depth_buffer); glBindRenderbuffer(GL_RENDERBUFFER,depth_buffer);
@@ -51,12 +55,13 @@ struct StageGpu {
     void draw(int width,int height,const std::vector<skullgirls::StageMesh>& meshes,
               const std::vector<skullgirls::StageUv>& uv,float center,float view_height,
               float bottom,float distance,float focal,float near_clip,float far_clip,
-              std::vector<unsigned>& color) {
+              std::vector<unsigned>& color,bool read_to_cpu) {
         glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
         struct Unbind { ~Unbind(){glBindFramebuffer(GL_FRAMEBUFFER,0);} } unbind;
         glViewport(0,0,width,height);
         glClearColor(174.f/255,185.f/255,199.f/255,1);
         glDepthMask(GL_TRUE); glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_FALSE);
         glDisable(GL_CULL_FACE); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS);
         glEnable(GL_TEXTURE_2D); glEnable(GL_ALPHA_TEST);
         glMatrixMode(GL_PROJECTION); glLoadIdentity();
@@ -90,8 +95,15 @@ struct StageGpu {
             }
         }
         glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); glDisable(GL_DEPTH_TEST);
-        glReadPixels(0,0,width,height,GL_BGRA,GL_UNSIGNED_BYTE,readback.data());
+        glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
         if(glGetError()!=GL_NO_ERROR) throw std::runtime_error("OpenGL stage rendering failed");
+        if(read_to_cpu) copy_to_cpu(width,height,color);
+    }
+    void copy_to_cpu(int width,int height,std::vector<unsigned>& color) {
+        glBindFramebuffer(GL_FRAMEBUFFER,framebuffer);
+        glReadPixels(0,0,width,height,GL_BGRA,GL_UNSIGNED_BYTE,readback.data());
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        if(glGetError()!=GL_NO_ERROR) throw std::runtime_error("OpenGL stage readback failed");
         for(int y=0;y<height;++y) {
             auto* dst=color.data()+y*width;
             std::copy_n(readback.data()+(height-1-y)*width,width,dst);

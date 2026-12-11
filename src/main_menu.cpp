@@ -16,6 +16,7 @@
 #include "controller_windows.hpp"
 #include "sprite_asset.hpp"
 #include "audio.hpp"
+#include "original_settings.hpp"
 #include "audio_playback.hpp"
 #include "menu_timings.hpp"
 #include "title_scene.hpp"
@@ -57,7 +58,11 @@
 #include "story_enemy_ai.hpp"
 #include "stage_select.hpp"
 #include "stage_scene.hpp"
+#ifdef _WIN32
 #include "sprite_gpu.hpp"
+#else
+#include "linux_sprite_gpu.hpp"
+#endif
 #include <tuple>
 #include <iomanip>
 
@@ -225,9 +230,7 @@ struct TiledAnimation {
         float x, y;
         std::vector<unsigned> pixels;
         std::unique_ptr<Gdiplus::Bitmap> bitmap;
-#ifdef _WIN32
         mutable skullgirls::SpriteGpu::Texture gpu;
-#endif
     };
     std::vector<Frame> frames;
     std::vector<Image> images;
@@ -322,40 +325,31 @@ struct TiledAnimation {
         if (ticks) draw_at(dc, tick % ticks, 640, 360);
     }
 
-    void draw_at(Gdiplus::Graphics& dc, std::uint64_t tick, float x, float y, float scale = 1.0f
-#ifdef _WIN32
-                 ,skullgirls::SpriteGpu* gpu=nullptr
-#endif
-                 ) const {
+    void draw_at(Gdiplus::Graphics& dc, std::uint64_t tick, float x, float y, float scale = 1.0f,
+                 skullgirls::SpriteGpu* gpu=nullptr) const {
         if (tick >= ticks) return;
         auto remaining = tick;
         std::size_t index = 0;
         while (remaining >= frames[index].ticks) remaining -= frames[index++].ticks;
         const auto& image = images[index];
-#ifdef _WIN32
         if(gpu) {
             gpu->queue(dc,*image.bitmap,{x+image.x*scale,y+image.y*scale,
                 image.bitmap->GetWidth()*scale,image.bitmap->GetHeight()*scale},{1,1,1,1},image.gpu);
             return;
         }
-#endif
         dc.DrawImage(image.bitmap.get(), x + image.x * scale, y + image.y * scale,
                      image.bitmap->GetWidth() * scale, image.bitmap->GetHeight() * scale);
     }
 
     void draw_frame(Gdiplus::Graphics& dc, unsigned frame, float x, float y,
-                    float scale_x, float scale_y, bool mirror, float rotation, float alpha
-#ifdef _WIN32
-                    ,skullgirls::SpriteGpu* gpu=nullptr
-#endif
-                    ) const {
+                    float scale_x, float scale_y, bool mirror, float rotation, float alpha,
+                    skullgirls::SpriteGpu* gpu=nullptr) const {
         if (frame >= images.size() || scale_x == 0 || scale_y == 0 || alpha <= 0) return;
         const auto saved = dc.Save();
         dc.TranslateTransform(x, y);
         dc.RotateTransform(rotation);
         dc.ScaleTransform(mirror ? -scale_x : scale_x, scale_y);
         const auto& image = images[frame];
-#ifdef _WIN32
         if(gpu) {
             try {
                 gpu->queue(dc,*image.bitmap,{image.x,image.y,float(image.bitmap->GetWidth()),float(image.bitmap->GetHeight())},
@@ -363,7 +357,6 @@ struct TiledAnimation {
                 dc.Restore(saved);return;
             } catch(...) {dc.Restore(saved);throw;}
         }
-#endif
         if (alpha>=1) {
             dc.DrawImage(image.bitmap.get(),Gdiplus::RectF(image.x,image.y,
                 float(image.bitmap->GetWidth()),float(image.bitmap->GetHeight())));
@@ -740,13 +733,9 @@ struct PracticeScene {
     }
 
     void draw(Gdiplus::Graphics& target, float center, float view_width, float view_height, float bottom,
-              std::uint64_t tick
-#ifdef _WIN32
-              ,skullgirls::SpriteGpu* frame_renderer=nullptr
-#endif
-              ) {
-#ifdef _WIN32
+              std::uint64_t tick, skullgirls::SpriteGpu* frame_renderer=nullptr) {
         const bool direct=frame_renderer && frame_renderer->presenting();
+#ifdef _WIN32
         if(direct && gpu && gpu->device.Get()!=frame_renderer->native_device()) {
             initialize_gpu(nullptr,frame_renderer);has_drawn=false;
         }
@@ -760,18 +749,11 @@ struct PracticeScene {
                 const float distance = view_width * 0.5f / std::tan(fov * 0.00872664626f);
                 try {
                     gpu->draw(width, height, meshes, current_uv, center, view_height, bottom,
-                              distance, width * distance / view_width, near_clip, far_clip, color
-#ifdef _WIN32
-                              ,!direct
-#endif
-                              );
-#ifdef _WIN32
+                              distance, width * distance / view_width, near_clip, far_clip, color, !direct);
                     cpu_copy_valid=!direct;
-#else
-                    cpu_copy_valid=true;
-#endif
                 } catch (const std::runtime_error& error) {
                     gpu.reset();
+                    prepare_software_textures();
                     OutputDebugStringA(error.what());
                     OutputDebugStringA(". Using software stage rendering.\n");
                 }
@@ -786,6 +768,15 @@ struct PracticeScene {
         if(gpu && !cpu_copy_valid) {
             try {gpu->readback(color);cpu_copy_valid=true;}
             catch(const std::exception&) {gpu.reset();rasterize(center,view_width,view_height,bottom);cpu_copy_valid=true;}
+        }
+#else
+        if(direct && gpu) {frame_renderer->composite_stage(gpu->target);return;}
+        if(gpu && !cpu_copy_valid) {
+            try {gpu->copy_to_cpu(width,height,color);cpu_copy_valid=true;}
+            catch(const std::runtime_error&) {
+                gpu.reset();prepare_software_textures();
+                rasterize(center,view_width,view_height,bottom);cpu_copy_valid=true;
+            }
         }
 #endif
         const auto composition = target.GetCompositingMode();
@@ -957,8 +948,10 @@ std::wstring option_label(const std::string& key) {
     return label;
 }
 
+thread_local const std::map<std::wstring,std::wstring>* active_ui_translations=nullptr;
 void draw_text(Gdiplus::Graphics& dc, const wchar_t* text, Gdiplus::RectF bounds,
                const Gdiplus::Font& font, Gdiplus::StringAlignment alignment) {
+    if(active_ui_translations){const auto translated=active_ui_translations->find(text);if(translated!=active_ui_translations->end())text=translated->second.c_str();}
     Gdiplus::StringFormat format;
     format.SetAlignment(alignment);
     Gdiplus::SolidBrush shadow(Gdiplus::Color(235, 0, 0, 0));
@@ -1034,6 +1027,23 @@ struct Menu {
     std::set<std::string> audio_japanese_characters;
     std::map<std::string,unsigned> audio_alternates;
     bool audio_settings=false;
+    bool original_settings_open=false;
+    bool video_settings_open=false;
+    std::size_t video_cursor=0;
+    std::vector<skullgirls::OriginalSetting> original_video_rows;
+    std::map<std::string,std::string> video_draft;
+    std::function<void(const skullgirls::OriginalVideoSettings&)> apply_video_backend;
+    std::string video_error;
+
+    bool audio_focused=true;
+    skullgirls::SettingsLocalization ui_localization;
+    std::map<std::wstring,std::wstring> ui_translations;
+    std::string active_language="en";
+    std::uint64_t story_autoplay_serial=0;
+    unsigned story_autoplay_ticks=0;
+
+    std::size_t original_settings_cursor=0;
+    std::vector<skullgirls::OriginalSetting> original_settings_rows, original_voice_rows;
     std::size_t audio_cursor=0;
     unsigned story_voice_serial=0;
     bool audio_save_failed=false;
@@ -1161,13 +1171,13 @@ struct Menu {
     std::filesystem::path game_data;
     std::unique_ptr<Texture> practice_background;
     std::unique_ptr<PracticeScene> practice_scene;
-#ifdef _WIN32
     mutable std::unique_ptr<skullgirls::SpriteGpu> sprite_renderer;
     mutable bool sprite_renderer_active=false,sprite_renderer_failed=false;
+#ifdef _WIN32
     bool direct_present_failed=false;
+#endif
     mutable std::map<unsigned,skullgirls::SpriteGpu::Texture> combat_gpu_tiles;
     mutable std::array<skullgirls::SpriteGpu::Texture,roster.size()> super_gpu_portraits;
-#endif
     std::array<Texture, 2> hud_atlas;
     skullgirls::CombatScene combat_scene;
     std::array<skullgirls::CombatScene,4> match_start_scenes;
@@ -4230,7 +4240,7 @@ struct Menu {
                 for(unsigned slot=0x2f;slot<=0x33;++slot)target.state.variables[slot]=related.variables[slot];
             }
             if (target.live && target.live->variables[0x98]) target.state.variables[0x98] = target.live->variables[0x98];
-            const auto result = audio->event(target.bank, event, target.state,
+            const auto result = audio->event_for_side(target.side,target.bank, event, target.state,
                 std::clamp((target.x - practice_width * 0.5f) / 640.f, -1.f, 1.f),
                 target.entity?(0x80000000u | unsigned(target.entity & 0x7fffffffu)):unsigned(target.side * 3 + target.slot), names);
             if (result.script_value && target.live) target.live->variables[0x98] = *result.script_value;
@@ -4782,7 +4792,6 @@ struct Menu {
             if (sx == 0 || sy == 0 || effect.value(0xa6) <= 0) continue;
             const auto texture = effect_textures.find(effect.texture());
             if (texture != effect_textures.end() && effect.pose == 1) {
-#ifdef _WIN32
                 if(sprite_renderer_active) {
                     try {
                         texture->second.draw_frame(dc,unsigned(std::max(0.0f,effect.value(0x51))),
@@ -4791,7 +4800,6 @@ struct Menu {
                         continue;
                     } catch(const std::exception&) {fail_sprite_renderer(dc);}
                 }
-#endif
                 texture->second.draw_frame(dc, unsigned(std::max(0.0f, effect.value(0x51))),
                     effect.x - camera, floor - effect.y, sx, sy, !effect.facing_right,
                     effect.value(0xa3), effect.value(0xa6));
@@ -4967,6 +4975,7 @@ struct Menu {
 
     void tick_audio() {
         if (!audio) return;
+        audio->focus(audio_focused);
         audio->pause_combat(practice_paused);
         audio->tick();
     }
@@ -5105,7 +5114,7 @@ struct Menu {
         // Use the authored flat backdrops where the bind pose leaves scenery detached.
         const bool use_flat_backdrop = level == "medici_office_3d" || level == "training_3d" ||
             level == "boardwalk_3d" || level == "rooftops_day_3d" || level == "rooftops_night_3d";
-        if (has_scene && !use_flat_backdrop && fov > 0 && fov < 180 && near_plane > 0 && far_plane > near_plane) {
+        if (has_scene && !use_flat_backdrop && !applied_video_settings().flat_backgrounds && fov > 0 && fov < 180 && near_plane > 0 && far_plane > near_plane) {
             try {
                 auto meshes = skullgirls::read_stage_scene(stages_archive, world, width, height, floor);
                 if (meshes.empty()) throw std::runtime_error("Training stage contains no drawable scenery");
@@ -5274,6 +5283,7 @@ struct Menu {
             return;
         }
         load_practice_state(*practice_snapshot);
+        offline_input_delay.reset();
         practice_keys_previous = practice_keys_held;
         practice_attack_edges = {};
         dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
@@ -6175,6 +6185,7 @@ struct Menu {
 
     template<class Emit>
     void controller_frame(const std::array<skullgirls::ControllerSample,2>& samples,bool focused,Emit emit){
+        if(audio_focused!=focused)set_audio_focus(focused);
         if(practice_load.valid()||network_mode){controller_held={};for(auto& m:controller_mappers)m.inhibit();return;}
         for(unsigned side=0;side<2;++side){
             const auto& sample=samples[side];auto frame=controller_mappers[side].update(sample,focused);
@@ -6217,6 +6228,7 @@ struct Menu {
         }
     }
     void release_practice_inputs(){
+        offline_input_delay.reset();
         controller_held={};for(auto& m:controller_mappers)m.inhibit();
         if (local_versus && training == TrainingView::practice &&
             practice_presentation.phase != PracticePresentation::Phase::results) {
@@ -6264,13 +6276,15 @@ struct Menu {
         }
     }
 
+    skullgirls::SettingsInputDelay<std::array<PracticeInput,2>> offline_input_delay;
     void sample_practice_keys() {
-        const std::array inputs{
-            PracticeInput{practice_keys_held[0]|(network_mode?0:controller_held[0]), std::exchange(practice_attack_edges[0], 0u)},
-            story ? PracticeInput{skullgirls::story_enemy_ai().held,skullgirls::story_enemy_ai().pressed} :
-            (network_mode||local_versus) ? PracticeInput{practice_keys_held[1]|(network_mode?0:controller_held[1]),std::exchange(practice_attack_edges[1],0u)} :
-                training_dummy_input({practice_keys_held[1]|controller_held[1], std::exchange(practice_attack_edges[1], 0u)}),
+        std::array inputs{
+            PracticeInput{practice_keys_held[0]|(network_mode?0:controller_held[0]),std::exchange(practice_attack_edges[0],0u)},
+            PracticeInput{practice_keys_held[1]|(network_mode?0:controller_held[1]),std::exchange(practice_attack_edges[1],0u)},
         };
+        if(!network_mode)inputs=offline_input_delay.sample(inputs,original_setting_int("OPT_INT_OFFLINE_FRAME_DELAY",0));
+        if(story)inputs[1]={skullgirls::story_enemy_ai().held,skullgirls::story_enemy_ai().pressed};
+        else if(!network_mode&&!local_versus)inputs[1]=training_dummy_input(inputs[1]);
         constexpr unsigned throw_buttons = (1u << 4) | (1u << 7);
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             const auto [held, attack_edges] = inputs[side];
@@ -6306,7 +6320,8 @@ struct Menu {
     }
 
     void reset_practice() {
-        if(local_versus){versus_match.remaining_ticks=VersusMatch::initial_ticks;versus_match.timeout=false;versus_match.round_awarded=false;}
+        offline_input_delay.reset();
+        if(local_versus){versus_match.remaining_ticks=original_time_limit()*VersusMatch::ticks_per_unit; if(versus_match.remaining_ticks)--versus_match.remaining_ticks;versus_match.timeout=false;versus_match.round_awarded=false;}
         if (audio) audio->stop_combat();
         practice_effects.clear();
         super_flash_amount = 0;
@@ -7258,7 +7273,7 @@ struct Menu {
             if(local_versus&&!versus_match.round_awarded){
                 versus_match.round_awarded=true;
                 if(scene.defeated[0]!=scene.defeated[1])++versus_match.wins[scene.defeated[0]?1:0];
-                const unsigned required=fighters[0].size()==1&&fighters[1].size()==1?2:1;
+                const unsigned required=unsigned(std::stoi(original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_INT_NUM_ROUNDS":"OPT_INT_NUM_ROUNDS_TEAMS")))/2+1;
                 versus_match.match_over=versus_match.wins[0]>=required||versus_match.wins[1]>=required;
             }
             const auto choice = training_value("PRACTICE_FILIA_WIN");
@@ -11189,7 +11204,23 @@ struct Menu {
         return result;
     }
 
+    Gdiplus::RectF versus_win_bounds(unsigned side) const {
+        const auto prefix="P"+std::to_string(side+1);
+        const auto* group=combat_scene.find(prefix+"_Match_Win_GRP");
+        const auto* text=combat_scene.find(prefix+" Match Win");
+        if(!group||!text)return {side?752.f:250.f,tournament_hud()?126.f:6.f,371.25f,37.63f};
+        const auto animation=combat_scene.animations.find(tournament_hud()?"Tournament_Mode_On":"Tournament_Mode_Off");
+        const auto transform=animation==combat_scene.animations.end()?group->transform:animation->second.sample(*group,1);
+        return {transform.x-group->pivot_x+text->transform.x-text->pivot_x,transform.y-group->pivot_y+text->transform.y-text->pivot_y,text->transform.width,text->transform.height};
+    }
+    void paint_versus_scores(Gdiplus::Graphics& dc) const {
+        for(unsigned side=0;side<2;++side)if(versus_match.wins[side]){
+            const auto score=std::to_wstring(versus_match.wins[side])+(versus_match.wins[side]==1?L" WIN":L" WINS");
+            draw_text(dc,score.c_str(),versus_win_bounds(side),21,side?Gdiplus::StringAlignmentNear:Gdiplus::StringAlignmentFar);
+        }
+    }
     void paint_versus_timer(Gdiplus::Graphics& dc)const{
+        if(original_time_limit()==0){draw_text(dc,L"∞",{581,30,115,80},54,Gdiplus::StringAlignmentCenter);return;}
         const auto time=std::min(99u,versus_match.displayed_time());
         std::array<unsigned,4> ids{};bool native=true;
         for(unsigned digit=0;digit<2;++digit)for(unsigned layer=0;layer<2;++layer){
@@ -11619,7 +11650,6 @@ struct Menu {
         auto* image=cached->second ? cached->second.get() : atlas.pixels();
         const float source_x=cached->second ? left-x : left;
         const float source_y=cached->second ? top-y : top;
-#ifdef _WIN32
         if(sprite_renderer_active) {
             try {
                 const float w=float(image->GetWidth()),h=float(image->GetHeight());
@@ -11628,7 +11658,6 @@ struct Menu {
                 return;
             } catch(const std::exception&) {fail_sprite_renderer(dc);}
         }
-#endif
 
         if (opacity>=1 && tint==std::array<float,3>{1,1,1}) {
             dc.DrawImage(image,bounds,source_x,source_y,width,height,Gdiplus::UnitPixel);
@@ -11710,7 +11739,6 @@ struct Menu {
             if (super_portraits[id]) {
                 prepare_super_portrait(id);
                 const auto& texture=*super_portraits[id];
-#ifdef _WIN32
                 if(sprite_renderer_active && super_portrait_tints[id]) {
                     try {
                         sprite_renderer->queue(dc,*super_portrait_tints[id],{0,0,transform.width,transform.height},
@@ -11718,7 +11746,6 @@ struct Menu {
                         dc.Restore(saved);return;
                     } catch(const std::exception&) {fail_sprite_renderer(dc);}
                 }
-#endif
 
                 if (super_portrait_tints[id] && opacity>=1) {
                     dc.DrawImage(super_portrait_tints[id].get(),Gdiplus::RectF(0,0,transform.width,transform.height),
@@ -11890,20 +11917,36 @@ struct Menu {
     }
 
     void prepare_sprite_renderer() const {
-#ifdef _WIN32
+#ifndef _WIN32
+        if(!SDL_GL_GetCurrentContext()) return;
+#endif
         if(!sprite_renderer && !sprite_renderer_failed) {
             try {sprite_renderer=std::make_unique<skullgirls::SpriteGpu>();}
-            catch(const std::exception&) {sprite_renderer_failed=true;}
-        }
+            catch(const std::exception& error) {
+                sprite_renderer_failed=true;
+#ifndef _WIN32
+                std::fprintf(stderr,"OpenGL sprite renderer unavailable: %s\n",error.what());
+#else
+                (void)error;
 #endif
+            }
+        }
     }
 
-#ifdef _WIN32
     void fail_sprite_renderer(Gdiplus::Graphics& dc) const {
+#ifdef _WIN32
         sprite_renderer->fallback(dc);sprite_renderer.reset();sprite_renderer_active=false;sprite_renderer_failed=true;
+#else
+        (void)dc;
+        throw; // The presenter repaints the full scene with Cairo.
+#endif
     }
     void begin_sprite_layer(Gdiplus::Graphics& dc) const {
+#ifdef _WIN32
         prepare_sprite_renderer();
+#else
+        if(!sprite_renderer || !sprite_renderer->presenting()) return;
+#endif
         if(sprite_renderer) {sprite_renderer->flush_overlay(dc);sprite_renderer->begin();sprite_renderer_active=true;}
     }
     void finish_sprite_layer(Gdiplus::Graphics& dc) const {
@@ -11913,7 +11956,6 @@ struct Menu {
             sprite_renderer_active=false;
         }
     }
-#endif
 
     void paint_practice(Gdiplus::Graphics& dc) const {
         const auto view = practice_viewport();
@@ -11921,11 +11963,7 @@ struct Menu {
         const float camera=view.left, focus=view.focus;
         if (practice_scene)
             practice_scene->draw(dc, camera + view_width * 0.5f, view_width, view_height,
-                                 camera_bottom, practice_stage_tick
-#ifdef _WIN32
-                                 ,sprite_renderer && sprite_renderer->presenting()?sprite_renderer.get():nullptr
-#endif
-                                 );
+                                 camera_bottom, practice_stage_tick, sprite_renderer.get());
         const auto world = dc.Save();
         dc.ScaleTransform(1280.0f / view_width, 720.0f / view_height);
         if (practice_background)
@@ -12032,9 +12070,7 @@ struct Menu {
                 }
             }
         };
-#ifdef _WIN32
         begin_sprite_layer(dc);
-#endif
         paint_practice_effects(dc, camera, floor, true);
         draw_players(true);
         for (std::size_t side=0;side<2;++side) for (const auto& ghost:combat_presentation.ghosts[side]) {
@@ -12062,7 +12098,6 @@ struct Menu {
         }
         for (const auto& stats : hud_stats) {
             for (const auto& spark : stats.sparks) {
-#ifdef _WIN32
                 if(sprite_renderer_active) {
                     try {
                         combat_effects[static_cast<std::size_t>(spark.effect)].draw_at(dc,spark.age,
@@ -12070,33 +12105,23 @@ struct Menu {
                         continue;
                     } catch(const std::exception&) {fail_sprite_renderer(dc);}
                 }
-#endif
                 combat_effects[static_cast<std::size_t>(spark.effect)].draw_at(dc, spark.age,
                     spark.position.X - camera, floor - spark.position.Y, spark.scale);
             }
         }
-#ifdef _WIN32
         finish_sprite_layer(dc);
-#endif
         if (practice_presentation.phase == PracticePresentation::Phase::none) {
             paint_practice_hitboxes(dc, camera, floor);
             paint_recovery_bars(dc, camera, floor);
         }
         dc.Restore(world);
-#ifdef _WIN32
         begin_sprite_layer(dc);
-#endif
         paint_super_cutins(dc);
-#ifdef _WIN32
         finish_sprite_layer(dc);
-#endif
         paint_practice_hud(dc);
         if(local_versus){
             paint_versus_timer(dc);
-            if(fighters[0].size()==1&&fighters[1].size()==1){
-                const auto score=std::to_wstring(versus_match.wins[0])+L" - "+std::to_wstring(versus_match.wins[1]);
-                draw_text(dc,score.c_str(),{575,138,130,30},20,Gdiplus::StringAlignmentCenter);
-            }
+            paint_versus_scores(dc);
         }
         paint_combo_counters(dc);
         for (std::size_t side = 0; side < hud_stats.size(); ++side) {
@@ -12138,7 +12163,7 @@ struct Menu {
             return key;
         };
         std::map<std::string, std::wstring> labels;
-        auto localization = read(core, "core/localization/en_loc.json");
+        auto localization = read(core, "core/localization/"+active_language+"_loc.json");
         // The installed localization stores one string entry per line.
         for (std::string line; std::getline(localization, line);) {
             std::istringstream entry(line);
@@ -12347,7 +12372,7 @@ struct Menu {
 
     void load_stages(skullgirls::SpriteArchive& core, skullgirls::SpriteArchive& ui_win) {
         stage_layout = skullgirls::read_stage_select_layout(ui_win.read("ui/Win/Charselect.gbs"));
-        const auto localization = core.read_if_present("core/localization/en_loc.json");
+        const auto localization = core.read_if_present("core/localization/"+active_language+"_loc.json");
         const auto config = core.read("core/stages.ini");
         std::istringstream stream(std::string(config.begin(), config.end()));
         for (std::string line; std::getline(stream, line);) {
@@ -12513,9 +12538,7 @@ struct Menu {
         std::uint64_t used = 0;
         std::map<std::array<float,4>,std::unique_ptr<Gdiplus::Bitmap>> variants;
         std::size_t variant_bytes = 0;
-#ifdef _WIN32
         skullgirls::SpriteGpu::Texture gpu;
-#endif
     };
     mutable std::map<std::tuple<int, std::size_t, unsigned>, CachedPracticeBitmap> practice_palette_cache;
     mutable std::uint64_t practice_bitmap_use = 0;
@@ -12626,14 +12649,11 @@ struct Menu {
         const float tail_start=bounds.X+bounds.Width*0.75f;
         const Gdiplus::RectF tail(tail_start,bounds.Y,std::max(0.0f,beam_end-tail_start),bounds.Height);
         if(beam_end>0 && tail.Width>0 && beam_end>bounds.X+bounds.Width) {
-#ifdef _WIN32
             if(sprite_renderer_active) {
                 skullgirls::SpriteGpu::Texture temporary;
                 sprite_renderer->queue(dc,bitmap,tail,{1,1,1,std::clamp(opacity,0.0f,1.0f)},
                     cache?cache->gpu:temporary,{0.75f,0,0.76f,1},cache?cache->bitmap:std::shared_ptr<Gdiplus::Bitmap>{});
-            } else
-#endif
-            {
+            } else {
                 Gdiplus::ImageAttributes attributes;Gdiplus::ColorMatrix color{};
                 for(unsigned i=0;i<5;++i)color.m[i][i]=1;color.m[3][3]=std::clamp(opacity,0.0f,1.0f);
                 attributes.SetColorMatrix(&color);
@@ -12643,6 +12663,7 @@ struct Menu {
 
 #ifdef _WIN32
         if (!dc.IsVisible(bounds)) { dc.Restore(state);return; }
+#endif
         if(sprite_renderer_active) {
             skullgirls::SpriteGpu::Texture temporary;
             const auto rgb=tint.value_or(std::array<float,3>{1,1,1});
@@ -12653,10 +12674,9 @@ struct Menu {
                     cache?cache->bitmap:std::shared_ptr<Gdiplus::Bitmap>{});
                 dc.Restore(state);return;
             } catch(const std::exception&) {
-                sprite_renderer->fallback(dc);sprite_renderer.reset();sprite_renderer_active=false;sprite_renderer_failed=true;
+                fail_sprite_renderer(dc);
             }
         }
-#endif
         const auto variant=[&](const Gdiplus::ColorMatrix& color,const std::array<float,4>& key)->Gdiplus::Bitmap* {
             if (!cache) return nullptr;
             if (const auto found=cache->variants.find(key);found!=cache->variants.end()) return found->second.get();
@@ -12733,6 +12753,7 @@ struct Menu {
 
     void begin_local_versus(){
         local_versus=true;network_mode=false;versus_match={};
+        if(audio)audio->clear_opponent_voices();
         dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
         practice_keys_held={};practice_keys_previous={};practice_attack_edges={};
         start_character_select();
@@ -13082,11 +13103,12 @@ struct Menu {
         palette_cursor=0;nameplate(0,0,fighter_cursor,false);idle_start=Clock::now();
     }
     void begin_story(const std::string& character="filia") {
+        story_autoplay_serial=0;story_autoplay_ticks=0;
         story_select=false;story_selection_unavailable=false;
         auto next=std::make_unique<skullgirls::StoryPlayback>();
         auto core=std::make_shared<skullgirls::SpriteArchive>(game_data/"core.gfs");
         skullgirls::SpriteArchive ui(game_data/"ui.gfs"), win(game_data/"ui-win.gfs");
-        next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},win.read("ui/Win/CutsceneCommon.gbs"),character);
+        next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},win.read("ui/Win/CutsceneCommon.gbs"),character,active_language);
         for(unsigned page=0;page<2;++page)if(!story_symbol_atlases[page]){auto t=std::make_unique<Texture>();t->load(win.read("ui/Win/Fonts/Dialogue Text_"+std::to_string(page)+".dds"));story_symbol_atlases[page]=std::move(t);}
         local_versus=network_mode=false;training=TrainingView::none;
         practice_paused=false;dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
@@ -13196,6 +13218,13 @@ struct Menu {
         if(!story||!story_error.empty())return;
         try {
             story->tick();
+            if(story_autoplay()&&story->phase==skullgirls::StoryPlayback::Phase::scene&&!story->text.empty()){
+                if(story_autoplay_serial!=story->line_serial){story_autoplay_serial=story->line_serial;story_autoplay_ticks=0;}
+                const auto voice=audio?audio->story_voice_status():skullgirls::StoryVoiceStatus{};
+                const auto minimum=audio_preferences.story_japanese?51u:40u; // native post-speech .85/.66 seconds
+                if(voice.available&&voice.playing)story_autoplay_ticks=0;else ++story_autoplay_ticks;
+                if(story_autoplay_ticks>=minimum)story->advance();
+            }
             if(story->phase==skullgirls::FiliaStory::Phase::fight) {
                 if(!story_fight_started)story_start_fight();
                 else if(!story_boss_checkpoint&&training==TrainingView::practice&&practice_presentation.phase==PracticePresentation::Phase::results&&practice_presentation.tick>30)story_continue();
@@ -13335,22 +13364,236 @@ struct Menu {
         }else draw_text(dc,story_wide(story->character_name+"’s story complete").c_str(),{80,280,1120,70},42,Gdiplus::StringAlignmentCenter);
         draw_text(dc,story->phase==Phase::scene?L"Space / Z: next line     Enter / Start: skip cutscene     Esc: menu":L"Enter / Space / Z: continue     Esc: return to menu",{80,695,1120,23},16,Gdiplus::StringAlignmentCenter);
     }
+    void configure_video_resolutions(std::vector<std::array<unsigned,2>> modes,unsigned desktop_width=16384) {
+        modes.push_back({1280,720});
+        std::sort(modes.begin(),modes.end());modes.erase(std::unique(modes.begin(),modes.end()),modes.end());
+        for(auto& row:original_video_rows)if(row.keyword=="OPT_STR_VIDEO_RESOLUTION"||row.keyword=="OPT_STR_WINDOWED_VIDEO_RESOLUTION"){
+            row.choices.clear();
+            for(const auto& mode:modes)if(mode[0]>=640&&mode[1]>=360){
+                const bool windowed=row.keyword=="OPT_STR_WINDOWED_VIDEO_RESOLUTION";
+                if(windowed&&(mode[0]>desktop_width||mode[0]%16))continue;
+                const auto resolution=skullgirls::video_resolution(mode[0],windowed?mode[0]*9/16:mode[1]);
+                if(std::find(row.choices.begin(),row.choices.end(),resolution)==row.choices.end())row.choices.push_back(resolution);
+            }
+            if(row.choices.empty())row.choices.push_back("1280x720");
+            const auto default_resolution=std::find(row.choices.begin(),row.choices.end(),"1280x720");row.default_choice=default_resolution-row.choices.begin();
+        }
+    }
+    std::string video_setting_value(const std::string& key,bool draft=false) const {
+        const auto& values=draft?video_draft:audio_preferences.original_settings;
+        const auto row=std::find_if(original_video_rows.begin(),original_video_rows.end(),[&](const auto& r){return r.keyword==key;});
+        if(row==original_video_rows.end()||row->choices.empty())return "";
+        const auto saved=values.find(key);if(saved!=values.end()&&std::find(row->choices.begin(),row->choices.end(),saved->second)!=row->choices.end())return saved->second;
+        return row->choices.at(std::min(row->default_choice,row->choices.size()-1));
+    }
+    skullgirls::OriginalVideoSettings applied_video_settings(bool draft=false) const {
+        skullgirls::OriginalVideoSettings result;
+        const auto full=video_setting_value("OPT_STR_VIDEO_RESOLUTION",draft),window=video_setting_value("OPT_STR_WINDOWED_VIDEO_RESOLUTION",draft);
+        if(!full.empty()){const auto size=skullgirls::read_video_resolution(full);result.fullscreen_width=size[0];result.fullscreen_height=size[1];}
+        if(!window.empty()){const auto size=skullgirls::read_video_resolution(window);result.window_width=size[0];result.window_height=size[1];}
+        const auto mode=video_setting_value("OPT_INT_VIDEO_SCREEN_MODE",draft);result.mode=mode=="FullScreen"?1:mode=="BorderlessFullScreen"?2:0;
+        result.flat_backgrounds=video_setting_value("OPT_STR_USE_2D_BACKGROUNDS",draft)=="2D";return result;
+    }
+    void open_video_settings(){video_settings_open=true;video_cursor=0;video_error.clear();video_draft=audio_preferences.original_settings;}
+    bool video_input(WPARAM key,bool repeated) {
+        if(!video_settings_open)return false;
+        if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
+        const bool accept=key==VK_RETURN||key=='A'||key=='Z';const auto count=original_video_rows.size()+1;
+        if(key==VK_ESCAPE||key=='X'||(accept&&video_cursor+1==count)){video_settings_open=false;video_draft.clear();return true;}
+        if(key==VK_UP)video_cursor=(video_cursor+count-1)%count;
+        else if(key==VK_DOWN)video_cursor=(video_cursor+1)%count;
+        else if(video_cursor<original_video_rows.size()&&(accept||key==VK_LEFT||key==VK_RIGHT)){
+            const auto& row=original_video_rows[video_cursor];
+            if(row.keyword=="ACT_APPLY_VIDEO_SETTINGS"){
+                if(!accept)return true;
+                const auto old=applied_video_settings();
+                try{if(apply_video_backend)apply_video_backend(applied_video_settings(true));
+                    for(const auto& setting:original_video_rows)if(!setting.choices.empty())audio_preferences.original_settings[setting.keyword]=video_setting_value(setting.keyword,true);
+                    save_original_settings();video_error.clear();
+                }catch(const std::exception& error){video_error=error.what();try{if(apply_video_backend)apply_video_backend(old);}catch(const std::exception&) {}}
+            }else if(!row.choices.empty()){
+                const auto current=std::find(row.choices.begin(),row.choices.end(),video_setting_value(row.keyword,true))-row.choices.begin();
+                video_draft[row.keyword]=row.choices[(current+row.choices.size()+(key==VK_LEFT?-1:1))%row.choices.size()];
+            }
+        }
+        return true;
+    }
+    void paint_video_settings(Gdiplus::Graphics& dc) const {
+        if(background)dc.DrawImage(background.get(),0,0,1280,720);training_frame.draw(dc,352,70,576,580);
+        draw_text(dc,L"Video Settings",{352,100,576,40},30,Gdiplus::StringAlignmentCenter);
+        for(std::size_t i=0;i<=original_video_rows.size();++i){const float y=175+float(i)*53;
+            if(i==video_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,44.f);}
+            const auto label=i==original_video_rows.size()?L"Back":skullgirls::original_setting_label(original_video_rows[i].text);
+            draw_text(dc,label.c_str(),{397,y+6,280,34},21,Gdiplus::StringAlignmentNear);
+            if(i<original_video_rows.size())draw_text(dc,skullgirls::original_setting_label(video_setting_value(original_video_rows[i].keyword,true)).c_str(),{685,y+6,195,34},19,Gdiplus::StringAlignmentFar);
+        }
+        draw_text(dc,video_error.empty()?(audio_save_failed?L"Video settings could not be saved. Changes apply until you quit.":L"Select Apply Settings to apply and save your changes."):story_wide(video_error).c_str(),{80,663,1120,45},19,Gdiplus::StringAlignmentCenter);
+    }
+    unsigned original_setting_int(const std::string& key,unsigned fallback) const {
+        const auto value=original_setting_value(key);if(value.empty())return fallback;
+        try{std::size_t end=0;const auto number=std::stoul(value,&end);return end==value.size()?unsigned(number):fallback;}
+        catch(const std::exception&){return fallback;}
+    }
+    float screen_size_percent() const {return float(original_setting_int("OPT_INT_SCREEN_SIZE",100));}
+    bool tournament_hud() const {return original_setting_value("OPT_STR_TOURNEY_HUD")=="On";}
+    bool story_autoplay() const {return original_setting_value("OPT_STR_STORY_AUTOPLAY")=="On";}
+    void set_audio_focus(bool focused) {audio_focused=focused;if(audio)audio->focus(focused);}
+    void load_settings_localization(skullgirls::SpriteArchive& core) {
+        std::string system="en";
+#ifdef _WIN32
+        wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
+        if(GetUserDefaultLocaleName(locale,LOCALE_NAME_MAX_LENGTH))system={char(locale[0]),char(locale[1])};
+#else
+        for(const auto* name:{"LC_ALL","LC_MESSAGES","LANG"})if(const char* value=std::getenv(name);value&&*value){system=value;break;}
+#endif
+        active_language=skullgirls::settings_language_code(original_setting_value("OPT_STR_GAME_LANGUAGE"),system);
+        const auto selected=core.read("core/localization/"+active_language+"_loc.json");
+        const auto english=core.read("core/localization/en_loc.json");
+        ui_localization.code=active_language;
+        ui_localization.load(std::string(selected.begin(),selected.end()),std::string(english.begin(),english.end()));
+        ui_translations.clear();
+        for(const auto& [en,value]:ui_localization.by_english)ui_translations.emplace(story_wide(en),story_wide(value));
+        for(const auto& rows:{&original_settings_rows,&original_voice_rows,&original_video_rows})for(const auto& row:*rows){
+            if(const auto found=ui_localization.by_key.find(row.text);found!=ui_localization.by_key.end())ui_translations[skullgirls::original_setting_label(row.text)]=story_wide(found->second);
+        }
+        // Identical English dialogue and UI strings can have different translations.
+        // Explicit UI keys take precedence over the reverse-English lookup.
+        for(const auto* key:{"Yes","No","On","Off","Back","Default","English","Japanese","Spanish","German","French","Italian","Portuguese"}){
+            const auto found=ui_localization.by_key.find(key);if(found!=ui_localization.by_key.end())ui_translations[skullgirls::original_setting_label(key)]=story_wide(found->second);
+        }
+        for(const auto& rows:{&original_settings_rows,&original_voice_rows,&original_video_rows})for(const auto& row:*rows)for(const auto& choice:row.choices){
+            const auto found=ui_localization.by_key.find(choice);if(found!=ui_localization.by_key.end())ui_translations[skullgirls::original_setting_label(choice)]=story_wide(found->second);
+        }
+        ui_translations[L"GAME SETTINGS"]=story_wide(ui_localization.text("GameOptions","GAME SETTINGS"));
+        ui_translations[L"VOICE SETTINGS"]=story_wide(ui_localization.text("voiceSettings","VOICE SETTINGS"));
+    }
+    // Called when the original transport has negotiated the peer's voice preferences.
+    void set_opponent_voice_preferences(const skullgirls::AudioPreferences& preferences,unsigned side) {
+        if(audio)audio->opponent_voices(preferences,side);
+    }
+    std::unique_ptr<skullgirls::NetplaySession> create_netplay_session(unsigned side,NetInputDecoder decode,
+        std::function<std::uint32_t(const NetplayState&)> checksum,std::shared_ptr<skullgirls::NetplayTransport> transport,int remote_delay) {
+        return std::make_unique<skullgirls::NetplaySession>(side,netplay_callbacks(std::move(decode),std::move(checksum)),std::move(transport),int(original_setting_int("OPT_INT_GGPO_DELAY",2)),remote_delay,int(skullgirls::settings_offline_delay(original_setting_int("OPT_INT_OFFLINE_FRAME_DELAY",0),true,original_setting_int("OPT_INT_GGPO_DELAY",2))));
+    }
+    std::string original_setting_value(const std::string& key) const {
+        const auto& settings=key=="OPT_STR_STORY_AUTOPLAY"||key=="OPT_STR_ONLINE_OPPONENT_VOICE_CHOICE"?original_voice_rows:original_settings_rows;
+        const auto row=std::find_if(settings.begin(),settings.end(),[&](const auto& r){return r.keyword==key;});
+        if(row==settings.end()||row->choices.empty()){
+            if(key=="OPT_INT_NUM_ROUNDS")return "3";
+            if(key=="OPT_INT_NUM_ROUNDS_TEAMS")return "1";
+            if(key=="OPT_STR_TIME_LIMIT"||key=="OPT_STR_TIME_LIMIT_TEAMS")return "99";
+            if(key=="OPT_INT_MASTER_VOL")return "100";
+            return "";
+        }
+        const auto saved=audio_preferences.original_settings.find(key);
+        if(saved!=audio_preferences.original_settings.end()&&std::find(row->choices.begin(),row->choices.end(),saved->second)!=row->choices.end())return saved->second;
+        if(key=="OPT_INT_MUSIC")return std::to_string(int(std::lround(audio_preferences.music*100)));
+        if(key=="OPT_INT_VOICE")return std::to_string(int(std::lround(audio_preferences.voices*100)));
+        if(key=="OPT_INT_EFFECTS")return std::to_string(int(std::lround(audio_preferences.effects*100)));
+        return row->choices[row->default_choice];
+    }
+    unsigned original_time_limit() const {
+        const auto limit=original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_STR_TIME_LIMIT":"OPT_STR_TIME_LIMIT_TEAMS");
+        return limit=="Infinity"?0:unsigned(std::stoi(limit.empty()?"99":limit));
+    }
+    bool original_setting_supported(const skullgirls::OriginalSetting& row) const {
+        return !row.choices.empty()||row.keyword=="voiceSettings.ini"||row.keyword=="ACT_RESTORE_DEFAULTS";
+    }
+    void save_original_settings() {
+        if(audio){audio->configure(audio_preferences);audio->focus(audio_focused);}
+        try {skullgirls::write_audio_preferences(audio_preferences_file,audio_preferences);audio_save_failed=false;}
+        catch(const std::exception& error){audio_save_failed=true;std::fprintf(stderr,"Cannot save settings: %s\n",error.what());}
+    }
+    bool original_settings_input(WPARAM key,bool repeated) {
+        if(!original_settings_open||audio_settings)return false;
+        if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
+        const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
+        const auto count=original_settings_rows.size()+1;
+        if(key==VK_ESCAPE||key=='X'||(accept&&original_settings_cursor+1==count)){original_settings_open=false;return true;}
+        if(key==VK_UP)original_settings_cursor=(original_settings_cursor+count-1)%count;
+        else if(key==VK_DOWN)original_settings_cursor=(original_settings_cursor+1)%count;
+        else if(original_settings_cursor<original_settings_rows.size()&&(accept||key==VK_LEFT||key==VK_RIGHT)){
+            const auto& row=original_settings_rows[original_settings_cursor];if(!original_setting_supported(row))return true;
+            if(row.keyword=="voiceSettings.ini"){if(accept){audio_settings=true;audio_cursor=0;}return true;}
+            if(row.keyword=="ACT_RESTORE_DEFAULTS"){
+                if(!accept)return true;
+                std::map<std::string,std::string> video_values;
+                for(const auto& setting:original_video_rows){const auto saved=audio_preferences.original_settings.find(setting.keyword);if(saved!=audio_preferences.original_settings.end())video_values.emplace(*saved);}
+                audio_preferences=skullgirls::AudioPreferences{};audio_preferences.original_settings=std::move(video_values);
+                audio_preferences.effects=audio_preferences.music=audio_preferences.voices=1;
+                for(const auto& setting:original_voice_rows)if(!setting.choices.empty()){
+                    const auto& value=setting.choices[setting.default_choice];
+                    if(setting.keyword=="OPT_STR_STORY_LANGUAGE")audio_preferences.story_japanese=value=="Japanese";
+                    else if(setting.keyword=="OPT_STR_ANNOUNCER_VOICE")audio_preferences.announcer=value=="AnnouncerMaleJP"&&audio_japanese_characters.count("hitspark")?4:0;
+                    else if(setting.keyword.rfind("OPT_STR_CHARVOICE_",0)==0){
+                        auto id=setting.keyword.substr(18);std::transform(id.begin(),id.end(),id.begin(),[](unsigned char c){return char(std::tolower(c));});
+                        audio_preferences.character_japanese[id]=value=="Japanese"&&audio_japanese_characters.count(id);
+                    }
+                }
+            }else {
+                const auto value=original_setting_value(row.keyword);
+                const auto current=std::find(row.choices.begin(),row.choices.end(),value)-row.choices.begin();
+                // FUN_00678090 maps negative indices to the last choice and overflow to zero.
+                const auto next=(current+row.choices.size()+(key==VK_LEFT?-1:1))%row.choices.size();
+                const auto& choice=row.choices[next];audio_preferences.original_settings[row.keyword]=choice;
+                if(row.keyword=="OPT_INT_MUSIC")audio_preferences.music=std::stof(choice)/100;
+                if(row.keyword=="OPT_INT_VOICE")audio_preferences.voices=std::stof(choice)/100;
+                if(row.keyword=="OPT_INT_EFFECTS")audio_preferences.effects=std::stof(choice)/100;
+            }
+            save_original_settings();
+        }
+        return true;
+    }
+    void paint_original_settings(Gdiplus::Graphics& dc) const {
+        if(background)dc.DrawImage(background.get(),0,0,1280,720);
+        training_frame.draw(dc,352,70,576,580);
+        draw_text(dc,L"GAME SETTINGS",{352,100,576,40},30,Gdiplus::StringAlignmentCenter);
+        const auto count=original_settings_rows.size()+1;
+        constexpr std::size_t visible=12;
+        const auto first=original_settings_cursor>=visible?original_settings_cursor-visible+1:0;
+        for(std::size_t i=first;i<std::min(first+visible,count);++i){const float y=155+float(i-first)*36;
+            if(i==original_settings_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,35.f);}
+            const bool back=i==original_settings_rows.size();
+            const auto label=back?L"Back":skullgirls::original_setting_label(original_settings_rows[i].text);
+            draw_text(dc,label.c_str(),{397,y+3,315,31},21,Gdiplus::StringAlignmentNear);
+            if(!back){const auto& row=original_settings_rows[i];const auto value=original_setting_supported(row)?skullgirls::original_setting_label(original_setting_value(row.keyword)):L"Unavailable";
+                draw_text(dc,value.c_str(),{705,y+3,175,31},20,Gdiplus::StringAlignmentFar);}
+        }
+        draw_text(dc,L"↑ / ↓: select    ← / →: change    A / Z / Enter: select    Esc: back",{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
+        draw_text(dc,audio_save_failed?L"Settings could not be saved. Changes apply until you quit.":L"Language changes take effect after restarting the game.",{80,695,1120,22},16,Gdiplus::StringAlignmentCenter);
+    }
     struct AudioRow {std::wstring label;std::vector<std::wstring> choices;std::string character;};
     std::vector<AudioRow> audio_rows() const {
-        std::vector<AudioRow> rows{{L"Sound effects",{}},{L"Music",{}},{L"Voices",{}},
-            {L"Story voice language",{L"English",L"Japanese"}},
-            {L"Announcer",{L"Male (English)",L"Female (English)",L"Dazed (English)",L"Soviet",L"Male (Japanese)",L"Female (Japanese)",L"Dazed (Japanese)"}}};
-        for(const auto& c:skullgirls::story_characters){AudioRow row{story_wide(c.name)+L" voice",{L"English"},c.id};
-            if(audio_japanese_characters.count(c.id))row.choices.push_back(L"Japanese");
+        std::vector<AudioRow> rows;
+        // Keep native voice-page order; use available banks for language/alternate choices.
+        for(const auto& setting:original_voice_rows){
+            if(setting.keyword=="OPT_STR_STORY_LANGUAGE")rows.push_back({L"Story Voice Language",{L"English",L"Japanese"},"story"});
+            else if(setting.keyword=="OPT_STR_ANNOUNCER_VOICE")rows.push_back({L"Announcer",{L"Male (English)",L"Female (English)",L"Dazed (English)",L"Soviet",L"Male (Japanese)",L"Female (Japanese)",L"Dazed (Japanese)"},"announcer"});
+            else if(setting.keyword.rfind("OPT_STR_CHARVOICE_",0)==0){
+                auto id=setting.keyword.substr(18);std::transform(id.begin(),id.end(),id.begin(),[](unsigned char c){return char(std::tolower(c));});
+                AudioRow row{skullgirls::original_setting_label(setting.text),{L"English"},id};
+                if(audio_japanese_characters.count(id))row.choices.push_back(L"Japanese");
+                const auto alt=audio_alternates.find(id);if(alt!=audio_alternates.end())for(unsigned i=1;i<=alt->second;++i)row.choices.push_back(L"English alternate "+std::to_wstring(i));
+                rows.push_back(std::move(row));
+            }else {AudioRow row{skullgirls::original_setting_label(setting.text),{},setting.keyword};
+                for(const auto& choice:setting.choices)row.choices.push_back(skullgirls::original_setting_label(choice));rows.push_back(std::move(row));}
+        }
+        // Newer installed banks can include characters missing from the older native config.
+        for(const auto& c:skullgirls::story_characters){
+            if(std::any_of(rows.begin(),rows.end(),[&](const auto& row){return row.character==c.id;}))continue;
+            AudioRow row{story_wide(c.name),{L"English"},c.id};if(audio_japanese_characters.count(c.id))row.choices.push_back(L"Japanese");
             const auto alt=audio_alternates.find(c.id);if(alt!=audio_alternates.end())for(unsigned i=1;i<=alt->second;++i)row.choices.push_back(L"English alternate "+std::to_wstring(i));
-            rows.push_back(std::move(row));}
-        AudioRow boss{L"Boss Marie voice",{L"English"},"bossmarie"};if(audio_japanese_characters.count("bossmarie"))boss.choices.push_back(L"Japanese");rows.push_back(boss);
+            rows.push_back(std::move(row));
+        }
+        AudioRow boss{L"Boss Marie",{L"English"},"bossmarie"};if(audio_japanese_characters.count("bossmarie"))boss.choices.push_back(L"Japanese");rows.push_back(boss);
         rows.push_back({L"Back",{}});return rows;
     }
-    std::size_t audio_choice(const AudioRow& row,std::size_t index) const {
-        if(index==3)return audio_preferences.story_japanese;
-        if(index==4)return audio_preferences.announcer;
-        if(index<5||row.character.empty())return 0;
+    std::size_t audio_choice(const AudioRow& row,std::size_t =0) const {
+        if(row.character.rfind("OPT_",0)==0){
+            const auto value=original_setting_value(row.character);for(std::size_t i=0;i<row.choices.size();++i)if(row.choices[i]==skullgirls::original_setting_label(value))return i;return 0;
+        }
+        if(row.character=="story")return audio_preferences.story_japanese;
+        if(row.character=="announcer")return audio_preferences.announcer;
         const auto jp=audio_preferences.character_japanese.find(row.character);
         if(jp!=audio_preferences.character_japanese.end()&&jp->second&&audio_japanese_characters.count(row.character))return 1;
         const auto alt=audio_preferences.character_alternate.find(row.character);
@@ -13359,52 +13602,41 @@ struct Menu {
     bool audio_input(WPARAM key,bool repeated) {
         if(!audio_settings)return false;
         if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
-        auto rows=audio_rows();const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
+        const auto rows=audio_rows();const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
         if(key==VK_ESCAPE||key=='X'||(accept&&audio_cursor+1==rows.size())){audio_settings=false;return true;}
         if(key==VK_UP)audio_cursor=(audio_cursor+rows.size()-1)%rows.size();
         else if(key==VK_DOWN)audio_cursor=(audio_cursor+1)%rows.size();
         else if(key==VK_LEFT||key==VK_RIGHT||accept) {
-            const int direction=key==VK_LEFT?-1:1;
-            if(audio_cursor<3) {
-                float* gain=audio_cursor==0?&audio_preferences.effects:audio_cursor==1?&audio_preferences.music:&audio_preferences.voices;
-                *gain=std::clamp(std::round((*gain+direction*.1f)*10)/10,0.f,1.f);
-            }else if(audio_cursor+1<rows.size()) {
-                const auto& row=rows[audio_cursor];const auto count=row.choices.size();
-                const auto current=std::min(audio_choice(row,audio_cursor),count-1);
-                const auto next=(current+count+direction)%count;
-                if(audio_cursor==3)audio_preferences.story_japanese=next!=0;
-                else if(audio_cursor==4)audio_preferences.announcer=unsigned(next);
-                else {
-                    const bool has_jp=audio_japanese_characters.count(row.character)!=0;
-                    audio_preferences.character_japanese[row.character]=has_jp&&next==1;
-                    audio_preferences.character_alternate[row.character]=next>unsigned(has_jp)?unsigned(next-unsigned(has_jp)):0;
-                }
+            const auto& row=rows[audio_cursor];if(row.choices.empty())return true;
+            const auto current=std::min(audio_choice(row),row.choices.size()-1);
+            const auto next=(current+row.choices.size()+(key==VK_LEFT?-1:1))%row.choices.size();
+            if(row.character.rfind("OPT_",0)==0){for(const auto& native:original_voice_rows)if(native.keyword==row.character)audio_preferences.original_settings[row.character]=native.choices[next];}
+            else if(row.character=="story")audio_preferences.story_japanese=next!=0;
+            else if(row.character=="announcer")audio_preferences.announcer=unsigned(next);
+            else {
+                const bool has_jp=audio_japanese_characters.count(row.character)!=0;
+                audio_preferences.character_japanese[row.character]=has_jp&&next==1;
+                audio_preferences.character_alternate[row.character]=next>unsigned(has_jp)?unsigned(next-unsigned(has_jp)):0;
             }
-            if(audio) {audio->configure(audio_preferences);if(audio_cursor==4)audio->announce("MatchStart");else audio->ui("menu.select.wav");}
-            try {
-                skullgirls::write_audio_preferences(audio_preferences_file, audio_preferences);
-                audio_save_failed = false;
-            } catch (const std::exception& error) {
-                audio_save_failed = true;
-                std::fprintf(stderr, "Cannot save audio settings: %s\n", error.what());
-            }
-        }return true;
+            save_original_settings();
+            if(audio){if(row.character=="announcer")audio->announce("MatchStart");else audio->ui("menu.select.wav");}
+        }
+        return true;
     }
     void paint_audio_settings(Gdiplus::Graphics& dc) const {
-        dc.Clear(Gdiplus::Color(255,15,13,23));draw_text(dc,L"AUDIO & VOICES",{80,20,1120,50},34,Gdiplus::StringAlignmentCenter);
-        const auto rows=audio_rows();const std::size_t first=audio_cursor>10?std::min(audio_cursor-10,rows.size()>15?rows.size()-15:0):0;
-        for(std::size_t i=first;i<std::min(first+15,rows.size());++i){const float y=92+float(i-first)*36;
-            if(i==audio_cursor){Gdiplus::SolidBrush selected(Gdiplus::Color(255,80,47,42));dc.FillRectangle(&selected,90.f,y,1100.f,35.f);}
-            draw_text(dc,rows[i].label.c_str(),{110,y+3,560,31},23,Gdiplus::StringAlignmentNear);
-            std::wstring value;
-            if(i<3){const float gain=i==0?audio_preferences.effects:i==1?audio_preferences.music:audio_preferences.voices;value=std::to_wstring(int(std::lround(gain*100)))+L"%";}
-            else if(!rows[i].choices.empty())value=rows[i].choices.at(std::min(audio_choice(rows[i],i),rows[i].choices.size()-1));
-            draw_text(dc,value.c_str(),{670,y+3,495,31},23,Gdiplus::StringAlignmentFar);
+        if(background)dc.DrawImage(background.get(),0,0,1280,720);
+        training_frame.draw(dc,352,70,576,580);
+        draw_text(dc,L"VOICE SETTINGS",{352,100,576,40},30,Gdiplus::StringAlignmentCenter);
+        const auto rows=audio_rows();constexpr std::size_t visible=12;
+        const auto first=audio_cursor>=visible?audio_cursor-visible+1:0;
+        for(std::size_t i=first;i<std::min(first+visible,rows.size());++i){const float y=155+float(i-first)*36;
+            if(i==audio_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,35.f);}
+            draw_text(dc,rows[i].label.c_str(),{397,y+3,285,31},19,Gdiplus::StringAlignmentNear);
+            const auto value=rows[i].choices.empty()?L"":rows[i].choices[std::min(audio_choice(rows[i]),rows[i].choices.size()-1)];
+            draw_text(dc,value.c_str(),{685,y+3,195,31},18,Gdiplus::StringAlignmentFar);
         }
-        draw_text(dc,L"Arrows: navigate / change    A / Z / Enter: change    Esc: back",{80,650,1120,30},21,Gdiplus::StringAlignmentCenter);
-        draw_text(dc,audio_save_failed ? L"Audio settings could not be saved. Changes apply until you quit."
-                                       : L"Voice choices depend on the installed recordings.",
-                  {80,688,1120,24},17,Gdiplus::StringAlignmentCenter);
+        draw_text(dc,L"↑ / ↓: select    ← / →: change    A / Z / Enter: select    Esc: back",{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
+        draw_text(dc,audio_save_failed?L"Settings could not be saved. Changes apply until you quit.":L"Voice choices depend on the installed recordings.",{80,695,1120,22},16,Gdiplus::StringAlignmentCenter);
     }
     void activate_menu_option(){
         const auto& entries=options[selected];
@@ -13413,7 +13645,8 @@ struct Menu {
         if(cursor+1==entries.size())set_submenu(false);
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
         else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
-        else if(selected==7&&option.keyword=="Settings"){audio_settings=true;audio_cursor=0;}
+        else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
+        else if(selected==7&&option.keyword=="VideoSettings"){open_video_settings();}
         else if(selected==6&&cursor==0){local_versus=false;network_mode=false;training=TrainingView::options;}
         else unavailable=true;
     }
@@ -13424,10 +13657,18 @@ struct Menu {
     void load(const std::filesystem::path& directory, const std::filesystem::path& preferences = {}) {
         skullgirls::SpriteArchive core(directory / "core.gfs");
         skullgirls::SpriteArchive ui(directory / "ui.gfs");
-        load_command_lists(core, ui);
         game_data = directory;
         audio_preferences_file=preferences.empty()?directory.parent_path()/"rough-cut-audio.ini":preferences;
         audio_preferences=skullgirls::read_audio_preferences(audio_preferences_file);
+        {const auto bytes=ui.read("ui/config/Options/options.ini");
+        original_settings_rows=skullgirls::read_original_settings(std::string(bytes.begin(),bytes.end()));
+        const auto voice=ui.read("ui/config/Options/voiceSettings.ini");
+        original_voice_rows=skullgirls::read_original_settings(std::string(voice.begin(),voice.end()));
+        const auto video=ui.read("ui/config/Options/videoOptionsSTEAM.ini");
+        original_video_rows=skullgirls::read_original_settings(std::string(video.begin(),video.end()));}
+        configure_video_resolutions({{1280,720},{1600,900},{1920,1080}});
+        load_settings_localization(core);
+        load_command_lists(core,ui);
         audio_japanese_characters.clear();audio_alternates.clear();
         if (auto jp = skullgirls::open_optional_audio_archive(directory / "characters_jp-win.gfs")) {
             for (const auto& entry : jp->entries()) {
@@ -13908,12 +14149,19 @@ struct Menu {
     }
 
     void paint(Gdiplus::Graphics& dc) const {
+        struct TranslationScope {
+            const std::map<std::wstring,std::wstring>* previous=active_ui_translations;
+            explicit TranslationScope(const std::map<std::wstring,std::wstring>& current){active_ui_translations=&current;}
+            ~TranslationScope(){active_ui_translations=previous;}
+        } translations(ui_translations);
         if (practice_load.valid()) {
             const auto elapsed = std::chrono::duration<double>(Clock::now() - loading_started).count();
             loading_animation.draw(dc, static_cast<std::uint64_t>(elapsed * 60));
             return;
         }
+        if(video_settings_open){paint_video_settings(dc);return;}
         if(audio_settings){paint_audio_settings(dc);return;}
+        if(original_settings_open){paint_original_settings(dc);return;}
         dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
         dc.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
         if (!story_error.empty() || (story && training != TrainingView::practice)) {paint_story(dc);return;}
@@ -14093,7 +14341,11 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         menu.leave_title();
         InvalidateRect(window, nullptr, FALSE);
         return 0;
+    case WM_SETFOCUS:
+        menu.set_audio_focus(true);
+        break;
     case WM_KILLFOCUS:
+        menu.set_audio_focus(false);
         menu.release_practice_inputs();
         InvalidateRect(window,nullptr,FALSE);
         break;
@@ -14105,6 +14357,8 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         break;
     case WM_KEYDOWN: {
         if (menu.practice_load.valid()) return 0;
+        if(menu.video_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
+        if(menu.original_settings_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.audio_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.story_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.training == Menu::TrainingView::practice) {
@@ -14211,7 +14465,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         const auto dc = BeginPaint(window, &paint);
         RECT rect{};
         GetClientRect(window, &rect);
-        const auto width = std::min(rect.right, rect.bottom * 16 / 9);
+        const auto width = LONG(std::min(rect.right, rect.bottom * 16 / 9)*menu.screen_size_percent()/100);
         const auto height = width * 9 / 16;
         if (width > 0 && height > 0 && canvas_dc && !IsIconic(window)) {
             bool presented=false;
@@ -14224,7 +14478,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                             Gdiplus::Graphics raster(canvas_image.get());raster.Clear(Gdiplus::Color::Transparent);
                             menu.paint(raster);
                             if(menu.sprite_renderer.get()!=renderer) throw std::runtime_error("GPU renderer changed during presentation");
-                            renderer->present(raster);
+                            renderer->present(raster,true,menu.screen_size_percent());
                         }
                         presented=true;
                     }
@@ -14306,6 +14560,44 @@ bool render_practice_frame(std::chrono::steady_clock::time_point now,
 }
 
 #ifdef _WIN32
+// Original video apply behavior is executed only by the platform window, never by tests.
+struct NativeVideoWindow {
+    HWND window=nullptr;
+    bool exclusive=false;
+    std::wstring device;
+    ~NativeVideoWindow(){if(exclusive)ChangeDisplaySettingsExW(device.c_str(),nullptr,nullptr,0,nullptr);}
+    void apply(const skullgirls::OriginalVideoSettings& settings){
+        if(exclusive){ChangeDisplaySettingsExW(device.c_str(),nullptr,nullptr,0,nullptr);exclusive=false;}
+        MONITORINFOEXW monitor{};monitor.cbSize=sizeof(monitor);
+        if(!GetMonitorInfoW(MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST),&monitor))throw std::runtime_error("Cannot read the window's display");
+        device=monitor.szDevice;
+        if(settings.mode==1){
+            DEVMODEW mode{};mode.dmSize=sizeof(mode);mode.dmPelsWidth=settings.fullscreen_width;mode.dmPelsHeight=settings.fullscreen_height;
+            mode.dmBitsPerPel=32;mode.dmFields=DM_PELSWIDTH|DM_PELSHEIGHT|DM_BITSPERPEL;
+            if(ChangeDisplaySettingsExW(device.c_str(),&mode,nullptr,CDS_FULLSCREEN,nullptr)!=DISP_CHANGE_SUCCESSFUL)throw std::runtime_error("The display does not support that fullscreen resolution.");
+            exclusive=true;
+        }
+        const LONG style=settings.mode?WS_POPUP|WS_VISIBLE:WS_OVERLAPPEDWINDOW|WS_VISIBLE;
+        SetWindowLongPtrW(window,GWL_STYLE,style);
+        RECT bounds{0,0,LONG(settings.window_width),LONG(settings.window_height)};
+        if(settings.mode){bounds=monitor.rcMonitor;if(settings.mode==1){bounds.right=bounds.left+settings.fullscreen_width;bounds.bottom=bounds.top+settings.fullscreen_height;}}
+        else {AdjustWindowRect(&bounds,style,FALSE);const int w=bounds.right-bounds.left,h=bounds.bottom-bounds.top;bounds.left=monitor.rcWork.left+(monitor.rcWork.right-monitor.rcWork.left-w)/2;bounds.top=monitor.rcWork.top+(monitor.rcWork.bottom-monitor.rcWork.top-h)/2;bounds.right=bounds.left+w;bounds.bottom=bounds.top+h;}
+        if(!SetWindowPos(window,nullptr,bounds.left,bounds.top,bounds.right-bounds.left,bounds.bottom-bounds.top,SWP_NOZORDER|SWP_FRAMECHANGED|SWP_NOACTIVATE))throw std::runtime_error("The window could not apply those video settings.");
+    }
+};
+void configure_native_video(Menu& menu,HWND window){
+    std::vector<std::array<unsigned,2>> modes;
+    DEVMODEW mode{};mode.dmSize=sizeof(mode);
+    for(DWORD i=0;EnumDisplaySettingsW(nullptr,i,&mode);++i)if(mode.dmBitsPerPel==32)modes.push_back({mode.dmPelsWidth,mode.dmPelsHeight});
+    DEVMODEW desktop{};desktop.dmSize=sizeof(desktop);EnumDisplaySettingsW(nullptr,ENUM_CURRENT_SETTINGS,&desktop);
+    menu.configure_video_resolutions(std::move(modes),desktop.dmPelsWidth?desktop.dmPelsWidth:16384);
+    auto state=std::make_shared<NativeVideoWindow>();state->window=window;
+    menu.apply_video_backend=[state](const auto& settings){state->apply(settings);};
+    if(menu.audio_preferences.original_settings.count("OPT_INT_VIDEO_SCREEN_MODE")){
+        try{state->apply(menu.applied_video_settings());}catch(const std::exception& error){menu.video_error=error.what();state->apply({});}
+    }
+}
+
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     struct GraphicsRuntime {
         ULONG_PTR token = 0;
@@ -14349,6 +14641,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, size.right - size.left,
         size.bottom - size.top, nullptr, nullptr, instance, nullptr);
     if (!window) return 1;
+    configure_native_video(menu,window);
     constexpr DWORD high_resolution_timer = 0x00000002;
     auto timer = CreateWaitableTimerExW(nullptr, nullptr, high_resolution_timer, TIMER_ALL_ACCESS);
     if (!timer) timer = CreateWaitableTimerW(nullptr, FALSE, nullptr);

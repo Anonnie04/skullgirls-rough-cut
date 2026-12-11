@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-version=${1:-0.1.0-preview.4}
+version=${1:-0.1.0-preview.5}
 build=${2:-$root/build-release-linux}
 output=${3:-$root/build-release-linux-packages}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo 'Invalid release version' >&2; exit 1; }

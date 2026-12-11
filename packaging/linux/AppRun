@@ -32,7 +32,7 @@ Open this AppImage to play using your original installed Skullgirls game data.
   --version                 Display the preview version
   --help                    Display this help
 
-Steam's normal and Flatpak installation folders are detected on first launch.
+Steam's normal, Snap, and Flatpak installation folders are detected on first launch.
 Custom Steam libraries can be selected with Zenity/KDialog or --game-data.
 The original game must remain installed. No original assets are included.
 HELP
@@ -95,6 +95,7 @@ elif [[ -f $selection ]]; then
     game=$(resolve_data "$game") || fail 'The saved game folder is missing or incomplete. Run this AppImage with --setup to choose it again.'
 else
     for root in "$HOME/.local/share/Steam" "$HOME/.steam/steam" "$HOME/.steam/root" \
+                "$HOME/snap/steam/common/.local/share/Steam" \
                 "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam"; do
         game=$(resolve_data "$root/steamapps/common/Skullgirls") || game=''
         [[ -z $game ]] || break
@@ -120,6 +121,7 @@ if ((setup)); then
     exit 0
 fi
 [[ -x $binary ]] || fail 'The AppImage is incomplete: the game executable is missing.'
-# Keep host folder-picker programs outside our bundled library environment.
-export LD_LIBRARY_PATH="$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Let Mesa, GLVND and desktop plugins use the distribution libraries they were
+# built against. The AppImage still supplies libraries missing on the host.
+export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/lib64:$appdir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$binary" "$game" --preferences-file "$config/rough-cut-audio.ini" "${forward[@]}"

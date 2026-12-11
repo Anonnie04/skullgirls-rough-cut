@@ -193,10 +193,10 @@ public:
     Read core_read;
     std::string localization;
 
-    void load(Read core,Read ui, const SpriteBytes& gbs,const std::string& character="filia") {
+    void load(Read core,Read ui, const SpriteBytes& gbs,const std::string& character="filia",const std::string& language="en") {
         const auto& selected=story_character(character);character_id=selected.id;character_name=selected.name;
         core_read=std::move(core);scene=read_story_scene(gbs);
-        localization=story_text(core_read("core/localization/en_loc.json"));
+        localization=story_text(core_read("core/localization/"+language+"_loc.json"));
         route.clear();
         for(const auto& c:read_story_commands(story_text(core_read("core/arcade/story/"+std::string(selected.route)+".stm")),false)) {
             if(c.type=="ArcadeNode"&&c.value!="Complete")route.push_back({});

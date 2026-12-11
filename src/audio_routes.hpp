@@ -13,11 +13,25 @@ namespace skullgirls {
 inline unsigned sound_hash(const std::string& name){unsigned h=5381;for(unsigned char c:name)h=h*33u^unsigned(std::toupper(c));return h;}
 struct AudioPreferences {
     float effects=.8f,music=.65f,voices=.85f;
+    std::map<std::string,std::string> original_settings;
     bool story_japanese=false;
     unsigned announcer=0;
     std::map<std::string,bool> character_japanese;
     std::map<std::string,unsigned> character_alternate;
 };
+inline float audio_master_gain(const AudioPreferences& p) {
+    const auto saved=p.original_settings.find("OPT_INT_MASTER_VOL");if(saved==p.original_settings.end())return 1;
+    try{std::size_t end=0;const auto n=std::stof(saved->second,&end);if(end==saved->second.size()&&std::isfinite(n))return std::clamp(n/100,0.f,1.f);}catch(const std::exception&){}
+    return 1;
+}
+inline bool audio_focus_muted(const AudioPreferences& p,bool focused) {
+    const auto setting=p.original_settings.find("OPT_STR_FOCUS_MUTE");
+    return !focused&&setting!=p.original_settings.end()&&setting->second=="Yes";
+}
+inline bool use_opponent_voices(const AudioPreferences& p,unsigned side,unsigned opponent) {
+    const auto setting=p.original_settings.find("OPT_STR_ONLINE_OPPONENT_VOICE_CHOICE");
+    return side==opponent&&(setting==p.original_settings.end()||setting->second=="Yes");
+}
 struct AudioBankRoute {std::string path;bool japanese=false;};
 inline std::unique_ptr<SpriteArchive> open_optional_audio_archive(const std::filesystem::path& path) {
     std::error_code error;
@@ -70,7 +84,9 @@ inline AudioPreferences read_audio_preferences(const std::filesystem::path& file
         if (!(row >> key >> value)) continue;
         try {
             std::size_t end = 0;
-            if (key == "effects" || key == "music" || key == "voices") {
+            if(key.rfind("setting.",0)==0) {
+                p.original_settings[key.substr(8)]=value;
+            } else if (key == "effects" || key == "music" || key == "voices") {
                 const auto n = std::stof(value, &end);
                 if (end == value.size() && std::isfinite(n)) {
                     auto& gain = key == "effects" ? p.effects : key == "music" ? p.music : p.voices;
@@ -111,6 +127,7 @@ inline void write_audio_preferences(const std::filesystem::path& file,const Audi
     out<<"effects "<<p.effects<<"\nmusic "<<p.music<<"\nvoices "<<p.voices<<"\nstory_japanese "<<p.story_japanese<<"\nannouncer "<<p.announcer<<'\n';
     for(const auto& [name,jp]:p.character_japanese)out<<"character."<<name<<' '<<jp<<'\n';
     for(const auto& [name,alt]:p.character_alternate)out<<"alternate."<<name<<' '<<alt<<'\n';
+    for(const auto& [key,value]:p.original_settings)out<<"setting."<<key<<' '<<value<<'\n';
     out.close();
     std::filesystem::rename(pending.file, file);
 }

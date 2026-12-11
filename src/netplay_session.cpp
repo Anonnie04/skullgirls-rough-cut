@@ -1,4 +1,5 @@
 #include "netplay_session.hpp"
+#include <deque>
 #include "sync.h"
 #include "timesync.h"
 #include <algorithm>
@@ -33,11 +34,13 @@ struct NetplaySession::Impl {
     unsigned rollbacks=0,resimulated=0;
     std::map<int,NetInput> pending;
     NetInput::Bytes last_local{};
-    explicit Impl(unsigned side,Callbacks callbacks,std::shared_ptr<NetplayTransport> t,int delay,int remote_delay):
+    std::deque<NetInput> local_samples;
+    explicit Impl(unsigned side,Callbacks callbacks,std::shared_ptr<NetplayTransport> t,int delay,int remote_delay,int sample_delay):
         cb(std::move(callbacks)),transport(std::move(t)),local(side),next_remote(remote_delay) {
         if(side>1 || !transport || !cb.save || !cb.load || !cb.advance || !cb.checksum ||
-           delay<0 || remote_delay<0 || delay>=prediction_limit || remote_delay>=prediction_limit)
+           delay<0 || remote_delay<0 || delay>=prediction_limit || remote_delay>=prediction_limit || sample_delay<0 || sample_delay>10)
             throw std::invalid_argument("Invalid GGPO session configuration");
+        local_samples.resize(sample_delay);
         for(auto& c:connections)c.last_frame=-1;
         Scope scope(this);sync=std::make_unique<Sync>(connections);
         Sync::Config config{};config.num_prediction_frames=prediction_limit;config.num_players=2;config.input_size=21;
@@ -88,8 +91,8 @@ struct NetplaySession::Impl {
         confirmed=std::min(sync->GetFrameCount()-1,next_remote-1);sync->SetLastConfirmedFrame(confirmed);
     }
 };
-NetplaySession::NetplaySession(unsigned side,Callbacks cb,std::shared_ptr<NetplayTransport> transport,int delay,int remote_delay):
-    impl(std::make_unique<Impl>(side,std::move(cb),std::move(transport),delay,remote_delay)){}
+NetplaySession::NetplaySession(unsigned side,Callbacks cb,std::shared_ptr<NetplayTransport> transport,int delay,int remote_delay,int sample_delay):
+    impl(std::make_unique<Impl>(side,std::move(cb),std::move(transport),delay,remote_delay,sample_delay)){}
 NetplaySession::~NetplaySession()=default;
 void NetplaySession::notify(Event event,int value) {
     if(event==Event::running){if(impl->closed)throw std::runtime_error("Cannot restart a closed GGPO session");impl->running=true;}
@@ -102,10 +105,12 @@ void NetplaySession::idle(){impl->idle();}
 NetplaySession::Result NetplaySession::step(const NetInput& input) {
     Impl::Scope scope(impl.get());if(impl->closed)return Result::disconnected;
     impl->idle();if(!impl->running || impl->interrupted)return Result::not_synchronized;
-    auto bytes=input.encode();GameInput local;local.init(impl->sync->GetFrameCount(),reinterpret_cast<char*>(bytes.data()),21);
+    const auto sample=impl->local_samples.empty()?input:impl->local_samples.front();
+    auto bytes=sample.encode();GameInput local;local.init(impl->sync->GetFrameCount(),reinterpret_cast<char*>(bytes.data()),21);
     if(!impl->sync->AddLocalInput(impl->local,local))return Result::prediction_threshold;
+    if(!impl->local_samples.empty()){impl->local_samples.pop_front();impl->local_samples.push_back(input);}
     impl->last_local=bytes;
-    if(local.frame>=0)impl->transport->send_input({local.frame,input});
+    if(local.frame>=0)impl->transport->send_input({local.frame,sample});
     impl->advance(false);return Result::advanced;
 }
 NetplaySession::Stats NetplaySession::stats() const {return {impl->sync->GetFrameCount(),impl->confirmed,impl->rollbacks,impl->resimulated};}

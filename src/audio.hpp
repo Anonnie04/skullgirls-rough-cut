@@ -6,6 +6,7 @@
 #include <string>
 
 namespace skullgirls {
+struct StoryVoiceStatus {bool available=false,playing=false;double seconds=0,duration=0;};
 struct AudioEventResult {
     std::array<std::uint32_t, 5> forwarded{};
     std::optional<float> script_value;
@@ -28,6 +29,14 @@ public:
     virtual void stop_combat() = 0;
     virtual void tick() = 0;
     virtual void configure(const AudioPreferences&) {}
+    virtual void focus(bool) {}
+    virtual void opponent_voices(const AudioPreferences&,unsigned) {}
+    virtual void clear_opponent_voices() {}
+    virtual AudioEventResult event_for_side(unsigned,const std::string& bank,std::uint32_t id,const FoitScriptState& state,float pan,unsigned actor,const AudioEventNames& names={}) {
+        return event(bank,id,state,pan,actor,names);
+    }
+    virtual StoryVoiceStatus story_voice_status() {return {};}
+
     virtual void reset_banks() {}
     virtual void announce(const std::string&) {}
     virtual void story_voice(const std::string&) {}
@@ -39,5 +48,6 @@ public:
 };
 std::shared_ptr<AudioOutput> create_game_audio(const std::filesystem::path& data);
 std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data);
+void run_audio_settings_test(const std::filesystem::path& data);
 void run_audio_smoke_test(const std::filesystem::path& data);
 }
