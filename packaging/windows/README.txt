@@ -18,5 +18,6 @@ that also runs on 64-bit Windows. The Visual C++ runtime is included app-local.
 This preview is unsigned and Windows may display an unknown-publisher prompt.
 
 This is an unofficial work in progress. Character/gameplay parity and online
-multiplayer are incomplete. See the project for limitations and source code:
+multiplayer coverage remain incomplete. See the included COMPLETION_CHECKLIST.md
+for delivered features, remaining work and evidence. Source code:
 https://github.com/Anonnie04/skullgirls-rough-cut

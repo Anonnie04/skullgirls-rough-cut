@@ -1,9 +1,7 @@
 name: Rough Cut release
 on:
   push:
-    branches: [main]
     tags: ['v[0-9]*']
-    paths-ignore: ['**/*.md']
 permissions:
   contents: read
 jobs:
@@ -64,7 +62,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=${GITHUB_REF_NAME#v}
+          cp "docs/releases/$version.md" release-notes.md
+          printf '\n\nSource revision: `%s`. [Native builds and package validation](%s/%s/actions/runs/%s).\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.md
           gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --draft \
             --title "Skullgirls Rough Cut $version" --prerelease \
-            --notes-file "docs/releases/$version.md"
+            --notes-file release-notes.md
           gh release edit "$GITHUB_REF_NAME" --draft=false

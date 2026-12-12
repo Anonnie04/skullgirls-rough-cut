@@ -37,6 +37,10 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [ ] **Platform parity — partial:** validate controllers, rendering, audio, performance and deterministic gameplay on both operating systems with real assets.
 - [ ] **Release acceptance — partial:** complete the full regression and original-game comparison matrix; disclose and resolve remaining release blockers.
 
+**Current local gameplay audit: 60/63 passed.** Beowulf combat, Umbrella combat
+and Beowulf intro recovery still fail. These are open completion items, not a
+clean full-suite result. [Exact failures and validation](docs/releases/0.1.0-preview.6.md#validation-and-limits).
+
 [Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.6.md)
 
 Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.

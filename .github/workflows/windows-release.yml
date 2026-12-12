@@ -38,6 +38,39 @@ jobs:
         run: ctest --test-dir build-release -C Release --output-on-failure
       - name: Package installer
         run: ./scripts/package-windows.ps1 -Version $env:RELEASE_VERSION
+      - name: Verify install, bundled checklist and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $testRoot = Join-Path $env:RUNNER_TEMP 'Rough Cut package check'
+          $original = Join-Path $testRoot 'Original Game'
+          $destination = Join-Path $testRoot 'Installed Rough Cut'
+          $archives = @('core.gfs','ui.gfs','ui-win.gfs','sprites.gfs','characters-foits.gfs','characters-art.gfs','stages.gfs','stages-textures.gfs','stages-textures2d.gfs')
+          foreach ($depot in @('data01','data02')) {
+            $folder = Join-Path $original $depot
+            New-Item -ItemType Directory -Path $folder -Force | Out-Null
+            foreach ($archive in $archives) { [IO.File]::WriteAllBytes((Join-Path $folder $archive), [byte[]]@(1,2,3)) }
+          }
+          $setup = Join-Path $PWD "build-release-packages/Skullgirls-Rough-Cut-$env:RELEASE_VERSION-windows-x86-setup.exe"
+          $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=`"$destination`"","/DATA01=`"$original/data01`"","/DATA02=`"$original/data02`"")
+          $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Setup failed: $($process.ExitCode)" }
+          $installed = Join-Path $destination 'skullgirls-main-menu.exe'
+          if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath 'build-release/Release/skullgirls-main-menu.exe').Hash) { throw 'Installed executable differs from build' }
+          if ((Get-FileHash -LiteralPath (Join-Path $destination 'COMPLETION_CHECKLIST.md')).Hash -ne (Get-FileHash -LiteralPath 'COMPLETION_CHECKLIST.md').Hash) { throw 'Packaged checklist differs from source' }
+          if (-not (Test-Path -LiteralPath (Join-Path $destination 'licenses/Lua.txt'))) { throw 'Lua notice missing' }
+          $configuration = Get-Content -LiteralPath (Join-Path $destination 'game-data.ini') -Raw
+          if (-not $configuration.Contains('Data01=') -or -not $configuration.Contains('Data02=')) { throw 'Game-data configuration missing' }
+          if (Get-ChildItem -LiteralPath $destination -Filter '*.gfs' -Recurse) { throw 'Installer copied original archives' }
+          $uninstaller = Join-Path $destination 'unins000.exe'
+          $process = Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath $installed)) { throw 'Uninstall failed' }
+          foreach ($depot in @('data01','data02')) {
+            foreach ($archive in $archives) {
+              $bytes = [IO.File]::ReadAllBytes((Join-Path (Join-Path $original $depot) $archive))
+              if (($bytes -join ',') -ne '1,2,3') { throw 'Original archive changed during install/uninstall' }
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: windows-installer-${{ env.RELEASE_VERSION }}

@@ -70,10 +70,10 @@ absence of a named TODO is not evidence that a character is finished.
 | Double | Partial | [Adapter](src/double.hpp), [Nightmare Legion host path](src/main_menu.cpp). Opponent-linked morph sequence and complete team parity. |
 | Big Band | Partial | [Adapter](src/bigband.hpp), [combat checks](tests/bigband_moves_test.cpp). Parry interception and five-bar trumpet/song paths still require completion/verification. |
 | Eliza | Partial | [Adapter](src/eliza.hpp). Blood-pool collection and Vampire owner-health/healing callbacks remain. |
-| Beowulf | Partial | [Bounded native probes](docs/beowulf-function-parity.md), [reference route](docs/beowulf-reference.md). Pin/referee, complete EX/regrab, Hype HUD/announcer and exact reference route remain. A broader prior release recorded an asset-backed failure; see validation below. |
+| Beowulf | Partial | [Bounded native probes](docs/beowulf-function-parity.md), [reference route](docs/beowulf-reference.md). Pin/referee, complete EX/regrab, Hype HUD/announcer and exact reference route remain. Current combat and intro-recovery checks fail; see validation below. |
 | Robo-Fortune | Partial | [Adapter](src/robofortune.hpp), [combat checks](tests/robofortune_moves_test.cpp). Complete headrone, beam, resource and team interaction parity remains. |
 | Annie | Partial | [Adapter](src/annie.hpp), [combat checks](tests/annie_moves_test.cpp). Team/DHC callbacks and dedicated Star Power HUD verification remain. |
-| Umbrella | Partial | [Adapter](src/umbrella.hpp). Bubble pop/capture/Jump, s.HK catch eligibility, reflection and Hunger HUD remain. |
+| Umbrella | Partial | [Adapter](src/umbrella.hpp). Bubble pop/capture/Jump, s.HK catch eligibility, reflection and Hunger HUD remain. Current combat damage check fails; see validation below. |
 | Marie | Partial | [Playable adapter](src/marie.hpp). Mortuary Charge/Dust Bunny callbacks, armor, summon interruption and team/DHC validation remain. This is not BossMarie. |
 | Black Dahlia | Partial | [Adapter](src/blackdahlia.hpp), [combat checks](tests/blackdahlia_moves_test.cpp). Counter/empower and secondary projectile interactions, ammunition HUD and team/DHC parity remain. |
 
@@ -122,10 +122,22 @@ same tag, runs all available asset-independent checks on their respective native
 runners, verifies both artifact checksums, then publishes both installers and
 this checklist together. The checklist is also included inside both packages.
 
-The last published Preview 4 notes recorded `Combat damages Parasoul: 124
-facing=1` in the broad Beowulf asset-backed suite. It must not be represented as
-resolved without a current passing run. Complete local audit results for Preview
-6 are recorded in [the release notes](docs/releases/0.1.0-preview.6.md).
+The complete rebuilt Windows x64 local suite ran **63 checks: 60 passed and 3
+failed**, in 177.28 seconds. The current open failures are:
+
+| Check | Observed failure |
+| --- | --- |
+| `beowulf-moves` | `Combat damages Parasoul: 124 facing=1` |
+| `umbrella-moves` | `Umbrella combat damage move=171 facing=1` |
+| `intro-moves` | `Returns to playable idle: beowulf` |
+
+The Beowulf combat failure reproduces the one disclosed in Preview 4. The
+Umbrella and intro failures are current findings; this audit does not establish
+when they were introduced. These failures remain release limitations. This is
+not a clean full-suite result or full character parity. The local run used
+source `239819281c94bcadd39ba6088f5aa8ab53d03879` with packaging/docs-only
+changes pending. See [the release notes](docs/releases/0.1.0-preview.6.md) for
+the commands and platform distinction.
 
 ## Updating this checklist
 

@@ -27,5 +27,6 @@ Built for x86_64 Linux with glibc 2.35 or newer (Ubuntu 22.04 baseline).
 SDL2, Cairo and FAudio dependencies are bundled; graphics drivers stay on the host.
 Keyboard: arrows move, A/S/D punch, Z/X/C kick, Enter confirms, Escape goes back.
 This is an unofficial work in progress; gameplay parity and online multiplayer
-remain incomplete. Source and limitations:
+coverage remain incomplete. The included COMPLETION_CHECKLIST.md records
+delivered features and remaining work. Source and limitations:
 https://github.com/Anonnie04/skullgirls-rough-cut

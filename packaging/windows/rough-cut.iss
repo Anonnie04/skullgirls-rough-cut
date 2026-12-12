@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.0-preview.4"
+  #define AppVersion "0.1.0-preview.6"
 #endif
 #ifndef PayloadDir
   #error PayloadDir is required

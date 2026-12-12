@@ -59,6 +59,8 @@ jobs:
           "$image" --appimage-extract >/dev/null
           ./squashfs-root/AppRun --help
           ./squashfs-root/AppRun --version
+          cmp ../COMPLETION_CHECKLIST.md ./squashfs-root/usr/share/skullgirls-rough-cut/COMPLETION_CHECKLIST.md
+          test -s ./squashfs-root/usr/share/skullgirls-rough-cut/licenses/Lua.txt
           mkdir -p 'Original Game/data01'
           for file in core.gfs ui.gfs ui-win.gfs sprites.gfs characters-foits.gfs characters-art.gfs stages.gfs stages-textures.gfs stages-textures2d.gfs; do
             touch "Original Game/data01/$file"
