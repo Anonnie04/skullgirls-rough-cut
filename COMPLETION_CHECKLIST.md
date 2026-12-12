@@ -1,6 +1,6 @@
 # Rough Cut completion checklist
 
-Audit baseline: **12 December 2026 · 0.1.0-preview.6**. The repository's
+Audit baseline: **12 December 2026 · 0.1.0-preview.7**. The repository's
 [first-page checklist](README.md#completion-checklist) summarizes this document.
 This is a feature/evidence audit, not a percentage derived from recovered
 function counts. Historical notes under `docs/` retain their original dates;
@@ -70,12 +70,12 @@ absence of a named TODO is not evidence that a character is finished.
 | Double | Partial | [Adapter](src/double.hpp), [Nightmare Legion host path](src/main_menu.cpp). Opponent-linked morph sequence and complete team parity. |
 | Big Band | Partial | [Adapter](src/bigband.hpp), [combat checks](tests/bigband_moves_test.cpp). Parry interception and five-bar trumpet/song paths still require completion/verification. |
 | Eliza | Partial | [Adapter](src/eliza.hpp). Blood-pool collection and Vampire owner-health/healing callbacks remain. |
-| Beowulf | Partial | [Bounded native probes](docs/beowulf-function-parity.md), [reference route](docs/beowulf-reference.md). Pin/referee, complete EX/regrab, Hype HUD/announcer and exact reference route remain. Current combat and intro-recovery checks fail; see validation below. |
+| Beowulf | Partial | [Bounded native probes](docs/beowulf-function-parity.md), [reference route](docs/beowulf-reference.md). Pin/referee, complete EX/regrab, Hype HUD/announcer and exact reference route remain. Combat remains an open failure. Intro recovery is fixed; see [presentation validation](docs/presentation.md). |
 | Robo-Fortune | Partial | [Adapter](src/robofortune.hpp), [combat checks](tests/robofortune_moves_test.cpp). Complete headrone, beam, resource and team interaction parity remains. |
 | Annie | Partial | [Adapter](src/annie.hpp), [combat checks](tests/annie_moves_test.cpp). Team/DHC callbacks and dedicated Star Power HUD verification remain. |
-| Umbrella | Partial | [Adapter](src/umbrella.hpp). Bubble pop/capture/Jump, s.HK catch eligibility, reflection and Hunger HUD remain. Current combat damage check fails; see validation below. |
+| Umbrella | Partial | [Adapter](src/umbrella.hpp). Bubble pop/capture/Jump, s.HK catch eligibility, reflection and full Hunger HUD parity remain; the active meter now renders its original artwork and state. Current combat damage check fails; see validation below. |
 | Marie | Partial | [Playable adapter](src/marie.hpp). Mortuary Charge/Dust Bunny callbacks, armor, summon interruption and team/DHC validation remain. This is not BossMarie. |
-| Black Dahlia | Partial | [Adapter](src/blackdahlia.hpp), [combat checks](tests/blackdahlia_moves_test.cpp). Counter/empower and secondary projectile interactions, ammunition HUD and team/DHC parity remain. |
+| Black Dahlia | Partial | [Adapter](src/blackdahlia.hpp), [combat checks](tests/blackdahlia_moves_test.cpp). Counter/empower and secondary projectile interactions, reserve ammunition indicators, full active-ammunition presentation parity and team/DHC parity remain. |
 
 ## Modes and user-facing systems
 
@@ -90,7 +90,7 @@ absence of a named TODO is not evidence that a character is finished.
 | M07 | Partial | Title/main menu, selections, settings and some help/command flows exist; unavailable actions are reported. | Finish intended help/extras/gallery/replay navigation and inventory any remaining menu actions. |
 | M08 | Partial | Settings persist in a separate Rough Cut configuration. | Deliberately define/implement local progression, unlocks and records; validate migration/failure handling. Original saves/unlocks are not currently claimed compatible. |
 | M09 | Partial | [Original settings](docs/original-settings.md), voices, video options and localization consumers exist. | Exercise every supported consumer, platform mode switch and translated layout against original behavior. |
-| M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |
+| M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. [Active Hunger/ammunition displays and normal/Perfect round-end artwork](docs/presentation.md) are implemented. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |
 
 ## Steam-free online play
 
@@ -110,7 +110,16 @@ absence of a named TODO is not evidence that a character is finished.
 | P03 | Partial | Focused synthetic/native/reference and asset-backed suites exist. | Complete the comparison matrix; record exact revision, executable/data identity, commands, expected/actual results and known failures for each release. |
 | P04 | Partial | Asset-independent CI and local asset-backed testing have different coverage. | Do not claim asset-backed, cross-platform or hardware parity from asset-free CI. Complete those independent gates before a full-parity release. |
 
-## Validation for this preview
+## Preview 7 presentation validation
+
+The focused presentation target rebuilds the application, resource/HUD, intro,
+match-start/result, Versus and rollback regressions. See [presentation evidence
+and remaining acceptance requirements](docs/presentation.md) and [Preview 7
+release notes](docs/releases/0.1.0-preview.7.md). Beowulf intro recovery now
+passes; the two combat failures below remain open. No new whole-suite pass
+count is inferred from that focused rerun.
+
+## Previous full audit (Preview 6)
 
 Before release preparation, the current Windows rebuild passed all five focused
 checks: original AI API, all 18 original AI scripts (1,800 frames each), live CPU
@@ -123,7 +132,7 @@ runners, verifies both artifact checksums, then publishes both installers and
 this checklist together. The checklist is also included inside both packages.
 
 The complete rebuilt Windows x64 local suite ran **63 checks: 60 passed and 3
-failed**, in 177.28 seconds. The current open failures are:
+failed**, in 177.28 seconds. The failures recorded at that baseline were:
 
 | Check | Observed failure |
 | --- | --- |
@@ -133,7 +142,7 @@ failed**, in 177.28 seconds. The current open failures are:
 
 The Beowulf combat failure reproduces the one disclosed in Preview 4. The
 Umbrella and intro failures are current findings; this audit does not establish
-when they were introduced. These failures remain release limitations. This is
+when they were introduced. The two combat failures remain release limitations; Preview 7 fixes intro recovery. This is
 not a clean full-suite result or full character parity. The local run used
 source `239819281c94bcadd39ba6088f5aa8ab53d03879` with packaging/docs-only
 changes pending. See [the release notes](docs/releases/0.1.0-preview.6.md) for

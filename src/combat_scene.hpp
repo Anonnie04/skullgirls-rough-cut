@@ -175,11 +175,10 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
             for (auto at=table+12;at<table_end;) {
                 const auto animation_end = end_record(at,96,table_end);
                 const auto title = name(at+8,64);
-                if (view_name!="HUD" || title.find("Super_Anim_") != std::string::npos || title.find("Combo_") != std::string::npos ||
-                    title.find("SuperBar") != std::string::npos || title.find("SuperMeter") != std::string::npos || title.find("Tournament_Mode_")==0) {
+                {
                     CombatScene::Animation animation;
                     animation.frames = word(at+72);
-                    animation.native_timing=view_name!="HUD";
+                    animation.native_timing=view_name!="HUD" || title.find("Hungern")!=std::string::npos || title.find("Dahlia")!=std::string::npos;
                     auto track = at+96;
                     for (unsigned j=0;j<word(at+84);++j) {
                         const auto track_end = end_record(track,16,animation_end);
@@ -280,6 +279,18 @@ struct CombatPresentation {
         }
     };
     std::array<Meter,2> meters{};
+    struct Hunger {
+        unsigned level=0, previous=0, frame=0, glow=0;
+        bool full=false;
+        void advance(unsigned next,bool filled) {
+            if(next!=level){previous=level;level=next;frame=0;}
+            else frame=std::min(frame+1,1000u);
+            glow=filled&&full?glow+1:0;
+            full=filled;
+            if(!next){previous=0;frame=glow=0;full=false;}
+        }
+    };
+    std::array<Hunger,2> hunger{};
     unsigned tick = 0;
 };
 

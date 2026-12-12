@@ -32,7 +32,7 @@ void ready(Menu& menu, std::string_view name) {
     for (unsigned side = 0; side < 2; ++side) {
         const auto& fighter = menu.practice_players[side];
         if (const auto* actor = fighter.scripted()) {
-            check((name=="fukua" && actor->move==22) || actor->move == (name == "msfortune" || name == "painwheel" || name == "squigly" || name == "fukua" || name == "double" || name == "bigband" || name == "eliza" || name == "beowulf" || name == "annie" || name == "umbrella" || name == "marie" || name == "blackdahlia" ? 21u : 20u), "Returns to playable idle: " + std::string(name));
+            check((name=="fukua" && actor->move==22) || actor->move == (name == "msfortune" || name == "painwheel" || name == "squigly" || name == "fukua" || name == "double" || name == "bigband" || name == "eliza" || name == "beowulf" || name == "annie" || name == "umbrella" || name == "marie" || name == "blackdahlia" ? 21u : 20u), "Returns to playable idle: " + std::string(name) + " side=" + std::to_string(side) + " move=" + std::to_string(actor->move));
             check(actor->visual.freeze == 0, "Intro leaves no freeze");
         }
         if (fighter.msfortune) {

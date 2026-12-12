@@ -163,6 +163,60 @@ void timing_and_assists(Menu& m) {
     }
     check(acted&&m.practice_players[0].exact_meter()>0,"Assist scripts award meter to the active team's bank");
 }
+void character_resources(Menu& m) {
+    using namespace skullgirls;
+    check(dahlia_hud_ammo(6654321)==std::array<unsigned,6>{1,2,3,4,5,6},"Dahlia queue reads next shot first, including all six native ammunition types");
+    check(dahlia_hud_ammo(2654321)==std::array<unsigned,6>{1,2,0,0,0,0},"Dahlia count hides stale queue digits");
+    check(dahlia_hud_ammo(654321)==std::array<unsigned,6>{},"No million digit means an empty magazine");
+    const auto full=hunger_hud(1,1000,0),empty=hunger_hud(2,1000,0),step=hunger_hud(3,444,3);
+    check(full.full&&full.solid==1000&&!empty.full&&empty.solid==1,"Full Hunger special-case depends on native level");
+    check(step.solid==556&&step.transparent==556&&step.teeth==3,"Hunger solid/111-step transparent cover seeks and teeth");
+    check(hunger_hud(4,110,0).transparent==1000&&hunger_hud(4,111,0).transparent==889,"Transparent cover crosses native 111-point boundary");
+    CombatPresentation::Hunger clock;clock.advance(1,false);clock.advance(2,false);
+    check(clock.previous==1&&clock.level==2&&clock.frame==0,"Hunger level transition starts on its first authored key");
+    for(unsigned tick=0;tick<14;++tick)clock.advance(2,false);
+    check(clock.frame==14,"Hunger transition clock advances on simulation ticks");
+    clock.advance(0,false);check(clock.previous==0&&clock.frame==0,"Tagging away clears a Hunger transition");
+    const auto find=[](const CombatScene::Node& root,const std::string& name)->const CombatScene::Node* {
+        const auto search=[&](auto&& self,const CombatScene::Node& node)->const CombatScene::Node* {
+            if(node.name==name)return &node;
+            for(const auto& child:node.children)if(const auto* result=self(self,child))return result;
+            return nullptr;
+        };return search(search,root);
+    };
+    for(unsigned side=0;side<2;++side) {
+        m.practice_players={};auto& fighter=m.practice_players[side];fighter.blackdahlia.emplace();
+        fighter.blackdahlia->state.variables[0x63]=6654321;
+        const auto prefix="P"+std::to_string(side+1);
+        const auto node=m.character_resource_art(side);
+        check(node.has_value()&&node->transform.x>=0&&node->transform.x<1280,"Dahlia's original Bar_On places both sides on screen");
+        check(find(*node,prefix+"_Dahlia_Ammo_06")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Standard_Big01.png"),"Next shot gets the original large icon");
+        check(find(*node,prefix+"_Dahlia_Ammo_01")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Lightning_Small01.png"),"Last shot gets its small icon on both sides");
+        const auto saved=m.capture_practice_state();fighter.blackdahlia->state.variables[0x63]=0;
+        check(find(*m.character_resource_art(side),prefix+"_Dahlia_Ammo_06")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Empty_Big01.png"),"Spent rounds update the rendered queue immediately");
+        m.load_practice_state(saved);
+        check(find(*m.character_resource_art(side),prefix+"_Dahlia_Ammo_06")->texture==find(*node,prefix+"_Dahlia_Ammo_06")->texture,"Snapshot restores resource art without a separate UI cache");
+        fighter.blackdahlia.reset();fighter.umbrella.emplace();
+        const auto hungern=std::to_string(side+1)+"P_Hungern_";
+        for(unsigned level=1;level<=4;++level) {
+            fighter.umbrella->state.variables[0x68]=float(level);fighter.umbrella->state.variables[0x6a]=444;
+            const auto art=m.character_resource_art(side);
+            check(art&&art->transform.x>=0&&art->transform.x<1280,"Hungern Bar_On places both original hierarchies on screen");
+            for(unsigned bar=1;bar<=4;++bar)
+                check((find(*art,hungern+"Energy_Bar_LVL0"+std::to_string(bar))->transform.opacity>0)==(bar==level||(side==0&&level==4&&bar==2)),"Hunger level preserves the authored P1/P2 layer combinations");
+            const auto* mask=find(*art,hungern+"Energy_Cover_Solid");
+            check(mask&&mask->texture==0xe901ffffu&&mask->transform.width>0&&mask->transform.width<120,"Hunger uses the authored white-texture cover and gauge timeline");
+        }
+        fighter.umbrella->state.variables[0x64]=1;
+        const auto teeth=m.character_resource_art(side);
+        check(find(*teeth,hungern+"Energy_Bar_LVL02")->texture==m.combat_scene.texture_names.at("Textures/HUD/Hungern/Energy_LVL02"+std::string(side?"_Right":"")+"_3.png"),"First Ravenous upgrade selects original three-tooth energy art");
+        Gdiplus::Bitmap image(1280,180,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color::Transparent);m.paint_character_resources(dc);}
+        unsigned pixels=0;for(int y=65;y<160;++y)for(int x=side?1000:0;x<(side?1280:280);++x){Gdiplus::Color color;image.GetPixel(x,y,&color);pixels+=color.GetA()!=0;}
+        check(pixels>500,"Character resource art renders visible native pixels on both sides");
+        fighter.umbrella.reset();check(!m.character_resource_art(side),"Other characters leave no stale resource bar");
+    }
+}
 #ifdef _WIN32
 void preview(Menu& m,const std::filesystem::path& output) {
     m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
@@ -187,6 +241,17 @@ void preview(Menu& m,const std::filesystem::path& output) {
     Gdiplus::Bitmap outlines(1280,180,PixelFormat32bppPARGB);
     {Gdiplus::Graphics dc(&outlines);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
     check(outlines.Save((output/L"colored-outlines.png").c_str(),&png)==Gdiplus::Ok,"Render selected palette outline colors");
+    m.fighters[0]={character("blackdahlia")};m.fighters[1]={character("umbrella")};
+    for(const auto* name:{"blackdahlia","umbrella"})if(m.palettes[character(name)].empty())
+        m.palettes[character(name)].push_back({0,skullgirls::CharacterAssets(m.game_data,name).read_default_palette()});
+    m.prepare_hud_portraits();
+    for(unsigned level=1;level<=4;++level) {
+        m.practice_players={};m.practice_players[0].blackdahlia.emplace().state.variables[0x63]=6654321;
+        auto& umbrella=m.practice_players[1].umbrella.emplace();umbrella.state.variables[0x68]=float(level);umbrella.state.variables[0x6a]=444;
+        Gdiplus::Bitmap resources(1280,180,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&resources);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
+        check(resources.Save((output/(L"character-resources-"+std::to_wstring(level)+L".png")).c_str(),&png)==Gdiplus::Ok,"Render original character resource art");
+    }
 }
 #endif
 }
@@ -194,7 +259,7 @@ int main(int argc,char** argv) {
     Gdiplus::GdiplusStartupInput startup;ULONG_PTR graphics=0;Gdiplus::GdiplusStartup(&graphics,&startup,nullptr);int result=0;
     try {
         check(argc>=2,"Pass game data directory");auto storage=std::make_unique<Menu>();auto& m=*storage;m.game_data=argv[1];
-        setup(m);border_layers(m);resources(m);scene(m);combat(m);timing_and_assists(m);
+        setup(m);border_layers(m);resources(m);scene(m);combat(m);timing_and_assists(m);character_resources(m);
 #ifdef _WIN32
         if(argc>2)preview(m,argv[2]);
 #endif

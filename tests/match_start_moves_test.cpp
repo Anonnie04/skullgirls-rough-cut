@@ -46,6 +46,9 @@ void assets(Menu& menu) {
         timeline.sample(*anim,27).opacity==0,"Authored flipbook frames enter and leave on their original keys");
     for(unsigned round=1;round<=7;++round)
         check(menu.match_start_textures.count(0xf0010034u+round)==1,"All seven original round-number textures");
+    const auto& result=menu.match_start_scenes[4];
+    check(result.animations.at("Fight Win Animation").frames==208&&result.animations.at("Fight Win Animation Perfect").frames==208,"Original normal/perfect result timeline lengths");
+    check(result.find("Posthud_Header")&&result.texture_names.count("Textures/Posthud/posthud_pefect_large01.png"),"Native result header and Perfect replacement texture");
     auto truncated=ui.read("ui/Win/PrePostHud.gbs");truncated.resize(truncated.size()/2);
     bool rejected=false;
     try { skullgirls::read_combat_scene(truncated,"Action Animation"); }
@@ -78,6 +81,16 @@ void lifecycle(Menu& menu) {
     menu.fighters[1].push_back(9);menu.start_match_graphics(true);
     check(graphic.stage==Stage::intro,"Team matches use the match-intro pair");
     menu.reset_practice();check(!graphic.visible(),"Reset clears the previous match graphics");
+    menu.fighters[0]=menu.fighters[1]={9};menu.reset_practice();
+    menu.hud_stats[1].life=0;
+    check(menu.begin_practice_knockout()&&menu.practice_presentation.perfect,"An undamaged winning team selects Perfect");
+    menu.hud_stats[0].life--;
+    menu.practice_presentation={};
+    check(menu.begin_practice_knockout()&&!menu.practice_presentation.perfect,"Any damage to the winner selects the ordinary result");
+    menu.practice_presentation.phase=Menu::PracticePresentation::Phase::results;
+    menu.practice_presentation.tick=35;menu.save_or_restore_practice(false);
+    menu.practice_presentation.tick=100;menu.save_or_restore_practice(true);
+    check(menu.practice_presentation.tick==35&&!menu.practice_presentation.perfect,"Result timeline and Perfect selection restore with the fight snapshot");
 }
 #ifdef _WIN32
 void preview(Menu& menu,const std::filesystem::path& output) {
@@ -98,6 +111,13 @@ void preview(Menu& menu,const std::filesystem::path& output) {
             }
             check(changed>100,"Match-start renderer draws the original graphics");
         }
+    }
+    for(bool perfect:{false,true})for(unsigned frame:{0u,24u,60u,120u,207u,208u}) {
+        menu.practice_presentation.perfect=perfect;menu.practice_presentation.tick=frame;
+        Gdiplus::Bitmap image(1280,720,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,45,60,75));
+            check(menu.paint_match_result(dc)==(frame<208),"Native result overlay completes after 208 ticks");}
+        check(image.Save((output/((perfect?std::wstring(L"perfect-"):std::wstring(L"thats-a-wrap-"))+std::to_wstring(frame)+L".png")).c_str(),&png)==Gdiplus::Ok,"Render native result preview");
     }
 }
 #endif

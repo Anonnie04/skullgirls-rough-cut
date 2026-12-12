@@ -57,6 +57,7 @@
 #include "netplay_hash.hpp"
 #include "hud_portrait.hpp"
 #include "combat_scene.hpp"
+#include "resource_hud.hpp"
 #include "story_scene.hpp"
 #include "original_ai.hpp"
 #include "stage_select.hpp"
@@ -1183,7 +1184,7 @@ struct Menu {
     mutable std::array<skullgirls::SpriteGpu::Texture,roster.size()> super_gpu_portraits;
     std::array<Texture, 2> hud_atlas;
     skullgirls::CombatScene combat_scene;
-    std::array<skullgirls::CombatScene,4> match_start_scenes;
+    std::array<skullgirls::CombatScene,5> match_start_scenes;
     std::map<unsigned,std::unique_ptr<Texture>> match_start_textures;
     skullgirls::CombatPresentation combat_presentation;
     std::map<unsigned,std::wstring> combo_sayings;
@@ -5437,6 +5438,7 @@ struct Menu {
         unsigned tick = 0;
         std::array<Actor, 2> actors{};
         std::array<bool, 2> defeated{};
+        bool perfect=false;
     };
     PracticePresentation practice_presentation;
     unsigned practice_intro_cycle = 0, practice_win_cycle = 0;
@@ -7522,7 +7524,15 @@ struct Menu {
             if (fighter.double_actor) { fighter.double_actor.emplace().facing_right = facing; fighter.double_actor->animate(double_assets); }
             if (fighter.bigband) { fighter.bigband.emplace().facing_right = facing; fighter.bigband->animate(bigband_assets); }
             if (fighter.eliza) { fighter.eliza.emplace().facing_right = facing; fighter.eliza->animate(eliza_assets); }
-            if (fighter.beowulf) { fighter.beowulf.emplace().facing_right = facing; fighter.beowulf->animate(beowulf_assets); }
+            if (fighter.beowulf) {
+                auto& actor=fighter.beowulf.emplace();actor.facing_right=facing;
+                // Immediate initialization reaches Stand's grounded/falling
+                // link in this same tick. Publish the host's floor contact
+                // before evaluating it, as on an ordinary simulation tick.
+                actor.sample(8,0,0,true,fighter.tension);
+                actor.state.variables[0x17]=actor.state.variables[0x38]=facing?1.0f:-1.0f;
+                actor.animate(beowulf_assets);
+            }
             if (fighter.annie) { fighter.annie.emplace().facing_right = facing; fighter.annie->animate(annie_assets); }
             if (fighter.umbrella) { fighter.umbrella.emplace().facing_right = facing; fighter.umbrella->animate(umbrella_assets); }
             if (fighter.marie) { fighter.marie.emplace().facing_right = facing; fighter.marie->animate(marie_assets); }
@@ -7551,6 +7561,14 @@ struct Menu {
         if(!timeout)for (std::size_t side = 0; side < hud_stats.size(); ++side)
             scene.defeated[side] = !hud_stats[side].life && !next_practice_reserve(side);
         if (!scene.defeated[0] && !scene.defeated[1]) return false;
+
+        scene.perfect=false;
+        if(scene.defeated[0]!=scene.defeated[1]) {
+            const std::size_t winner=scene.defeated[0]?1:0;
+            scene.perfect=true;
+            for(std::size_t slot=0;slot<fighters[winner].size();++slot)
+                if((slot==practice_teams[winner].active_slot?hud_stats[winner].life:practice_teams[winner].health[slot].life)!=training_life())scene.perfect=false;
+        }
 
         scene.phase = Phase::knockout;
         if(audio&&(competitive_match()||story)&&!rollback_replaying)audio->announce(timeout?"CutTimeOut":scene.defeated[0]&&scene.defeated[1]?"CutDoubleKO":"CutNormal");
@@ -10224,7 +10242,12 @@ struct Menu {
         advance_match_graphics();
         const bool super_frozen = practice_super_frozen();
         ++combat_presentation.tick;
-        for(std::size_t side=0;side<2;++side)combat_presentation.meters[side].advance(practice_players[side].exact_meter());
+        for(std::size_t side=0;side<2;++side) {
+            combat_presentation.meters[side].advance(practice_players[side].exact_meter());
+            const auto& fighter=practice_players[side];
+            const auto hud=fighter.umbrella?skullgirls::hunger_hud(fighter.umbrella->value(0x68),fighter.umbrella->value(0x6a),fighter.umbrella->value(0x64)):skullgirls::HungerHud{};
+            combat_presentation.hunger[side].advance(fighter.umbrella?hud.level:0,hud.full);
+        }
         for (std::size_t side=0;side<practice_players.size();++side) {
             const auto& fighter=practice_players[side];
             const auto& visual=fighter.scripted() ? fighter.scripted()->visual : fighter.visual;
@@ -11669,7 +11692,76 @@ struct Menu {
         } else {
             paint_practice_hud_overlay(dc, state);
         }
+        paint_character_resources(dc);
         paint_practice_inputs(dc);
+    }
+
+    std::optional<skullgirls::CombatScene::Node> character_resource_art(std::size_t side) const {
+        const auto& fighter=practice_players[side];
+        const auto prefix="P"+std::to_string(side+1);
+        const auto root=fighter.blackdahlia?prefix+"_Dahlia_Bar_GRP":
+            fighter.umbrella?std::to_string(side+1)+"P_Hungern_Bar_GRP":"";
+        const auto* source=combat_scene.find(root);
+        if(root.empty() || !source)return std::nullopt;
+        auto node=*source;
+        const auto animate=[&](const std::string& name,float frame=0) {
+            skullgirls::apply_hud_animation(node,combat_scene,name,frame);
+        };
+        animate("OnActivate");
+        if(fighter.blackdahlia) {
+            animate(prefix+"_Dahlia_Bar_On");
+            const auto ammo=skullgirls::dahlia_hud_ammo(fighter.blackdahlia->value(0x63));
+            static constexpr const char* types[]={"Empty","Standard","Shotgun","Rail","Fire","Ice","Lightning"};
+            const auto replace=[&](auto&& self,auto& part)->void {
+                for(unsigned i=0;i<6;++i)if(part.name==prefix+"_Dahlia_Ammo_0"+std::to_string(6-i)) {
+                    const auto name="Textures/HUD/Dahlia/Ammo_"+std::string(types[ammo[i]])+(i?"_Small01.png":"_Big01.png");
+                    if(const auto texture=combat_scene.texture_names.find(name);texture!=combat_scene.texture_names.end())part.texture=texture->second;
+                }
+                for(auto& child:part.children)self(self,child);
+            };
+            replace(replace,node);
+        } else {
+            const auto hud=skullgirls::hunger_hud(fighter.umbrella->value(0x68),fighter.umbrella->value(0x6a),fighter.umbrella->value(0x64));
+            animate(prefix+"_Hungern_Bar_Reset");
+            animate(prefix+"_Hungern_Bar_On");
+            animate(prefix+"_Hungern_Bar_LVL0"+std::to_string(hud.level)+"_On");
+            animate(prefix+"_Hungern_Bar_Glow_Reset");
+            animate(prefix+"_Hungern_Veins_Off");
+            const auto& clock=combat_presentation.hunger[side];
+            if(clock.level==hud.level && clock.previous &&
+               (clock.previous+1==hud.level || clock.previous==hud.level+1)) {
+                const auto name=prefix+"_Hungern_Bar_LVL0"+std::to_string(clock.previous)+"_to_0"+std::to_string(hud.level);
+                const auto found=combat_scene.animations.find(name);
+                if(found!=combat_scene.animations.end() && clock.frame<found->second.frames)animate(name,float(clock.frame));
+            }
+            const auto teeth_art=std::min(hud.teeth,3u)+2;
+            animate(prefix+"_Hungern_Bar_Tooth_"+std::to_string(teeth_art));
+            if(hud.teeth) {
+                const auto texture="Textures/HUD/Hungern/Energy_LVL02"+std::string(side?"_Right":"")+"_"+std::to_string(teeth_art)+".png";
+                const auto found=combat_scene.texture_names.find(texture);
+                const auto replace=[&](auto&& self,auto& part)->void {
+                    if(found!=combat_scene.texture_names.end()&&part.name==std::to_string(side+1)+"P_Hungern_Energy_Bar_LVL02")part.texture=found->second;
+                    for(auto& child:part.children)self(self,child);
+                };replace(replace,node);
+            }
+            animate(prefix+"_Hungern_Bar_Animate_Solid",float(hud.solid));
+            animate(prefix+"_Hungern_Bar_Animate_Transparent",float(hud.transparent));
+            animate(prefix+"_Hungern_Bar_Animate_Transparent_2",float(hud.transparent));
+            if(hud.full) {
+                const auto name=prefix+"_Hungern_Bar_Glow_Animate";
+                const auto found=combat_scene.animations.find(name);
+                if(found!=combat_scene.animations.end() && found->second.frames)
+                    animate(name,float(clock.glow%found->second.frames));
+            }
+            if(hud.level==2)animate(prefix+"_Hungern_Veins_On");
+        }
+        return node;
+    }
+
+    void paint_character_resources(Gdiplus::Graphics& dc) const {
+        static const skullgirls::CombatScene::Animation still;
+        for(std::size_t side=0;side<2;++side)
+            if(const auto node=character_resource_art(side))draw_combat_node(dc,*node,still,0,side);
     }
 
     void paint_practice_hud_overlay(Gdiplus::Graphics& dc, const HudOverlayState& overlay) const {
@@ -12171,14 +12263,24 @@ struct Menu {
             auto id=node.texture;
             if(node.name=="Number Forward" || node.name=="Number Reverse")
                 id=0xf0010034u+std::clamp(combat_presentation.match_start.round,1u,7u);
+            if(practice_presentation.perfect && node.name=="Posthud_Header") {
+                const auto found=start_scene->texture_names.find("Textures/Posthud/posthud_pefect_large01.png");
+                if(found!=start_scene->texture_names.end())id=found->second;
+            }
             draw_match_start_tile(dc,id,{0,0,transform.width,transform.height},opacity,transform.color);
+        } else if(node.texture==0xe901ffffu) {
+            // Otter's reserved white texture: authored black/color covers do
+            // not live in an atlas. In particular, Hungern uses these masks.
+            const auto byte=[](float value){return BYTE(std::lround(std::clamp(value,0.0f,1.0f)*255));};
+            Gdiplus::SolidBrush brush(Gdiplus::Color(byte(opacity),byte(transform.color[0]),byte(transform.color[1]),byte(transform.color[2])));
+            dc.FillRectangle(&brush,Gdiplus::RectF(0,0,transform.width,transform.height));
         } else draw_combat_tile(dc,node.texture,{0,0,transform.width,transform.height},opacity,transform.color);
         dc.Restore(saved);
     }
 
     void load_match_start_art(skullgirls::SpriteArchive& archive) {
         const auto bytes=archive.read("ui/Win/PrePostHud.gbs");
-        const std::array<std::string_view,4> views{"Match Intro","1v1 Match Intro","Showtime Animation","Action Animation"};
+        const std::array<std::string_view,5> views{"Match Intro","1v1 Match Intro","Showtime Animation","Action Animation","Round Win"};
         match_start_textures.clear();
         for(unsigned i=0;i<views.size();++i) {
             auto& scene=match_start_scenes[i];
@@ -12233,6 +12335,16 @@ struct Menu {
         dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
         for(const auto& node:scene.nodes)draw_combat_node(dc,node,animation->second,float(graphic.frame),0,1,&scene);
         dc.Restore(saved);
+    }
+
+    bool paint_match_result(Gdiplus::Graphics& dc) const {
+        const auto& scene=match_start_scenes[4];
+        const auto found=scene.animations.find(practice_presentation.perfect?"Fight Win Animation Perfect":"Fight Win Animation");
+        if(found==scene.animations.end())return false;
+        if(practice_presentation.tick>=found->second.frames)return false;
+        const auto saved=dc.Save();dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
+        for(const auto& node:scene.nodes)draw_combat_node(dc,node,found->second,float(practice_presentation.tick),0,1,&scene);
+        dc.Restore(saved);return true;
     }
 
     void paint_super_cutins(Gdiplus::Graphics& dc) const {
@@ -12548,6 +12660,7 @@ struct Menu {
         if (practice_presentation.phase == Phase::knockout) {
             draw_text(dc, competitive_match()&&versus_match.timeout?L"TIME OUT":L"K.O.", {320, 304, 640, 75}, 42, Gdiplus::StringAlignmentCenter);
         } else if (practice_presentation.phase == Phase::results) {
+            paint_match_result(dc);
             const auto& defeated = practice_presentation.defeated;
             const wchar_t* result = defeated[0] && defeated[1] ? L"Draw" :
                 defeated[0] ? L"Player 2 wins" : L"Player 1 wins";

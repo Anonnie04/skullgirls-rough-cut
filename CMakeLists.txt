@@ -96,6 +96,11 @@ if(BUILD_TESTING)
     target_include_directories(hud-portrait-test PRIVATE src)
     target_compile_features(hud-portrait-test PRIVATE cxx_std_17)
     add_test(NAME hud-portrait COMMAND hud-portrait-test)
+
+    add_executable(resource-hud-test tests/resource_hud_test.cpp)
+    target_include_directories(resource-hud-test PRIVATE src)
+    target_compile_features(resource-hud-test PRIVATE cxx_std_17)
+    add_test(NAME resource-hud COMMAND resource-hud-test)
     add_executable(foit-script-test tests/foit_script_test.cpp)
     target_link_libraries(foit-script-test PRIVATE skullgirls_sprite)
     add_test(NAME foit-script COMMAND foit-script-test)
@@ -312,6 +317,11 @@ endif()
 if(TARGET story_roster-moves-test AND TARGET skullgirls-main-menu)
     add_custom_target(story-preview-check DEPENDS skullgirls-main-menu
         story-test story-roster-test story-moves-test story_roster-moves-test)
+endif()
+if(TARGET hud-moves-test AND TARGET skullgirls-main-menu)
+    add_custom_target(presentation-preview-check DEPENDS skullgirls-main-menu
+        resource-hud-test hud-moves-test intro-moves-test match_start-moves-test
+        versus-moves-test netplay-moves-test)
 endif()
 if(BUILD_TESTING AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/core.gfs"
    AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/ui-win.gfs")
