@@ -51,6 +51,13 @@ Windows Setup asks for the original Skullgirls `data01` and `data02` folders and
 
 [Windows setup and packaging](docs/windows-release.md) · [Linux setup and packaging](docs/linux-release.md)
 
+The installers and their checksums are also available from [GitHub Packages](https://github.com/users/Anonnie04/packages?repo_name=skullgirls-rough-cut) as OCI artifacts. With ORAS installed:
+
+```sh
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.6
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.6
+```
+
 Single Player → Story Mode previews all 18 original story routes, including their
 endings and post-credits scenes, using your local game assets. Space/Z advances
 dialogue; Enter/Start skips a cutscene; Escape returns to the menu. Regular

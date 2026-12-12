@@ -21,7 +21,7 @@ on:
       version:
         description: Version or tag
         required: true
-        default: 0.1.0-preview.5
+        default: 0.1.0-preview.6
         type: string
       run_id:
         description: GitHub Actions run ID that built the installer
@@ -62,7 +62,7 @@ jobs:
           jq -e --arg workflow ".github/workflows/$workflow" --arg tag_sha "$expected" \
             --arg repo "$GITHUB_REPOSITORY" --arg branch "$DEFAULT_BRANCH" \
             --arg current "$GITHUB_RUN_ID" \
-            '.path == $workflow and .head_repository.full_name == $repo and
+            '(.path == $workflow or .path == ".github/workflows/release.yml") and .head_repository.full_name == $repo and
              ((.event == "push" and .head_sha == $tag_sha) or
               (.event == "workflow_dispatch" and .head_branch == $branch)) and
              (.conclusion == "success" or (.id | tostring) == $current)' <<< "$run" >/dev/null
@@ -103,5 +103,7 @@ jobs:
             --annotation "org.opencontainers.image.version=$VERSION" \
             --annotation "org.opencontainers.image.revision=$REVISION" \
             "$FILE:application/octet-stream" SHA256SUMS.txt:text/plain
-          oras manifest fetch "$REFERENCE" | jq -e --arg file "$FILE" \
-            '[.layers[].annotations["org.opencontainers.image.title"]] | sort == ([$file, "SHA256SUMS.txt"] | sort)'
+          oras manifest fetch "$REFERENCE" > manifest.json
+          jq -e --arg file "$FILE" --arg digest "sha256:${checksum,,}" \
+            '([.layers[].annotations["org.opencontainers.image.title"]] | sort == ([$file, "SHA256SUMS.txt"] | sort)) and
+             any(.layers[]; .annotations["org.opencontainers.image.title"] == $file and .digest == $digest)' manifest.json
