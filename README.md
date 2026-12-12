@@ -1,25 +1,67 @@
 # Skullgirls: Rough Cut
 
-This project is a work in progress.
+Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
-Windows installers and Linux AppImages are available on the [Releases page](https://github.com/Anonnie04/skullgirls-rough-cut/releases).
-The [Preview 5 build notes](docs/releases/0.1.0-preview.5.md) describe the
-installers available from [GitHub Actions](https://github.com/Anonnie04/skullgirls-rough-cut/actions).
-Windows Setup asks for your original Skullgirls `data01` and `data02` folders and reads
-them in place. Keep the original game installed. No original game assets are
-included. See [Windows release packaging](docs/windows-release.md).
+**Latest preview: [0.1.0-preview.6](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.6)** · [Windows installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.6/Skullgirls-Rough-Cut-0.1.0-preview.6-windows-x86-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.6/Skullgirls-Rough-Cut-0.1.0-preview.6-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.6/SHA256SUMS.txt)
 
-The Linux x86_64 AppImage detects the original Steam game or lets you select
-its folder, including Linux installations with only `data01`. See
-[Linux AppImage setup and packaging](docs/linux-release.md).
+## Completion checklist
+
+The goal is the original game's supported observable behavior on Windows and Linux, **excluding Steam integration**. A working feature or passing regression test does not, by itself, establish retail parity. Checked items below are specific delivered milestones; unchecked items are the remaining completion requirements.
+
+### Delivered milestones
+
+- [x] Load the user's GFS/FOIT, sprite, palette, stage and audio assets without distributing game content.
+- [x] Native Windows and Linux preview applications, Windows Setup and a Linux AppImage.
+- [x] Playable adapters for all 18 roster characters, character/palette/stage selection and local Versus.
+- [x] Training room with dummy controls, recording/playback, settings and combat save/load.
+- [x] Execute all 18 original character Lua AI scripts in Story and Training; preserve suspended bot state in snapshots.
+- [x] Preview all 18 original story routes, endings and post-credits scenes; regular encounters use original character AI.
+- [x] Steam-free relay multiplayer: lobby browsing, quick match, chat, queues, spectators, results and rematches.
+- [x] Recovered GGPO synchronization and packet functions, with bounded rollback/convergence tests.
+- [x] Bounded original-code comparisons for shared physics, damage and capture behavior, documented with their limits.
+
+### Required before calling the recomp complete
+
+- [ ] **Combat — partial:** verify every character's moves, cancels, collisions, throws, damage, meter and defensive systems against the original.
+- [ ] **Character callbacks — partial:** finish the known specialized move/resource/projectile callbacks listed in the [character checklist](COMPLETION_CHECKLIST.md#characters).
+- [ ] **Team combat — partial:** finish and compare assist/tag/DHC/revival, incoming, KO and timeout edge cases for all team sizes.
+- [ ] **CPU behavior — partial:** verify the engine state and child/projectile graph consumed by the original AI in full matches at every difficulty.
+- [ ] **Story and bosses — partial:** replace preview checkpoints with authentic BossMarie and scripted encounter behavior; complete encounter overrides and presentation.
+- [ ] **Arcade — missing:** implement the original mode, progression, encounters, endings and relevant rules.
+- [ ] **Other single-player modes — missing:** implement CPU Quick Match, Survival and the shipped challenge/Marie 300% flows and their original rules.
+- [ ] **Tutorials and trials — missing:** implement original lessons, objectives, scripted opponent behavior and completion tracking.
+- [ ] **Menus and extras — partial:** finish unavailable menu actions and the intended extras/gallery/replay flows.
+- [ ] **Persistence — partial:** finish and validate progression, unlocks, records and local save handling beyond settings.
+- [ ] **Presentation — partial:** finish original UI/text timing, camera, effects, character-specific HUDs and audio behavior.
+- [ ] **Online reliability — implemented, unverified at full scope:** validate all supported characters/teams over real networks, long matches, disconnects and mixed-platform peers.
+- [ ] **Platform parity — partial:** validate controllers, rendering, audio, performance and deterministic gameplay on both operating systems with real assets.
+- [ ] **Release acceptance — partial:** complete the full regression and original-game comparison matrix; disclose and resolve remaining release blockers.
+
+[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.6.md)
+
+Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.
+
+## Install and play
+
+Windows Setup asks for the original Skullgirls `data01` and `data02` folders and reads them in place. The Linux AppImage detects standard installations or accepts `--setup --game-data /path/to/Skullgirls`, including Linux `data01`-only installations. Keep the original game installed. Downloads contain no original assets.
+
+[Windows setup and packaging](docs/windows-release.md) · [Linux setup and packaging](docs/linux-release.md)
 
 Single Player → Story Mode previews all 18 original story routes, including their
 endings and post-credits scenes, using your local game assets. Space/Z advances
-dialogue; Enter/Start skips a cutscene; Escape returns to the menu. Enemies use a
-temporary idle AI, and special/boss encounters offer a continue checkpoint.
+dialogue; Enter/Start skips a cutscene; Escape returns to the menu. Regular
+enemies run the original character Lua AI, and special/boss encounters offer a
+continue checkpoint. Training's CPU difficulty uses the same scripts. See
+[original CPU opponent support](docs/original-ai.md).
 Audio includes original music, menu/combat effects, announcers, and available
 English/Japanese character and story recordings. Help & Options → Settings
 selects voices and volume levels. Recordings absent from the installed game
 remain silent (Japanese voices fall back to English where available).
 
 [Project documentation](docs/project.md)
+
+[Steam-free multiplayer: playing and hosting](docs/multiplayer.md)
+
+[Temporary multiplayer development host](docs/temporary-netplay-host.md)
+
+[Recovered original multiplayer packet functions](docs/original-netplay-protocol.md)

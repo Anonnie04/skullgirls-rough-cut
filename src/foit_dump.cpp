@@ -28,13 +28,18 @@ void condition(const FoitCondition& value) {
     array(value.steps,step);std::cout<<",\"reject\":";if(value.reject)step(*value.reject);else std::cout<<"null";std::cout<<'}';
 }
 template<class Data> void payload(const Data& value) {
+    std::cout<<",\"serialized_flags\":"<<value.serialized_flags;
     std::cout<<",\"flags\":"<<unsigned(value.script_flags)<<",\"script\":";script(value.script);
     std::cout<<",\"clear_hit\":"<<(value.clear_hit?"true":"false")<<",\"hit\":";
     if(value.hit) {
         const auto& hit=*value.hit;
         std::cout<<"{\"stun\":"<<hit.stun<<",\"stop\":"<<hit.stop<<",\"damage\":"<<hit.damage
             <<",\"height\":"<<unsigned(hit.height)<<",\"strength\":"<<unsigned(hit.strength)<<",\"meter\":"<<hit.meter
-            <<",\"minimum_scaling\":"<<hit.minimum_scaling<<",\"scripts\":";
+            <<",\"minimum_scaling\":"<<hit.minimum_scaling<<",\"chip\":"<<hit.chip
+            <<",\"reaction\":"<<unsigned(hit.reaction)<<",\"effect\":"<<hit.effect
+            <<",\"hit_flags\":"<<unsigned(hit.flags)<<",\"extra_flags\":"<<unsigned(hit.extra_flags)
+            <<",\"child_on_hit\":"<<hit.child_on_hit
+            <<",\"responses\":";array(hit.responses,[](auto n){std::cout<<unsigned(n);});std::cout<<",\"scripts\":";
         array(hit.scripts,script);std::cout<<'}';
     }else std::cout<<"null";
     std::cout<<",\"spawns\":";array(value.spawns,[](const auto& spawn){
@@ -54,6 +59,7 @@ void frame(const FoitAnimationFrame& value) {
 }
 void table(const FoitMoveTable& value) {
     std::cout<<"{\"entity_name\":"<<std::quoted(value.entity_name)<<",\"initial\":";array(value.initial_variables,[](auto n){std::cout<<n;});
+    std::cout<<",\"entity_scripts\":";array(value.entity_scripts,script);
     std::cout<<",\"moves\":[";
     for(unsigned i=0;i<value.animations.size();++i) {
         if(i)std::cout<<',';

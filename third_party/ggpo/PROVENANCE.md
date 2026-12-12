@@ -18,5 +18,11 @@ in src/netplay_session.cpp; 36 prediction frames / 38 saved states; capacity for
 21-byte per-player inputs; zero-initialize rollback status; reject invalid seek.
 
 Non-Windows headers define the empty C calling-convention marker. Time-sync
-estimator constants remain upstream pending verification against the fork; no
-original packet compatibility or live time-sync behavior is claimed.
+now follows local FUN_006a5fe0/FUN_006a6020: forty-frame average, rounded
+half-difference, one-frame minimum, 75-frame maximum, no idle-input gate.
+The API retains its unused require_idle_input argument for compatibility.
+
+The separately authored src/netplay_protocol.cpp ports the recovered original
+two-player packet functions rather than substituting upstream UDP code. See
+docs/original-netplay-protocol.md for function provenance and remaining work.
+Retail packet interoperability and production frame pacing are not verified.

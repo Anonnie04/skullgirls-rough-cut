@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-version=${1:-0.1.0-preview.5}
+version=${1:-0.1.0-preview.6}
 build=${2:-$root/build-release-linux}
 output=${3:-$root/build-release-linux-packages}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]] || { echo 'Invalid release version' >&2; exit 1; }
@@ -55,6 +55,8 @@ mkdir -p -- "$share/licenses"
 printf '%s\n' "$version" > "$share/VERSION"
 install -m 644 "$root/packaging/linux/README.txt" "$share/README.txt"
 install -m 644 "$root/third_party/ggpo/LICENSE" "$share/licenses/GGPO.txt"
+install -m 644 "$root/third_party/lua/COPYRIGHT" "$share/licenses/Lua.txt"
+install -m 644 "$root/COMPLETION_CHECKLIST.md" "$share/COMPLETION_CHECKLIST.md"
 install -m 644 "$root/src/third_party/FAudio.h" "$share/licenses/FAudio-header.txt"
 install -m 644 "$tools/runtime-LICENSE" "$share/licenses/AppImage-runtime.txt"
 # Preserve the distribution's copyright/license notices for bundled libraries.

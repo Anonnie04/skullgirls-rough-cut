@@ -1,5 +1,4 @@
 #include "story_scene.hpp"
-#include "story_enemy_ai.hpp"
 #include <iostream>
 #include <set>
 void check(bool v,const std::string& s){if(!v)throw std::runtime_error(s);}
@@ -49,7 +48,7 @@ int main(int argc,char** argv){try{
    }else story.tick();
   }else if(story.phase==skullgirls::FiliaStory::Phase::fight){
    fights.insert(story.route_index);check(!story.enemies.empty()&&!story.world.empty(),"Native encounter metadata");
-   auto ai=skullgirls::story_enemy_ai();check(ai.held==0&&ai.pressed==0,"Temporary AI remains neutral");story.advance();
+   story.advance();
   }else story.advance();
  }
  check(ticks<100000,"Full story terminates without animation deadlock");

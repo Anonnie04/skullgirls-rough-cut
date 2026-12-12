@@ -68,6 +68,14 @@ struct FoitHit {
     float meter = 0; // Descriptor + 0x2c, published to victim slot 0x59.
     float minimum_scaling = 0; // Descriptor + 0x04, consumed by FUN_0049dd80.
     std::array<std::vector<FoitExpression>, 4> scripts;
+    // FUN_00484500 fields previously skipped by the reader. The four
+    // response bytes select hit/block/capture for standing and crouching.
+    std::uint16_t chip = 0;
+    std::uint8_t reaction = 0;
+    std::uint32_t effect = 0;
+    std::array<std::uint8_t,4> responses{};
+    std::uint8_t flags = 0, extra_flags = 0;
+    std::int16_t child_on_hit = -2; // Descriptor +0x0a; -2 disables the callback.
 };
 
 struct FoitSpawn {
@@ -86,6 +94,7 @@ struct FoitFrameVariant {
     std::vector<FoitSpawn> spawns;
     bool destroys_entity = false;
     std::uint8_t script_flags = 0;
+    std::uint32_t serialized_flags = 0;
     std::vector<std::uint32_t> sounds;
 };
 
@@ -99,6 +108,7 @@ struct FoitAnimationFrame {
     std::vector<FoitSpawn> spawns;
     bool destroys_entity = false;
     std::uint8_t script_flags = 0;
+    std::uint32_t serialized_flags = 0;
     std::vector<std::uint32_t> sounds;
 };
 
@@ -119,6 +129,7 @@ struct FoitMoveTable {
     std::vector<std::string> names;
     std::vector<FoitMoveTable> children;
     std::array<float, 0xb1> initial_variables{};
+    std::array<std::vector<FoitExpression>,3> entity_scripts;
     std::string entity_name;
     std::vector<std::optional<FoitTickOverride>> tick_overrides;
 };

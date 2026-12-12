@@ -33,6 +33,7 @@ struct NetplaySession::Impl {
     bool running=false,closed=false,interrupted=false;
     unsigned rollbacks=0,resimulated=0;
     std::map<int,NetInput> pending;
+    std::map<int,std::uint32_t> checksums;
     NetInput::Bytes last_local{};
     std::deque<NetInput> local_samples;
     explicit Impl(unsigned side,Callbacks callbacks,std::shared_ptr<NetplayTransport> t,int delay,int remote_delay,int sample_delay):
@@ -47,7 +48,10 @@ struct NetplaySession::Impl {
         config.callbacks.save_game_state=[](unsigned char** buffer,int* size,int* checksum,int frame)->bool {
             auto state=active->cb.save();if(!state)throw std::runtime_error("GGPO save returned no state");
             auto saved=std::make_unique<Saved>();saved->state=std::move(state);saved->frame=frame;
-            *checksum=int(active->cb.checksum(saved->state));*size=sizeof(Saved);*buffer=reinterpret_cast<unsigned char*>(saved.release());return true;
+            const auto hash=active->cb.checksum(saved->state);*checksum=int(hash);
+            active->checksums[frame]=hash;
+            while(!active->checksums.empty() && active->checksums.begin()->first<frame-64)active->checksums.erase(active->checksums.begin());
+            *size=sizeof(Saved);*buffer=reinterpret_cast<unsigned char*>(saved.release());return true;
         };
         config.callbacks.load_game_state=[](unsigned char* buffer,int size)->bool {
             if(!buffer || size!=sizeof(Saved))throw std::runtime_error("Invalid GGPO saved state");
@@ -104,7 +108,8 @@ void NetplaySession::notify(Event event,int value) {
 void NetplaySession::idle(){impl->idle();}
 NetplaySession::Result NetplaySession::step(const NetInput& input) {
     Impl::Scope scope(impl.get());if(impl->closed)return Result::disconnected;
-    impl->idle();if(!impl->running || impl->interrupted)return Result::not_synchronized;
+    impl->idle();if(impl->closed)return Result::disconnected;
+    if(!impl->running || impl->interrupted)return Result::not_synchronized;
     const auto sample=impl->local_samples.empty()?input:impl->local_samples.front();
     auto bytes=sample.encode();GameInput local;local.init(impl->sync->GetFrameCount(),reinterpret_cast<char*>(bytes.data()),21);
     if(!impl->sync->AddLocalInput(impl->local,local))return Result::prediction_threshold;
@@ -115,6 +120,10 @@ NetplaySession::Result NetplaySession::step(const NetInput& input) {
 }
 NetplaySession::Stats NetplaySession::stats() const {return {impl->sync->GetFrameCount(),impl->confirmed,impl->rollbacks,impl->resimulated};}
 bool NetplaySession::in_rollback() const {return impl->sync->InRollback();}
+std::optional<std::uint32_t> NetplaySession::confirmed_checksum(int frame) const {
+    if(frame<0 || frame>impl->confirmed+1)return {};
+    const auto found=impl->checksums.find(frame);if(found==impl->checksums.end())return {};return found->second;
+}
 int NetplaySession::recommend_frame_wait(int local_advantage,int remote_advantage) {
     GameInput input;input.init(std::max(0,impl->sync->GetFrameCount()-1),reinterpret_cast<char*>(impl->last_local.data()),21);
     impl->timesync.advance_frame(input,local_advantage,remote_advantage);

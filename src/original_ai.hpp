@@ -1,0 +1,46 @@
+#pragma once
+#include "foit_script.hpp"
+#include <functional>
+#include <string_view>
+
+namespace skullgirls {
+// A live view of one engine sprite. Lua retains handles, never these pointers.
+struct AiSprite {
+    std::string name;
+    FoitScriptState state;
+    std::array<float,0xb1> defaults{};
+    float x=0,y=0;
+    std::uint64_t id=0,hit_id=0;
+    std::vector<std::uint32_t> tags,assist_tags;
+    std::vector<AiSprite> children;
+};
+struct AiFrame {
+    std::array<std::optional<AiSprite>,6> characters;
+    float width=3750,height=2000,floor=0;
+    int difficulty=3;
+};
+struct AiInput { unsigned held=0,pressed=0; };
+class OriginalAi {
+public:
+    struct Saved;
+    using Snapshot=std::shared_ptr<const Saved>;
+    using Reader=std::function<SpriteBytes(const std::string&)>;
+    explicit OriginalAi(Reader reader,std::uint32_t seed=1);
+    ~OriginalAi();
+    OriginalAi(const OriginalAi&)=delete;
+    OriginalAi& operator=(const OriginalAi&)=delete;
+    AiInput tick(const AiFrame& frame);
+    void reset(std::uint32_t seed=1);
+    Snapshot save() const;
+    void restore(const Snapshot& snapshot);
+    const std::string& error() const;
+    const std::string& diagnostic() const;
+    const std::vector<std::string>& modules() const;
+    // Tests can exercise the recovered engine API without redistributing scripts.
+    void load(const std::string& script,const std::string& name="AI probe");
+    static std::uint32_t hash(std::string_view text);
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+}

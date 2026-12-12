@@ -197,11 +197,12 @@ int main(int argc,char** argv)
  pads[1].buttons = 1u << 6;
  m->controller_frame(pads, true, emit);
  check(m->story->route_index == 1 && m->training == Menu::TrainingView::practice, "P2 Start cannot skip P1's Story encounter");
- for(unsigned i=0;i<120;++i)m->practice_tick();
- check(m->practice_keys_previous[1]==0,"Temporary idle AI ignores manual P2/controller input");
- check(!m->practice_players[1].practice_left&&!m->practice_players[1].practice_right&&!m->practice_players[1].practice_up&&!m->practice_players[1].practice_down,"Enemy does not move");
+ unsigned cpu_active=0;
+ for(unsigned i=0;i<360;++i){m->practice_tick();if(m->practice_keys_previous[1])++cpu_active;}
+ check(m->original_cpu&&m->original_cpu->error().empty(),"Story opponent runs the original Lua AI");
+ check(cpu_active>0,"Story opponent produces original CPU inputs");
 #ifdef _WIN32
- snapshot(*m,L"idle-encounter.png");
+ snapshot(*m,L"cpu-encounter.png");
 #endif
  check(m->story_input(VK_RETURN,false),"Enter skips combat");check(m->story->route_index==2,"Next native encounter reached");
  for(const auto node:{2u,4u,6u,8u}) {
@@ -210,7 +211,7 @@ int main(int argc,char** argv)
   check(m->fighters[1].size()==(node==8?2u:1u),"Native Double/Valentine team retained");
   check(m->current_stage().id==m->story->world,"Native encounter stage retained");
   m->practice_presentation={};m->practice_keys_held[1]=0x3ff;m->practice_attack_edges[1]=0x3f0;
-  for(unsigned i=0;i<60;++i)m->practice_tick();check(m->practice_keys_previous[1]==0,"Every enemy uses temporary neutral AI");
+  for(unsigned i=0;i<60;++i)m->practice_tick();check(m->original_cpu&&m->original_cpu->error().empty(),"Every regular story encounter initializes native character AI");
   m->story_continue();
  }
  m->story->route_index=13;m->story->enter();m->story_fight_started=false;m->story_tick();
@@ -231,5 +232,5 @@ int main(int argc,char** argv)
  check(!m->practice_load.valid() && m->story_error == "Encounter asset load failed", "Story reports an asynchronous encounter load failure");
  check(m->story_input(VK_ESCAPE, false) && !m->story && m->story_error.empty(), "Escape returns from a failed encounter load");
  check(!audio->sounds.empty(),"Full narrative emits native timed sound effects");
- std::cout<<"Story menu, narrative rendering, idle AI combat, encounter skipping and boss handoff passed\n";
+ std::cout<<"Story menu, narrative rendering, original CPU combat, encounter skipping and boss handoff passed\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

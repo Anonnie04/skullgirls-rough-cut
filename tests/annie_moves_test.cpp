@@ -16,6 +16,27 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_annie(f,facing?1500:100,0,1700,facing);}
+void autograph(Menu& m){
+ for(bool facing:{true,false}){
+  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.annie;auto& target=m.practice_players[1];
+  f.practice_x=facing?700:1000;target.practice_x=facing?820:880;a.facing_right=facing;a.start(217);++f.attack_instance;
+  bool final=false,captured=false,released=false;unsigned damage=0;
+  for(unsigned n=0;n<3000;++n){m.practice_tick();final|=a.move==218;captured|=a.captured_target;released|=captured&&!a.captured_target;damage=std::max(damage,m.hud_stats[0].damage);}
+  std::cout<<"AUTOGRAPH facing="<<facing<<" final="<<final<<" captured="<<captured<<" released="<<released<<" damage="<<damage<<" meter="<<f.exact_meter()<<'\n';
+  check(final&&captured&&released&&damage==6500&&f.exact_meter()==0&&!a.attacking(),"Autograph follows native capture, cashout and release");
+ }
+}
+void autograph_command(Menu& m){
+ for(bool facing:{true,false})for(float meter:{500.0f,499.0f}) {
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];f.practice_x=800;f.annie->facing_right=facing;
+  m.practice_players[1].practice_x=facing?1500:100;
+  for(unsigned n=0;n<7;++n)tick(m,f,facing);
+  f.set_meter(meter);
+  for(unsigned dir:{4u,0u,2u,6u})tick(m,f,facing,dir,dir==6?3:0);
+  check((f.annie->move==217)==(meter==500),"Autograph command requires five full bars: move="+std::to_string(f.annie->move)+" meter="+std::to_string(meter)+" facing="+std::to_string(facing));
+ }
+}
 void commands(Menu& m,bool facing){
  struct Command{unsigned motion,buttons,first,last,cost;bool air=false;};
  for(auto c:{Command{0,1,196,202,0},{0,2,198,202,0},{0,4,200,202,0},
@@ -62,7 +83,7 @@ void combat(Menu& m){
  }
 }
 void snapshot(Menu& m){
- for(unsigned entry:{224u,237u,156u}){
+ for(unsigned entry:{224u,237u,156u,217u}){
  m.practice_keys_held={};m.practice_keys_previous={};
  m.begin_netplay_match(1234);m.practice_presentation={};auto& a=*m.practice_players[0].annie;a.animate(m.annie_assets);a.start(entry);
  for(unsigned t=0;t<55;++t)m.advance_netplay_frame({},false);
@@ -171,5 +192,5 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);star_and_throws(*m);combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);fractional_meter();std::cout<<"Annie tests passed\n";}}
+}else{autograph_command(*m);autograph(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);star_and_throws(*m);combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);fractional_meter();std::cout<<"Annie tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

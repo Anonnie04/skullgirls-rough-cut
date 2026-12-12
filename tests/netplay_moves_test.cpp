@@ -2,6 +2,7 @@
 #define SKULLGIRLS_NO_MAIN
 #endif
 #include "../src/main_menu.cpp"
+#include "netplay_protocol.hpp"
 #include <deque>
 #include <iostream>
 #include <sstream>
@@ -41,6 +42,13 @@ std::string observe(const Menu::NetplayState& state){
     return o.str();
 }
 std::uint32_t checksum(const Menu::NetplayState& s){std::uint32_t h=2166136261u;for(unsigned char b:observe(s))h=(h^b)*16777619u;return h;}
+// Keep large snapshot temporaries out of the test driver's stack frame.
+#ifdef _MSC_VER
+__declspec(noinline)
+#else
+__attribute__((noinline))
+#endif
+std::string observe_menu(const Menu& menu){return observe(menu.capture_netplay_state());}
 // Fixture-only encoding. The original record fields remain opaque until traced;
 // this test mapping must not become the shipping game's wire input layout.
 skullgirls::NetInput fixture(unsigned mask){skullgirls::NetInput n;n.auxiliary=std::uint16_t(mask);return n;}
@@ -52,6 +60,19 @@ struct Pipe:skullgirls::NetplayTransport {
     bool receive_input(skullgirls::NetFrame& out)override{
         for(auto i=pending.begin();i!=pending.end();)if(i->due<=clock){arrived.push_back(i->frame);i=pending.erase(i);}else ++i;
         if(arrived.empty())return false;out=arrived.front();arrived.pop_front();return true;
+    }
+};
+struct PacketPipe:skullgirls::NetplayPacketTransport {
+    struct Delivery {unsigned due;skullgirls::NetPacket data;};
+    unsigned* clock=nullptr;PacketPipe* other=nullptr;unsigned sent=0;std::deque<Delivery> incoming;
+    void send_packet(const skullgirls::NetPacket& data)override{
+        ++sent;if(sent%7==0)return; // Actual dropped packet; protocol must retransmit.
+        other->incoming.push_back({*clock+(sent%5)*16,data});
+        if(sent%11==0)other->incoming.push_back({*clock+96,data});
+    }
+    bool receive_packet(skullgirls::NetPacket& data)override{
+        for(auto i=incoming.begin();i!=incoming.end();++i)if(i->due<=*clock){data=std::move(i->data);incoming.erase(i);return true;}
+        return false;
     }
 };
 void run(const std::filesystem::path& data){
@@ -88,11 +109,108 @@ void run(const std::filesystem::path& data){
     }
     for(unsigned i=0;i<20;++i){++p0->clock;++p1->clock;s0.idle();s1.idle();}
     require(s0.stats().frame==int(inputs.size()) && s1.stats().frame==int(inputs.size()),"Both combat peers advance all frames");
-    const auto expected=observe(baseline->capture_netplay_state());
-    require(observe(a->capture_netplay_state())==expected,"Peer one combat state matches confirmed-input execution");
-    require(observe(b->capture_netplay_state())==expected,"Peer two combat state matches confirmed-input execution");
+    const auto expected=observe_menu(*baseline);
+    require(observe_menu(*a)==expected,"Peer one combat state matches confirmed-input execution");
+    require(observe_menu(*b)==expected,"Peer two combat state matches confirmed-input execution");
     require(s0.stats().rollbacks && s1.stats().rollbacks,"Both combat peers actually roll back");
     std::cout<<inputs.size()<<" combat frames, 15-hit Gregor/Fenrir, damage, two-sided input, presentation and entity replay converged; rollbacks "<<s0.stats().rollbacks<<'/'<<s1.stats().rollbacks<<'\n';
+    // Exercise the recovered packet functions through the same real combat fixture.
+    prepare(*a,data);prepare(*b,data);unsigned clock=0,random=100;
+    auto w0=std::make_shared<PacketPipe>(),w1=std::make_shared<PacketPipe>();
+    w0->clock=w1->clock=&clock;w0->other=w1.get();w1->other=w0.get();
+    skullgirls::NetplaySession* live[2]{};
+    auto protocol0=std::make_shared<skullgirls::OriginalNetplayProtocol>(w0,skullgirls::OriginalNetplayProtocol::Config{100,0,0},
+        [&](){return clock;},[&](){return ++random;},[&](auto e,int n){if(live[0])live[0]->notify(e,n);});
+    auto protocol1=std::make_shared<skullgirls::OriginalNetplayProtocol>(w1,skullgirls::OriginalNetplayProtocol::Config{200,0,0},
+        [&](){return clock;},[&](){return ++random;},[&](auto e,int n){if(live[1])live[1]->notify(e,n);});
+    skullgirls::NetplaySession original0(0,a->netplay_callbacks(decode,checksum),protocol0),original1(1,b->netplay_callbacks(decode,checksum),protocol1);
+    live[0]=&original0;live[1]=&original1;protocol0->start();protocol1->start();
+    for(unsigned t=0;t<5000;++t){
+        clock=t*16;original0.idle();original1.idle();
+        if(original0.stats().frame<int(inputs.size()))original0.step(fixture(inputs[original0.stats().frame][0]));
+        if(original1.stats().frame<int(inputs.size()))original1.step(fixture(inputs[original1.stats().frame][1]));
+        if(original0.stats().frame==int(inputs.size()) && original1.stats().frame==int(inputs.size()) &&
+            original0.stats().confirmed>=int(inputs.size()-1) && original1.stats().confirmed>=int(inputs.size()-1))break;
+    }
+    require(original0.stats().confirmed>=int(inputs.size()-1) && original1.stats().confirmed>=int(inputs.size()-1),"Original packet peers confirm all combat frames after packet loss");
+    require(observe_menu(*a)==expected && observe_menu(*b)==expected,"Original compressed packets converge to confirmed combat state");
+    require(original0.stats().rollbacks && original1.stats().rollbacks,"Both original packet combat peers roll back");
+    std::cout<<"Recovered original handshake/compression/ack/retransmission: "<<inputs.size()<<" combat frames converged through packet loss, reorder and duplicates\n";
+}
+
+void online_preview(const Menu& menu,const std::string& name){
+#ifdef _WIN32
+    const auto directory=std::filesystem::current_path()/"online-preview";std::filesystem::create_directories(directory);
+    CLSID png;CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}",&png);
+    Gdiplus::Bitmap image(1280,720,PixelFormat32bppPARGB);{Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,0,0,0));menu.paint(dc);}
+    require(image.Save((directory/(name+".png")).c_str(),&png)==Gdiplus::Ok,"Render online interface");
+#else
+    (void)menu;(void)name;
+#endif
+}
+void online_peer(const std::filesystem::path& data,unsigned port,unsigned role,bool rematch){
+    auto menu=std::make_unique<Menu>();menu->load(data);menu->title_visible=false;
+    menu->online_compatibility="online-fixture-3";menu->online_fields[1]=std::to_string(port);
+    menu->online_fields[2]="ONLINE-TEST-ROOM-01";menu->online_fields[3]="PEER-"+std::to_string(role);
+    menu->online_spectator_budget=1;
+    menu->online_local_selection.team.fighters[0]=role==2?17:9;
+    if(rematch && role==1){menu->online_local_selection.team.count=2;menu->online_local_selection.team.fighters[1]=17;}
+    menu->open_online();if(role==1)online_preview(*menu,"connection");menu->connect_online(role);
+    bool ready=false,changed_rules=false,second_ready=false,finished=false,devices_checked=false;
+    std::uint32_t first_epoch=0;
+    const unsigned checksum_frame=rematch?120:300;
+    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(75);
+    for(;;){
+        if(std::chrono::steady_clock::now()>deadline)throw std::runtime_error("Online combat peer timed out: "+menu->online_error);
+        menu->online_tick();
+        if(!menu->online_error.empty() && !menu->online_lobby && !menu->online_connection.valid())throw std::runtime_error(menu->online_error);
+        if(menu->online_lobby && !menu->online_lobby->notice().empty())throw std::runtime_error(menu->online_lobby->notice());
+        if(menu->online_rules && !first_epoch)first_epoch=menu->online_rules->epoch;
+        if(menu->online_lobby && menu->online_lobby->final_result())finished=true;
+        if(menu->online_lobby && role!=3 && menu->online_lobby->selections()[0] && menu->online_lobby->selections()[1]){
+            if(rematch && role==1 && !changed_rules){
+                menu->online_local_selection.time=1;menu->online_local_selection.rounds=menu->online_local_selection.team_rounds=1;
+                menu->online_lobby->select(menu->online_local_selection);changed_rules=true;
+            }else if(!ready && (!rematch || menu->online_lobby->selections()[0]->time==1)){
+                if(role==1)online_preview(*menu,rematch?"lobby-rematch":"lobby");
+                menu->online_lobby->ready(true);ready=true;
+            }else if(rematch && finished && !second_ready && menu->online_lobby->state().phase==3){
+                menu->online_lobby->ready(true);second_ready=true;
+            }
+        }
+        if(menu->practice_load.valid() && menu->practice_load.wait_for(std::chrono::seconds(0))==std::future_status::ready){
+            // Same loaded assets and simulation initialization as the window callback;
+            // headless peers do not create a renderer or native window.
+            menu->practice_load.get();menu->training=Menu::TrainingView::practice;menu->finish_online_loading();
+        }
+        if(menu->online_session){
+            if(!devices_checked){
+                std::array<skullgirls::ControllerSample,2> pads{};pads[0].connected=true;
+                const auto held=menu->practice_keys_held;
+                menu->controller_frame(pads,true,[](WPARAM){});pads[0].buttons=1u<<2;
+                menu->controller_frame(pads,true,[](WPARAM){});
+                require(menu->online_controller==16 && menu->practice_keys_held==held,"Assigned online player receives normalized first-controller input without modifying simulation");
+                pads[0].buttons=0;menu->controller_frame(pads,true,[](WPARAM){});menu->online_edges=0;
+                menu->online_input('A',false);menu->online_key_up('A');
+                require(menu->online_held==0 && menu->online_edges==16 && menu->practice_keys_held==held,"Online keyboard preserves a short attack tap outside rollback state");
+                menu->online_edges=0;menu->online_input(0x71,false);menu->online_input(VK_ESCAPE,false);
+                require(!menu->online_command_list && menu->online_lobby,"Closing command lists retains the online room");devices_checked=true;
+            }
+            const auto frame=menu->online_session->stats().frame;
+            const auto side=menu->online_lobby->state().side;
+            menu->online_held=frame<180?(side?1u:2u):0;
+            if(side==0 && (frame==200 || frame==220))menu->online_commands|=1;
+            if((!rematch || (finished && menu->online_epoch!=first_epoch)) && menu->online_session->confirmed_checksum(int(checksum_frame))){
+                const auto checksum=menu->online_session->confirmed_checksum(int(checksum_frame));
+                if(role==1)online_preview(*menu,rematch?"match-rematch":"match");
+                std::cout<<"ONLINE_PASS "<<role<<' '<<*checksum<<std::endl;std::cin.get();return;
+            }
+        }else if(role==3 && menu->online_spectator_frame==checksum_frame && (!rematch || (finished && menu->online_epoch!=first_epoch))){
+            online_preview(*menu,rematch?"spectator-rematch":"spectator");
+            std::cout<<"ONLINE_PASS "<<role<<' '<<Menu::online_state_checksum(menu->capture_netplay_state())<<std::endl;std::cin.get();return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
 }
 }
 #ifdef _WIN32
@@ -100,7 +218,7 @@ int wmain(int argc,wchar_t** argv)
 #else
 int main(int argc,char** argv)
 #endif
-{if(argc!=2)return 2;Gdiplus::GdiplusStartupInput startup;ULONG_PTR graphics=0;
+{if(argc!=2 && argc!=5 && argc!=6)return 2;Gdiplus::GdiplusStartupInput startup;ULONG_PTR graphics=0;
 if(Gdiplus::GdiplusStartup(&graphics,&startup,nullptr)!=Gdiplus::Ok)return 2;
-int result=0;try{run(argv[1]);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}
+int result=0;try{if(argc>=5)online_peer(argv[1],unsigned(std::stoul(argv[3])),unsigned(std::stoul(argv[4])),argc==6);else run(argv[1]);}catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}
 Gdiplus::GdiplusShutdown(graphics);return result;}

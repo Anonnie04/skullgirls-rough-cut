@@ -14,6 +14,7 @@
 
 #include "controller_input.hpp"
 #include "controller_windows.hpp"
+#include "controller_linux.hpp"
 #include "sprite_asset.hpp"
 #include "audio.hpp"
 #include "original_settings.hpp"
@@ -52,10 +53,12 @@
 #include "gfs.hpp"
 #include "runtime_data.hpp"
 #include "netplay_session.hpp"
+#include "netplay_lobby.hpp"
+#include "netplay_hash.hpp"
 #include "hud_portrait.hpp"
 #include "combat_scene.hpp"
 #include "story_scene.hpp"
-#include "story_enemy_ai.hpp"
+#include "original_ai.hpp"
 #include "stage_select.hpp"
 #include "stage_scene.hpp"
 #ifdef _WIN32
@@ -933,7 +936,7 @@ std::wstring option_label(const std::string& key) {
     if (key == "CPUQuickMatch") return L"CPU Quick Match";
     if (key == "TournamentMode") return L"Tournament Mode";
     if (key == "Local_Versus") return L"Local Versus";
-    if (key == "QuickMatch_STEAM") return L"Ranked Match";
+    if (key == "QuickMatch_STEAM") return L"Quick Match";
     if (key == "LobbyPlay") return L"Lobby Play";
     if (key == "ControllerRemap") return L"Controller Remap";
     if (key == "VideoSettings") return L"Video Settings";
@@ -3991,6 +3994,16 @@ struct Menu {
     skullgirls::FoitMoveTable shared_effects;
     std::map<std::uint32_t, TiledAnimation> effect_textures;
     std::vector<skullgirls::FoitEffectPlayback> practice_effects;
+    struct NativeHitSpawn {
+        skullgirls::FoitVisualState visual;
+        const skullgirls::FoitMoveTable* root=nullptr;
+        std::size_t side=0,slot=0;
+        float x=0,y=0;
+        bool facing=true;
+        unsigned instance=0;
+        std::uint64_t spawner=0;
+    };
+    std::vector<NativeHitSpawn> native_hit_spawns;
     float super_flash_amount = 0;
     std::uint64_t next_effect_id = 1;
 
@@ -4077,6 +4090,183 @@ struct Menu {
         if (fighter.blockbuster_playback) fighter.blockbuster_playback->state.palette = palette;
     }
 
+    static constexpr std::uint64_t point_entity_id(std::size_t side) {return 0xffff000000000000ull|side;}
+    static skullgirls::FoitScriptState& native_fighter_state(PracticeFighter& fighter) {
+        return fighter.blockbuster_playback?fighter.blockbuster_playback->state:
+            fighter.scripted()?fighter.scripted()->state:fighter.script_state;
+    }
+
+    static skullgirls::FoitScriptState contact_snapshot(skullgirls::FoitScriptState state) {
+        // Relations use stable IDs; do not retain a growing chain of old frames.
+        state.last_contact.reset();state.last_contact_defaults.reset();state.last_contact_id=0;
+        state.contact_writes.clear();state.opponent_writes.clear();state.native_hit_pending.reset();return state;
+    }
+
+    void bind_native_contact(skullgirls::FoitScriptState& state,const skullgirls::FoitScriptState& source,
+        const skullgirls::FoitMoveTable& source_table,std::uint64_t source_id) {
+        auto context=contact_snapshot(source);
+        for(unsigned i=0;i<context.variables.size();++i)if(!context.variables[i])context.variables[i]=source_table.initial_variables[i];
+        for(auto& bit:context.bits)if(!bit)bit=false;
+        state.last_contact=std::make_shared<const skullgirls::FoitScriptState>(std::move(context));
+        state.last_contact_defaults=std::make_shared<const std::array<float,0xb1>>(source_table.initial_variables);
+        state.last_contact_id=source_id;
+    }
+
+    void queue_native_hit_spawn(std::size_t side,const skullgirls::FoitHit& hit,
+        const skullgirls::FoitMoveTable& root,const skullgirls::FoitScriptState& source,
+        Gdiplus::PointF impact,std::uint64_t spawner=0,std::size_t slot=std::size_t(-1)) {
+        if(hit.child_on_hit<0 || std::size_t(hit.child_on_hit)>=root.children.size())return;
+        auto& victim=practice_players[1-side];
+        auto context=effect_parent_state(victim,true);
+        const auto& victim_table=practice_move_table(victim);
+        for(unsigned i=0;i<context.variables.size();++i)if(!context.variables[i])context.variables[i]=victim_table.initial_variables[i];
+        for(auto& bit:context.bits)if(!bit)bit=false;
+        if(!skullgirls::test_foit_expressions(hit.scripts[3],context))return;
+        NativeHitSpawn pending;pending.root=&root;pending.side=side;
+        pending.slot=slot==std::size_t(-1)?practice_teams[side].active_slot:slot;
+        pending.x=impact.X;pending.y=impact.Y;pending.facing=source.variables[0x38].value_or(1)>0;
+        pending.instance=practice_players[side].attack_instance;pending.spawner=spawner;
+        skullgirls::FoitVisualRequest request;
+        auto spawn=std::make_shared<skullgirls::FoitSpawn>();spawn->child=std::uint16_t(hit.child_on_hit);spawn->flags=2;
+        request.owned_spawn=std::move(spawn);request.spawn=request.owned_spawn.get();
+        request.spawn_position=std::array<float,2>{impact.X,impact.Y};request.parent=source;
+        request.owner=effect_parent_state(practice_players[side],true);
+        // FUN_0049e470 passes the victim as FUN_0049a260's explicit last contact.
+        bind_native_contact(request.parent,context,victim_table,point_entity_id(1-side));
+        pending.visual.pending.push_back(std::move(request));native_hit_spawns.push_back(std::move(pending));
+    }
+
+    void flush_native_hit_spawns() {
+        // Collision iteration must finish before appending entities to its vector.
+        auto pending=std::exchange(native_hit_spawns,{});
+        for(auto& spawn:pending)spawn_practice_visuals(spawn.visual,*spawn.root,spawn.side,spawn.slot,
+            spawn.x,spawn.y,spawn.facing,spawn.instance,spawn.spawner);
+    }
+
+    void commit_native_contact_writes(skullgirls::FoitScriptState& state,std::size_t side=2) {
+        if(side<2 && !state.opponent_writes.empty()) {
+            skullgirls::FoitScriptState writes;
+            writes.contact_writes=std::exchange(state.opponent_writes,{});
+            writes.last_contact_id=point_entity_id(1-side);commit_native_contact_writes(writes);
+        }
+        if(state.contact_writes.empty())return;
+        auto writes=std::exchange(state.contact_writes,{});
+        if((state.last_contact_id&0xffff000000000000ull)==0xffff000000000000ull) {
+            const auto side=std::size_t(state.last_contact_id&1);
+            auto& fighter=practice_players[side];
+            auto& target=fighter.blockbuster_playback?fighter.blockbuster_playback->state:
+                fighter.scripted()?fighter.scripted()->state:fighter.script_state;
+            for(const auto& write:writes) {
+                if(write.destination.flags==1 && write.destination.value>0x24 && write.destination.value<target.variables.size() && !target.variables[write.destination.value])
+                    target.variables[write.destination.value]=practice_move_table(fighter).initial_variables[write.destination.value];
+                for(auto& bit:target.bits)if(!bit)bit=false;
+                skullgirls::apply_foit_assignment(write,target);
+                if(write.destination.flags!=1)continue;
+                const auto slot=write.destination.value;const float value=target.variables[slot].value_or(0);
+                if(slot==0x34)fighter.hit_stop=unsigned(std::max(0.0f,value));
+                else if(slot==0x35) {
+                    if(fighter.blockstun)fighter.blockstun=unsigned(std::max(0.0f,value));
+                    else fighter.hurt_hold=unsigned(std::max(0.0f,value));
+                }
+                else if(slot==0x42)fighter.set_meter(value);
+                else if(slot==0xa0)fighter.practice_x=value;
+                else if(slot==0xa1)fighter.jump_height=std::max(0.0f,value);
+                else if(slot==0x9f)fighter.jump_velocity=value;
+                else if(slot==0x40 && training_value("OPT_STR_LIFEBAR_SETTING")!=2)hud_stats[side].life=unsigned(std::max(0.0f,std::ceil(value)));
+            }
+        } else if(state.last_contact_id) {
+            const auto found=std::find_if(practice_effects.begin(),practice_effects.end(),
+                [&](const auto& effect){return effect.entity_id==state.last_contact_id;});
+            if(found!=practice_effects.end())for(const auto& write:writes) {
+                skullgirls::apply_foit_assignment(write,found->state);
+                if(write.destination.flags==1 && write.destination.value==0x34)
+                    found->hit_stop=unsigned(std::max(0.0f,found->value(0x34)));
+                if(write.destination.flags==1 && write.destination.value==0xa0)found->x=found->value(0xa0);
+                if(write.destination.flags==1 && write.destination.value==0xa1)found->y=found->value(0xa1);
+            }
+        }
+    }
+
+    void refresh_native_contact(skullgirls::FoitScriptState& state) {
+        if(!state.last_contact_id)return;
+        if((state.last_contact_id&0xffff000000000000ull)==0xffff000000000000ull) {
+            const auto side=std::size_t(state.last_contact_id&1);
+            bind_native_contact(state,effect_parent_state(practice_players[side],true),practice_move_table(practice_players[side]),state.last_contact_id);
+        } else {
+            const auto found=std::find_if(practice_effects.begin(),practice_effects.end(),
+                [&](const auto& effect){return effect.entity_id==state.last_contact_id;});
+            if(found!=practice_effects.end()) {
+                auto source=found->state;
+                source.variables[0x34]=float(found->hit_stop);
+                bind_native_contact(state,source,*found->table,state.last_contact_id);
+            }
+            else {state.last_contact.reset();state.last_contact_defaults.reset();state.last_contact_id=0;}
+        }
+    }
+
+    void publish_native_incoming_hit(std::size_t side,const skullgirls::FoitHit& hit) {
+        auto& victim=practice_players[1-side];auto& state=native_fighter_state(victim);
+        const auto& table=practice_move_table(victim);
+        for(unsigned i=0;i<state.variables.size();++i)if(!state.variables[i])state.variables[i]=table.initial_variables[i];
+        for(auto& bit:state.bits)if(!bit)bit=false;
+        state.variables[0x06]=1.0f;state.variables[0x04]=float(hit.height&3u);
+        state.variables[0x5a]=(hit.extra_flags&1)?1.0f:0.0f;
+        state.variables[0x54]=float(hit.damage);state.variables[0x55]=float(hit.damage);
+        state.variables[0x56]=float(std::int16_t(hit.chip));
+        // FUN_00484370 loads these values from characters/_dizzy_values.ini.
+        constexpr float dizzy[]{0,15,20,30,0,0,0,0};
+        state.variables[0x58]=hit.strength<8?dizzy[hit.strength]:0;
+        state.variables[0x59]=hit.meter;state.variables[0x5c]=hit.meter;
+        state.variables[0x5d]=state.variables[0x5e]=0.0f;
+        state.variables[0x40]=float(hud_stats[1-side].life);
+        state.native_hit_pending=true;
+    }
+
+    bool intercept_native_hit(std::size_t side,const skullgirls::FoitHit& hit) {
+        auto& victim=practice_players[1-side];
+        const bool counter=victim.valentine && victim.valentine->move==227;
+        if(!counter && (!victim.bigband || side!=0 || dummy_input_override()))return false;
+        const unsigned response=(victim.jump_height<=0&&victim.jump_velocity<=0)?2:0;
+        if(hit.responses[response]==0 || hit.responses[response]>=3)return false;
+        if(counter) {
+            auto& actor=*victim.valentine;actor.bind_defaults(valentine_assets);
+            publish_native_incoming_hit(side,hit);
+            auto reaction=actor.state;
+            skullgirls::apply_foit_script(hit.scripts[victim.jump_height>0?0:1],reaction,actor.script_defaults());
+            actor.state.variables[0x5d]=reaction.variables[0x5d].value_or(0);
+            const auto next=actor.transition(valentine_assets,actor.move,[](unsigned id){return id==228||id==229;});
+            if(next==actor.move){actor.state.variables[0x06]=0;actor.state.native_hit_pending=false;return false;}
+            actor.start(next);actor.animate(valentine_assets);actor.publish_meter(victim.tension);
+            actor.state.variables[0x06]=0;actor.state.native_hit_pending=false;
+            commit_native_contact_writes(actor.state,1-side);
+            const bool caught=actor.move>=231&&actor.move<=236;
+            if(caught){victim.hurt_group=-1;victim.hurt_hold=victim.blockstun=0;victim.throw_reaction.reset();
+                victim.active_normal=int(actor.move);victim.normal_hit=nullptr;}
+            return caught;
+        }
+        const auto mode=training_value("OPT_STR_PARRYING");
+        // FUN_00499050 publishes both parry flags for the Training dummy.
+        // Its Random branch uses the same engine LCG and <=5 comparison.
+        const bool first=recent_dummy_contact==0;
+        const bool enabled=mode==1?!first:mode==2?true:mode==3?(first||victim.blockstun!=0):
+            mode==4?training_roll(10.0f)<=5.0f:false;
+        if(!enabled)return false;
+        auto& actor=*victim.bigband;actor.bind_defaults(bigband_assets);
+        auto& state=actor.state;
+        const auto flags=std::array{state.bits[20],state.bits[21]};
+        state.bits[20]=state.bits[21]=true;
+        publish_native_incoming_hit(side,hit);
+        const auto next=actor.transition(bigband_assets,actor.move,[](unsigned id){return id==228||id==232||id==236;});
+        state.bits[20]=flags[0];state.bits[21]=flags[1];
+        state.variables[0x06]=0.0f;state.native_hit_pending=false;
+        if(next==actor.move)return false;
+        actor.start(next);actor.animate(bigband_assets);
+        victim.hurt_group=-1;victim.hurt_hold=victim.blockstun=0;victim.throw_reaction.reset();
+        victim.active_normal=int(actor.move);victim.normal_hit=nullptr;
+        commit_native_contact_writes(state,1-side);
+        return true;
+    }
+
     skullgirls::FoitScriptState effect_parent_state(const PracticeFighter& fighter, bool native_categories=false) const {
         for (std::size_t side = 0; side < practice_players.size(); ++side)
             if (&fighter == &practice_players[side] && practice_presentation.actors[side].intro) {
@@ -4131,7 +4321,8 @@ struct Menu {
         state.variables[0x53] = state.variables[0x53].value_or(1.0f);
         state.variables[0x0a] = fighter.fenrir_captured ||
             fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed ? 1.0f : 0.0f;
-        if(!fighter.throw_reaction)state.variables[0x35] = float(fighter.blockstun);
+        state.variables[0x34]=float(fighter.hit_stop);
+        if(!fighter.throw_reaction)state.variables[0x35] = float(std::max(fighter.blockstun,fighter.hurt_hold));
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             if (&fighter == &practice_players[side]) {
                 state.variables[0x40] = float(hud_stats[side].life)+(fighter.eliza?fighter.eliza->health_remainder:0.0f);
@@ -4289,9 +4480,9 @@ struct Menu {
             // Eliza's servants temporarily set native facing to +1 while
             // adding absolute owner/opponent positions, then restore it.
             effect.forward_team_meter=true;
-            effect.native_point_attachments=&source==&msfortune_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
-            effect.script_facing_positions=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
-            effect.consume_immediate_ticks=&source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
+            effect.native_point_attachments=&source==&valentine_assets || &source==&msfortune_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
+            effect.script_facing_positions=&source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
+            effect.consume_immediate_ticks=&source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
             effect.generic = &source == &shared_effects;
             effect.authored_timeline = practice_presentation.phase == PracticePresentation::Phase::intro;
             effect.combat_entity = fortune_head_helper || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
@@ -4306,7 +4497,7 @@ struct Menu {
             }
             // Shadows and linked stance children follow authored owner-category
             // links across move phases instead of the summoning instance.
-            effect.independent_owner=fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
+            effect.independent_owner=&source==&valentine_assets || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
                 (&source==&robofortune_assets && request.spawn && (request.spawn->child==2 || request.spawn->child==57));
             effect.initialize_before_links=fortune_head || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets || &source==&valentine_assets ||
                 (&source==&robofortune_assets && request.spawn && request.spawn->child==57);
@@ -4325,13 +4516,23 @@ struct Menu {
             // Script spawns occur before the spawner's physics integration.
             // Use that captured position rather than moving trails and muzzle
             // flashes one full velocity step ahead of their source.
-            const float source_x = effect.combat_entity ? request.parent.variables[0xa0].value_or(x) : x;
-            const float source_y = effect.combat_entity ? request.parent.variables[0xa1].value_or(y) : y;
+            const float source_x = request.spawn_position?(*request.spawn_position)[0]:effect.combat_entity ? request.parent.variables[0xa0].value_or(x) : x;
+            const float source_y = request.spawn_position?(*request.spawn_position)[1]:effect.combat_entity ? request.parent.variables[0xa1].value_or(y) : y;
             effect.x = source_x + effect.offset_x;
             effect.y = source_y + effect.offset_y;
             effect.attachment_position = std::array<float, 2>{source_x, source_y};
             effect.state.variables[0xa0] = effect.x;
             effect.state.variables[0xa1] = effect.y;
+            effect.state.last_contact=request.parent.last_contact;
+            effect.state.last_contact_id=request.parent.last_contact_id;
+            effect.state.last_contact_defaults=request.parent.last_contact_defaults;
+            // FUN_0049a260 gives spawned children a link to the spawner's last
+            // victim. Capture ownership transfers only when the child requests 0x200.
+            if(auto* owner=practice_players[side].scripted();&source==&valentine_assets && request.spawn &&
+                request.spawn->child==24 && owner && (owner->move==189 || owner->move==239) && owner->captured_defaults){
+                effect.inherited_capture=std::make_shared<const skullgirls::FoitScriptState>(owner->target_state);
+                effect.captured_defaults=&practice_move_table(practice_players[1-side]).initial_variables;
+            }
             effect.opponent = effect_parent_state(practice_players[1 - side], &source==&annie_assets || &source==&umbrella_assets);
             const auto bounds = practice_effect_bounds(effect);
             effect.state.variables[0x0f] = bounds[0];
@@ -4351,6 +4552,20 @@ struct Menu {
             }
             if (request.spawn) {
                 effect.apply(request.spawn->script, request.owner.value_or(request.parent));
+                if(request.owned_spawn) {
+                    // FUN_0049a260 enters the new entity before returning.
+                    // Its first record must see the hit-time spawner (vial
+                    // resources may be cleared by the owner's next record).
+                    const bool point_spawner=!effect.spawner;
+                    if(point_spawner)effect.spawner=request.parent;
+                    effect.advance_authored(request.owner.value_or(request.parent),false);
+                    if(point_spawner) {
+                        effect.spawner.reset();
+                        effect.parent_writes.insert(effect.parent_writes.end(),effect.spawner_writes.begin(),effect.spawner_writes.end());
+                        effect.spawner_writes.clear();
+                    }
+                    commit_native_contact_writes(effect.state,side);
+                }
                 if (effect.authored_timeline) {
                     if (auto& intro = practice_presentation.actors[side].intro)
                         for (const auto& write : effect.parent_writes) skullgirls::apply_foit_assignment(write, intro->state);
@@ -4516,6 +4731,7 @@ struct Menu {
                 }
             }
             effect.opponent = effect_parent_state(practice_players[1 - effect.side], effect.root==&annie_assets || effect.root==&umbrella_assets || effect.root==&marie_assets || effect.root==&blackdahlia_assets);
+            commit_native_contact_writes(effect.state,effect.side);refresh_native_contact(effect.state);
             const auto bounds = practice_effect_bounds(effect);
             effect.state.variables[0x0f] = bounds[0];
             effect.state.variables[0x10] = bounds[1];
@@ -4541,7 +4757,17 @@ struct Menu {
             if(marie_orb&&!frozen&&effect.pending_owner_signal)parent=*effect.pending_owner_signal;
             effect.advance(parent, on_screen && (practice_presentation.phase == PracticePresentation::Phase::intro ||
                 (owner->attack_instance == effect.owner_instance && owner->active_normal >= 0)), frozen);
+            commit_native_contact_writes(effect.state,effect.side);
             if(marie_orb&&effect.move>2)effect.pending_owner_signal.reset();
+            if(std::exchange(effect.capture_claimed,false)){
+                if(auto* actor=owner->scripted();actor&&actor->captured_target){
+                    actor->captured_target=actor->release_target=false;actor->capture_attached=false;
+                    actor->state.variables[0x09]=0.0f;
+                }
+                for(auto& other:practice_effects)if(&other!=&effect&&other.side==effect.side&&other.palette_slot==effect.palette_slot&&other.captured_target){
+                    other.captured_target=false;other.state.variables[0x09]=0.0f;
+                }
+            }
             // Mine landing resets velocity before its authored position offset.
             // Apply the Training floor even when there is no downward velocity.
             if(effect.root==&robofortune_assets && effect.table==&robofortune_assets.children[2] &&
@@ -4749,6 +4975,12 @@ struct Menu {
                 spawn_combat_spark(effect.side,CombatEffect::grab,*impact);continue;
             }
             const auto& hit = *effect.hit;
+            bind_native_contact(effect.state,effect_parent_state(target,true),practice_move_table(target),point_entity_id(1-effect.side));
+            bind_native_contact(native_fighter_state(target),effect.state,*effect.table,effect.entity_id);
+            if(intercept_native_hit(effect.side,hit)) {
+                effect.report_contact(false);if(!target.valentine)effect.hit_stop=hit.stop;
+                spawn_combat_spark(effect.side,CombatEffect::block,*impact);continue;
+            }
             const bool head_bite=effect.root==&msfortune_assets && effect.persistent_owner && (effect.move==51 || effect.move==52);
             if(head_bite && practice_guard(effect.side,{0,hit.stun,hit.stop,hit.height&3u},effect.x>=target.practice_x,&hit)) {
                 // Bite_Loop's authored contact-without-capture link owns the
@@ -4779,10 +5011,12 @@ struct Menu {
                 target.take_hit(contact, effect.x >= target.practice_x, -1,
                     practice_hit_reaction(effect.side, cerebella_hit_reaction(hit, target)));
                 record_practice_damage(effect.side, hit.damage,-1,0,&hit,&effect.state);
+                queue_native_hit_spawn(effect.side,hit,*effect.root,effect.state,*impact,effect.entity_id,effect.palette_slot);
                 spawn_combat_spark(effect.side, hit.strength <= 1 ? CombatEffect::light :
                     hit.strength == 2 ? CombatEffect::medium : CombatEffect::heavy, *impact);
             }
         }
+        flush_native_hit_spawns();
     }
 
     void paint_practice_effects(Gdiplus::Graphics& dc, float camera, float floor, bool behind) const {
@@ -4846,7 +5080,9 @@ struct Menu {
     }
 
     std::size_t training_value(std::string_view keyword, std::size_t fallback = 0) const {
-        if(local_versus||story){
+        if(online_competitive && online_rules)for(unsigned i=0;i<practice_assist_options.size();++i)
+            if(keyword==practice_assist_options[i])return online_rules->teams[i/3].assists[i%3];
+        if(competitive_match()||story){
             if(keyword=="OPT_STR_DEATHALLOWED"||keyword=="OPT_STR_LIFEBAR_SETTING")return 1;
             if(keyword=="OPT_STR_LIFEBAR_LEVEL")return 100;
             // FUN_005a5af0 initializes each team owner's meter slot to 100.
@@ -5222,6 +5458,8 @@ struct Menu {
         float flash_amount;
         skullgirls::CombatPresentation combat;
         VersusMatch versus;
+        std::shared_ptr<skullgirls::OriginalAi> cpu;
+        skullgirls::OriginalAi::Snapshot cpu_state;
     };
     std::optional<PracticeSnapshot> practice_snapshot;
     struct DummyRecording {
@@ -5236,6 +5474,7 @@ struct Menu {
     unsigned recent_dummy_contact = 0;
     std::uint32_t training_rng_state = 1;
     std::minstd_rand training_random{1};
+    std::shared_ptr<skullgirls::OriginalAi> original_cpu;
 
     // FUN_00469b20 draws an unsigned 15-bit sample from the game's LCG.
     float training_roll(float range) {
@@ -5252,7 +5491,8 @@ struct Menu {
         return {practice_players,practice_teams,hud_stats,hud_inputs,previous_push_boxes,
             practice_camera_center,practice_camera_bottom,practice_camera_zoom,practice_stage_tick,
             recent_dummy_contact,training_rng_state,training_random,practice_presentation,
-            practice_intro_cycle,practice_win_cycle,practice_effects,super_flash_amount,combat_presentation,versus_match};
+            practice_intro_cycle,practice_win_cycle,practice_effects,super_flash_amount,combat_presentation,versus_match,
+            original_cpu,original_cpu?original_cpu->save():nullptr};
     }
     // Restore the fight, HUD, camera, and random state together so the snapshot resumes on the same
     // tick.
@@ -5276,6 +5516,8 @@ struct Menu {
         super_flash_amount = saved.flash_amount;
         combat_presentation = saved.combat;
         versus_match=saved.versus;
+        original_cpu=saved.cpu;
+        if(original_cpu&&saved.cpu_state)original_cpu->restore(saved.cpu_state);
     }
     void save_or_restore_practice(bool restore) {
         if(!restore || !practice_snapshot) {
@@ -5292,10 +5534,14 @@ struct Menu {
     struct NetplayState {
         PracticeSnapshot simulation;
         std::array<unsigned,2> held,previous,edges;
+        std::array<unsigned,2> commands{};
+        unsigned simulation_frame=0,end_frame=0;
         std::uint64_t next_entity;
         bool paused;
     };
     bool network_mode=false,rollback_replaying=false;
+    std::array<unsigned,2> online_previous_commands{};
+    unsigned online_simulation_frame=0,online_end_frame=0;
     // TODO(STEAM): agree on identities, teams, stage, rules, input mapping and seed
     // through the original lobby/session setup before calling this entry point.
     // Steam Input for the Valve controller named Work is deferred separately;
@@ -5310,12 +5556,14 @@ struct Menu {
     // Include input history and the next effect ID so replay produces the same input edges and
     // entity IDs.
     NetplayState capture_netplay_state() const {
-        return {capture_practice_state(),practice_keys_held,practice_keys_previous,practice_attack_edges,next_effect_id,practice_paused};
+        return {capture_practice_state(),practice_keys_held,practice_keys_previous,practice_attack_edges,online_previous_commands,online_simulation_frame,online_end_frame,next_effect_id,practice_paused};
     }
     void load_netplay_state(const NetplayState& saved) {
         load_practice_state(saved.simulation);practice_keys_held=saved.held;
         practice_keys_previous=saved.previous;practice_attack_edges=saved.edges;
         next_effect_id=saved.next_entity;practice_paused=saved.paused;
+        online_previous_commands=saved.commands;
+        online_simulation_frame=saved.simulation_frame;online_end_frame=saved.end_frame;
     }
     void advance_netplay_frame(const std::array<PracticeInput,2>& inputs,bool replay) {
         if(!network_mode)throw std::runtime_error("Netplay match has not been initialized");
@@ -5338,6 +5586,8 @@ struct Menu {
             [checksum](const auto& state){return checksum(*std::static_pointer_cast<const NetplayState>(state));},
             {}};
     }
+
+    #include "netplay_menu.inc"
 
     void toggle_dummy_recording() {
         dummy_armed = false;
@@ -5379,6 +5629,95 @@ struct Menu {
         dummy_cursor = 0;
         dummy_waiting_for_reversal = training_value("OPT_STR_PLAYBACKMODE") == 2;
         dummy_was_stunned = false;
+    }
+
+    const skullgirls::FoitMoveTable& ai_character_table(std::string_view name) const {
+        const std::pair<std::string_view,const skullgirls::FoitMoveTable*> tables[]={
+            {"filia",&filia_move_table},{"cerebella",&cerebella_assets},{"peacock",&peacock_assets},
+            {"parasoul",&parasoul_assets},{"msfortune",&msfortune_assets},{"painwheel",&painwheel_assets},
+            {"robofortune",&robofortune_assets},{"valentine",&valentine_assets},{"squigly",&squigly_assets},
+            {"fukua",&fukua_assets},{"double",&double_assets},{"bigband",&bigband_assets},{"eliza",&eliza_assets},
+            {"beowulf",&beowulf_assets},{"annie",&annie_assets},{"umbrella",&umbrella_assets},
+            {"marie",&marie_assets},{"blackdahlia",&blackdahlia_assets}};
+        for(const auto& [key,table]:tables)if(name==key)return *table;
+        return filia_move_table;
+    }
+
+    skullgirls::AiFrame original_ai_frame(int difficulty) const {
+        skullgirls::AiFrame frame;frame.difficulty=difficulty;
+        frame.width=practice_width;frame.height=practice_height;frame.floor=practice_floor;
+        for(std::size_t side=0;side<2;++side) {
+            const auto& team=practice_teams[side];unsigned relative=0;
+            const auto make=[&](std::size_t slot,unsigned index) {
+                if(slot>=fighters[side].size())return;
+                skullgirls::AiSprite sprite;sprite.name=roster[fighters[side][slot]];
+                sprite.id=1+side*3+slot;
+                const auto& table=ai_character_table(sprite.name);sprite.defaults=table.initial_variables;
+                const auto& life=slot==team.active_slot?static_cast<const PracticeLife&>(hud_stats[side]):team.health[slot];
+                const auto* actor=slot==team.active_slot?&practice_players[side]:
+                    team.assist&&team.assist->actor.slot==slot?&team.assist->fighter:nullptr;
+                if(actor) {
+                    sprite.state=contact_snapshot(effect_parent_state(*actor,true));
+                    sprite.x=actor->practice_x;sprite.y=practice_floor+actor->jump_height;
+                    sprite.state.variables[5]=actor->jump_height>0||actor->jump_velocity>0?0.0f:1.0f;
+                    sprite.state.variables[0x38]=!actor->mirror(practice_facing_right(side))?-1.0f:1.0f;
+                    sprite.state.variables[0x42]=actor->exact_meter();
+                    const int move=actor->throw_reaction?int(actor->throw_reaction->move):
+                        actor->scripted()?int(actor->scripted()->move):actor->visual.source;
+                    if(move>=0&&std::size_t(move)<table.categories.size())sprite.tags=table.categories[move];
+                    else if(sprite.state.move_categories)sprite.tags=*sprite.state.move_categories;
+                    const auto add=[&](const char* tag){sprite.tags.push_back(skullgirls::OriginalAi::hash(tag));};
+                    if(actor->hurt_group>=0||actor->fenrir_captured||actor->throw_phase==PracticeFighter::ThrowPhase::grabbed)add("Hitstun");
+                    else if(actor->blockstun)add("Blockstun");
+                    else if(actor->active_normal<0&&!actor->jump_start&&!actor->landing&&!actor->tag_entry_ticks)add("Idle");
+                    if(actor->active_normal>=0)add("Attack");
+                    if(!actor->scripted()) {
+                        sprite.state.variables[1]=actor->normal_hit_landed?1.0f:0.0f;
+                        sprite.state.variables[2]=actor->normal_contact&&!actor->normal_hit_landed?1.0f:0.0f;
+                        sprite.state.variables[3]=actor->normal_contact?1.0f:0.0f;
+                        sprite.state.variables[0x27]=float(move);
+                    }
+                    const auto touches=sprite.state.variables[3].value_or(0);
+                    if(touches>0)sprite.hit_id=actor->attack_instance*65536+unsigned(touches);
+                    const bool assist_free=!team.assist&&!team.tag&&!team.departing&&!team.assist_cooldown;
+                    sprite.state.variables[0x1c]=sprite.state.variables[0x22]=assist_free?1.0f:0.0f;
+                    for(const auto& effect:practice_effects)if(effect.alive&&effect.side==side&&effect.palette_slot==slot&&effect.table) {
+                        skullgirls::AiSprite child;child.id=0x100000000ull+effect.entity_id;
+                        child.name=effect.table->entity_name;child.defaults=effect.table->initial_variables;
+                        child.state=contact_snapshot(effect.state);child.x=effect.x;child.y=practice_floor+effect.y;
+                        child.state.variables[0x38]=effect.facing_right?-1.0f:1.0f;
+                        if(effect.move<effect.table->categories.size())child.tags=effect.table->categories[effect.move];
+                        sprite.children.push_back(std::move(child));
+                    }
+                }
+                sprite.state.variables[0x40]=float(life.life);sprite.state.variables[0x41]=life.recoverable_life;
+                const int assist_move=practice_assist_move(side,slot).move;
+                if(assist_move>=0&&std::size_t(assist_move)<table.categories.size())sprite.assist_tags=table.categories[assist_move];
+                frame.characters[side*3+index]=std::move(sprite);
+            };
+            make(team.active_slot,0);
+            for(std::size_t slot=0;slot<fighters[side].size()&&relative<2;++slot)if(slot!=team.active_slot)make(slot,++relative);
+        }
+        return frame;
+    }
+
+    PracticeInput original_cpu_input(int difficulty) {
+        if(!original_cpu) {
+            auto archive=std::make_shared<skullgirls::SpriteArchive>(game_data/"core.gfs");
+            original_cpu=std::make_shared<skullgirls::OriginalAi>([archive](const std::string& path){return archive->read(path);},training_rng_state);
+        }
+        const auto input=original_cpu->tick(original_ai_frame(difficulty));
+        if(!original_cpu->error().empty()) {
+            hud_stats[1].notice=L"CPU script error";hud_stats[1].notice_ticks=60;
+        }
+        return {input.held,input.pressed};
+    }
+
+    int story_cpu_difficulty() const {
+        constexpr std::array<std::string_view,6> names{"Sleepwalk","Easy","Normal","Hard","Ridiculous","Nightmare"};
+        const auto selected=original_setting_value("OPT_STR_SPDIFFICULTY");
+        const auto found=std::find(names.begin(),names.end(),selected);
+        return found==names.end()?3:int(found-names.begin());
     }
 
     PracticeInput training_dummy_input(PracticeInput manual) {
@@ -5431,11 +5770,7 @@ struct Menu {
         if (manual.held || manual.attack_edges) return manual;
         const auto cpu = training_value("OPT_STR_TRAINING_CPU_DIFFICULTY");
         if (cpu) {
-            const float distance = std::abs(practice_players[0].practice_x - dummy.practice_x);
-            if (distance > (cpu == 1 ? 180 : 120)) return {facing ? 2u : 1u};
-            if (cpu == 1 || dummy.active_normal >= 0) return {};
-            const unsigned interval = 38 - static_cast<unsigned>(cpu) * 5;
-            return {practice_stage_tick % interval == 0 ? 16u << (training_random() % 6) : 0u};
+            return original_cpu_input(int(cpu)-1);
         }
         const auto action = training_value("OPT_STR_DUMMYACTION");
         if (action == 1) return {4};
@@ -6186,6 +6521,24 @@ struct Menu {
     template<class Emit>
     void controller_frame(const std::array<skullgirls::ControllerSample,2>& samples,bool focused,Emit emit){
         if(audio_focused!=focused)set_audio_focus(focused);
+        if(network_mode && online_lobby){
+            auto frame=controller_mappers[0].update(samples[0],focused);
+            if(online_command_list){
+                online_controller=0;online_edges=0;
+                if(frame.pressed&1)emit(VK_LEFT);if(frame.pressed&2)emit(VK_RIGHT);
+                if(frame.pressed&4)emit(VK_DOWN);if(frame.pressed&8)emit(VK_UP);
+                if(frame.buttons_pressed&(1u<<0))emit('Z');
+                if(frame.buttons_pressed&((1u<<1)|(1u<<4)))emit(VK_ESCAPE);
+                return;
+            }
+            if(practice_paused&&(frame.buttons_pressed&(1u<<3))){emit(0x71);online_controller=0;online_edges=0;return;}
+            online_controller=online_lobby->state().side<2?frame.held:0;
+            online_edges|=frame.pressed&~15u;
+            if(frame.buttons_pressed&(1u<<6))online_commands|=1;
+            if(frame.buttons_pressed&(1u<<4))emit(VK_ESCAPE);
+            if(frame.disconnected && !practice_paused && online_lobby->state().side<2)online_commands|=1;
+            return;
+        }
         if(practice_load.valid()||network_mode){controller_held={};for(auto& m:controller_mappers)m.inhibit();return;}
         for(unsigned side=0;side<2;++side){
             const auto& sample=samples[side];auto frame=controller_mappers[side].update(sample,focused);
@@ -6228,6 +6581,11 @@ struct Menu {
         }
     }
     void release_practice_inputs(){
+        if(network_mode && online_lobby){
+            online_held=online_controller=online_edges=0;for(auto& m:controller_mappers)m.inhibit();
+            if(!practice_paused && online_lobby->state().side<2)online_commands|=1;
+            return;
+        }
         offline_input_delay.reset();
         controller_held={};for(auto& m:controller_mappers)m.inhibit();
         if (local_versus && training == TrainingView::practice &&
@@ -6283,7 +6641,7 @@ struct Menu {
             PracticeInput{practice_keys_held[1]|(network_mode?0:controller_held[1]),std::exchange(practice_attack_edges[1],0u)},
         };
         if(!network_mode)inputs=offline_input_delay.sample(inputs,original_setting_int("OPT_INT_OFFLINE_FRAME_DELAY",0));
-        if(story)inputs[1]={skullgirls::story_enemy_ai().held,skullgirls::story_enemy_ai().pressed};
+        if(story)inputs[1]=original_cpu_input(story_cpu_difficulty());
         else if(!network_mode&&!local_versus)inputs[1]=training_dummy_input(inputs[1]);
         constexpr unsigned throw_buttons = (1u << 4) | (1u << 7);
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
@@ -6320,8 +6678,10 @@ struct Menu {
     }
 
     void reset_practice() {
+        original_cpu.reset();
+        native_hit_spawns.clear();
         offline_input_delay.reset();
-        if(local_versus){versus_match.remaining_ticks=original_time_limit()*VersusMatch::ticks_per_unit; if(versus_match.remaining_ticks)--versus_match.remaining_ticks;versus_match.timeout=false;versus_match.round_awarded=false;}
+        if(competitive_match()){versus_match.remaining_ticks=original_time_limit()*VersusMatch::ticks_per_unit; if(versus_match.remaining_ticks)--versus_match.remaining_ticks;versus_match.timeout=false;versus_match.round_awarded=false;}
         if (audio) audio->stop_combat();
         practice_effects.clear();
         super_flash_amount = 0;
@@ -7073,7 +7433,7 @@ struct Menu {
 
     void start_match_graphics(bool entrances) {
         using Stage=skullgirls::CombatPresentation::MatchStart::Stage;
-        const bool later_round=local_versus && fighters[0].size()==1 && fighters[1].size()==1 &&
+        const bool later_round=competitive_match() && fighters[0].size()==1 && fighters[1].size()==1 &&
             (versus_match.wins[0] || versus_match.wins[1]);
         combat_presentation.match_start={entrances?(later_round?Stage::round_intro:Stage::intro):
             (later_round?Stage::action:Stage::showtime),0,1+versus_match.wins[0]+versus_match.wins[1]};
@@ -7090,8 +7450,8 @@ struct Menu {
 
     void announce_practice_start() {
         start_match_graphics(false);
-        if (audio && !network_mode)
-            audio->announce(local_versus && (versus_match.wins[0] || versus_match.wins[1]) ? "RoundAction" : "MatchStart");
+        if (audio && (!network_mode||online_competitive) && !rollback_replaying)
+            audio->announce(competitive_match() && (versus_match.wins[0] || versus_match.wins[1]) ? "RoundAction" : "MatchStart");
     }
 
     void start_practice_intro() {
@@ -7142,7 +7502,7 @@ struct Menu {
         if (!any) {
             practice_presentation = {};
             announce_practice_start();
-        } else if (audio && !network_mode) {
+        } else if (audio && (!network_mode||online_competitive) && !rollback_replaying) {
             audio->announce("MatchIntro");
         }
     }
@@ -7193,7 +7553,7 @@ struct Menu {
         if (!scene.defeated[0] && !scene.defeated[1]) return false;
 
         scene.phase = Phase::knockout;
-        if(audio&&(local_versus||story))audio->announce(timeout?"CutTimeOut":scene.defeated[0]&&scene.defeated[1]?"CutDoubleKO":"CutNormal");
+        if(audio&&(competitive_match()||story)&&!rollback_replaying)audio->announce(timeout?"CutTimeOut":scene.defeated[0]&&scene.defeated[1]?"CutDoubleKO":"CutNormal");
         scene.tick = 0;
         dummy_armed = false;
         dummy_recording.reset();
@@ -7268,12 +7628,12 @@ struct Menu {
             if ((!settled || tick < 44) && tick < 119) return;
 
             scene.phase = Phase::results;
-            if(audio&&(local_versus||story))audio->announce(scene.defeated[0]&&scene.defeated[1]?"VictoryDraw":scene.defeated[0]?"VictoryP2Generic":"VictoryP1Generic");
+            if(audio&&(competitive_match()||story)&&!rollback_replaying)audio->announce(scene.defeated[0]&&scene.defeated[1]?"VictoryDraw":scene.defeated[0]?"VictoryP2Generic":"VictoryP1Generic");
             scene.tick = 0;
-            if(local_versus&&!versus_match.round_awarded){
+            if(competitive_match()&&!versus_match.round_awarded){
                 versus_match.round_awarded=true;
                 if(scene.defeated[0]!=scene.defeated[1])++versus_match.wins[scene.defeated[0]?1:0];
-                const unsigned required=unsigned(std::stoi(original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_INT_NUM_ROUNDS":"OPT_INT_NUM_ROUNDS_TEAMS")))/2+1;
+                const unsigned required=(online_competitive&&online_rules?(fighters[0].size()==1&&fighters[1].size()==1?online_rules->rounds:online_rules->team_rounds):unsigned(std::stoi(original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_INT_NUM_ROUNDS":"OPT_INT_NUM_ROUNDS_TEAMS"))))/2+1;
                 versus_match.match_over=versus_match.wins[0]>=required||versus_match.wins[1]>=required;
             }
             const auto choice = training_value("PRACTICE_FILIA_WIN");
@@ -8105,6 +8465,7 @@ struct Menu {
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
         actor.bind_defaults(moves);
+        actor.state.variables[0x40]=float(hud_stats[tie_right?0:1].life);
         if(actor.move==20)actor.animate(moves);
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
@@ -8214,6 +8575,7 @@ struct Menu {
         if (actor.move >= 21 && actor.move <= 26 && grounded)
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
+        if(old>=228&&old<=239 && training_value("OPT_STR_LIFEBAR_SETTING")!=2)hud_stats[tie_right?0:1].life=unsigned(std::max(1.0f,std::ceil(actor.value(0x40))));
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -8760,7 +9122,6 @@ struct Menu {
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         auto next = actor.transition(moves, old, [&](unsigned target) {
-            if(target==217)return false; // TODO(ANNIE): native Autograph capture/cashout callbacks.
             return teching?target==161||target==172||target==251||target==255:target>=21&&target<=250;
         }, oldest);
         if (next == actor.normals)
@@ -9199,10 +9560,10 @@ struct Menu {
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         auto next = actor.transition(moves, old, [&](unsigned target) {
-            // TODO(VALENTINE): recover the native secondary-capture, counter-hit
-            // and team revival host hooks before enabling these command entries.
+            // TODO(VALENTINE): recover the native counter-hit and team revival
+            // host hooks before enabling these command entries.
             // Their authored animation data alone does not implement those mechanics.
-            if(target==186 || target==187 || target==227 || target==237 || target==248 || target==249)return false;
+            if(target==248 || target==249)return false;
             return teching ? target == 159 || target == 169 || target == 256 || target == 260 : target >= 20 && target <= 255;
         }, oldest);
         if (next == actor.normals)
@@ -9911,7 +10272,7 @@ struct Menu {
             advance_practice_effects(false);
             return;
         }
-        if(local_versus&&!super_frozen&&hud_stats[0].life&&hud_stats[1].life&&versus_match.remaining_ticks){
+        if(competitive_match()&&!super_frozen&&hud_stats[0].life&&hud_stats[1].life&&versus_match.remaining_ticks){
             if(--versus_match.remaining_ticks==0){
                 versus_match.timeout=true;
                 const auto health=[&](unsigned side){
@@ -9994,6 +10355,8 @@ struct Menu {
         const float x2 = practice_players[1].practice_x;
         const auto advance_fighter = [&](std::size_t side, float opponent_x) {
             auto& fighter = practice_players[side];
+            commit_native_contact_writes(native_fighter_state(fighter),side);
+            refresh_native_contact(native_fighter_state(fighter));
             auto& script=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
             const auto opponent=effect_parent_state(practice_players[1-side]);
             script.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
@@ -10135,6 +10498,7 @@ struct Menu {
             advance_fighter(1, x1);
             if (!practice_super_frozen()) separate_practice_fighters(x1 <= x2, left, right);
         }
+        for(std::size_t side=0;side<practice_players.size();++side)commit_native_contact_writes(native_fighter_state(practice_players[side]),side);
         if (!practice_super_frozen()) resolve_practice_bursts();
 
         std::array<const skullgirls::NormalHit*, 2> contacts{};
@@ -10147,8 +10511,13 @@ struct Menu {
             const auto& opponent = practice_players[1 - side];
             if (practice_super_frozen()) continue;
             resolve_fortune_head_strike(side);
+            const bool surgical_recapture=player.valentine && (player.valentine->move==190 || player.valentine->move==240) &&
+                std::any_of(practice_effects.begin(),practice_effects.end(),[&](const auto& effect){
+                    return effect.side==side && effect.root==&valentine_assets &&
+                        effect.table==&valentine_assets.children[24] && effect.alive && effect.captured_target;
+                });
             if (practice_point_snapped(1 - side) || opponent.ground_tech_direction || opponent.burst_protected() ||
-                opponent.fenrir_captured || opponent.throw_phase == PracticeFighter::ThrowPhase::grabbed ||
+                opponent.fenrir_captured || (opponent.throw_phase == PracticeFighter::ThrowPhase::grabbed && !surgical_recapture) ||
                 !practice_slot_playable(1 - side, practice_teams[1 - side].active_slot)) continue;
             if (player.blockbuster_playback) {
                 const auto& actor = *player.blockbuster_playback;
@@ -10165,9 +10534,18 @@ struct Menu {
                 const auto& actor = *player.scripted();
                 if (!player.scripted_attacking() || !actor.hit || actor.hit_resolved || player.hit_stop ||
                     player.hurt_group >= 0 || player.blockstun) continue;
-                if (player.scripted_grab_successor() && (!player.marie||actor.move==138||actor.move==147||actor.move==185) && (!player.umbrella||actor.move==186||actor.move==196) && (!player.beowulf||actor.move!=238) && (!player.eliza||actor.move!=243) && !(player.robofortune && (actor.move==189 || actor.move==190)) && (!player.painwheel || actor.move == 146 || actor.move == 159) && ((actor.move == (player.blackdahlia ? 149u : player.marie ? 147u : player.umbrella ? 196u : player.annie ? 165u : player.beowulf ? 176u : player.eliza ? 162u : player.bigband ? ((actor.move==194)?194u:(actor.move==152)?152u:151u) : player.double_actor ? 144u : player.fukua ? (actor.move==134?134u:133u) : player.squigly ? 152u : player.valentine ? 161u : player.robofortune ? 153u : player.painwheel ? 159u : player.msfortune ? 148u : player.parasoul ? 174u : 157u)) != (opponent.jump_height > 0 || opponent.jump_velocity > 0) ||
+                if (player.scripted_grab_successor() && (!player.marie||actor.move==138||actor.move==147||actor.move==185) && (!player.umbrella||actor.move==186||actor.move==196) && (!player.beowulf||actor.move!=238) && (!player.eliza||actor.move!=243) && !(player.robofortune && (actor.move==189 || actor.move==190)) && (!player.painwheel || actor.move == 146 || actor.move == 159) && (!player.valentine || actor.move==152 || actor.move==161 || actor.move==188 || actor.move==238) && ((actor.move == (player.blackdahlia ? 149u : player.marie ? 147u : player.umbrella ? 196u : player.annie ? 165u : player.beowulf ? 176u : player.eliza ? 162u : player.bigband ? ((actor.move==194)?194u:(actor.move==152)?152u:151u) : player.double_actor ? 144u : player.fukua ? (actor.move==134?134u:133u) : player.squigly ? 152u : player.valentine ? 161u : player.robofortune ? 153u : player.painwheel ? 159u : player.msfortune ? 148u : player.parasoul ? 174u : 157u)) != (opponent.jump_height > 0 || opponent.jump_velocity > 0) ||
                     opponent.hurt_group >= 0 || opponent.blockstun || opponent.throw_phase == PracticeFighter::ThrowPhase::tech)) continue;
-                if (const auto impact = practice_attack_overlap(actor.pose, player.practice_x, player.jump_height,
+                std::optional<Gdiplus::PointF> surgical_impact;
+                if(surgical_recapture)for(const auto& effect:practice_effects) {
+                    if(effect.side!=side || effect.root!=&valentine_assets || effect.table!=&valentine_assets.children[24] ||
+                        !effect.alive || !effect.captured_target || !effect.pose)continue;
+                    surgical_impact=practice_box_contact(valentine_assets.sprites[actor.pose-1].box_groups[0],
+                        player.practice_x,player.jump_height,actor.facing_right,
+                        valentine_assets.sprites[effect.pose-1].box_groups[1],effect.x,effect.y,effect.facing_right);
+                    if(surgical_impact)break;
+                }
+                if (const auto impact = surgical_recapture?surgical_impact:practice_attack_overlap(actor.pose, player.practice_x, player.jump_height,
                     actor.facing_right, opponent, !opponent.mirror(practice_facing_right(1 - side)), false, player.peacock.has_value(), player.parasoul.has_value(), player.msfortune.has_value(), player.painwheel.has_value(), player.robofortune.has_value(),player.valentine.has_value(),player.squigly.has_value(),player.fukua.has_value(),bool(player.double_actor),bool(player.bigband),bool(player.eliza),bool(player.beowulf),bool(player.annie),bool(player.umbrella),bool(player.marie),bool(player.blackdahlia))) {
                     const auto& hit = *actor.hit;
                     cerebella_hits[side] = {0, hit.stun, hit.stop, hit.height & 3u};
@@ -10263,6 +10641,16 @@ struct Menu {
             }
             const auto* hit = contacts[side];
             if (!hit) continue;
+            bind_native_contact(native_fighter_state(player),effect_parent_state(opponent,true),practice_move_table(opponent),point_entity_id(1-side));
+            bind_native_contact(native_fighter_state(opponent),effect_parent_state(player,true),practice_move_table(player),point_entity_id(side));
+            if(const auto* native=current_practice_hit(player);native && intercept_native_hit(side,*native)) {
+                if(player.blockbuster_playback)player.blockbuster_playback->report_contact(false);
+                else if(player.scripted())player.scripted()->report_contact(false);
+                else if(player.cerebella)player.cerebella->report_contact(false);
+                else {player.last_contact=hit;player.normal_contact=true;}
+                if(!opponent.valentine)player.hit_stop=std::max(player.hit_stop,unsigned(native->stop));
+                spawn_combat_spark(side,CombatEffect::block,impacts[side]);continue;
+            }
             if (player.blockbuster_playback) {
                 auto& actor = *player.blockbuster_playback;
                 const bool facing_attacker = player.practice_x >= opponent.practice_x;
@@ -10276,6 +10664,7 @@ struct Menu {
                     const auto reaction = blockbuster_hit_reaction(side,*actor.hit);
                     opponent.take_hit(*hit, facing_attacker, player.striking_normal, practice_hit_reaction(side, reaction));
                     record_practice_damage(side, actor.hit->damage);
+                    queue_native_hit_spawn(side,*actor.hit,practice_move_table(player),actor.state,impacts[side]);
                     spawn_combat_spark(side, CombatEffect::heavy, impacts[side]);
                 }
                 continue;
@@ -10307,6 +10696,12 @@ struct Menu {
                         actor.target_state.variables[0xb0]=0.0f;
                         actor.target_state.variables[0x0a]=1.0f;
                         actor.captured_defaults=&practice_move_table(opponent).initial_variables;
+                        if(player.valentine && (actor.move==190 || actor.move==240)) {
+                            for(auto& effect:practice_effects)if(effect.side==side && effect.captured_target) {
+                                actor.target_state=effect.capture_state;
+                                effect.captured_target=false;effect.state.variables[0x09]=0.0f;
+                            }
+                        }
                         if(player.blackdahlia) {
                             auto& dahlia=*player.blackdahlia;dahlia.start(success);
                             const auto& clip=blackdahlia_assets.animations[success];
@@ -10320,6 +10715,14 @@ struct Menu {
                             // Capture entry runs before links inspect its native timers.
                             const auto& clip=umbrella_assets.animations[success];
                             if(!clip.empty())umbrella.load_frame(clip[umbrella.record++]);
+                        } else if(player.annie){
+                            auto& annie=*player.annie;annie.start(success);
+                            const auto& clip=annie_assets.animations[success];
+                            if(!clip.empty())annie.load_frame(clip[annie.record++]);
+                        } else if(player.valentine){
+                            auto& valentine=*player.valentine;valentine.start(success);
+                            const auto& clip=valentine_assets.animations[success];
+                            if(!clip.empty())valentine.load_frame(clip[valentine.record++]);
                         } else actor.start(success);
                         actor.state.variables[0x09]=1.0f;
                         opponent.throw_phase = PracticeFighter::ThrowPhase::grabbed;
@@ -10333,6 +10736,7 @@ struct Menu {
                         opponent.take_hit(*hit, facing_attacker, -1,
                             practice_hit_reaction(side, cerebella_hit_reaction(*actor.hit, opponent)));
                     record_practice_damage(side, actor.hit->damage);
+                    queue_native_hit_spawn(side,*actor.hit,practice_move_table(player),actor.state,impacts[side]);
                     const auto tier = actor.hit->strength;
                     spawn_combat_spark(side, tier <= 1 ? CombatEffect::light : tier == 2 ? CombatEffect::medium :
                         CombatEffect::heavy, impacts[side]);
@@ -10371,6 +10775,7 @@ struct Menu {
                         opponent.take_hit(*hit, facing_attacker, -1,
                             practice_hit_reaction(side, cerebella_hit_reaction(*bella.hit, opponent)));
                     record_practice_damage(side, bella.hit->damage);
+                    queue_native_hit_spawn(side,*bella.hit,practice_move_table(player),bella.state,impacts[side]);
                     const auto tier = bella.hit->strength;
                     spawn_combat_spark(side, tier <= 1 ? CombatEffect::light : tier == 2 ? CombatEffect::medium :
                         CombatEffect::heavy, impacts[side]);
@@ -12119,7 +12524,7 @@ struct Menu {
         paint_super_cutins(dc);
         finish_sprite_layer(dc);
         paint_practice_hud(dc);
-        if(local_versus){
+        if(competitive_match()){
             paint_versus_timer(dc);
             paint_versus_scores(dc);
         }
@@ -12141,16 +12546,17 @@ struct Menu {
         }
         using Phase = PracticePresentation::Phase;
         if (practice_presentation.phase == Phase::knockout) {
-            draw_text(dc, local_versus&&versus_match.timeout?L"TIME OUT":L"K.O.", {320, 304, 640, 75}, 42, Gdiplus::StringAlignmentCenter);
+            draw_text(dc, competitive_match()&&versus_match.timeout?L"TIME OUT":L"K.O.", {320, 304, 640, 75}, 42, Gdiplus::StringAlignmentCenter);
         } else if (practice_presentation.phase == Phase::results) {
             const auto& defeated = practice_presentation.defeated;
             const wchar_t* result = defeated[0] && defeated[1] ? L"Draw" :
                 defeated[0] ? L"Player 2 wins" : L"Player 1 wins";
             draw_text(dc, result, {320, 159, 640, 60}, 42, Gdiplus::StringAlignmentCenter);
-            draw_text(dc, local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
+            draw_text(dc, online_competitive?(versus_match.match_over?L"Confirming result...":L"Next round starts shortly"):local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
         }
         paint_match_start(dc);
-        if (practice_paused) paint_practice_pause(dc);
+        if (practice_paused && !network_mode) paint_practice_pause(dc);
+        if(network_mode)paint_online_status(dc);
     }
 
     void load_command_lists(skullgirls::SpriteArchive& core, skullgirls::SpriteArchive& ui) {
@@ -12846,6 +13252,7 @@ struct Menu {
             }
         } else if (training == TrainingView::team_size) {
             if (cancel) {
+                if(online_selecting){online_selecting=false;online_open=true;training=TrainingView::none;return;}
                 if (player == 1 && !fighters[0].empty()) {
                     player = 0;
                     fighter_cursor = fighters[0].back();
@@ -12924,6 +13331,10 @@ struct Menu {
                 locked_colors[player].push_back(color);
                 palette_cursor = 0;
                 if (int(team.size()) == team_size[player]) {
+                    if(online_selecting){
+                        if(online_lobby->state().side==0)enter_stage_select();else finish_online_selection();
+                        return;
+                    }
                     if (player == 0) {
                         player = 1;
                         training = TrainingView::team_size;
@@ -12963,6 +13374,7 @@ struct Menu {
                     }
                 } else if (accept || key == VK_RETURN) {
                     confirm_stage_selection();
+                    if(online_selecting){online_local_selection.stage=current_stage().id;finish_online_selection();return;}
                     if (practice_slot_playable(0, 0)) {
                         start_practice();
                     } else {
@@ -12971,6 +13383,7 @@ struct Menu {
                 }
             }
         } else if (cancel) {
+            if(online_selecting){online_selecting=false;online_open=true;training=TrainingView::none;return;}
             if (training == TrainingView::stage_confirmed) {
                 stage_selection.resolved.reset();
                 training = TrainingView::stage_select;
@@ -13205,6 +13618,10 @@ struct Menu {
         }
     }
     void report_practice_load_error(HWND window, const std::exception& error) {
+        if(online_lobby){
+            try{if(online_lobby->state().side<2)online_lobby->return_to_lobby();}catch(...){}
+            fail_online(error);return;
+        }
         if (story) {
             fail_story(error);
             SetWindowTextW(window, L"Skullgirls - Story Mode");
@@ -13493,6 +13910,7 @@ struct Menu {
         return row->choices[row->default_choice];
     }
     unsigned original_time_limit() const {
+        if(online_competitive && online_rules)return online_rules->time;
         const auto limit=original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_STR_TIME_LIMIT":"OPT_STR_TIME_LIMIT_TEAMS");
         return limit=="Infinity"?0:unsigned(std::stoi(limit.empty()?"99":limit));
     }
@@ -13645,6 +14063,7 @@ struct Menu {
         if(cursor+1==entries.size())set_submenu(false);
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
         else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
+        else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
         else if(selected==7&&option.keyword=="VideoSettings"){open_video_settings();}
         else if(selected==6&&cursor==0){local_versus=false;network_mode=false;training=TrainingView::options;}
@@ -14162,6 +14581,7 @@ struct Menu {
         if(video_settings_open){paint_video_settings(dc);return;}
         if(audio_settings){paint_audio_settings(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
+        if(online_open){paint_online(dc);return;}
         dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
         dc.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
         if (!story_error.empty() || (story && training != TrainingView::practice)) {paint_story(dc);return;}
@@ -14350,6 +14770,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         InvalidateRect(window,nullptr,FALSE);
         break;
     case WM_KEYUP:
+        if(menu.network_mode && menu.online_lobby){menu.online_key_up(wparam);return 0;}
         if (menu.training == Menu::TrainingView::practice) {
             menu.practice_key(wparam, false);
             return 0;
@@ -14357,6 +14778,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         break;
     case WM_KEYDOWN: {
         if (menu.practice_load.valid()) return 0;
+        if(menu.online_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.video_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.original_settings_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.audio_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
@@ -14679,12 +15101,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
             if(was_paused!=menu.practice_paused)InvalidateRect(window,nullptr,FALSE);
             menu.tick_audio();
             menu.story_tick();
-            if (menu.training == Menu::TrainingView::practice && !menu.practice_paused) {
+            menu.online_tick();
+            if (menu.training == Menu::TrainingView::practice && (!menu.practice_paused || menu.network_mode)) {
                 // Bound catch-up after suspension or a long stall. Keep the simulation
                 // on its own 60 Hz clock between presentations.
                 if (now - deadline > 4 * frame_period) deadline = now;
                 deadline += frame_period;
-                if (practice_cadence.update_due(menu.practice_speed()))
+                if (!menu.network_mode && practice_cadence.update_due(menu.practice_speed()))
                     menu.practice_tick();
                 if (render_practice_frame(Clock::now(), deadline, skipped_practice_frames) && !IsIconic(window))
                     RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
@@ -14697,7 +15120,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                 menu.practice_load.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                 try {
                     menu.finish_practice(window);
-                    SetWindowTextW(window, menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
+                    if(menu.online_aborted_loading){menu.online_aborted_loading=false;menu.stop_online_match();}
+                    else if(menu.online_rules)menu.finish_online_loading();
+                    SetWindowTextW(window, menu.network_mode?L"Skullgirls - Online Multiplayer":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
                 } catch (const std::exception& error) {
                     menu.report_practice_load_error(window, error);
                 }

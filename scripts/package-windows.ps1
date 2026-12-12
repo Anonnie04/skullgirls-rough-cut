@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '0.1.0-preview.5',
+    [string]$Version = '0.1.0-preview.6',
     [string]$BuildDirectory = (Join-Path $PSScriptRoot '../build-release'),
     [string]$OutputDirectory = (Join-Path $PSScriptRoot '../build-release-packages'),
     [string]$InnoCompiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
@@ -24,6 +24,8 @@ if (-not (Test-Path -LiteralPath $crt)) { throw 'Visual C++ x86 redistribution f
 Copy-Item -Path (Join-Path $crt '*.dll') -Destination $payload
 New-Item -ItemType Directory -Path (Join-Path $payload 'licenses') | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'third_party/ggpo/LICENSE') -Destination (Join-Path $payload 'licenses/GGPO.txt')
+Copy-Item -LiteralPath (Join-Path $root 'third_party/lua/COPYRIGHT') -Destination (Join-Path $payload 'licenses/Lua.txt')
+Copy-Item -LiteralPath (Join-Path $root 'COMPLETION_CHECKLIST.md') -Destination (Join-Path $payload 'COMPLETION_CHECKLIST.md')
 Copy-Item -LiteralPath (Join-Path $root 'src/third_party/FAudio.h') -Destination (Join-Path $payload 'licenses/FAudio-header.txt')
 foreach ($file in Get-ChildItem -LiteralPath $payload -Recurse -File) {
     if ($file.Extension -in '.gfs','.gbs','.dds','.foit','.art') { throw "Game asset in payload: $($file.Name)" }

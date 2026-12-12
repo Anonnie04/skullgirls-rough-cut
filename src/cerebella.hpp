@@ -206,6 +206,15 @@ struct CerebellaPlayback {
     void apply(const std::vector<FoitExpression>& script) {
         const float previous_facing = value(0x38);
         for(const auto& expression:script) {
+            if(expression.destination.flags==0x11) {
+                apply_foit_opponent_expression(expression,state,script_defaults());continue;
+            }
+            const auto contact_operand=[](const FoitOperand& operand){return operand.flags==0x81||operand.flags==0xa0;};
+            const auto capture_operand=[](const FoitOperand& operand){return operand.flags==0x41||operand.flags==0x60;};
+            if((contact_operand(expression.left)||contact_operand(expression.right)||contact_operand(expression.destination)) &&
+               !capture_operand(expression.left)&&!capture_operand(expression.right)&&!capture_operand(expression.destination)) {
+                apply_foit_contact_expression(expression,state,script_defaults());continue;
+            }
             const float previous_x=value(0xa0);
             apply_foit_capture_expression(expression,state,script_defaults(),
                 captured_target ? &target_state : nullptr,captured_defaults);

@@ -63,6 +63,17 @@ void grabs(Menu& m){
   check(caught && damage>0 && !a.captured_target && !a.attacking(),"Throw captures, damages, releases and recovers: "+std::to_string(move));
  }
 }
+void surgical_grabs(Menu& m){
+ for(unsigned move:{187u,237u})for(bool facing:{true,false}){
+  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.valentine;auto& victim=m.practice_players[1];
+  f.practice_x=facing?700:1000;victim.practice_x=facing?800:900;a.facing_right=facing;a.start(move);++f.attack_instance;
+  bool caught=false,released=false;unsigned damage=0;
+  for(unsigned n=0;n<1500;++n){m.practice_tick();
+   caught|=a.captured_target;released|=caught&&!a.captured_target;damage=std::max(damage,m.hud_stats[0].damage);}
+  std::cout<<"SURGERY "<<move<<" facing "<<facing<<" caught "<<caught<<" damage "<<damage<<" released "<<released<<" end "<<a.move<<'\n';
+  check(caught&&damage==(move==187?1200u:5000u)&&released&&!a.attacking(),"Native surgical throw captures, damages and releases");
+ }
+}
 void vials(Menu& m){
  for(unsigned type=0;type<3;++type){m.reset_practice();m.practice_presentation={};m.practice_keys_held={};auto& f=m.practice_players[0];auto& a=*f.valentine;
   for(unsigned level=1;level<=3;++level){
@@ -77,19 +88,77 @@ void vials(Menu& m){
   check(a.move==176,"Loaded vial changes Dead Cross into syringe toss: got="+std::to_string(a.move));m.practice_keys_held[0]=0;
  }
 }
+void counters(Menu& m){
+ for(bool facing:{true,false})for(int type:{-1,0,1,2}) {
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.valentine;auto& enemy=m.practice_players[1];
+  f.practice_x=facing?700:1000;enemy.practice_x=facing?800:900;a.facing_right=facing;enemy.parasoul->facing_right=!facing;
+  if(type>=0){a.state.bits[23+type]=true;a.state.variables[0x63]=3;}
+  a.start(227);enemy.parasoul->start(112);++f.attack_instance;++enemy.attack_instance;
+  bool caught=false,poisoned=false;unsigned returned=0,incoming=0;
+  for(unsigned n=0;n<1200;++n){m.practice_tick();caught|=a.move>=231&&a.move<=236;
+   returned=std::max(returned,m.hud_stats[0].damage);incoming=std::max(incoming,m.hud_stats[1].damage);
+   for(const auto& e:m.practice_effects)poisoned|=e.root==&m.valentine_assets&&e.table==&m.valentine_assets.children[36]&&e.alive;
+  }
+  std::cout<<"COUNTER type="<<type<<" facing="<<facing<<" caught="<<caught<<" incoming="<<incoming<<" returned="<<returned<<" poison="<<poisoned<<" meter="<<f.exact_meter()<<" end="<<a.move<<'\n';
+  check(caught&&incoming==0&&!a.attacking(),"Countervenom intercepts the strike and completes its native follow-up");
+  if(type>=0)check(returned>0&&poisoned,"A loaded counter retaliates and applies its native status callback");
+ }
+}
+void poison(Menu& m){
+ for(bool facing:{true,false})for(unsigned type=0;type<3;++type){
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.valentine;auto& victim=m.practice_players[1];
+  f.practice_x=facing?700:1000;victim.practice_x=facing?850:850;a.facing_right=facing;
+  a.state.bits[23+type]=true;a.state.variables[0x63]=3.0f;m.practice_keys_held[0]=16;
+  a.start(170);++f.attack_instance;
+  bool spawned=false,registered=false,needle=false;unsigned first_life=0,last_life=0,max_stun=0;float delay=0,undizzy=0;
+  for(unsigned n=0;n<650;++n){
+   if(type==1&&n==120){f.practice_x=facing?700:1000;victim.practice_x=facing?800:900;a.start(119);++f.attack_instance;}
+   m.practice_tick();
+   if(n==100)m.practice_keys_held[0]=0;
+   for(const auto& e:m.practice_effects)if(e.root==&m.valentine_assets&&e.table==&m.valentine_assets.children[36]&&e.alive)spawned=true;
+   for(const auto& e:m.practice_effects)if(e.root==&m.valentine_assets&&e.table==&m.valentine_assets.children[35])needle=true;
+   auto state=m.effect_parent_state(victim,true);
+   const float marker=state.variables[0x4f].value_or(0);std::uint32_t hash;std::memcpy(&hash,&marker,4);
+   registered|=hash==(type==0?0x230afd1bu:type==1?0x230afd18u:0x230afd19u);
+   delay=std::max(delay,state.variables[0x8d].value_or(0));
+   undizzy=std::min(undizzy,state.variables[0x26].value_or(0));max_stun=std::max(max_stun,victim.hurt_hold);
+   if(spawned&&!first_life)first_life=m.hud_stats[1].life;
+   last_life=m.hud_stats[1].life;
+  }
+  std::cout<<"POISON type="<<type<<" facing="<<facing<<" needle="<<needle<<" spawned="<<spawned<<" registered="<<registered<<" first="<<first_life<<" last="<<last_life<<" delay="<<delay<<" stun="<<max_stun<<" undizzy="<<undizzy<<'\n';
+  check(spawned&&registered,"The needle hit creates and registers its native status controller");
+  if(type==0)check(last_life<first_life,"Type A applies damage after the initial needle hit");
+  if(type==1)check(max_stun>28 && undizzy<=-100,"Type B extends authored hitstun and reduces undizzy");
+  if(type==2)check(victim.parasoul->value(0x8d)==0,"Type C clears its input delay on expiration");
+  if(type==2)check(delay==7,"Level-three Type C authors seven frames of input delay");
+ }
+}
 void snapshot(Menu& m){
- m.begin_netplay_match(1234);m.practice_presentation={};auto& a=*m.practice_players[0].valentine;a.start(214);
- for(unsigned t=0;t<55;++t)m.advance_netplay_frame({},false);
+ for(unsigned entry:{214u,187u,237u,170u}){
+ m.begin_netplay_match(1234);m.practice_presentation={};
+ m.practice_players[0].practice_x=700;m.practice_players[1].practice_x=800;
+ auto& a=*m.practice_players[0].valentine;a.start(entry);++m.practice_players[0].attack_instance;
+ std::array<Menu::PracticeInput,2> input{};
+ if(entry==170){a.state.bits[23]=true;a.state.variables[0x63]=3;input[0].held=16;}
+ for(unsigned t=0;t<65;++t)m.advance_netplay_frame(input,false);
+ if(entry==187||entry==237)check(std::any_of(m.practice_effects.begin(),m.practice_effects.end(),[](const auto& e){return e.captured_target;}),
+  "Surgical rollback checkpoint holds the victim in the toss entity");
+ if(entry==170)check(std::any_of(m.practice_effects.begin(),m.practice_effects.end(),[&](const auto& e){
+  return e.root==&m.valentine_assets&&e.table==&m.valentine_assets.children[36]&&e.alive;}),"Poison rollback checkpoint holds an active native status controller");
+ check(m.native_hit_spawns.empty(),"Native hit callbacks flush before a rollback checkpoint");
  const auto saved=m.capture_netplay_state();
  const auto observe=[&](){std::ostringstream o;auto s=m.capture_netplay_state();
   o<<s.next_entity<<','<<s.simulation.stage_tick<<','<<s.simulation.combat.tick<<','<<s.simulation.stats[0].damage<<','<<s.simulation.stats[1].life;
   auto& f=s.simulation.fighters[0];o<<','<<f.valentine->move<<','<<f.valentine->record<<','<<f.valentine->ticks;
-  for(auto& e:s.simulation.effects)o<<','<<e.entity_id<<','<<e.move<<','<<e.record<<','<<e.ticks<<','<<e.x<<','<<e.y;
+  for(auto& e:s.simulation.effects)o<<','<<e.entity_id<<','<<e.move<<','<<e.record<<','<<e.ticks<<','<<e.x<<','<<e.y<<','<<e.value(0xa8)<<','<<e.value(0xad)<<','<<e.state.last_contact_id;
   return o.str();};
  for(unsigned t=0;t<120;++t)m.advance_netplay_frame({},false);const auto expected=observe();
  m.load_netplay_state(saved);for(unsigned t=0;t<120;++t)m.advance_netplay_frame({},true);
  check(observe()==expected,"Valentine rollback restores independent super, effects, entity IDs and damage state");
  m.network_mode=false;
+ }
 }
 void teams(Menu& m){
  m.fighters[0]={character("filia"),character("valentine")};m.locked_colors[0]={0,0};m.reset_practice();m.practice_presentation={};
@@ -170,10 +239,10 @@ int main(int argc,char** argv)
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--vials")vials(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/valentine-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--counters")counters(*m);else if(std::filesystem::path(argv[2])==L"--poison")poison(*m);else if(std::filesystem::path(argv[2])==L"--surgery")surgical_grabs(*m);else if(std::filesystem::path(argv[2])==L"--vials")vials(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/valentine-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);vials(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Valentine movement, normals, specials, super meter/presentation, combat, throws, vials, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);surgical_grabs(*m);vials(*m);poison(*m);counters(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Valentine movement, normals, specials, super meter/presentation, combat, throws, vials, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

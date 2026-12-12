@@ -364,6 +364,39 @@ int main()
         child.apply({{0x0e,false,{0,0x3f800000},{0x20,0},{0xb0,0}}},{});
         for(const auto& write:child.spawner_writes)apply_foit_assignment(write,manager);
         check(manager.bits[0].value_or(false),"Deferred manager write tests the child's bit, not the manager's bit");
+        {
+            FoitScriptState controller,source,defaults;
+            controller.variables[0x7d]=10;controller.variables[0x7f]=0;
+            source.variables[0x34]=7;source.variables[0x42]=100;source.variables[0x05]=1;
+            source.bits[2]=false;source.move_categories=std::vector<std::uint32_t>{0x12345678};
+            controller.last_contact=std::make_shared<const FoitScriptState>(source);
+            const auto saved=controller;
+            apply_foit_contact_expression({2,false,{0x81,0x34},{1,0x7d},{0x81,0x34}},controller,defaults);
+            check(controller.last_contact->variables[0x34]==17 && controller.contact_writes.size()==1,
+                "Hitstop arithmetic writes through the actual last-contact relation");
+            check(saved.last_contact->variables[0x34]==7,"Saved contact state owns its immutable source context");
+            check(test_foit_expressions({{0x20,true,{0x81,0x27},{0,0},{0x24,0x12345678}}},controller),
+                "Counter eligibility can query the incoming source's move categories");
+            apply_foit_contact_expression({1,false,{0,0},{0,0},{0x81,0x05}},controller,defaults);
+            check(controller.last_contact->variables[0x05]==1,"Engine-owned source slots remain read-only");
+            controller.opponent_variables=std::make_shared<const decltype(source.variables)>(source.variables);
+            apply_foit_opponent_expression({2,false,{0x11,0x42},{1,0x7d},{0x11,0x42}},controller,defaults);
+            check((*controller.opponent_variables)[0x42]==110 && controller.opponent_writes.size()==1,
+                "Authored opponent meter writes remain separate from projectile source writes");
+            FoitInputHistory delayed;for(auto& input:delayed)input.direction=8;
+            delayed[0].direction=0;FoitCondition forward;forward.window=1;forward.steps={step(0)};
+            controller.variables[0x8d]=3;
+            check(!match_foit_condition(forward,delayed,true,controller),"Poison delay hides a newly pressed direction");
+            delayed[3].direction=0;
+            check(match_foit_condition(forward,delayed,true,controller)==0,"Delayed input becomes visible at its native history offset");
+            controller.native_hit_pending=true;
+            apply_foit_assignment({0x2a,false,{1,0},{0,0},{1,0x7f}},controller);
+            check(controller.variables[0x7f]==1 && controller.native_hit_pending==true,"Pending-hit query preserves the hit");
+            apply_foit_assignment({0x2b,false,{1,0},{0,0},{1,0x7f}},controller);
+            check(controller.variables[0x7f]==1 && controller.native_hit_pending==false,"Pending-hit consume cancels the hit once");
+            apply_foit_assignment({0x2b,false,{1,0},{0,0},{1,0x7f}},controller);
+            check(controller.variables[0x7f]==0,"An already consumed hit cannot be consumed again");
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

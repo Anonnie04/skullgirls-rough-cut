@@ -296,8 +296,11 @@ at its protected minimum. Attack descriptors survive the authored slide,
 rising-special and super phase handoffs. The standing-HP rising follow-up
 returns to ground idle when its animation ends after landing.
 
-Autograph's final capture/all-meter cashout is unfinished and its command is
-disabled under `TODO(ANNIE)`. The dedicated Star Power HUD and exhaustive
+Autograph now follows its authored grounded-contact/bit-0 link into the final
+capture, spends all meter and deals its 6,500 damage before releasing the victim.
+The first capture record runs before link checks inspect its controls. The Annie
+suite checks both facings, the five-bar command gate and rollback through this
+sequence. The dedicated Star Power HUD and exhaustive
 Star Power cancel, invulnerability and team/DHC parity remain unverified.
 No measured 60-fps or reference-clip parity is claimed. Stage and camera
 rendering were not changed in this integration.
@@ -605,12 +608,30 @@ selection, tag/assist playback, save/replay and the launcher chain. The intro
 suite includes Valentine's variants and skips. Windows preview artifacts can
 be regenerated with `valentine-moves-test <data-directory> --preview`.
 
-This is not a complete Valentine mechanics port. Poison/status consumers,
-Countervenom, the secondary-capture mechanics for Mortuary Drop and `s.Operation`,
-and `s.AED` revival still need their native host-side behavior recovered.
-Those unsupported counter/grab/revival command entries are disabled and marked
-`TODO(VALENTINE)` rather than consuming meter for an incomplete action. Vial
-loading/tossing works, but full poison effects on opponents are not claimed.
+Native hit descriptors now retain their response flags, chip damage and child
+callbacks. Successful needle hits create the authored poison controller with
+its original owner, spawner and last-contact relations. Tests cover Type A's
+ongoing damage, Type B's undizzy reduction and subsequent hitstun, Type C's
+seven-frame input delay at level three, expiry, both facings and rollback.
+Countervenom now intercepts point strikes and executes its authored unloaded or
+loaded follow-up; tests cover all three loaded vial types and both facings.
+This remains a partial character port: `s.AED` revival is disabled, the counter's
+dummy-clone hook remains incomplete, and projectile counter eligibility needs
+further verification.
+
+The shared last-contact operand implementation was checked against the original
+x86 executable in 19,456 arithmetic/default/bit cases with zero mismatches.
+Big Band's Training automatic parry settings now enter the authored parry
+responses, including the attacker's hitstop writes. Manual parry input arming
+remains incomplete. These checks do not establish full match parity or bot support.
+
+Mortuary Drop and `s.Operation` now use the toss entity's native capture claim
+(`FUN_0049a7f0`, flag `0x200`) and its authored hurtbox for the airborne recapture.
+Capture transfers preserve the victim state, and the first success record runs
+before link checks. Live conditional records are evaluated each tick, allowing
+Operation's cinematic child to signal the final damage. Regressions cover both
+facings, capture/release/recovery, Mortuary Drop's 1,200 damage, Operation's
+1,000 + 4,000 damage, and rollback while the toss entity holds the victim.
 The clip's red-haired palette is not forced; normal palette selection remains
 available. No Steam/controller settings or networking behavior were changed.
 
@@ -662,6 +683,17 @@ implemented above.
 
 ## Original multiplayer: recovered GGPO/Steam path (2026-11-25)
 
+**2026-12-12 update:** [Steam-free multiplayer](multiplayer.md) is now connected
+to the Versus menus. The host provides lobbies/browsing/quick matching, shared
+selection/rules/assists, ready/load barriers, chat, challenger rotation, results
+and rematches. Players use the recovered packet functions and GGPO combat
+callbacks; spectators replay confirmed input from the agreed initial state.
+Source/data compatibility, confirmed-state checksums, synchronized pause,
+keyboard/controller isolation and connection teardown are integrated. The
+portable executable is rebuilt. Steam identities, friends/invitations, platform
+rankings and achievements remain excluded by request. Earlier notes below record
+the foundation and original-path research; the new guide describes the active flow.
+
 The original game's GGPO synchronization path now has a buildable, tested port.
 `src/netplay_session.cpp` uses the matching upstream synchronization/input-queue
 core, with the original 21-byte inputs, 36-frame prediction limit, 38-state save
@@ -669,7 +701,10 @@ ring, callback lifecycle and event numbers. Provenance and changes are recorded
 in `third_party/ggpo/PROVENANCE.md`; the MIT license is retained.
 
 This is a rollback foundation, not finished online multiplayer. No online menu
-or real network connection is enabled. The original Steam transport is deferred
+is enabled. A separate [temporary development relay](temporary-netplay-host.md)
+now supplies real TCP connections for the frame-level adapter and a two-process
+GGPO regression test. It is opt-in and does not implement the retail protocol.
+The original Steam transport is deferred
 at the user's request, with `TODO(STEAM)` comments at the connection/event,
 message transport and match-setup boundaries. The peer packet protocol is a
 separate `TODO(PROTOCOL)`; no stock UDP/TCP protocol is substituted.
@@ -718,8 +753,17 @@ inputs. `netplay-moves-test` drives the actual combat callbacks through 1,000
 frames, the 15-hit Gregor/Fenrir combo, both human sides and delayed input;
 both peers must converge to confirmed-input execution after actual rollbacks.
 These tests validate the exercised states, not every team/character combination
-or cross-machine determinism. The upstream time-sync estimator is available;
-its precise parity with the original fork and live pacing still need validation.
+or cross-machine determinism. The time-sync estimator now follows recovered
+`FUN_006a6020` (one-frame minimum, 75-frame cap); live pacing still needs validation.
+
+The [recovered packet-function port](original-netplay-protocol.md) adds the
+original checksum/header, five-round synchronization, nine-bit-index input
+compression, acknowledgements, retransmission, quality reports and connection
+timers. The temporary host's version 2 carries those packets between development
+clients; version 1 remains available for the earlier frame-level adapter.
+Validation includes two separate relay clients plus 1,000 combat frames through
+actual packet loss, reordering and duplicates, matching confirmed-input execution
+for both players and the 15-hit Gregor/Fenrir fixture.
 
 Remaining original-path work:
 
@@ -727,9 +771,10 @@ Remaining original-path work:
   match agreement; authenticated send/receive (channel 1, spectator channel 999,
   raw flags `0x21`); connection/interruption/resume/disconnect callbacks. A non-Steam
   shortcut alone has not been verified to initialize Steamworks networking.
-- `TODO(PROTOCOL)`: recover/port the modified peer backend's packets, handshake,
-  acknowledgements/retransmission, input compression, spectators and statistics.
-  The current transport boundary accepts decoded player frames in tests only.
+- `TODO(PROTOCOL)`: finish full peer-backend connection-status aggregation,
+  spectators, aggregate statistics and capture-based interoperability validation.
+  The two-player packet, handshake, acknowledgement/retransmission and input
+  compression functions now have a portable port feeding decoded player frames.
 - `TODO(INPUT)`: trace the original 21-byte fields into gameplay actions and
   synchronized control commands; agree on teams, stage, rules and RNG seed.
 - Finish state/checksum coverage and exercise two real processes under latency,
@@ -2013,9 +2058,9 @@ animated credits presentation. Dialogue uses a readable preview panel rather
 than a complete recreation of the original frame/font animations.
 
 The first five encounters load existing combat actors on their specified stages,
-including Double/Valentine's team. `src/story_enemy_ai.hpp` is the temporary AI
-script: its per-tick entry point always returns neutral held/pressed inputs,
-ignoring player-two keyboard, controller and Training dummy settings. Training
+including Double/Valentine's team. `src/original_ai.cpp` executes the installed
+game's character AI scripts, ignoring player-two keyboard, controller and
+Training dummy settings during story fights. Training
 cheats/recordings are disabled during story combat. Winning or Enter continues
 the story. The original BossMarie encounter is a clearly labeled preview
 checkpoint: Enter continues to the ending. It does not substitute playable DLC
@@ -2090,7 +2135,9 @@ Regular encounters use the selected protagonist and the script's explicit player
 teams and palette numbers. Unsupported boss actors, unavailable stages, and
 encounters requiring scripted health/meter/difficulty overrides remain labeled
 preview checkpoints. Enter continues their native route; playable DLC Marie is
-never substituted for BossMarie. AI remains neutral. Native story music, voices,
+never substituted for BossMarie. Regular enemies and Training CPU opponents run
+the installed game's original Lua routines; see [original AI](original-ai.md).
+Native story music, voices,
 SFX and full custom encounter rules remain future work, as in the Filia preview.
 
 Controls are unchanged: Space/Z/A advances a line, Enter/Start skips one scene,

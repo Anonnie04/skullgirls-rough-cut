@@ -25,6 +25,14 @@ struct FoitScriptState {
     // Native operand 0x11 follows entity + 0x2d8 (the opponent).
     // Immutable input keeps snapshots independent of later opponent updates.
     std::shared_ptr<const std::array<std::optional<float>, 0xb1>> opponent_variables;
+    // Native entity +0x2e0: last contact, which may be a projectile rather
+    // than the opposing point character. Immutable for rollback snapshots.
+    std::shared_ptr<const FoitScriptState> last_contact;
+    std::uint64_t last_contact_id=0;
+    std::shared_ptr<const std::array<float,0xb1>> last_contact_defaults;
+    std::vector<FoitExpression> contact_writes;
+    std::vector<FoitExpression> opponent_writes;
+    std::optional<bool> native_hit_pending;
     std::shared_ptr<const FoitScriptPalette> palette;
     std::vector<FoitNamedPoint> points;
     // FUN_0044d080 subtracts the layer offset before FUN_004971f0 adds
@@ -55,6 +63,12 @@ void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScrip
 void apply_foit_capture_expression(const FoitExpression& expression, FoitScriptState& state,
     const FoitScriptState& defaults, FoitScriptState* captured,
     const std::array<float, 0xb1>* captured_defaults = nullptr);
+// FUN_0048bec0/0048c150 last-contact relation (+0x2e0). Related writes
+// are evaluated immediately and queued for the host's actual source entity.
+void apply_foit_contact_expression(const FoitExpression& expression,FoitScriptState& state,
+    const FoitScriptState& defaults);
+void apply_foit_opponent_expression(const FoitExpression& expression,FoitScriptState& state,
+    const FoitScriptState& defaults);
 std::array<float,2> foit_capture_position(const FoitScriptState& controller,
     const FoitScriptState& victim,const SpriteFrame* attacker_frame,const SpriteFrame* victim_frame,
     float x,float y);

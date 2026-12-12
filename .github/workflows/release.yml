@@ -1,0 +1,70 @@
+name: Rough Cut release
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+    paths-ignore: ['**/*.md']
+permissions:
+  contents: read
+jobs:
+  windows:
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    uses: ./.github/workflows/windows-release.yml
+    with:
+      version: ${{ github.ref_type == 'tag' && github.ref_name || '0.1.0-preview.6' }}
+  linux:
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+    uses: ./.github/workflows/linux-release.yml
+    with:
+      version: ${{ github.ref_type == 'tag' && github.ref_name || '0.1.0-preview.6' }}
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux]
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Verify both installers and collect release files
+        shell: python
+        run: |
+          import hashlib, os, pathlib, shutil
+          version = os.environ['GITHUB_REF_NAME'].removeprefix('v')
+          root = pathlib.Path('artifacts')
+          output = pathlib.Path('release-files')
+          output.mkdir()
+          names = [f'Skullgirls-Rough-Cut-{version}-windows-x86-setup.exe',
+                   f'Skullgirls-Rough-Cut-{version}-linux-x86_64.AppImage']
+          sums = []
+          for name in names:
+              matches = list(root.rglob(name))
+              assert len(matches) == 1, (name, matches)
+              path = matches[0]
+              assert path.stat().st_size > 1000000, path
+              actual = hashlib.sha256(path.read_bytes()).hexdigest()
+              expected = (path.parent/'SHA256SUMS.txt').read_text().split()
+              assert expected == [actual, name], path
+              shutil.copy2(path, output/name)
+              sums.append(actual+'  '+name+'\n')
+          shutil.copy2('COMPLETION_CHECKLIST.md', output/'COMPLETION_CHECKLIST.md')
+          sums.append(hashlib.sha256((output/'COMPLETION_CHECKLIST.md').read_bytes()).hexdigest()+'  COMPLETION_CHECKLIST.md\n')
+          (output/'SHA256SUMS.txt').write_text(''.join(sums))
+      - name: Publish checked installers and completion checklist together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          gh release create "$GITHUB_REF_NAME" release-files/* --verify-tag --draft \
+            --title "Skullgirls Rough Cut $version" --prerelease \
+            --notes-file "docs/releases/$version.md"
+          gh release edit "$GITHUB_REF_NAME" --draft=false

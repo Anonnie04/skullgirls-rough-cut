@@ -21,7 +21,7 @@ int main(int argc,char** argv) {
         const auto data=skullgirls::resolve_runtime_data(std::filesystem::read_symlink("/proc/self/exe"),requested);
         if(validate_data) { std::printf("Game data validated: %s\n",data.c_str()); return 0; }
         if (audio_smoke) { skullgirls::run_audio_smoke_test(data); return 0; }
-        if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER)!=0) throw std::runtime_error(SDL_GetError());
+        if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS|SDL_INIT_TIMER|SDL_INIT_GAMECONTROLLER)!=0) throw std::runtime_error(SDL_GetError());
         struct SdlRuntime { ~SdlRuntime(){ SDL_Quit(); } } sdl;
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,2);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
@@ -125,6 +125,7 @@ int main(int argc,char** argv) {
         constexpr auto period=std::chrono::nanoseconds(16666667);
         menu->animation_start=Clock::now(); auto deadline=Clock::now();
         PracticeCadence cadence; unsigned skipped=0;
+        skullgirls::LinuxControllers controllers;
         if(smoke) {
             present();
             Gdiplus::Bitmap screenshot(1280,720,1280*4,PixelFormat32bppPARGB,reinterpret_cast<BYTE*>(canvas.pixels.data()));
@@ -238,15 +239,19 @@ int main(int argc,char** argv) {
             if(now<deadline) { SDL_Delay(1); continue; }
             if(now-deadline>4*period) deadline=now;
             deadline+=period;
+            menu->controller_frame(controllers.poll(),(SDL_GetWindowFlags(window.get())&SDL_WINDOW_INPUT_FOCUS)!=0,[&](WPARAM value){
+                window_proc(window.get(),WM_KEYDOWN,value,0);window_proc(window.get(),WM_KEYUP,value,0);
+            });
             if(menu->practice_load.valid() && menu->practice_load.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
-                try { menu->finish_practice(window.get()); SetWindowTextW(window.get(),menu->local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"); }
+                try { menu->finish_practice(window.get()); if(menu->online_aborted_loading){menu->online_aborted_loading=false;menu->stop_online_match();}else if(menu->online_rules)menu->finish_online_loading(); SetWindowTextW(window.get(),menu->local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"); }
                 catch(const std::exception& error) { menu->report_practice_load_error(window.get(), error); }
                 deadline=Clock::now()+period;
             }
             menu->tick_audio();
             menu->story_tick();
+            menu->online_tick();
             const bool practicing=menu->training==Menu::TrainingView::practice && !menu->practice_paused;
-            if(practicing && cadence.update_due(menu->practice_speed())) menu->practice_tick();
+            if(practicing && !menu->network_mode && cadence.update_due(menu->practice_speed())) menu->practice_tick();
             if(!practicing) { cadence={}; skipped=0; }
             if(!(SDL_GetWindowFlags(window.get())&SDL_WINDOW_MINIMIZED) &&
                 (!practicing || render_practice_frame(Clock::now(),deadline,skipped))) present();

@@ -296,8 +296,8 @@ std::size_t read_root_defaults(const SpriteBytes& foit, FoitMoveTable& table)
     }
     const auto expressions = reader.number(1);
     if (expressions & ~7u) throw std::runtime_error("Invalid FOIT root expressions");
-    for (unsigned bit : {1u, 2u, 4u})
-        if (expressions & bit) read_expression(reader);
+    for(unsigned i=0;i<3;++i)
+        if(expressions&(1u<<i))read_expression(reader,&table.entity_scripts[i]);
     return reader.position();
 }
 
@@ -338,6 +338,8 @@ std::uint16_t read_animation_ticks(Reader& reader, FoitAnimationFrame* frame = n
         const auto first_flags = reader.number(1);
         const auto second_flags = reader.number(1);
         const auto third_flags = reader.number(1);
+        if(variant)variant->serialized_flags=first_flags|(second_flags<<8)|(third_flags<<16);
+        else if(frame)frame->serialized_flags=first_flags|(second_flags<<8)|(third_flags<<16);
         // FUN_0044e300 retains the high nibble: entry-only and temporary
         // per-tick expression modes. Conditional records are live, not snapshots.
         if (variant) variant->script_flags = static_cast<std::uint8_t>(first_flags >> 4);
@@ -364,18 +366,21 @@ std::uint16_t read_animation_ticks(Reader& reader, FoitAnimationFrame* frame = n
             if(!std::isfinite(hit.minimum_scaling))throw std::runtime_error("Invalid FOIT hit minimum scaling");
             hit.height = static_cast<std::uint8_t>(reader.number(1));
             hit.damage = static_cast<std::uint16_t>(reader.number(2));
-            reader.take(2); // The high half of this word is separate from base damage.
+            hit.chip = static_cast<std::uint16_t>(reader.number(2));
             hit.strength = static_cast<std::uint8_t>(reader.number(1));
             const auto meter_bits=reader.number(4);
             std::memcpy(&hit.meter,&meter_bits,4);
             if(!std::isfinite(hit.meter))throw std::runtime_error("Invalid FOIT hit meter");
             hit.stop = static_cast<std::uint16_t>(reader.number(2));
-            reader.take(9);
+            hit.reaction = static_cast<std::uint8_t>(reader.number(1));
+            hit.effect = reader.number(4);
+            for(auto& response:hit.responses)response=static_cast<std::uint8_t>(reader.number(1));
             const auto flags = reader.number(1);
-            reader.take(1);
+            hit.flags=static_cast<std::uint8_t>(flags);
+            hit.extra_flags=static_cast<std::uint8_t>(reader.number(1));
             for (unsigned i = 0; i < hit.scripts.size(); ++i)
                 if (flags & (1u << i)) read_expression(reader, &hit.scripts[i]);
-            if (flags & 16) reader.take(2);
+            if (flags & 16) hit.child_on_hit=static_cast<std::int16_t>(reader.number(2));
             if (variant) variant->hit = std::move(hit);
             else if (frame) frame->hit = std::move(hit);
         }
@@ -492,8 +497,9 @@ void read_move_table(Reader& reader, std::size_t file_size, std::size_t sprite_c
             std::memcpy(&value, &bits, sizeof(value));
         }
         const auto expressions = reader.number(1);
-        for (unsigned bit : {1u, 2u, 4u})
-            if (expressions & bit) read_expression(reader);
+        if(expressions&~7u)throw std::runtime_error("Invalid FOIT child expressions");
+        for(unsigned i=0;i<3;++i)
+            if(expressions&(1u<<i))read_expression(reader,&child.entity_scripts[i]);
         if (reader.number(1)) throw std::runtime_error("FOIT child has its own sprite table");
         read_move_table(reader, file_size, sprite_count, child, true, depth + 1);
     }

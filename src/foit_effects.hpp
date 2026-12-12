@@ -40,6 +40,10 @@ struct FoitVisualRequest {
     bool attached = false;
     FoitScriptState parent;
     std::optional<FoitScriptState> owner;
+    // Hit-triggered callbacks synthesize a spawn record. Own it so queued
+    // requests and rollback copies never keep a pointer to a stack record.
+    std::shared_ptr<const FoitSpawn> owned_spawn;
+    std::optional<std::array<float,2>> spawn_position;
 };
 
 // Presentation commands execute even in records skipped by the animation's
@@ -143,6 +147,11 @@ struct FoitEffectPlayback {
     FoitScriptState opponent;
     FoitScriptState capture_state;
     bool captured_target = false;
+    // FUN_0049a7f0 flag 0x200 claims the owner's last captured victim.
+    // Immutable context survives root release, child creation and rollback.
+    std::shared_ptr<const FoitScriptState> inherited_capture;
+    bool capture_claimed=false;
+
     float capture_release_pose = 0;
     const std::array<float, 0xb1>* captured_defaults = nullptr;
     unsigned capture_damage = 0;
@@ -268,6 +277,18 @@ struct FoitEffectPlayback {
     void apply(const std::vector<FoitExpression>& script, FoitScriptState parent) {
         const auto previous_facing=value(0x38);
         for (const auto& original : script) {
+            if(original.destination.flags==0x11) {
+                state.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
+                apply_foit_opponent_expression(original,state,defaults);
+                if(state.opponent_variables)opponent.variables=*state.opponent_variables;
+                continue;
+            }
+            const auto contact_operand=[](const FoitOperand& operand){return operand.flags==0x81||operand.flags==0xa0;};
+            const auto capture_operand=[](const FoitOperand& operand){return operand.flags==0x41||operand.flags==0x60;};
+            if((contact_operand(original.left)||contact_operand(original.right)||contact_operand(original.destination)) &&
+               !capture_operand(original.left)&&!capture_operand(original.right)&&!capture_operand(original.destination)) {
+                apply_foit_contact_expression(original,state,defaults);continue;
+            }
             if (original.opcode==0x19 || original.opcode==0x1a ||
                 original.left.flags == 0x41 || original.left.flags == 0x60 ||
                 original.right.flags == 0x41 || original.right.flags == 0x60 ||
@@ -344,6 +365,12 @@ struct FoitEffectPlayback {
                     (expression.opcode == 2 || expression.opcode == 3))
                     state.variables[0xa0] = previous_x - (value(0xa0) - previous_x);
             }
+        }
+        const auto flags=unsigned(value(0x8f));
+        if(flags&0x200u){
+            state.variables[0x8f]=float(flags&~0x200u);
+            if(inherited_capture){capture_state=*inherited_capture;captured_target=true;capture_claimed=true;
+                state.variables[0x09]=1.0f;inherited_capture.reset();}
         }
         // Same facing-change velocity remap used by CerebellaPlayback::apply.
         // Squigly's tail head faces its owner while extending away from them.

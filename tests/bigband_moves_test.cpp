@@ -16,6 +16,25 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_bigband(f,facing?1500:100,0,1700,facing);}
+void parries(Menu& m){
+ m.fighters[0]={character("parasoul")};m.fighters[1]={character("bigband")};
+ for(bool facing:{true,false})for(unsigned mode:{0u,1u,2u,3u}){
+  m.training_options.clear();m.training_options.push_back({L"Parry",{},mode,"OPT_STR_PARRYING"});
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& source=m.practice_players[0];auto& target=m.practice_players[1];
+  source.practice_x=facing?700:1000;target.practice_x=facing?800:900;
+  source.parasoul->facing_right=facing;target.bigband->facing_right=!facing;
+  source.parasoul->start(112);++source.attack_instance;
+  bool parried=false;unsigned damage=0,source_stop=0;
+  for(unsigned n=0;n<300;++n){m.practice_tick();parried|=target.bigband->move>=228&&target.bigband->move<=239;
+   damage=std::max(damage,m.hud_stats[0].damage);source_stop=std::max(source_stop,source.hit_stop);}
+  std::cout<<"PARRY facing="<<facing<<" mode="<<mode<<" caught="<<parried<<" damage="<<damage<<" stop="<<source_stop<<'\n';
+  check(parried==(mode==2||mode==3),"Training parry modes use the original first-contact gate");
+  check((damage==0)==parried,"A parried strike must not apply its normal damage");
+  if(parried)check(source_stop>=15,"The authored parry writes hitstop through its source relation");
+ }
+ m.training_options.clear();m.fighters[0]={character("bigband")};m.fighters[1]={character("parasoul")};m.reset_practice();
+}
 void commands(Menu& m,bool facing){
  struct Command{unsigned motion,buttons,first,last,cost;bool air=false;};
  for(const auto c:{Command{2,1,160,160,0},{2,2,161,161,0},{2,4,162,165,0},
@@ -198,10 +217,10 @@ int main(int argc,char** argv)
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/bigband-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--parries")parries(*m);else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/bigband-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{parries(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

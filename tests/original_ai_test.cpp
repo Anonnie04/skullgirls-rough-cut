@@ -1,0 +1,65 @@
+#include "original_ai.hpp"
+#include "sprite_asset.hpp"
+#include <iostream>
+#include <stdexcept>
+
+using namespace skullgirls;
+void check(bool ok,const std::string& message){if(!ok)throw std::runtime_error(message);}
+AiFrame frame_for(const std::string& character="Filia") {
+    AiFrame f;f.difficulty=4;
+    for(int i:{0,3}) {
+        AiSprite s;s.name=i?character:"Filia";s.id=i+1;s.x=i?1300:1000;
+        s.defaults[0x40]=s.defaults[0x41]=15500;
+        s.state.variables[5]=1;s.state.variables[0x38]=i?1:-1;
+        s.state.variables[0x40]=s.state.variables[0x41]=15500;
+        s.state.variables[0x42]=300;s.state.variables[0x1c]=s.state.variables[0x22]=1;
+        s.tags={OriginalAi::hash("Idle")};f.characters[i]=s;
+    }
+    return f;
+}
+int main(int argc,char** argv) {try {
+    auto empty=[](const std::string&)->SpriteBytes{return {};};
+    auto f=frame_for();
+    OriginalAi probe(empty,17);
+    probe.load("setUpdate(function() assert(getChar(3):hasTag('Idle')); assert(not getChar(3):hasTag('Idle','Attack')); assert(getChar(3)==getChar(3)); assert(getChar(3).defaultlifebar==15500); assert(getChar(6)==nil); doMotion('D,DF,F+Jab,N+~Jab,N+^Jab') end)");
+    auto input=probe.tick(f);check(probe.error().empty(),probe.error());check(input.held==4,"Motion starts down");
+    probe.load("setUpdate(function() end)");
+    check(probe.tick(f).held==5,"Relative down-forward mirrors left");
+    input=probe.tick(f);check(input.held==17&&input.pressed==16,"Motion emits facing-relative forward and fresh LP");
+    input=probe.tick(f);check(input.held==16&&input.pressed==0,"Tilde holds instead of pressing again");
+    check(probe.tick(f).held==0,"Caret releases a button");
+    probe.load("setUpdate(function() addInput(0); addInput(4,0); setUpdate(function() end) end)");
+    check(probe.tick(f).held==1,"First appended sample runs this frame");
+    check(probe.tick(f).held==18,"Second appended sample stays queued for next frame");
+    f.difficulty=0;probe.load("assert(package.loaded.io==nil and package.loaded.os==nil); setUpdate(function() assert(getDifficulty()==0); assert(random(0)==1) end)");
+    probe.tick(f);check(probe.error().empty(),probe.error());
+    OriginalAi snapshots(empty,777);
+    snapshots.load("local n=0; local co=coroutine.create(function() while true do n=n+1; local garbage={}; for i=1,80 do garbage[i]=tostring(n*i) end; addInput(random(0,8),random(0,5)); coroutine.yield() end end); setUpdate(function() assert(coroutine.resume(co)); if n%17==0 then collectgarbage('collect') end end)");
+    for(int i=0;i<70;++i)snapshots.tick(f);
+    auto saved=snapshots.save();std::vector<AiInput> expected;
+    for(int i=0;i<250;++i)expected.push_back(snapshots.tick(f));
+    snapshots.restore(saved);
+    for(const auto& wanted:expected){auto actual=snapshots.tick(f);check(actual.held==wanted.held&&actual.pressed==wanted.pressed,"Restored coroutine, garbage collector, pending inputs and random state reproduce outputs");}
+    check(snapshots.error().empty(),snapshots.error());
+    OriginalAi blocked(empty);blocked.load("setUpdate(function() while true do end end)");
+    blocked.tick(f);check(blocked.error().find("instruction limit")!=std::string::npos,"Runaway script is bounded");
+    OriginalAi missing(empty);missing.tick(f);check(!missing.error().empty(),"Missing game scripts report a failure");
+    if(argc>1) {
+        SpriteArchive core(std::filesystem::path(argv[1])/"core.gfs");
+        for(const char* name:{"Annie","Beowulf","BigBand","BlackDahlia","Cerebella","Double","Eliza","Filia","Fukua","Marie","MsFortune","Painwheel","Parasoul","Peacock","RoboFortune","Squigly","Umbrella","Valentine"}) {
+            OriginalAi ai([&](const std::string& path){return core.read(path);},12345);
+            auto frame=frame_for(name);unsigned active=0;
+            if(std::string(name)=="BlackDahlia")frame.characters[3]->state.variables[0x63]=6111111.0f;
+            for(unsigned tick=0;tick<1800;++tick) {
+                frame.characters[0]->x=frame.characters[3]->x+(tick%400<200?-150:650);
+                frame.characters[3]->state.variables[0x38]=tick%400<200?1:-1;
+                if(ai.tick(frame).held)++active;
+                check(ai.error().empty(),std::string(name)+": "+ai.error());
+            }
+            check(active>0,std::string(name)+" original script produces inputs: "+ai.diagnostic());
+            check(ai.modules().size()>=4,std::string(name)+" loads shared and character modules");
+            std::cout<<name<<": "<<active<<" active frames\n";
+        }
+    }
+    std::cout<<"Original AI runtime checks passed\n";return 0;
+}catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

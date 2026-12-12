@@ -9,8 +9,8 @@ struct AnniePlayback : CerebellaPlayback {
     static constexpr float gravity=1.5f;
     static constexpr unsigned first_attack = 118, last_attack = 250;
 
-    // TODO(ANNIE): validate Autograph's all-meter cashout, team/DHC
-    // callbacks and the dedicated Star Power HUD against the original.
+    // TODO(ANNIE): validate team/DHC callbacks and the dedicated Star Power
+    // HUD against the original.
     FoitScriptState opponent;
     bool native_hit_pending=false;
 
@@ -125,7 +125,11 @@ struct AnniePlayback : CerebellaPlayback {
     }
 
     bool attacking() const { return (move>=118&&move<=250)||(move>=498&&move<=499); }
-    unsigned grab_successor() const { return move==156?157u:move==165?167u:0; }
+    unsigned grab_successor() const {
+        // Autograph_Final's native link requires grounded contact while bit 0 is active.
+        if(move==217&&value(0x05)!=0&&value(0x01)>0&&state.bits[0].value_or(false))return 218;
+        return move==156?157u:move==165?167u:0;
+    }
 
     void apply_tick(const FoitMoveTable& moves) {
         if (const auto& tick = moves.tick_overrides.at(move); tick) {

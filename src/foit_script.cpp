@@ -71,6 +71,16 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
         if(state.opponent_variables && operand.value<state.opponent_variables->size())
             return (*state.opponent_variables)[operand.value];
         break;
+    case 0x81:
+        if(state.last_contact && operand.value<state.last_contact->variables.size())
+            return state.last_contact->variables[operand.value];
+        break;
+    case 0xa0:
+        if(state.last_contact) {
+            if(const auto index=bit_index(operand))return state.last_contact->bits[*index]?
+                std::optional<float>{float(*state.last_contact->bits[*index])}:std::nullopt;
+        }
+        break;
     case 0x19:
         if (operand.value < state.team_variables.size()) return state.team_variables[operand.value];
         break;
@@ -86,10 +96,13 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
 std::optional<bool> compare(const FoitExpression& expression, const FoitScriptState& state)
 {
     if (!expression.comparison) return std::nullopt;
+    if(expression.opcode==0x2a && expression.left.flags==1)return state.native_hit_pending;
     // FUN_00491b40 tests the current move's category list, not a numeric hash.
-    if((expression.opcode==0x20 || expression.opcode==0x21) && expression.left.flags==1 &&
-       expression.left.value==0x27 && expression.destination.flags==0x24 && state.move_categories) {
-        const auto& tags=*state.move_categories;
+    const auto* category_state=expression.left.flags==1?&state:
+        expression.left.flags==0x81?state.last_contact.get():nullptr;
+    if((expression.opcode==0x20 || expression.opcode==0x21) && category_state &&
+       expression.left.value==0x27 && expression.destination.flags==0x24 && category_state->move_categories) {
+        const auto& tags=*category_state->move_categories;
         const bool found=std::find(tags.begin(),tags.end(),expression.destination.value)!=tags.end();
         return expression.opcode==0x20?found:!found;
     }
@@ -226,9 +239,12 @@ std::optional<unsigned> match_foit_condition(const FoitCondition& condition, con
                                              unsigned oldest_trigger)
 {
     if (condition.steps.empty()) return std::nullopt;
-    const auto last = std::min({unsigned(condition.buffer), oldest_trigger, unsigned(history.size() - 1)});
+    // FUN_004985c0 clamps slot 8d to 0..10 and passes it as the first
+    // history age to FUN_0046dc00. Valentine Type C authors this delay.
+    const auto delay=unsigned(std::clamp(script_integer(state.variables[0x8d].value_or(0)).value_or(0),0,10));
+    const auto last = std::min({unsigned(condition.buffer), oldest_trigger, unsigned(history.size() - 1)-delay});
     for (unsigned age = 0; age <= last; ++age)
-        if (matches_command(condition, history, age, facing_right, state)) return age;
+        if (matches_command(condition, history, age+delay, facing_right, state)) return age;
     return std::nullopt;
 }
 
@@ -277,6 +293,11 @@ std::optional<bool> foit_palette_matches(const FoitScriptState& state, FoitOpera
 void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& state)
 {
     if (expression.comparison) return;
+    std::optional<float> pending_result;
+    if((expression.opcode==0x2a || expression.opcode==0x2b) && expression.left.flags==1 && state.native_hit_pending) {
+        pending_result=float(*state.native_hit_pending);
+        if(expression.opcode==0x2b)state.native_hit_pending=false;
+    }
     const auto destination = expression.destination;
     // Only emulate writable state that the caller explicitly enabled.
     std::optional<float>* variable = nullptr;
@@ -289,6 +310,10 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         if (const auto index = bit_index(destination); index && state.bits[*index]) bit = &state.bits[*index];
     }
     if (!variable && !bit) return;
+    if(pending_result) {
+        if(variable)*variable=*pending_result;else *bit=*pending_result!=0;
+        return;
+    }
 
     if (expression.opcode == 0x32 && expression.left.flags == 1) {
         const auto result = foit_palette_matches(state, expression.right, state);
@@ -310,9 +335,11 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         else *bit = result != 0;
         return;
     }
+    const auto* category_state=expression.left.flags==1?&state:
+        expression.left.flags==0x81?state.last_contact.get():nullptr;
     if((expression.opcode==0x26 || expression.opcode==0x27) &&
-       expression.left.flags==1 && expression.left.value==0x27 && expression.right.flags==0x24 && state.move_categories) {
-        const auto& tags=*state.move_categories;
+       category_state && expression.left.value==0x27 && expression.right.flags==0x24 && category_state->move_categories) {
+        const auto& tags=*category_state->move_categories;
         const bool found=std::find(tags.begin(),tags.end(),expression.right.value)!=tags.end();
         const bool result=expression.opcode==0x26?found:!found;
         if(variable)*variable=float(result);
@@ -528,6 +555,50 @@ void apply_foit_capture_expression(const FoitExpression& original, FoitScriptSta
         expression.destination.flags = original.destination.flags == 0x41 ? 1 : 0x20;
         apply_foit_assignment(expression, *captured);
     } else apply_foit_assignment(expression, state);
+}
+
+void apply_foit_contact_expression(const FoitExpression& original,FoitScriptState& state,
+    const FoitScriptState& defaults)
+{
+    if(!state.last_contact || original.comparison)return;
+    auto contact=std::make_shared<FoitScriptState>(*state.last_contact);
+    auto expression=original;
+    for(auto* operand:{&expression.left,&expression.right,&expression.destination}) {
+        if(operand->flags==0x81)operand->flags=0x41;
+        else if(operand->flags==0xa0)operand->flags=0x60;
+    }
+    apply_foit_capture_expression(expression,state,defaults,contact.get(),state.last_contact_defaults.get());
+    if(original.destination.flags==0x81 && original.destination.value>0x24 &&
+       original.destination.value<contact->variables.size()) {
+        const auto slot=original.destination.value;
+        if(contact->variables[slot]!=state.last_contact->variables[slot] && contact->variables[slot]) {
+            std::uint32_t bits;const float value=*contact->variables[slot];std::memcpy(&bits,&value,4);
+            state.contact_writes.push_back({1,false,{0,bits},{0,0},{1,slot}});
+        }
+    } else if(original.destination.flags==0xa0) {
+        if(const auto index=bit_index(original.destination);index && contact->bits[*index] &&
+           contact->bits[*index]!=state.last_contact->bits[*index])
+            state.contact_writes.push_back({1,false,{0,*contact->bits[*index]?0x3f800000u:0u},{0,0},{0x20,original.destination.value}});
+    }
+    state.last_contact=std::move(contact);
+}
+
+void apply_foit_opponent_expression(const FoitExpression& original,FoitScriptState& state,
+    const FoitScriptState& defaults)
+{
+    if(!state.opponent_variables || original.comparison || original.destination.flags!=0x11 ||
+       original.destination.value<=0x24 || original.destination.value>=state.variables.size())return;
+    FoitScriptState opponent;opponent.variables=*state.opponent_variables;
+    auto expression=original;
+    for(auto* operand:{&expression.left,&expression.right,&expression.destination})
+        if(operand->flags==0x11)operand->flags=0x41;
+    apply_foit_capture_expression(expression,state,defaults,&opponent);
+    const auto slot=original.destination.value;
+    if(opponent.variables[slot] && opponent.variables[slot]!=(*state.opponent_variables)[slot]) {
+        std::uint32_t bits;const float value=*opponent.variables[slot];std::memcpy(&bits,&value,4);
+        state.opponent_writes.push_back({1,false,{0,bits},{0,0},{1,slot}});
+    }
+    state.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
 }
 
 void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScriptState& state,

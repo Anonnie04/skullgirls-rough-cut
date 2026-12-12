@@ -67,18 +67,9 @@ TimeSync::recommend_frame_wait_duration(bool require_idle_input)
       return 0;
    }
 
-   // Make sure our input had been "idle enough" before recommending
-   // a sleep.  This tries to make the emulator sleep while the
-   // user's input isn't sweeping in arcs (e.g. fireball motions in
-   // Street Fighter), which could cause the player to miss moves.
-   if (require_idle_input) {
-      for (i = 1; i < ARRAY_SIZE(_last_inputs); i++) {
-         if (!_last_inputs[i].equal(_last_inputs[0], true)) {
-            Log("iteration %d:  rejecting due to input stuff at position %d...!!!\n", count, i);
-            return 0;
-         }
-      }
-   }
+   // The original FUN_006a6020 has no idle-input gate. Keep the argument for
+   // the upstream API shape, but apply the recovered game's behavior.
+   (void)require_idle_input;
 
    // Success!!! Recommend the number of frames to sleep and adjust
    return MIN(sleep_frames, MAX_FRAME_ADVANTAGE);

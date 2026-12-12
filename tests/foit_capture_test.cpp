@@ -7,7 +7,7 @@ using namespace skullgirls;
 std::uint32_t bits(float value){std::uint32_t result;std::memcpy(&result,&value,4);return result;}
 float number(std::uint32_t value){float result;std::memcpy(&result,&value,4);return result;}
 void check(bool ok,const char* message){if(!ok)throw std::runtime_error(message);}
-void evaluate(){
+void evaluate(bool contact=false){
     unsigned opcode,af,bf,df;std::uint32_t av,bv,dv;
     while(std::cin>>opcode>>af>>bf>>df>>av>>bv>>dv){
         FoitScriptState state,target;
@@ -23,9 +23,14 @@ void evaluate(){
             target.variables[0x7d]=number(bv)*2;
         }
         const auto slot=[](unsigned flags,unsigned slot,unsigned bit){return flags&0x20?bits(float(bit)):slot;};
-        apply_foit_capture_expression({std::uint8_t(opcode),false,{std::uint8_t(af),slot(af,0x7d,2)},
-            {std::uint8_t(bf),slot(bf,0x7e,3)},{std::uint8_t(df),slot(df,0x7f,4)}},state,defaults,&target,&target_defaults);
-        const auto& result=df&0x40?target:state;
+        const FoitExpression expression{std::uint8_t(opcode),false,{std::uint8_t(af),slot(af,0x7d,2)},
+            {std::uint8_t(bf),slot(bf,0x7e,3)},{std::uint8_t(df),slot(df,0x7f,4)}};
+        if(contact) {
+            state.last_contact=std::make_shared<const FoitScriptState>(target);
+            state.last_contact_defaults=std::make_shared<const std::array<float,0xb1>>(target_defaults);
+            apply_foit_contact_expression(expression,state,defaults);
+        } else apply_foit_capture_expression(expression,state,defaults,&target,&target_defaults);
+        const auto& result=contact?(df&0x80?*state.last_contact:state):(df&0x40?target:state);
         std::cout<<bits(df&0x20?float(*result.bits[4]):*result.variables[0x7f])<<'\n';
     }
 }
@@ -118,6 +123,7 @@ void verify(){
 }
 int main(int argc,char** argv){try{
     if(argc==2&&std::string(argv[1])=="--evaluate")evaluate();
+    else if(argc==2&&std::string(argv[1])=="--evaluate-contact")evaluate(true);
     else if(argc==2&&std::string(argv[1])=="--position")positions();
     else {verify();std::cout<<"Captured operands, defaults, bit writes, ordering and release passed\n";}
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

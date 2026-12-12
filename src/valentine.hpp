@@ -10,8 +10,9 @@ struct ValentinePlayback : CerebellaPlayback {
 
     // The host implements movement, normals, ordinary throws, Dead Cross,
     // Savage Bypass, vial loading/tossing, Checkmate Incision and EKG Flatliner.
-    // TODO(VALENTINE): poison status consumers, Countervenom, Mortuary Drop,
-    // s.Operation and s.AED require additional native engine hooks.
+    // Mortuary Drop and Operation use the native toss/recapture timeline.
+    // Poison controllers and Countervenom use native hit/source callbacks.
+    // TODO(VALENTINE): s.AED revival and the counter's dummy-clone hook.
     ValentinePlayback() {
         mirror_script_positions=true;
         for (auto& bit : state.bits) bit = false;
@@ -25,12 +26,13 @@ struct ValentinePlayback : CerebellaPlayback {
     void start(unsigned target) { CerebellaPlayback::start(target);state.variables[0x09]=0.0f; }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
-    unsigned grab_successor() const { return move == 152 ? 153 : move == 161 ? 163 : move == 188 ? 189 : move == 238 ? 239 : 0; }
+    unsigned grab_successor() const { return move == 152 ? 153 : move == 161 ? 163 : move == 188 ? 189 : move == 238 ? 239 : move == 190 ? 191 : move == 240 ? 241 : 0; }
 
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
+        const bool continuing=ticks!=0&&record!=0;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
@@ -45,6 +47,28 @@ struct ValentinePlayback : CerebellaPlayback {
                 start(target != move ? target : moves.successors.at(move));
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
+        }
+        if(continuing) {
+            const auto& frame=moves.animations.at(move).at(record-1);
+            const auto live=[&](const auto& data) {
+                if(data.script_flags&1)return;
+                const auto saved=state;
+                apply(data.script);
+                if(data.script_flags&2) {
+                    for(unsigned i=0;i<state.variables.size();++i)
+                        if(i!=0x5d&&i!=0x54&&i!=0x56&&i!=0x5b)state.variables[i]=saved.variables[i];
+                } else if(data.script_flags&(4|8))
+                    for(auto i:{0xa0,0xa1,0x9e,0x9f})state.variables[i]=saved.variables[i];
+                if(data.clear_hit)hit=nullptr;
+                if(data.hit&&hit!=&*data.hit){hit=&*data.hit;hit_resolved=false;}
+                FoitAnimationFrame events{};events.script=data.script;
+                visual.enter(events,state,inputs,facing_right);
+                for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
+            };
+            // FUN_0049a7f0 evaluates unflagged records and their conditions
+            // every tick; entry-only scripts keep their authored flag.
+            live(frame);
+            for(const auto& variant:frame.variants)if(match_foit_condition(variant.condition,inputs,facing_right,state))live(variant);
         }
         if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;
