@@ -23,6 +23,12 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Recovered GGPO synchronization and packet functions, with bounded rollback/convergence tests.
 - [x] Bounded original-code comparisons for shared physics, damage and capture behavior, documented with their limits.
 
+### Local verification (13 December 2026)
+
+- [x] **Arcade and Survival route rules (M04/M05)** — Verified the nine-fight Arcade route, two 18-fight Survival loops, health recovery and teammate revival in the Windows development build. [Test results and remaining work](COMPLETION_CHECKLIST.md#modes-and-user-facing-systems).
+
+This check tracks local development. The published preview has no Arcade or Survival update.
+
 ### Required before calling the recomp complete
 
 - [ ] **Combat — partial:** verify every character's moves, cancels, collisions, throws, damage, meter and defensive systems against the original.
