@@ -32,6 +32,8 @@
 #include "valentine.hpp"
 #include "blackdahlia.hpp"
 #include "marie.hpp"
+#include "bossmarie.hpp"
+#include "arcade_run.hpp"
 #include "umbrella.hpp"
 #include "annie.hpp"
 #include "beowulf.hpp"
@@ -980,7 +982,7 @@ constexpr std::array roster{
     "filia", "random", "cerebella",
     "valentine", "parasoul", "double",
     "fukua", "beowulf", "robofortune",
-    "umbrella", "annie", "blackdahlia"
+    "umbrella", "annie", "blackdahlia", "bossmarie"
 };
 
 // Filia FOIT moves 117/118 and 121–124. Their script-only records
@@ -1026,6 +1028,7 @@ constexpr skullgirls::NormalFrame air_throw_tech[] = {
 
 // Owns both the front-end selection state and the active Training session.
 struct Menu {
+    std::optional<skullgirls::ArcadeRun> arcade;
     std::shared_ptr<skullgirls::AudioOutput> audio;
     skullgirls::AudioPreferences audio_preferences;
     std::filesystem::path audio_preferences_file;
@@ -1328,16 +1331,17 @@ struct Menu {
         skullgirls::FoitPlaybackState<skullgirls::BeowulfPlayback> beowulf;
         skullgirls::FoitPlaybackState<skullgirls::AnniePlayback> annie;
         skullgirls::FoitPlaybackState<skullgirls::UmbrellaPlayback> umbrella;
+        skullgirls::FoitPlaybackState<skullgirls::BossMariePlayback> bossmarie;
         skullgirls::FoitPlaybackState<skullgirls::MariePlayback> marie;
         skullgirls::FoitPlaybackState<skullgirls::BlackDahliaPlayback> blackdahlia;
         std::optional<skullgirls::ValentinePlayback> valentine;
         std::optional<skullgirls::MsFortunePlayback> msfortune;
         std::optional<skullgirls::PainwheelPlayback> painwheel;
         std::optional<skullgirls::RoboFortunePlayback> robofortune;
-        skullgirls::CerebellaPlayback* scripted() { return squigly ? &*squigly : fukua ? &*fukua : double_actor ? &*double_actor : bigband ? &*bigband : eliza ? &*eliza : beowulf ? &*beowulf : annie ? &*annie : umbrella ? &*umbrella : marie ? &*marie : blackdahlia ? &*blackdahlia : valentine ? &*valentine : robofortune ? &*robofortune : painwheel ? &*painwheel : msfortune ? &*msfortune : parasoul ? &*parasoul : peacock ? &*peacock : cerebella ? &*cerebella : nullptr; }
-        const skullgirls::CerebellaPlayback* scripted() const { return squigly ? &*squigly : fukua ? &*fukua : double_actor ? &*double_actor : bigband ? &*bigband : eliza ? &*eliza : beowulf ? &*beowulf : annie ? &*annie : umbrella ? &*umbrella : marie ? &*marie : blackdahlia ? &*blackdahlia : valentine ? &*valentine : robofortune ? &*robofortune : painwheel ? &*painwheel : msfortune ? &*msfortune : parasoul ? &*parasoul : peacock ? &*peacock : cerebella ? &*cerebella : nullptr; }
-        bool scripted_attacking() const { return squigly ? squigly->attacking() : fukua ? fukua->attacking() : double_actor ? double_actor->attacking() : bigband ? bigband->attacking() : eliza ? eliza->attacking() : beowulf ? beowulf->attacking() : annie ? annie->attacking() : umbrella ? umbrella->attacking() : marie ? marie->attacking() : blackdahlia ? blackdahlia->attacking() : valentine ? valentine->attacking() : robofortune ? robofortune->attacking() : painwheel ? painwheel->attacking() : msfortune ? msfortune->attacking() : parasoul ? parasoul->attacking() : peacock ? peacock->attacking() : cerebella && cerebella->attacking(); }
-        unsigned scripted_grab_successor() const { return squigly ? squigly->grab_successor() : fukua ? fukua->grab_successor() : double_actor ? double_actor->grab_successor() : bigband ? bigband->grab_successor() : eliza ? eliza->grab_successor() : beowulf ? beowulf->grab_successor() : annie ? annie->grab_successor() : umbrella ? umbrella->grab_successor() : marie ? marie->grab_successor() : blackdahlia ? blackdahlia->grab_successor() : valentine ? valentine->grab_successor() : robofortune ? robofortune->grab_successor() : painwheel ? painwheel->grab_successor() : msfortune ? msfortune->grab_successor() : parasoul ? parasoul->grab_successor() : peacock ? peacock->grab_successor() : cerebella ? cerebella->grab_successor() : 0; }
+        skullgirls::CerebellaPlayback* scripted() { return bossmarie ? &*bossmarie : squigly ? &*squigly : fukua ? &*fukua : double_actor ? &*double_actor : bigband ? &*bigband : eliza ? &*eliza : beowulf ? &*beowulf : annie ? &*annie : umbrella ? &*umbrella : marie ? &*marie : blackdahlia ? &*blackdahlia : valentine ? &*valentine : robofortune ? &*robofortune : painwheel ? &*painwheel : msfortune ? &*msfortune : parasoul ? &*parasoul : peacock ? &*peacock : cerebella ? &*cerebella : nullptr; }
+        const skullgirls::CerebellaPlayback* scripted() const { return bossmarie ? &*bossmarie : squigly ? &*squigly : fukua ? &*fukua : double_actor ? &*double_actor : bigband ? &*bigband : eliza ? &*eliza : beowulf ? &*beowulf : annie ? &*annie : umbrella ? &*umbrella : marie ? &*marie : blackdahlia ? &*blackdahlia : valentine ? &*valentine : robofortune ? &*robofortune : painwheel ? &*painwheel : msfortune ? &*msfortune : parasoul ? &*parasoul : peacock ? &*peacock : cerebella ? &*cerebella : nullptr; }
+        bool scripted_attacking() const { return bossmarie ? bossmarie->attacking() : squigly ? squigly->attacking() : fukua ? fukua->attacking() : double_actor ? double_actor->attacking() : bigband ? bigband->attacking() : eliza ? eliza->attacking() : beowulf ? beowulf->attacking() : annie ? annie->attacking() : umbrella ? umbrella->attacking() : marie ? marie->attacking() : blackdahlia ? blackdahlia->attacking() : valentine ? valentine->attacking() : robofortune ? robofortune->attacking() : painwheel ? painwheel->attacking() : msfortune ? msfortune->attacking() : parasoul ? parasoul->attacking() : peacock ? peacock->attacking() : cerebella && cerebella->attacking(); }
+        unsigned scripted_grab_successor() const { return bossmarie ? 0 : squigly ? squigly->grab_successor() : fukua ? fukua->grab_successor() : double_actor ? double_actor->grab_successor() : bigband ? bigband->grab_successor() : eliza ? eliza->grab_successor() : beowulf ? beowulf->grab_successor() : annie ? annie->grab_successor() : umbrella ? umbrella->grab_successor() : marie ? marie->grab_successor() : blackdahlia ? blackdahlia->grab_successor() : valentine ? valentine->grab_successor() : robofortune ? robofortune->grab_successor() : painwheel ? painwheel->grab_successor() : msfortune ? msfortune->grab_successor() : parasoul ? parasoul->grab_successor() : peacock ? peacock->grab_successor() : cerebella ? cerebella->grab_successor() : 0; }
 
         skullgirls::FoitVisualState visual;
         unsigned visual_strength = 0;
@@ -3396,8 +3400,11 @@ struct Menu {
     bool practice_slot_is_robofortune(std::size_t side, std::size_t slot) const {
         return slot < fighters[side].size() && std::string_view(roster[fighters[side][slot]]) == "robofortune";
     }
+    bool practice_slot_is_bossmarie(std::size_t side,std::size_t slot) const {
+        return slot<fighters[side].size()&&std::string_view(roster[fighters[side][slot]])=="bossmarie";
+    }
     bool practice_slot_playable(std::size_t side, std::size_t slot) const {
-        return practice_slot_is_squigly(side, slot) || practice_slot_is_fukua(side, slot) || practice_slot_is_double_actor(side, slot) || practice_slot_is_bigband(side, slot) || practice_slot_is_eliza(side, slot) || practice_slot_is_beowulf(side, slot) || practice_slot_is_annie(side, slot) || practice_slot_is_umbrella(side, slot) || practice_slot_is_marie(side, slot) || practice_slot_is_blackdahlia(side, slot) || practice_slot_is_valentine(side, slot) || practice_slot_is_robofortune(side, slot) || practice_slot_is_painwheel(side, slot) || practice_slot_is_filia(side, slot) || practice_slot_is_cerebella(side, slot) || practice_slot_is_peacock(side, slot) || practice_slot_is_parasoul(side, slot) || practice_slot_is_msfortune(side, slot);
+        return practice_slot_is_bossmarie(side,slot) || practice_slot_is_squigly(side, slot) || practice_slot_is_fukua(side, slot) || practice_slot_is_double_actor(side, slot) || practice_slot_is_bigband(side, slot) || practice_slot_is_eliza(side, slot) || practice_slot_is_beowulf(side, slot) || practice_slot_is_annie(side, slot) || practice_slot_is_umbrella(side, slot) || practice_slot_is_marie(side, slot) || practice_slot_is_blackdahlia(side, slot) || practice_slot_is_valentine(side, slot) || practice_slot_is_robofortune(side, slot) || practice_slot_is_painwheel(side, slot) || practice_slot_is_filia(side, slot) || practice_slot_is_cerebella(side, slot) || practice_slot_is_peacock(side, slot) || practice_slot_is_parasoul(side, slot) || practice_slot_is_msfortune(side, slot);
     }
     std::array<float, 2> practice_starts{};
     float practice_width = 0, practice_height = 0, practice_floor = 0;
@@ -3443,6 +3450,10 @@ struct Menu {
     skullgirls::FoitAnimationAsset umbrella_assets;
     std::vector<skullgirls::SelectFrame> umbrella_frames;
     std::map<unsigned, skullgirls::SelectFrame> umbrella_overlays;
+    skullgirls::FoitAnimationAsset bossmarie_assets;
+    std::vector<skullgirls::SelectFrame> bossmarie_frames;
+    std::map<unsigned,skullgirls::SelectFrame> bossmarie_overlays;
+    void load_bossmarie(){load_scripted_character("bossmarie",bossmarie_assets,bossmarie_frames,bossmarie_overlays);}
     skullgirls::FoitAnimationAsset marie_assets;
     std::vector<skullgirls::SelectFrame> marie_frames;
     std::map<unsigned, skullgirls::SelectFrame> marie_overlays;
@@ -3462,7 +3473,7 @@ struct Menu {
     std::map<unsigned, skullgirls::SelectFrame> msfortune_headless_overlays;
 
     const std::vector<skullgirls::SpriteFrame>& practice_metadata(const PracticeFighter& fighter) const {
-        return fighter.squigly ? squigly_assets.sprites : fighter.fukua ? fukua_assets.sprites : fighter.double_actor ? double_assets.sprites : fighter.bigband ? bigband_assets.sprites : fighter.eliza ? eliza_assets.sprites : fighter.beowulf ? beowulf_assets.sprites : fighter.annie ? annie_assets.sprites : fighter.umbrella ? umbrella_assets.sprites : fighter.marie ? marie_assets.sprites : fighter.blackdahlia ? blackdahlia_assets.sprites : fighter.valentine ? valentine_assets.sprites : fighter.robofortune ? robofortune_assets.sprites : fighter.painwheel ? painwheel_assets.sprites : fighter.msfortune ? msfortune_assets.sprites : fighter.parasoul ? parasoul_assets.sprites : fighter.peacock ? peacock_assets.sprites : fighter.cerebella ? cerebella_assets.sprites : combat_metadata;
+        return fighter.bossmarie ? bossmarie_assets.sprites : fighter.squigly ? squigly_assets.sprites : fighter.fukua ? fukua_assets.sprites : fighter.double_actor ? double_assets.sprites : fighter.bigband ? bigband_assets.sprites : fighter.eliza ? eliza_assets.sprites : fighter.beowulf ? beowulf_assets.sprites : fighter.annie ? annie_assets.sprites : fighter.umbrella ? umbrella_assets.sprites : fighter.marie ? marie_assets.sprites : fighter.blackdahlia ? blackdahlia_assets.sprites : fighter.valentine ? valentine_assets.sprites : fighter.robofortune ? robofortune_assets.sprites : fighter.painwheel ? painwheel_assets.sprites : fighter.msfortune ? msfortune_assets.sprites : fighter.parasoul ? parasoul_assets.sprites : fighter.peacock ? peacock_assets.sprites : fighter.cerebella ? cerebella_assets.sprites : combat_metadata;
     }
 
     void load_cerebella() {
@@ -3966,7 +3977,7 @@ struct Menu {
         int target_bottom = 0;
         for (const auto& player : practice_players) {
             if (player.jump_height <= 0) continue;
-            const auto& frames = player.squigly ? squigly_frames : player.fukua ? fukua_frames : player.double_actor ? double_frames : player.bigband ? bigband_frames : player.eliza ? eliza_frames : player.beowulf ? beowulf_frames : player.annie ? annie_frames : player.umbrella ? umbrella_frames : player.marie ? marie_frames : player.blackdahlia ? blackdahlia_frames : player.valentine ? valentine_frames : player.robofortune ? robofortune_frames : player.painwheel ? painwheel_frames : player.msfortune ? msfortune_frames :
+            const auto& frames = player.bossmarie ? bossmarie_frames : player.squigly ? squigly_frames : player.fukua ? fukua_frames : player.double_actor ? double_frames : player.bigband ? bigband_frames : player.eliza ? eliza_frames : player.beowulf ? beowulf_frames : player.annie ? annie_frames : player.umbrella ? umbrella_frames : player.marie ? marie_frames : player.blackdahlia ? blackdahlia_frames : player.valentine ? valentine_frames : player.robofortune ? robofortune_frames : player.painwheel ? painwheel_frames : player.msfortune ? msfortune_frames :
                 player.parasoul ? parasoul_frames : player.peacock ? peacock_frames :
                 player.cerebella ? cerebella_frames : movement_frames;
             const auto pose = player.sprite();
@@ -4067,7 +4078,7 @@ struct Menu {
                 for (const auto& variant : frame.variants) script(variant.script);
             }
         };
-        for (const auto* table : std::array<const skullgirls::FoitMoveTable*, 19>{&blackdahlia_assets,&marie_assets,&umbrella_assets,&annie_assets,&beowulf_assets,&eliza_assets,&bigband_assets,&double_assets,&fukua_assets,&squigly_assets,&valentine_assets,&robofortune_assets, &shared_effects, &filia_move_table, &cerebella_assets, &peacock_assets, &parasoul_assets, &msfortune_assets, &painwheel_assets}) {
+        for (const auto* table : std::array<const skullgirls::FoitMoveTable*, 20>{&bossmarie_assets,&blackdahlia_assets,&marie_assets,&umbrella_assets,&annie_assets,&beowulf_assets,&eliza_assets,&bigband_assets,&double_assets,&fukua_assets,&squigly_assets,&valentine_assets,&robofortune_assets, &shared_effects, &filia_move_table, &cerebella_assets, &peacock_assets, &parasoul_assets, &msfortune_assets, &painwheel_assets}) {
             scan(*table);
             for (const auto& child : table->children) scan(child);
         }
@@ -4307,7 +4318,7 @@ struct Menu {
         }
 
         if(const auto* actor=fighter.scripted();!fighter.throw_reaction && actor && (fighter.msfortune || (native_categories&&!state.move_categories))) {
-        const auto& root = fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
+        const auto& root = fighter.bossmarie ? static_cast<const skullgirls::FoitMoveTable&>(bossmarie_assets) : fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
             fighter.cerebella ? static_cast<const skullgirls::FoitMoveTable&>(cerebella_assets) : filia_move_table;
             if(actor->move<root.categories.size())state.move_categories=root.categories[actor->move];
         }
@@ -4348,7 +4359,7 @@ struct Menu {
     }
 
     const char* practice_audio_bank(const skullgirls::FoitMoveTable& root) const {
-        return &root == &squigly_assets ? "squigly" : &root == &fukua_assets ? "fukua" : &root == &double_assets ? "double" : &root == &bigband_assets ? "bigband" : &root == &eliza_assets ? "eliza" : &root == &beowulf_assets ? "beowulf" : &root == &annie_assets ? "annie" : &root == &umbrella_assets ? "umbrella" : &root == &marie_assets ? "marie" : &root == &blackdahlia_assets ? "blackdahlia" : &root == &valentine_assets ? "valentine" : &root == &robofortune_assets ? "robofortune" : &root == &filia_move_table ? "filia" : &root == &cerebella_assets ? "cerebella" :
+        return &root == &bossmarie_assets ? "bossmarie" : &root == &squigly_assets ? "squigly" : &root == &fukua_assets ? "fukua" : &root == &double_assets ? "double" : &root == &bigband_assets ? "bigband" : &root == &eliza_assets ? "eliza" : &root == &beowulf_assets ? "beowulf" : &root == &annie_assets ? "annie" : &root == &umbrella_assets ? "umbrella" : &root == &marie_assets ? "marie" : &root == &blackdahlia_assets ? "blackdahlia" : &root == &valentine_assets ? "valentine" : &root == &robofortune_assets ? "robofortune" : &root == &filia_move_table ? "filia" : &root == &cerebella_assets ? "cerebella" :
             &root == &peacock_assets ? "peacock" : &root == &parasoul_assets ? "parasoul" :
             &root == &msfortune_assets ? "msfortune" : &root == &painwheel_assets ? "painwheel" : "hitspark";
     }
@@ -4470,6 +4481,8 @@ struct Menu {
             const auto& source = request.spawn ? root : shared_effects;
             if (source.animations.empty()) continue;
             if (request.spawn && request.spawn->child >= source.children.size()) continue;
+            if(&source==&bossmarie_assets&&request.spawn&&request.spawn->child==1&&
+                std::any_of(practice_effects.begin(),practice_effects.end(),[&](const auto& e){return e.root==&bossmarie_assets&&e.table==&bossmarie_assets.children[1]&&e.side==side&&e.palette_slot==slot&&e.alive;}))continue;
             const bool fortune_head = &source == &msfortune_assets && request.spawn && request.spawn->child == 0;
             const bool fortune_head_helper = &source == &msfortune_assets && spawner_id;
             if (fortune_head && std::any_of(practice_effects.begin(), practice_effects.end(), [&](const auto& effect) {
@@ -4479,17 +4492,17 @@ struct Menu {
             effect.root = &source;
             effect.entity_id = next_effect_id++;
             effect.spawner_id = spawner_id;
-            effect.floor_collision = &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets || &source == &msfortune_assets;
+            effect.floor_collision = &source==&bossmarie_assets || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets || &source == &msfortune_assets;
             effect.preserve_world_velocity_on_turn=&source==&squigly_assets;
             // Eliza's servants temporarily set native facing to +1 while
             // adding absolute owner/opponent positions, then restore it.
             effect.forward_team_meter=true;
-            effect.native_point_attachments=&source==&valentine_assets || &source==&msfortune_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
-            effect.script_facing_positions=&source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
-            effect.consume_immediate_ticks=&source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
+            effect.native_point_attachments=&source==&bossmarie_assets || &source==&valentine_assets || &source==&msfortune_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets;
+            effect.script_facing_positions=&source==&bossmarie_assets || &source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
+            effect.consume_immediate_ticks=&source==&bossmarie_assets || &source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
             effect.generic = &source == &shared_effects;
             effect.authored_timeline = practice_presentation.phase == PracticePresentation::Phase::intro;
-            effect.combat_entity = fortune_head_helper || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
+            effect.combat_entity = &source==&bossmarie_assets || fortune_head_helper || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
             effect.initialize(request.spawn ? source.children[request.spawn->child] : source);
             effect.persistent_owner = fortune_head;
             // The head is a combat entity: use the native record/physics
@@ -4501,9 +4514,9 @@ struct Menu {
             }
             // Shadows and linked stance children follow authored owner-category
             // links across move phases instead of the summoning instance.
-            effect.independent_owner=&source==&valentine_assets || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
+            effect.independent_owner=&source==&bossmarie_assets || &source==&valentine_assets || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets ||
                 (&source==&robofortune_assets && request.spawn && (request.spawn->child==2 || request.spawn->child==57));
-            effect.initialize_before_links=fortune_head || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets || &source==&valentine_assets ||
+            effect.initialize_before_links=&source==&bossmarie_assets || fortune_head || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets || &source==&valentine_assets ||
                 (&source==&robofortune_assets && request.spawn && request.spawn->child==57);
             if (fortune_head) effect.state.bits[20] = request.parent.bits[20];
             effect.side = side;
@@ -4650,7 +4663,7 @@ struct Menu {
     }
 
     void collect_practice_visuals(PracticeFighter& fighter, std::size_t side, std::size_t slot) {
-        const auto& root = fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
+        const auto& root = fighter.bossmarie ? static_cast<const skullgirls::FoitMoveTable&>(bossmarie_assets) : fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
             fighter.cerebella ? static_cast<const skullgirls::FoitMoveTable&>(cerebella_assets) : filia_move_table;
         if (fighter.msfortune && !practice_presentation.actors[side].intro) {
             auto& actor = *fighter.msfortune;
@@ -4734,7 +4747,7 @@ struct Menu {
                     }
                 }
             }
-            effect.opponent = effect_parent_state(practice_players[1 - effect.side], effect.root==&annie_assets || effect.root==&umbrella_assets || effect.root==&marie_assets || effect.root==&blackdahlia_assets);
+            effect.opponent = effect_parent_state(practice_players[1 - effect.side], effect.root==&annie_assets || effect.root==&umbrella_assets || effect.root==&marie_assets || effect.root==&blackdahlia_assets || effect.root==&bossmarie_assets);
             commit_native_contact_writes(effect.state,effect.side);refresh_native_contact(effect.state);
             const auto bounds = practice_effect_bounds(effect);
             effect.state.variables[0x0f] = bounds[0];
@@ -4876,7 +4889,7 @@ struct Menu {
         }
         return practice_attack_overlap(effect.pose,effect.x,effect.y,effect.facing_right,target,facing,false,
             effect.root==&peacock_assets,effect.root==&parasoul_assets,effect.root==&msfortune_assets,
-            effect.root==&painwheel_assets,effect.root==&robofortune_assets,effect.root==&valentine_assets,effect.root==&squigly_assets,effect.root==&fukua_assets,effect.root==&double_assets,effect.root==&bigband_assets,effect.root==&eliza_assets,effect.root==&beowulf_assets,effect.root==&annie_assets,effect.root==&umbrella_assets,effect.root==&marie_assets,effect.root==&blackdahlia_assets);
+            effect.root==&painwheel_assets,effect.root==&robofortune_assets,effect.root==&valentine_assets,effect.root==&squigly_assets,effect.root==&fukua_assets,effect.root==&double_assets,effect.root==&bigband_assets,effect.root==&eliza_assets,effect.root==&beowulf_assets,effect.root==&annie_assets,effect.root==&umbrella_assets,effect.root==&marie_assets,effect.root==&blackdahlia_assets,effect.root==&bossmarie_assets);
     }
 
     void resolve_scripted_projectiles() {
@@ -4943,7 +4956,7 @@ struct Menu {
             target.normal_hit=nullptr;target.hit_stop=0;spawn_combat_spark(effect.side,CombatEffect::grab,*impact);
         }
         for (auto& effect : practice_effects) {
-            if ((effect.root != &blackdahlia_assets && effect.root != &marie_assets && effect.root != &umbrella_assets && effect.root != &annie_assets && effect.root != &beowulf_assets && effect.root != &eliza_assets && effect.root != &bigband_assets && effect.root != &double_assets && effect.root != &fukua_assets && effect.root != &squigly_assets && effect.root != &valentine_assets && effect.root != &robofortune_assets && effect.root != &painwheel_assets && effect.root != &peacock_assets && effect.root != &parasoul_assets && effect.root != &msfortune_assets) || !effect.alive || !effect.hit ||
+            if ((effect.root != &bossmarie_assets && effect.root != &blackdahlia_assets && effect.root != &marie_assets && effect.root != &umbrella_assets && effect.root != &annie_assets && effect.root != &beowulf_assets && effect.root != &eliza_assets && effect.root != &bigband_assets && effect.root != &double_assets && effect.root != &fukua_assets && effect.root != &squigly_assets && effect.root != &valentine_assets && effect.root != &robofortune_assets && effect.root != &painwheel_assets && effect.root != &peacock_assets && effect.root != &parasoul_assets && effect.root != &msfortune_assets) || !effect.alive || !effect.hit ||
                 effect.hit_resolved || effect.hit_stop) continue;
             bool intercepted=false;
             for(auto& shield:practice_effects) {
@@ -5259,6 +5272,7 @@ struct Menu {
         if (selected("beowulf")) load_beowulf();
         if (selected("annie")) load_annie();
         if (selected("umbrella")) load_umbrella();
+        if (selected("bossmarie")) load_bossmarie();
         if (selected("marie")) load_marie();
         if (selected("blackdahlia")) load_blackdahlia();
         if (selected("valentine")) load_valentine();
@@ -5403,11 +5417,12 @@ struct Menu {
 #endif
             );
         practice_stage_tick = 0;
-        if(local_versus)versus_match={};
+        if(local_versus||arcade)versus_match={};
         practice_paused = false;
         practice_snapshot.reset();
         practice_keys_held = {};
         reset_practice();
+        arcade_apply_health();
         start_practice_intro();
         idle_start = std::chrono::steady_clock::now();
         training = TrainingView::practice;
@@ -5643,7 +5658,7 @@ struct Menu {
             {"robofortune",&robofortune_assets},{"valentine",&valentine_assets},{"squigly",&squigly_assets},
             {"fukua",&fukua_assets},{"double",&double_assets},{"bigband",&bigband_assets},{"eliza",&eliza_assets},
             {"beowulf",&beowulf_assets},{"annie",&annie_assets},{"umbrella",&umbrella_assets},
-            {"marie",&marie_assets},{"blackdahlia",&blackdahlia_assets}};
+            {"bossmarie",&bossmarie_assets},{"marie",&marie_assets},{"blackdahlia",&blackdahlia_assets}};
         for(const auto& [key,table]:tables)if(name==key)return *table;
         return filia_move_table;
     }
@@ -5710,8 +5725,20 @@ struct Menu {
         if(!original_cpu) {
             auto archive=std::make_shared<skullgirls::SpriteArchive>(game_data/"core.gfs");
             original_cpu=std::make_shared<skullgirls::OriginalAi>([archive](const std::string& path){return archive->read(path);},training_rng_state);
+            if(arcade&&!arcade->current().ai.empty())original_cpu->load("require(\""+arcade->current().ai.substr(3,arcade->current().ai.size()-7)+"\")","Arcade encounter AI");
         }
         const auto input=original_cpu->tick(original_ai_frame(difficulty));
+        for(const auto& write:original_cpu->writes()) {
+            skullgirls::FoitScriptState* state=nullptr;
+            if(write.id>=1&&write.id<=6) {
+                const auto side=unsigned((write.id-1)/3),slot=unsigned((write.id-1)%3);
+                if(practice_teams[side].active_slot==slot)state=&native_fighter_state(practice_players[side]);
+                else if(practice_teams[side].assist&&practice_teams[side].assist->actor.slot==slot)state=&native_fighter_state(practice_teams[side].assist->fighter);
+            } else if(write.id>=0x100000000ull) {
+                for(auto& effect:practice_effects)if(effect.entity_id==write.id-0x100000000ull){state=&effect.state;break;}
+            }
+            if(state){if(write.bit)state->bits[write.slot]=write.value!=0;else state->variables[write.slot]=write.value;}
+        }
         if(!original_cpu->error().empty()) {
             hud_stats[1].notice=L"CPU script error";hud_stats[1].notice_ticks=60;
         }
@@ -6548,11 +6575,11 @@ struct Menu {
         for(unsigned side=0;side<2;++side){
             const auto& sample=samples[side];auto frame=controller_mappers[side].update(sample,focused);
             controller_names[side]=sample.connected?sample.name:std::string{};
-            if (side == 1 && story) {
+            if (side == 1 && (story||arcade)) {
                 controller_held[side] = 0;
                 continue;
             }
-            if(frame.disconnected&&local_versus&&training==TrainingView::practice){release_practice_inputs();}
+            if(frame.disconnected&&(local_versus||arcade)&&training==TrainingView::practice){release_practice_inputs();}
             const bool playing=training==TrainingView::practice&&!practice_paused&&practice_presentation.phase!=PracticePresentation::Phase::results;
             controller_held[side]=playing?frame.held:0;
             if(!focused)continue;
@@ -6646,7 +6673,7 @@ struct Menu {
             PracticeInput{practice_keys_held[1]|(network_mode?0:controller_held[1]),std::exchange(practice_attack_edges[1],0u)},
         };
         if(!network_mode)inputs=offline_input_delay.sample(inputs,original_setting_int("OPT_INT_OFFLINE_FRAME_DELAY",0));
-        if(story)inputs[1]=original_cpu_input(story_cpu_difficulty());
+        if(story||arcade)inputs[1]=original_cpu_input(story_cpu_difficulty());
         else if(!network_mode&&!local_versus)inputs[1]=training_dummy_input(inputs[1]);
         constexpr unsigned throw_buttons = (1u << 4) | (1u << 7);
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
@@ -6728,6 +6755,7 @@ struct Menu {
             practice_teams[side] = {};
             for (auto& health : practice_teams[side].health) health.reset_life(training_life());
             practice_players[side] = {};
+            if (practice_slot_is_bossmarie(side,0)) {auto& boss=practice_players[side].bossmarie.emplace();boss.initialize(bossmarie_assets);boss.facing_right=side==0;}
             if (practice_slot_is_cerebella(side, 0)) {
                 auto& bella = practice_players[side].cerebella.emplace();
                 bella.facing_right = side == 0;
@@ -6759,6 +6787,7 @@ struct Menu {
         // TODO(STEAM): submit device inputs through GGPO; pause/reset must be
         // synchronized commands rather than local Training shortcuts.
         if(network_mode)return false;
+        if(arcade)return arcade_input(key,repeated);
         if(local_versus)return versus_input(key,repeated);
         if (!repeated) practice_key(key, true);
         if (!practice_paused) {
@@ -6959,9 +6988,9 @@ struct Menu {
 
     std::optional<Gdiplus::PointF> practice_attack_overlap(unsigned sprite, float x, float y, bool facing,
                                                         const PracticeFighter& defender, bool defender_facing,
-                                                        bool cerebella_attack = false, bool peacock_attack = false, bool parasoul_attack = false, bool msfortune_attack = false, bool painwheel_attack = false, bool robofortune_attack = false, bool valentine_attack = false, bool squigly_attack = false, bool fukua_attack = false, bool double_attack = false, bool bigband_attack = false, bool eliza_attack = false, bool beowulf_attack = false, bool annie_attack = false, bool umbrella_attack = false, bool marie_attack = false, bool blackdahlia_attack = false) const {
+                                                        bool cerebella_attack = false, bool peacock_attack = false, bool parasoul_attack = false, bool msfortune_attack = false, bool painwheel_attack = false, bool robofortune_attack = false, bool valentine_attack = false, bool squigly_attack = false, bool fukua_attack = false, bool double_attack = false, bool bigband_attack = false, bool eliza_attack = false, bool beowulf_attack = false, bool annie_attack = false, bool umbrella_attack = false, bool marie_attack = false, bool blackdahlia_attack = false, bool bossmarie_attack = false) const {
         const auto& hurts = practice_metadata(defender)[defender.sprite() - 1].box_groups[1];
-        const auto& source = squigly_attack ? squigly_assets.sprites : fukua_attack ? fukua_assets.sprites : double_attack ? double_assets.sprites : bigband_attack ? bigband_assets.sprites : eliza_attack ? eliza_assets.sprites : beowulf_attack ? beowulf_assets.sprites : annie_attack ? annie_assets.sprites : umbrella_attack ? umbrella_assets.sprites : marie_attack ? marie_assets.sprites : blackdahlia_attack ? blackdahlia_assets.sprites : valentine_attack ? valentine_assets.sprites : robofortune_attack ? robofortune_assets.sprites : painwheel_attack ? painwheel_assets.sprites : msfortune_attack ? msfortune_assets.sprites : parasoul_attack ? parasoul_assets.sprites : peacock_attack ? peacock_assets.sprites : cerebella_attack ? cerebella_assets.sprites : combat_metadata;
+        const auto& source = bossmarie_attack ? bossmarie_assets.sprites : squigly_attack ? squigly_assets.sprites : fukua_attack ? fukua_assets.sprites : double_attack ? double_assets.sprites : bigband_attack ? bigband_assets.sprites : eliza_attack ? eliza_assets.sprites : beowulf_attack ? beowulf_assets.sprites : annie_attack ? annie_assets.sprites : umbrella_attack ? umbrella_assets.sprites : marie_attack ? marie_assets.sprites : blackdahlia_attack ? blackdahlia_assets.sprites : valentine_attack ? valentine_assets.sprites : robofortune_attack ? robofortune_assets.sprites : painwheel_attack ? painwheel_assets.sprites : msfortune_attack ? msfortune_assets.sprites : parasoul_attack ? parasoul_assets.sprites : peacock_attack ? peacock_assets.sprites : cerebella_attack ? cerebella_assets.sprites : combat_metadata;
         return practice_box_contact(source[sprite - 1].box_groups[0], x, y, facing, hurts,
             defender.practice_x, defender.jump_height, defender_facing);
     }
@@ -7185,6 +7214,7 @@ struct Menu {
             else if (fighter.beowulf) tick_beowulf(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.annie) tick_annie(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.umbrella) tick_umbrella(fighter, opponent.practice_x, left, right, side == 0);
+            else if (fighter.bossmarie) tick_bossmarie(fighter,opponent.practice_x,left,right,side==0);
             else if (fighter.marie) tick_marie(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.blackdahlia) tick_blackdahlia(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.valentine) tick_valentine(fighter, opponent.practice_x, left, right, side == 0);
@@ -7468,7 +7498,7 @@ struct Menu {
         bool any = false;
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             auto& fighter = practice_players[side];
-            const auto& table = fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? msfortune_assets : fighter.parasoul ? parasoul_assets :
+            const auto& table = fighter.bossmarie ? static_cast<const skullgirls::FoitMoveTable&>(bossmarie_assets) : fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? msfortune_assets : fighter.parasoul ? parasoul_assets :
                 fighter.peacock ? peacock_assets : fighter.cerebella ? cerebella_assets : filia_move_table;
             if (table.animations.empty() || (!fighter.scripted() && choice == 4)) continue;
             // Select a variant, then let its authored successors and done signal
@@ -7520,6 +7550,7 @@ struct Menu {
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             auto& fighter = practice_players[side];
             const bool facing = practice_facing_right(side);
+            if (fighter.bossmarie) {fighter.bossmarie.emplace().facing_right=facing;fighter.bossmarie->animate(bossmarie_assets);}
             if (fighter.cerebella) { fighter.cerebella.emplace().facing_right = facing; fighter.cerebella->animate(cerebella_assets); }
             if (fighter.peacock) { fighter.peacock.emplace().facing_right = facing; fighter.peacock->animate(peacock_assets); }
             if (fighter.squigly) { fighter.squigly.emplace().facing_right = facing; fighter.squigly->animate(squigly_assets); }
@@ -7568,12 +7599,12 @@ struct Menu {
         bool flawless=false;unsigned percentage=0;
         if(scene.defeated[0]!=scene.defeated[1]) {
             const std::size_t winner=scene.defeated[0]?1:0;
-            flawless=true;std::uint64_t life=0;
+            flawless=true;std::uint64_t life=0,maximum=0;
             for(std::size_t slot=0;slot<fighters[winner].size();++slot) {
                 const auto health=slot==practice_teams[winner].active_slot?hud_stats[winner].life:practice_teams[winner].health[slot].life;
-                life+=health;if(health!=training_life())flawless=false;
+                const auto full=arcade?arcade_maximum_life(unsigned(winner),unsigned(slot)):training_life();
+                life+=health;maximum+=full;if(health!=full)flawless=false;
             }
-            const auto maximum=std::uint64_t(training_life())*fighters[winner].size();
             if(maximum)percentage=unsigned(life*100/maximum);
         }
         scene.round_end.start(timeout,scene.defeated[0],scene.defeated[1],percentage,flawless);
@@ -7661,7 +7692,7 @@ struct Menu {
             if(competitive_match()&&!versus_match.round_awarded){
                 versus_match.round_awarded=true;
                 if(scene.defeated[0]!=scene.defeated[1])++versus_match.wins[scene.defeated[0]?1:0];
-                const unsigned required=(online_competitive&&online_rules?(fighters[0].size()==1&&fighters[1].size()==1?online_rules->rounds:online_rules->team_rounds):unsigned(std::stoi(original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_INT_NUM_ROUNDS":"OPT_INT_NUM_ROUNDS_TEAMS"))))/2+1;
+                const unsigned required=arcade&&arcade->current().rounds?arcade->current().rounds/2+1:(online_competitive&&online_rules?(fighters[0].size()==1&&fighters[1].size()==1?online_rules->rounds:online_rules->team_rounds):unsigned(std::stoi(original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_INT_NUM_ROUNDS":"OPT_INT_NUM_ROUNDS_TEAMS"))))/2+1;
                 versus_match.match_over=versus_match.wins[0]>=required||versus_match.wins[1]>=required;
             }
             const auto choice = training_value("PRACTICE_FILIA_WIN");
@@ -7672,6 +7703,7 @@ struct Menu {
                 fighter.ringlet_spikes.clear();
                 fighter.tricobezoar.reset();
                 fighter.jump_height = 0;
+                if(fighter.bossmarie){fighter.bossmarie->start(scene.defeated[side]?75:65);fighter.bossmarie->animate(bossmarie_assets);continue;}
                 if (fighter.cerebella) {
                     fighter.cerebella->facing_right = practice_facing_right(side);
                     fighter.cerebella->start(scene.defeated[side] ? 545 : 541);
@@ -7796,6 +7828,7 @@ struct Menu {
             if (auto& beowulf = practice_players[side].beowulf) { beowulf->animate(beowulf_assets); continue; }
             if (auto& annie = practice_players[side].annie) { annie->animate(annie_assets); continue; }
             if (auto& umbrella = practice_players[side].umbrella) { umbrella->animate(umbrella_assets); continue; }
+            if(auto& boss=practice_players[side].bossmarie){boss->animate(bossmarie_assets);continue;}
             if (auto& marie = practice_players[side].marie) { marie->animate(marie_assets); continue; }
             if (auto& blackdahlia = practice_players[side].blackdahlia) { blackdahlia->animate(blackdahlia_assets); continue; }
             if (auto& valentine = practice_players[side].valentine) { valentine->animate(valentine_assets); continue; }
@@ -8771,6 +8804,36 @@ struct Menu {
         fighter.normal_facing_right = actor.facing_right;
     }
 
+    void tick_bossmarie(PracticeFighter& fighter,float opponent_x,float left,float right,bool tie_right) {
+        auto& actor=*fighter.bossmarie;const unsigned side=tie_right?0:1;
+        actor.initialize(bossmarie_assets);
+        if(!actor.phase_controller) {
+            auto spawn=std::make_shared<skullgirls::FoitSpawn>();spawn->child=1;
+            skullgirls::FoitVisualRequest request;request.spawn=spawn.get();request.owned_spawn=spawn;request.parent=actor.state;
+            actor.visual.pending.push_back(std::move(request));actor.phase_controller=true;
+        }
+        const unsigned buttons=std::exchange(fighter.pressed_punches,0u)|(std::exchange(fighter.pressed_kicks,0u)<<3);
+        actor.sample(skullgirls::filia_input_direction(int(fighter.practice_right)-int(fighter.practice_left),int(fighter.practice_up)-int(fighter.practice_down)),buttons,fighter.held_attack_buttons,true,fighter.tension);
+        actor.state.variables[0x17]=fighter.practice_x<opponent_x?1.0f:-1.0f;
+        actor.state.variables[0x38]=actor.facing_right?1.0f:-1.0f;
+        actor.state.variables[0xa0]=fighter.practice_x;actor.state.variables[0xa1]=fighter.jump_height;
+        actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
+        actor.state.variables[0x0f]=left;actor.state.variables[0x10]=right;actor.state.variables[0x11]=practice_ceiling();
+        actor.state.variables[0x40]=float(hud_stats[side].life);
+        actor.state.variables[0x41]=hud_stats[side].recoverable_life;
+        actor.state.variables[0x87]=0.0f;
+        if(fighter.hit_stop){--fighter.hit_stop;return;}
+        const bool hurt=fighter.hurt_group>=0||fighter.blockstun;
+        actor.state.variables[6]=float(fighter.hurt_hold);
+        if(hurt&&!actor.reacting){actor.start(53);actor.reacting=true;}
+        if(fighter.hurt_hold)--fighter.hurt_hold;
+        if(fighter.blockstun)--fighter.blockstun;
+        if(hurt&&!fighter.hurt_hold&&!fighter.blockstun){fighter.hurt_group=-1;actor.reacting=false;actor.start(actor.state.bits[25].value_or(false)?6:actor.state.bits[23].value_or(false)?4:2);}
+        actor.animate(bossmarie_assets);
+        actor.integrate(fighter.practice_x,fighter.jump_height,fighter.jump_velocity,left,right);
+        fighter.normal_facing_right=actor.facing_right;fighter.active_normal=actor.attacking()?int(actor.move):-1;
+        fighter.throw_input=false;fighter.normal_input=-1;
+    }
     void tick_marie(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
         auto& actor = *fighter.marie;
         const auto& moves = marie_assets;
@@ -10440,6 +10503,7 @@ struct Menu {
                 tick_umbrella(fighter, opponent_x, left, right, side == 0);
                 return;
             }
+            if (fighter.bossmarie) {tick_bossmarie(fighter,opponent_x,left,right,side==0);return;}
             if (fighter.marie) {
                 tick_marie(fighter, opponent_x, left, right, side == 0);
                 return;
@@ -10565,7 +10629,7 @@ struct Menu {
                 }
                 continue;
             }
-            if (player.blackdahlia || player.marie || player.umbrella || player.annie || player.beowulf || player.eliza || player.bigband || player.double_actor || player.fukua || player.squigly || player.valentine || player.robofortune || player.painwheel || player.peacock || player.parasoul || player.msfortune) {
+            if (player.bossmarie || player.blackdahlia || player.marie || player.umbrella || player.annie || player.beowulf || player.eliza || player.bigband || player.double_actor || player.fukua || player.squigly || player.valentine || player.robofortune || player.painwheel || player.peacock || player.parasoul || player.msfortune) {
                 const auto& actor = *player.scripted();
                 if (!player.scripted_attacking() || !actor.hit || actor.hit_resolved || player.hit_stop ||
                     player.hurt_group >= 0 || player.blockstun) continue;
@@ -10581,7 +10645,7 @@ struct Menu {
                     if(surgical_impact)break;
                 }
                 if (const auto impact = surgical_recapture?surgical_impact:practice_attack_overlap(actor.pose, player.practice_x, player.jump_height,
-                    actor.facing_right, opponent, !opponent.mirror(practice_facing_right(1 - side)), false, player.peacock.has_value(), player.parasoul.has_value(), player.msfortune.has_value(), player.painwheel.has_value(), player.robofortune.has_value(),player.valentine.has_value(),player.squigly.has_value(),player.fukua.has_value(),bool(player.double_actor),bool(player.bigband),bool(player.eliza),bool(player.beowulf),bool(player.annie),bool(player.umbrella),bool(player.marie),bool(player.blackdahlia))) {
+                    actor.facing_right, opponent, !opponent.mirror(practice_facing_right(1 - side)), false, player.peacock.has_value(), player.parasoul.has_value(), player.msfortune.has_value(), player.painwheel.has_value(), player.robofortune.has_value(),player.valentine.has_value(),player.squigly.has_value(),player.fukua.has_value(),bool(player.double_actor),bool(player.bigband),bool(player.eliza),bool(player.beowulf),bool(player.annie),bool(player.umbrella),bool(player.marie),bool(player.blackdahlia),bool(player.bossmarie))) {
                     const auto& hit = *actor.hit;
                     cerebella_hits[side] = {0, hit.stun, hit.stop, hit.height & 3u};
                     contacts[side] = &cerebella_hits[side];
@@ -10704,7 +10768,7 @@ struct Menu {
                 }
                 continue;
             }
-            if (player.blackdahlia || player.marie || player.umbrella || player.annie || player.beowulf || player.eliza || player.bigband || player.double_actor || player.fukua || player.squigly || player.valentine || player.robofortune || player.painwheel || player.peacock || player.parasoul || player.msfortune) {
+            if (player.bossmarie || player.blackdahlia || player.marie || player.umbrella || player.annie || player.beowulf || player.eliza || player.bigband || player.double_actor || player.fukua || player.squigly || player.valentine || player.robofortune || player.painwheel || player.peacock || player.parasoul || player.msfortune) {
                 auto& actor = *player.scripted();
                 const bool facing_attacker = player.practice_x >= opponent.practice_x;
                 const bool guarded = hit->height_mask && practice_guard(side, *hit, facing_attacker);
@@ -11007,7 +11071,7 @@ struct Menu {
     const skullgirls::FoitMoveTable& practice_move_table(const PracticeFighter& fighter) const {
         return fighter.squigly?squigly_assets:fighter.fukua?fukua_assets:fighter.double_actor?double_assets:
             fighter.bigband?bigband_assets:fighter.eliza?eliza_assets:fighter.beowulf?beowulf_assets:
-            fighter.annie?annie_assets:fighter.umbrella?umbrella_assets:fighter.marie?marie_assets:
+            fighter.bossmarie?bossmarie_assets:fighter.annie?annie_assets:fighter.umbrella?umbrella_assets:fighter.marie?marie_assets:
             fighter.blackdahlia?blackdahlia_assets:fighter.valentine?valentine_assets:
             fighter.robofortune?robofortune_assets:fighter.painwheel?painwheel_assets:
             fighter.msfortune?msfortune_assets:fighter.parasoul?parasoul_assets:
@@ -11613,8 +11677,8 @@ struct Menu {
         return training_value("OPT_STR_TRAININGGRID") == 1;
     }
 
-    static int hud_life_width(float life, float width) {
-        return static_cast<int>(std::round(width * std::clamp(life / 15500.0f, 0.0f, 1.0f)));
+    static int hud_life_width(float life, float width,float maximum=15500.0f) {
+        return static_cast<int>(std::round(width * std::clamp(life / maximum, 0.0f, 1.0f)));
     }
 
     HudOverlayState practice_hud_state() const {
@@ -11636,7 +11700,8 @@ struct Menu {
                 const bool active = slot == team.active_slot;
                 const PracticeLife& life = active ? static_cast<const PracticeLife&>(stats) : team.health[slot];
                 const float width = active ? 375.0f : 286.0f;
-                state.life_bars[slot] = {hud_life_width(float(life.life), width), hud_life_width(life.damage_trail, width)};
+                const float maximum=arcade?float(arcade_maximum_life(unsigned(side),unsigned(slot))):15500.0f;
+                state.life_bars[slot] = {hud_life_width(float(life.life), width,maximum), hud_life_width(life.damage_trail, width,maximum)};
             }
             if (attack_data) state.attack_stats = {stats.life, stats.last_hit, stats.damage, stats.maximum, stats.hits};
             if (attack_data == 2 && point.hurt_group >= 0) state.hitstun = point.hurt_hold;
@@ -11999,7 +12064,7 @@ struct Menu {
             draw_stat(hits.c_str(), 258);
         }
         tile(0, 88, 1096, 394, 1366, {538, -18, 204, 180});
-        if(!local_versus)for (const float x : {597.0f, 625.0f}) {
+        if(!competitive_match())for (const float x : {597.0f, 625.0f}) {
             tile(0, 1859, 251, 1943, 357, {x, 33, 56, 71});
             tile(0, 1947, 251, 2031, 357, {x, 33, 56, 71});
         }
@@ -12734,10 +12799,11 @@ struct Menu {
                 std::to_wstring(slot + 1);
             draw_text(dc, status.c_str(), {320, 195, 640, 32}, 20, Gdiplus::StringAlignmentCenter);
         }
+        if(arcade){const auto text=(arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Endless / Survival  -  Wins: ":L"Arcade  -  Wins: ")+std::to_wstring(arcade->wins)+L"  -  Fight "+std::to_wstring(arcade->encounter+1);draw_text(dc,text.c_str(),{320,140,640,30},20,Gdiplus::StringAlignmentCenter);}
         using Phase = PracticePresentation::Phase;
         if(practice_presentation.phase==Phase::knockout||practice_presentation.phase==Phase::results)paint_match_result(dc);
         if (practice_presentation.phase == Phase::results) {
-            draw_text(dc, online_competitive?(versus_match.match_over?L"Confirming result...":L"Next round starts shortly"):local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
+            draw_text(dc, arcade?(versus_match.match_over?(versus_match.wins[0]>versus_match.wins[1]?L"Enter: Next Fight    Esc: Main Menu":arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Run over. Enter: Restart    Esc: Main Menu":L"Enter: Retry    Esc: Main Menu"):L"Enter: Next Round    Esc: Main Menu"):online_competitive?(versus_match.match_over?L"Confirming result...":L"Next round starts shortly"):local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
         }
         paint_match_start(dc);
         if (practice_paused && !network_mode) paint_practice_pause(dc);
@@ -12926,7 +12992,7 @@ struct Menu {
                 }
             };
             if (!pause_page) {
-                if(local_versus)draw_rows(versus_pause_options,pause_cursor);
+                if(local_versus||arcade)draw_rows(versus_pause_options,pause_cursor);
                 else draw_rows(pause_options, pause_cursor);
                 return;
             }
@@ -13199,10 +13265,10 @@ struct Menu {
         if(practice_teams[side].assist && practice_teams[side].assist->actor.slot==active)owner=&practice_teams[side].assist->fighter;
         const auto& intro = practice_presentation.actors[side].intro;
         const bool headless = owner->msfortune && (intro ? intro->value(0x8b) : owner->msfortune->value(0x8b)) != 0;
-        const auto& frames = practice_slot_is_squigly(side, active) ? squigly_frames : practice_slot_is_fukua(side, active) ? fukua_frames : practice_slot_is_double_actor(side, active) ? double_frames : practice_slot_is_bigband(side, active) ? bigband_frames : practice_slot_is_eliza(side, active) ? eliza_frames : practice_slot_is_beowulf(side, active) ? beowulf_frames : practice_slot_is_annie(side, active) ? annie_frames : practice_slot_is_umbrella(side, active) ? umbrella_frames : practice_slot_is_marie(side, active) ? marie_frames : practice_slot_is_blackdahlia(side, active) ? blackdahlia_frames : practice_slot_is_valentine(side, active) ? valentine_frames : practice_slot_is_robofortune(side, active) ? robofortune_frames : practice_slot_is_painwheel(side, active) ? painwheel_frames : practice_slot_is_msfortune(side, active) ? (headless?msfortune_headless_frames:msfortune_frames) : practice_slot_is_parasoul(side, active) ? parasoul_frames : peacock ? peacock_frames : bella ? cerebella_frames : movement_frames;
+        const auto& frames = practice_slot_is_bossmarie(side,active) ? bossmarie_frames : practice_slot_is_squigly(side, active) ? squigly_frames : practice_slot_is_fukua(side, active) ? fukua_frames : practice_slot_is_double_actor(side, active) ? double_frames : practice_slot_is_bigband(side, active) ? bigband_frames : practice_slot_is_eliza(side, active) ? eliza_frames : practice_slot_is_beowulf(side, active) ? beowulf_frames : practice_slot_is_annie(side, active) ? annie_frames : practice_slot_is_umbrella(side, active) ? umbrella_frames : practice_slot_is_marie(side, active) ? marie_frames : practice_slot_is_blackdahlia(side, active) ? blackdahlia_frames : practice_slot_is_valentine(side, active) ? valentine_frames : practice_slot_is_robofortune(side, active) ? robofortune_frames : practice_slot_is_painwheel(side, active) ? painwheel_frames : practice_slot_is_msfortune(side, active) ? (headless?msfortune_headless_frames:msfortune_frames) : practice_slot_is_parasoul(side, active) ? parasoul_frames : peacock ? peacock_frames : bella ? cerebella_frames : movement_frames;
         if (sprite >= frames.size()) return;
         const auto& frame = frames[sprite];
-        const auto& overlays = practice_slot_is_squigly(side, active) ? squigly_overlays : practice_slot_is_fukua(side, active) ? fukua_overlays : practice_slot_is_double_actor(side, active) ? double_overlays : practice_slot_is_bigband(side, active) ? bigband_overlays : practice_slot_is_eliza(side, active) ? eliza_overlays : practice_slot_is_beowulf(side, active) ? beowulf_overlays : practice_slot_is_annie(side, active) ? annie_overlays : practice_slot_is_umbrella(side, active) ? umbrella_overlays : practice_slot_is_marie(side, active) ? marie_overlays : practice_slot_is_blackdahlia(side, active) ? blackdahlia_overlays : practice_slot_is_valentine(side, active) ? valentine_overlays : practice_slot_is_robofortune(side, active) ? robofortune_overlays : practice_slot_is_painwheel(side, active) ? painwheel_overlays : practice_slot_is_msfortune(side, active) ? (headless?msfortune_headless_overlays:msfortune_overlays) : practice_slot_is_parasoul(side, active) ? parasoul_overlays : peacock ? peacock_overlays : bella ? cerebella_overlays : jab_overlays;
+        const auto& overlays = practice_slot_is_bossmarie(side,active) ? bossmarie_overlays : practice_slot_is_squigly(side, active) ? squigly_overlays : practice_slot_is_fukua(side, active) ? fukua_overlays : practice_slot_is_double_actor(side, active) ? double_overlays : practice_slot_is_bigband(side, active) ? bigband_overlays : practice_slot_is_eliza(side, active) ? eliza_overlays : practice_slot_is_beowulf(side, active) ? beowulf_overlays : practice_slot_is_annie(side, active) ? annie_overlays : practice_slot_is_umbrella(side, active) ? umbrella_overlays : practice_slot_is_marie(side, active) ? marie_overlays : practice_slot_is_blackdahlia(side, active) ? blackdahlia_overlays : practice_slot_is_valentine(side, active) ? valentine_overlays : practice_slot_is_robofortune(side, active) ? robofortune_overlays : practice_slot_is_painwheel(side, active) ? painwheel_overlays : practice_slot_is_msfortune(side, active) ? (headless?msfortune_headless_overlays:msfortune_overlays) : practice_slot_is_parasoul(side, active) ? parasoul_overlays : peacock ? peacock_overlays : bella ? cerebella_overlays : jab_overlays;
         const auto lookup = practice_palette_lookups.find({fighter, palette});
         if (lookup == practice_palette_lookups.end()) return;
         const auto key = std::tuple{fighter, palette, sprite | (headless?0x80000000u:0u)};
@@ -13342,6 +13408,8 @@ struct Menu {
         dc.Restore(state);
     }
 
+    #include "arcade_menu.inc"
+
     void begin_local_versus(){
         local_versus=true;network_mode=false;versus_match={};
         if(audio)audio->clear_opponent_voices();
@@ -13447,7 +13515,8 @@ struct Menu {
                     nameplate(0, fighters[0].size(), fighter_cursor, true);
                     training = TrainingView::fighters;
                 } else {
-                    if (local_versus) leave_local_versus(false);
+                    if(arcade)leave_arcade();
+                    else if (local_versus) leave_local_versus(false);
                     else {
                         training = TrainingView::options;
                         if (audio) audio->music("menu_intro", "menu_loop");
@@ -13489,7 +13558,7 @@ struct Menu {
             } else if (shortcut || key == VK_RETURN) {
                 auto& team = fighters[player];
                 if (fighter_cursor == 10) {
-                    std::uniform_int_distribution<int> random_fighter(0, int(roster.size()) - 1);
+                    std::uniform_int_distribution<int> random_fighter(0, 20);
                     static std::mt19937 generator(std::random_device{}());
                     do { fighter_cursor = random_fighter(generator); }
                     while (!*roster[fighter_cursor] || fighter_cursor == 10);
@@ -13520,6 +13589,7 @@ struct Menu {
                         if(online_lobby->state().side==0)enter_stage_select();else finish_online_selection();
                         return;
                     }
+                    if(arcade&&player==0){arcade_prepare_encounter();start_practice();return;}
                     if (player == 0) {
                         player = 1;
                         training = TrainingView::team_size;
@@ -13687,6 +13757,7 @@ struct Menu {
         release(beowulf_assets,beowulf_frames,beowulf_overlays);
         release(annie_assets,annie_frames,annie_overlays);
         release(umbrella_assets,umbrella_frames,umbrella_overlays);
+        release(bossmarie_assets,bossmarie_frames,bossmarie_overlays);
         release(marie_assets,marie_frames,marie_overlays);
         release(blackdahlia_assets,blackdahlia_frames,blackdahlia_overlays);
         release(valentine_assets,valentine_frames,valentine_overlays);
@@ -13700,13 +13771,14 @@ struct Menu {
         fighter_cursor=int(std::find(roster.begin(),roster.end(),std::string_view("filia"))-roster.begin());
         palette_cursor=0;nameplate(0,0,fighter_cursor,false);idle_start=Clock::now();
     }
-    void begin_story(const std::string& character="filia") {
+    void begin_story(const std::string& character="filia",bool credits_only=false) {
         story_autoplay_serial=0;story_autoplay_ticks=0;
         story_select=false;story_selection_unavailable=false;
         auto next=std::make_unique<skullgirls::StoryPlayback>();
         auto core=std::make_shared<skullgirls::SpriteArchive>(game_data/"core.gfs");
         skullgirls::SpriteArchive ui(game_data/"ui.gfs"), win(game_data/"ui-win.gfs");
         next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},win.read("ui/Win/CutsceneCommon.gbs"),character,active_language);
+        if(credits_only){next->route={{"Credits",""}};next->route_index=0;next->enter();}
         for(unsigned page=0;page<2;++page)if(!story_symbol_atlases[page]){auto t=std::make_unique<Texture>();t->load(win.read("ui/Win/Fonts/Dialogue Text_"+std::to_string(page)+".dds"));story_symbol_atlases[page]=std::move(t);}
         local_versus=network_mode=false;training=TrainingView::none;
         practice_paused=false;dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
@@ -13755,7 +13827,9 @@ struct Menu {
         // played.
         if(story->encounter_modified){story_boss_checkpoint=true;return;}
         for(unsigned side=0;side<2;++side)for(std::size_t slot=0;slot<story->encounter_teams[side].size();++slot) {
-            const auto& name=story->encounter_teams[side][slot];const auto found=std::find(roster.begin(),roster.end(),name);
+            const auto& name=story->encounter_teams[side][slot];
+            if(name=="bossmarie"){story_boss_checkpoint=true;return;}
+            const auto found=std::find(roster.begin(),roster.end(),name);
             // Boss actors and special match modifiers retain their native route
             // checkpoint; never substitute a different playable character.
             if(found==roster.end()){story_boss_checkpoint=true;return;}
@@ -13812,6 +13886,7 @@ struct Menu {
             SetWindowTextW(window, L"Skullgirls - Story Mode");
             return;
         }
+        if(arcade){leave_arcade();MessageBoxA(window,error.what(),"Arcade / Survival",MB_OK|MB_ICONERROR);return;}
         training = TrainingView::stage_select;
         SetWindowTextW(window, L"Skullgirls - Select Stage");
         MessageBoxA(window, error.what(), "Training Room", MB_OK | MB_ICONERROR);
@@ -14247,6 +14322,8 @@ struct Menu {
         const auto& option=entries[cursor];
         if(cursor+1==entries.size())set_submenu(false);
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
+        else if(selected==4&&option.keyword=="Arcade Mode")begin_arcade(skullgirls::ArcadeRun::Mode::arcade);
+        else if(selected==4&&option.keyword=="Survival")begin_arcade(skullgirls::ArcadeRun::Mode::endless);
         else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
         else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
@@ -14399,7 +14476,7 @@ struct Menu {
             load_texture(team_normal[i], base + "A");
             load_texture(team_glow[i], base + "B");
         }
-        for (std::size_t i = 0; i < roster.size(); ++i) {
+        for (std::size_t i = 0; i < 21; ++i) {
             if (*roster[i])
                 load_texture(portraits[i], "charselect/charselect_select_icons_" + std::string(roster[i]) + "01");
             if (*roster[i] && std::string_view(roster[i]) != "random") {
@@ -14428,6 +14505,7 @@ struct Menu {
                 if (colors.empty()) throw std::runtime_error("Missing fighter palettes");
             }
         }
+        {for(unsigned i=1;i<=2;++i)palettes[21].push_back({i,skullgirls::read_dds_palette(sprites_archive.read("sprites/bossmarie_"+std::to_string(i)+"p.dds"))});}
         const auto training_bytes = ui.read("ui/config/Options/trainingopt.ini");
         std::istringstream training_config(std::string(training_bytes.begin(), training_bytes.end()));
         for (std::string line; std::getline(training_config, line);) {
@@ -14577,7 +14655,7 @@ struct Menu {
         } else {
         select_side.draw(dc, 398.9f, 0, 492, 720);
         select_film.draw(dc, 500.5f, 0, 289, 720);
-        for (std::size_t i = 0; i < roster.size(); ++i) {
+        for (std::size_t i = 0; i < 21; ++i) {
             if (!*roster[i]) continue;
             portraits[i].draw(dc, 535.5f + (i % 3) * 71, 103.0f + (i / 3) * 71, 68, 70);
         }
@@ -14585,7 +14663,7 @@ struct Menu {
         }
         select_header.draw(dc, 407.6f, 35.2f, 465, 70);
         for (int side = 0; side < 2; ++side) {
-            if(story_select&&side==1)continue;
+            if((story_select||arcade)&&side==1)continue;
             const auto left = side ? 839.0f : 71.0f;
             for (int slot : {2, 1, 0}) {
                 const auto& base = pedestal_layout.bases[side][slot];
@@ -14975,7 +15053,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 if (menu.training == Menu::TrainingView::stage_select)
                     caption = L"Skullgirls - Select Stage";
                 else if (menu.training == Menu::TrainingView::practice)
-                    caption = menu.practice_paused ? L"Skullgirls - Paused" : menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room";
+                    caption = menu.practice_paused ? L"Skullgirls - Paused" : menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room";
                 SetWindowTextW(window, caption);
                 InvalidateRect(window, nullptr, FALSE);
             }
@@ -15044,7 +15122,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         case Menu::TrainingView::options: caption = L"Skullgirls - Training Options"; break;
         case Menu::TrainingView::team_size: caption = L"Skullgirls - Select Team Size"; break;
         case Menu::TrainingView::fighters: caption = menu.choosing_palette ? L"Skullgirls - Select Palette" : L"Skullgirls - Select Fighter"; break;
-        case Menu::TrainingView::practice: caption = menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"; break;
+        case Menu::TrainingView::practice: caption = menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"; break;
         case Menu::TrainingView::stage_select: caption = L"Skullgirls - Select Stage"; break;
         case Menu::TrainingView::stage_confirmed: caption = L"Skullgirls - Stage Selected"; break;
         default: break;
@@ -15307,7 +15385,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                     menu.finish_practice(window);
                     if(menu.online_aborted_loading){menu.online_aborted_loading=false;menu.stop_online_match();}
                     else if(menu.online_rules)menu.finish_online_loading();
-                    SetWindowTextW(window, menu.network_mode?L"Skullgirls - Online Multiplayer":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
+                    SetWindowTextW(window, menu.network_mode?L"Skullgirls - Online Multiplayer":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
                 } catch (const std::exception& error) {
                     menu.report_practice_load_error(window, error);
                 }

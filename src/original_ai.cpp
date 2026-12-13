@@ -86,6 +86,7 @@ struct OriginalAi::Impl {
     std::deque<Step> motion;
     std::optional<Step> direct;
     unsigned previous=0;
+    std::vector<AiWrite> writes;
     struct Handle {std::uint64_t id;};
     static Impl& self(lua_State* l) {
         lua_getfield(l,LUA_REGISTRYINDEX,"rough-cut-ai");
@@ -178,6 +179,26 @@ struct OriginalAi::Impl {
     static int get_char(lua_State* l) {
         auto& p=self(l);const int i=luaL_checkint(l,1);
         push(l,i>=0&&i<6&&p.frame.characters[i]?&*p.frame.characters[i]:nullptr);return 1;
+    }
+    static int new_index(lua_State* l) {
+        auto& p=self(l);const auto* source=sprite(l);if(!source)return 0;
+        const auto key=lower(luaL_checkstring(l,2));
+        AiWrite write;write.id=source->id;
+        if(key.rfind("flag",0)==0&&key.size()>4) {
+            try{write.slot=unsigned(std::stoul(key.substr(4)));}catch(...){return luaL_error(l,"Unknown AI flag: %s",key.c_str());}
+            if(write.slot>=128)return luaL_error(l,"Unknown AI flag: %s",key.c_str());
+            write.bit=true;write.value=lua_toboolean(l,3)?1.0f:0.0f;
+        } else {
+            const auto found=fields.find(key);
+            if(found==fields.end())return luaL_error(l,"Unknown writable AI sprite field: %s",key.c_str());
+            write.slot=found->second;write.value=float(luaL_checknumber(l,3));
+        }
+        // Handles refer into this tick's owned frame. Publish writes back to
+        // the host as well, so BossMarie's AssistDmgMod reaches its FOIT scripts.
+        auto& target=const_cast<AiSprite&>(*source);
+        if(write.bit)target.state.bits[write.slot]=write.value!=0;
+        else target.state.variables[write.slot]=write.value;
+        p.writes.push_back(write);return 0;
     }
     static int hash_text(lua_State* l){lua_pushnumber(l,float(hash(luaL_checkstring(l,1))));return 1;}
     static int random(lua_State* l) {
@@ -305,8 +326,9 @@ struct OriginalAi::Impl {
         lua_pushliteral(lua,"");lua_setfield(lua,-2,"path");lua_pushliteral(lua,"");lua_setfield(lua,-2,"cpath");
         lua_pushnil(lua);lua_setfield(lua,-2,"loadlib");lua_pop(lua,1);
         luaL_newmetatable(lua,"RoughCut.AiSprite");lua_pushcfunction(lua,index);lua_setfield(lua,-2,"__index");
+        lua_pushcfunction(lua,new_index);lua_setfield(lua,-2,"__newindex");
         lua_pushcfunction(lua,equal);lua_setfield(lua,-2,"__eq");lua_pop(lua,1);
-        bind("getChar",get_char);bind("hash",hash_text);bind("random",random);bind("print",print);
+        bind("getChar",get_char);bind("hash",hash_text);bind("random",random);bind("print",print);bind("stprint",print);
         bind("levelDimensions",dimensions);bind("floorHeight",floor_height);bind("getDifficulty",difficulty);
         bind("addInput",add_input);bind("doMotion",do_motion);bind("sequenceComplete",complete);
         bind("loadSequence",load_sequence);bind("playSequence",play_sequence);
@@ -328,7 +350,7 @@ struct OriginalAi::Impl {
         }
     }
     AiInput tick(const AiFrame& next) {
-        frame=next;direct.reset();instructions=0;
+        frame=next;direct.reset();instructions=0;writes.clear();
         if(!failure.empty())return {};
         if(!started){started=true;if(update==LUA_NOREF)load("require('ArcadeMode/Random')","Arcade AI");if(failure.empty())call(init);}
         if(failure.empty())call(update);
@@ -355,6 +377,7 @@ struct OriginalAi::Saved {
     std::string diagnostic;
     std::uint32_t rng=0;
     unsigned previous=0;
+    std::vector<AiWrite> writes;
     int init=0,update=0;
     bool started=false;
 };
@@ -371,6 +394,7 @@ OriginalAi::Snapshot OriginalAi::save()const {
     }
     saved->frame=p.frame;saved->motion=p.motion;saved->direct=p.direct;saved->sequences=p.sequences;
     saved->loaded=p.loaded;saved->failure=p.failure;saved->diagnostic=p.diagnostic;saved->rng=p.rng;saved->previous=p.previous;
+    saved->writes=p.writes;
     saved->init=p.init;saved->update=p.update;saved->started=p.started;return saved;
 }
 void OriginalAi::restore(const Snapshot& saved) {
@@ -386,10 +410,11 @@ void OriginalAi::restore(const Snapshot& saved) {
     for(std::size_t i=0;i<p.allocations.size();++i)if(!p.allocations[i].active)p.free_blocks.emplace(p.allocations[i].capacity,i);
     p.frame=saved->frame;p.motion=saved->motion;p.direct=saved->direct;p.sequences=saved->sequences;
     p.loaded=saved->loaded;p.failure=saved->failure;p.diagnostic=saved->diagnostic;p.rng=saved->rng;p.previous=saved->previous;
-    p.init=saved->init;p.update=saved->update;p.started=saved->started;p.instructions=0;
+    p.init=saved->init;p.update=saved->update;p.started=saved->started;p.instructions=0;p.writes=saved->writes;
 }
 const std::string& OriginalAi::error()const{return impl_->failure;}
 const std::string& OriginalAi::diagnostic()const{return impl_->diagnostic;}
 const std::vector<std::string>& OriginalAi::modules()const{return impl_->loaded;}
+const std::vector<AiWrite>& OriginalAi::writes()const{return impl_->writes;}
 void OriginalAi::load(const std::string& script,const std::string& name){impl_->load(script,name);}
 }

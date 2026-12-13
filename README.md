@@ -17,6 +17,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Playable adapters for all 18 roster characters, character/palette/stage selection and local Versus.
 - [x] Training room with dummy controls, recording/playback, settings and combat save/load.
 - [x] Execute all 18 original character Lua AI scripts in Story and Training; preserve suspended bot state in snapshots.
+- [x] Local Arcade through Boss Marie and credits, plus looping Endless/Survival with original health recovery; [implementation and verification scope](docs/arcade-endless.md).
 - [x] Preview all 18 original story routes, endings and post-credits scenes; regular encounters use original character AI.
 - [x] Steam-free relay multiplayer: lobby browsing, quick match, chat, queues, spectators, results and rematches.
 - [x] Recovered GGPO synchronization and packet functions, with bounded rollback/convergence tests.
@@ -29,8 +30,8 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [ ] **Team combat — partial:** finish and compare assist/tag/DHC/revival, incoming, KO and timeout edge cases for all team sizes.
 - [ ] **CPU behavior — partial:** verify the engine state and child/projectile graph consumed by the original AI in full matches at every difficulty.
 - [ ] **Story and bosses — partial:** replace preview checkpoints with authentic BossMarie and scripted encounter behavior; complete encounter overrides and presentation.
-- [ ] **Arcade — missing:** implement the original mode, progression, encounters, endings and relevant rules.
-- [ ] **Other single-player modes — missing:** implement CPU Quick Match, Survival and the shipped challenge/Marie 300% flows and their original rules.
+- [ ] **Arcade and Endless — partial:** original routes, Boss Marie, recovery, retries and credits are implemented locally; complete full match/presentation/progression parity and Linux verification.
+- [ ] **Other single-player modes — missing:** implement CPU Quick Match and the shipped challenge/Marie 300% flows and their original rules.
 - [ ] **Tutorials and trials — missing:** implement original lessons, objectives, scripted opponent behavior and completion tracking.
 - [ ] **Menus and extras — partial:** finish unavailable menu actions and the intended extras/gallery/replay flows.
 - [ ] **Persistence — partial:** finish and validate progression, unlocks, records and local save handling beyond settings.

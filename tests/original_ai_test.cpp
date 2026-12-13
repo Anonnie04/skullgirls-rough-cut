@@ -33,6 +33,12 @@ int main(int argc,char** argv) {try {
     check(probe.tick(f).held==18,"Second appended sample stays queued for next frame");
     f.difficulty=0;probe.load("assert(package.loaded.io==nil and package.loaded.os==nil); setUpdate(function() assert(getDifficulty()==0); assert(random(0)==1) end)");
     probe.tick(f);check(probe.error().empty(),probe.error());
+    OriginalAi writable(empty,17);
+    writable.load("setUpdate(function() local p=getChar(3); p.AssistDmgMod=4; p.Flag23=true; assert(p.AssistDmgMod==4 and p.Flag23); stprint('boss state'); end)");
+    writable.tick(f);check(writable.error().empty(),writable.error());
+    check(writable.writes().size()==2&&writable.writes()[0].id==4&&writable.writes()[0].slot==0x45&&writable.writes()[0].value==4&&writable.writes()[1].bit,"Native writable character fields and flags publish to the host");
+    auto writable_saved=writable.save();writable.restore(writable_saved);
+    check(writable.writes().size()==2,"AI snapshot preserves pending sprite writes");
     OriginalAi snapshots(empty,777);
     snapshots.load("local n=0; local co=coroutine.create(function() while true do n=n+1; local garbage={}; for i=1,80 do garbage[i]=tostring(n*i) end; addInput(random(0,8),random(0,5)); coroutine.yield() end end); setUpdate(function() assert(coroutine.resume(co)); if n%17==0 then collectgarbage('collect') end end)");
     for(int i=0;i<70;++i)snapshots.tick(f);

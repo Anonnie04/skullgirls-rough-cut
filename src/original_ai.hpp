@@ -20,6 +20,7 @@ struct AiFrame {
     int difficulty=3;
 };
 struct AiInput { unsigned held=0,pressed=0; };
+struct AiWrite {std::uint64_t id=0;unsigned slot=0;float value=0;bool bit=false;};
 class OriginalAi {
 public:
     struct Saved;
@@ -36,6 +37,7 @@ public:
     const std::string& error() const;
     const std::string& diagnostic() const;
     const std::vector<std::string>& modules() const;
+    const std::vector<AiWrite>& writes() const;
     // Tests can exercise the recovered engine API without redistributing scripts.
     void load(const std::string& script,const std::string& name="AI probe");
     static std::uint32_t hash(std::string_view text);

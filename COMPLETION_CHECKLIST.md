@@ -84,8 +84,8 @@ absence of a named TODO is not evidence that a character is finished.
 | M01 | Partial | Local Versus, team/palette/stage selection, pause, results and rematch work. | Complete original rules and all round/team edge cases; see E07. |
 | M02 | Partial | Training has dummy settings, recording/playback, CPU, command lists, state save/load and overlays. | Complete every supported setting, reversal/playback condition, display and original training behavior. |
 | M03 | Partial | All 18 story routes, endings/post-credits and regular encounters are available. | Authentic BossMarie, scripted health/meter/difficulty overrides and all preview checkpoints must become playable; complete text/presentation timing. |
-| M04 | Missing | Arcade is not wired as a playable mode in [menu dispatch](src/main_menu.cpp). | Original encounter/progression/rules flow through completion. |
-| M05 | Missing | CPU Quick Match, Survival and the shipped challenge/Marie 300% flows remain unavailable menu actions. | Implement each shipped flow's distinct rules, encounters and results. |
+| M04 | Partial | Local Arcade loads eight random fights, original BossMarie and credits; retry retains the encounter. [Evidence and scope](docs/arcade-endless.md). | Complete retail match/presentation, random eligibility/order and progression/record parity, including Linux asset-backed verification. |
+| M05 | Partial | Local Survival supplies Endless: native health recovery/revival, enhanced fight 10, BossMarie at fight 18 and repeating routes. [Mode notes](docs/arcade-endless.md). CPU Quick Match and challenge/Marie 300% remain unavailable. | Verify complete Survival parity and implement the remaining distinct shipped flows, encounters and results. |
 | M06 | Missing | Original tutorial/trial assets exist but the lesson/objective engine is not a playable completed flow. | Lessons, scripted opponents, objective evaluation, progression and completion tracking. |
 | M07 | Partial | Title/main menu, selections, settings and some help/command flows exist; unavailable actions are reported. | Finish intended help/extras/gallery/replay navigation and inventory any remaining menu actions. |
 | M08 | Partial | Settings persist in a separate Rough Cut configuration. | Deliberately define/implement local progression, unlocks and records; validate migration/failure handling. Original saves/unlocks are not currently claimed compatible. |
@@ -174,3 +174,11 @@ the commands and platform distinction.
 - [ ] Run those checks on the actual revision/platform; record failures as well as passes.
 - [ ] Update the relevant evidence/status and front-page milestone, then publish a matching preview.
 - [ ] Mark the overall job complete only when the completion requirements above are met.
+
+## Local Arcade and Endless follow-up (13 December 2026)
+
+The local preview now exposes Arcade and Survival from Single Player. Survival
+implements the requested Endless mode with the original 18-fight repeating
+route and health carry-over. BossMarie uses her original separate character
+and AI data. [Recovered functions, checks and remaining limits](docs/arcade-endless.md).
+These changes remain local and are not a published installer update.

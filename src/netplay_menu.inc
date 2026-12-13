@@ -21,7 +21,7 @@ std::unique_ptr<skullgirls::NetplaySession> online_session;
 struct OnlineConnection {std::shared_ptr<skullgirls::TcpNetplayTransport> transport;std::string compatibility;};
 std::future<OnlineConnection> online_connection;
 
-bool competitive_match()const{return local_versus||online_competitive;}
+bool competitive_match()const{return local_versus||online_competitive||arcade.has_value();}
 static std::wstring online_wide(const std::string& s){return std::wstring(s.begin(),s.end());}
 
 static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFighter& f){
