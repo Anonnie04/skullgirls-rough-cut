@@ -63,6 +63,7 @@
 #include "round_end.hpp"
 #include "story_scene.hpp"
 #include "original_ai.hpp"
+#include "lesson.hpp"
 #include "stage_select.hpp"
 #include "stage_scene.hpp"
 #ifdef _WIN32
@@ -1116,9 +1117,9 @@ struct Menu {
     std::vector<MenuOption> training_options;
     std::size_t training_cursor = 0;
     // The current screen determines where paint and keyboard messages go.
-    enum class TrainingView { none, options, team_size, fighters, stage_select, stage_confirmed, practice };
+    enum class TrainingView { none, challenges, lessons, options, team_size, fighters, stage_select, stage_confirmed, practice };
     TrainingView training = TrainingView::none;
-    bool local_versus=false;
+    bool local_versus=false, cpu_quick_match=false;
     struct VersusMatch {
         // Original match slot +0x3b8 starts at limit*125, then decrements
         // once before play. HUD displays positive ticks/125 + 1.
@@ -5099,6 +5100,11 @@ struct Menu {
     std::size_t training_value(std::string_view keyword, std::size_t fallback = 0) const {
         if(online_competitive && online_rules)for(unsigned i=0;i<practice_assist_options.size();++i)
             if(keyword==practice_assist_options[i])return online_rules->teams[i/3].assists[i%3];
+        if(lesson_active) {
+            if(keyword=="OPT_STR_LIFEBAR_LEVEL")return 100;
+            if(keyword=="OPT_STR_METERLEVEL")return 5;
+            return fallback;
+        }
         if(competitive_match()||story){
             if(keyword=="OPT_STR_DEATHALLOWED"||keyword=="OPT_STR_LIFEBAR_SETTING")return 1;
             if(keyword=="OPT_STR_LIFEBAR_LEVEL")return 100;
@@ -5421,6 +5427,7 @@ struct Menu {
         reset_practice();
         arcade_apply_health();
         start_practice_intro();
+        if(lesson_active)finish_practice_intro();
         idle_start = std::chrono::steady_clock::now();
         training = TrainingView::practice;
     }
@@ -5688,6 +5695,26 @@ struct Menu {
                     else if(actor->blockstun)add("Blockstun");
                     else if(actor->active_normal<0&&!actor->jump_start&&!actor->landing&&!actor->tag_entry_ticks)add("Idle");
                     if(actor->active_normal>=0)add("Attack");
+                    if(lesson_active) {
+                        if(actor->dash_direction)add("Dash");
+                        if(actor->air_dash_direction)add("AirDash");
+                        if(actor->super_jump && actor->jump_height>0)add("SuperJump");
+                        if(actor->hurt_group>=0 || actor->blockstun) {
+                            const auto id=(actor->scripted()?actor->scripted()->state:actor->script_state).last_contact_id;
+                            sprite.last_attacker=id && (id>>48)!=0xffff ? 0x100000000ull+id :
+                                1+(1-side)*3+practice_teams[1-side].active_slot;
+                        }
+                        if(!actor->scripted() && actor->active_normal>=0 && actor->active_normal<18) {
+                            static constexpr const char* normals[]={"s.WP","s.MP","s.HP","s.WK","s.MK","s.HK",
+                                "c.WP","c.MP","c.HP","c.WK","c.MK","c.HK","j.WP","j.MP","j.HP","j.WK","j.MK","j.HK"};
+                            add(normals[actor->active_normal]);add("Normal");
+                            add(actor->active_normal<6?"Standing":actor->active_normal<12?"Crouching":"Jumping");
+                        }
+                        if(!actor->scripted() && (actor->active_normal==skullgirls::ground_hairball ||
+                            actor->active_normal==skullgirls::air_hairball)) {
+                            add("Hairball");sprite.state.variables[0xae]=float(actor->visual_strength);
+                        }
+                    }
                     if(!actor->scripted()) {
                         sprite.state.variables[1]=actor->normal_hit_landed?1.0f:0.0f;
                         sprite.state.variables[2]=actor->normal_contact&&!actor->normal_hit_landed?1.0f:0.0f;
@@ -5743,10 +5770,13 @@ struct Menu {
     }
 
     int story_cpu_difficulty() const {
+        if(challenge_match()&&arcade->current().difficulty>=0)return arcade->current().difficulty;
         constexpr std::array<std::string_view,6> names{"Sleepwalk","Easy","Normal","Hard","Ridiculous","Nightmare"};
-        const auto selected=original_setting_value("OPT_STR_SPDIFFICULTY");
+        // Single Player owns this choice in MainMenu/singlePlayer.ini.
+        const auto saved=audio_preferences.original_settings.find("OPT_STR_SPDIFFICULTY");
+        const auto selected=saved==audio_preferences.original_settings.end()?"Normal":saved->second;
         const auto found=std::find(names.begin(),names.end(),selected);
-        return found==names.end()?3:int(found-names.begin());
+        return found==names.end()?2:int(found-names.begin());
     }
 
     PracticeInput training_dummy_input(PracticeInput manual) {
@@ -5830,6 +5860,7 @@ struct Menu {
             defender.air_dash_direction ||
             defender.throw_phase != PracticeFighter::ThrowPhase::none) return false;
         const bool airborne = defender.jump_height > 0 || defender.jump_velocity > 0;
+        if(lesson_active&&!tutor->lesson().blocking[1-side])return false;
         const bool holding_back = facing_attacker ? defender.practice_left : defender.practice_right;
         const auto mode = training_value("OPT_STR_BLOCKING");
         const bool automatic = !airborne && side == 0 && !dummy_input_override() &&
@@ -6015,6 +6046,19 @@ struct Menu {
     };
 
     PracticeFighter::SpecialCommand practice_assist_move(std::size_t side, std::size_t slot) const {
+        const auto* assists=lesson_active?&lessons[lesson_cursor].assists[side]:
+            challenge_match()&&side==1?&arcade->current().assists:nullptr;
+        if(assists&&slot<assists->size()&&!(*assists)[slot].empty()&&slot<fighters[side].size()) {
+            const auto& move=(*assists)[slot];
+            if(practice_slot_is_filia(side,slot)) {
+                if(move=="Filia_Updo_AssistH")return {skullgirls::updo_light+2,2};
+                if(move=="Filia_RingletSpike_AssistH")return {skullgirls::ringlet_spike,2};
+            } else {
+                const auto& names=ai_character_table(roster[fighters[side][slot]]).names;
+                const auto found=std::find(names.begin(),names.end(),move);
+                if(found!=names.end())return {int(found-names.begin())};
+            }
+        }
         constexpr std::array<std::size_t, 3> defaults{2, 4, 6};
         const auto choice = training_value(practice_assist_options[side * 3 + slot], defaults[slot]);
         const auto strength = static_cast<unsigned>(choice % 3);
@@ -6581,7 +6625,16 @@ struct Menu {
             controller_held[side]=playing?frame.held:0;
             if(!focused)continue;
             const auto edge=[&](unsigned b){return (frame.buttons_pressed&(1u<<b))!=0;};
+            if(lesson_active&&training==TrainingView::practice && side==0 &&
+               (tutor->lesson().explaining||tutor->lesson().finished||!tutor->error().empty()||!tutor->diagnostic().empty())){
+                controller_held={};
+                if(edge(1)||edge(4))emit(VK_ESCAPE);
+                else if(edge(0)||edge(6))emit(VK_RETURN);
+                continue;
+            }
             if(playing){
+                if(side==1&&(lesson_active||cpu_quick_match))continue;
+                if(lesson_active&&edge(4)){emit(VK_ESCAPE);continue;}
                 practice_attack_edges[side]|=frame.pressed&~15u;
                 if(edge(6)||edge(4)){emit(VK_RETURN);controller_held={};}
                 continue;
@@ -6592,10 +6645,10 @@ struct Menu {
                     else if(edge(3))emit('S');else if(edge(1)||edge(4))emit(VK_ESCAPE);
                     continue;
                 }
-            }else if(local_versus&&training!=TrainingView::none){if(side!=unsigned(player))continue;}
+            }else if(local_versus&&!cpu_quick_match&&training!=TrainingView::none){if(side!=unsigned(player))continue;}
             else if(side!=0)continue;
             const auto key=[&](WPARAM value){
-                if(local_versus&&training!=TrainingView::practice&&training!=TrainingView::none&&player==1){
+                if(local_versus&&!cpu_quick_match&&training!=TrainingView::practice&&training!=TrainingView::none&&player==1){
                     if(value==VK_LEFT)value='J';else if(value==VK_RIGHT)value='L';else if(value==VK_DOWN)value='K';else if(value==VK_UP)value='I';else if(value=='Z')value='F';
                 }
                 emit(value);
@@ -6670,7 +6723,8 @@ struct Menu {
             PracticeInput{practice_keys_held[1]|(network_mode?0:controller_held[1]),std::exchange(practice_attack_edges[1],0u)},
         };
         if(!network_mode)inputs=offline_input_delay.sample(inputs,original_setting_int("OPT_INT_OFFLINE_FRAME_DELAY",0));
-        if(story||arcade)inputs[1]=original_cpu_input(story_cpu_difficulty());
+        if(lesson_active)lesson_inputs(inputs);
+        else if(story||arcade||cpu_quick_match)inputs[1]=original_cpu_input(story_cpu_difficulty());
         else if(!network_mode&&!local_versus)inputs[1]=training_dummy_input(inputs[1]);
         constexpr unsigned throw_buttons = (1u << 4) | (1u << 7);
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
@@ -6773,7 +6827,8 @@ struct Menu {
             if (practice_slot_is_valentine(side, 0)) practice_players[side].valentine.emplace().facing_right = side == 0;
             if (practice_slot_is_parasoul(side, 0)) practice_players[side].parasoul.emplace().facing_right = side == 0;
             if (practice_slot_is_msfortune(side, 0)) practice_players[side].msfortune.emplace().facing_right = side == 0;
-            practice_players[side].practice_x = practice_starts[side];
+            practice_players[side].practice_x = lesson_active&&lessons[lesson_cursor].corner?
+                practice_width-(side?95.f:295.f):practice_starts[side];
             practice_players[side].set_meter(float(training_value("OPT_STR_METERLEVEL", 5))*100);
             bind_practice_palette(practice_players[side], side, 0);
         }
@@ -6784,6 +6839,7 @@ struct Menu {
         // TODO(STEAM): submit device inputs through GGPO; pause/reset must be
         // synchronized commands rather than local Training shortcuts.
         if(network_mode)return false;
+        if(lesson_active)return lesson_input(key,repeated);
         if(arcade)return arcade_input(key,repeated);
         if(local_versus)return versus_input(key,repeated);
         if (!repeated) practice_key(key, true);
@@ -10311,6 +10367,14 @@ struct Menu {
     // Run one simulation step, from input and team actions through contact and effects.
     void practice_tick() {
         if (practice_paused) return;
+        if(lesson_active) {
+            auto& status=tutor->lesson();
+            if(status.finished||status.explaining||!tutor->error().empty()||!tutor->diagnostic().empty())return;
+            if(status.restore) {
+                const auto found=lesson_states.find(std::exchange(status.restore,0u));
+                if(found!=lesson_states.end()){load_practice_state(*found->second);release_practice_inputs();}
+            }
+        }
         advance_match_graphics();
         const bool super_frozen = practice_super_frozen();
         ++combat_presentation.tick;
@@ -12796,11 +12860,12 @@ struct Menu {
                 std::to_wstring(slot + 1);
             draw_text(dc, status.c_str(), {320, 195, 640, 32}, 20, Gdiplus::StringAlignmentCenter);
         }
-        if(arcade){const auto text=(arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Endless / Survival  -  Wins: ":L"Arcade  -  Wins: ")+std::to_wstring(arcade->wins)+L"  -  Fight "+std::to_wstring(arcade->encounter+1);draw_text(dc,text.c_str(),{320,140,640,30},20,Gdiplus::StringAlignmentCenter);}
+        if(challenge_match())draw_text(dc,lesson_text(arcade->current().challenge).c_str(),{320,140,640,30},20,Gdiplus::StringAlignmentCenter);
+        else if(arcade){const auto text=(arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Endless / Survival  -  Wins: ":L"Arcade  -  Wins: ")+std::to_wstring(arcade->wins)+L"  -  Fight "+std::to_wstring(arcade->encounter+1);draw_text(dc,text.c_str(),{320,140,640,30},20,Gdiplus::StringAlignmentCenter);}
         using Phase = PracticePresentation::Phase;
         if(practice_presentation.phase==Phase::knockout||practice_presentation.phase==Phase::results)paint_match_result(dc);
         if (practice_presentation.phase == Phase::results) {
-            draw_text(dc, arcade?(versus_match.match_over?(versus_match.wins[0]>versus_match.wins[1]?L"Enter: Next Fight    Esc: Main Menu":arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Run over. Enter: Restart    Esc: Main Menu":L"Enter: Retry    Esc: Main Menu"):L"Enter: Next Round    Esc: Main Menu"):online_competitive?(versus_match.match_over?L"Confirming result...":L"Next round starts shortly"):local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
+            draw_text(dc, challenge_match()?L"Enter: Rematch    Esc: Main Menu":arcade?(versus_match.match_over?(versus_match.wins[0]>versus_match.wins[1]?L"Enter: Next Fight    Esc: Main Menu":arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Run over. Enter: Restart    Esc: Main Menu":L"Enter: Retry    Esc: Main Menu"):L"Enter: Next Round    Esc: Main Menu"):online_competitive?(versus_match.match_over?L"Confirming result...":L"Next round starts shortly"):local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
         }
         paint_match_start(dc);
         if (practice_paused && !network_mode) paint_practice_pause(dc);
@@ -13406,8 +13471,10 @@ struct Menu {
     }
 
     #include "arcade_menu.inc"
+    #include "lesson_menu.inc"
 
-    void begin_local_versus(){
+    void begin_local_versus(bool cpu=false){
+        cpu_quick_match=cpu;
         local_versus=true;network_mode=false;versus_match={};
         if(audio)audio->clear_opponent_voices();
         dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
@@ -13420,7 +13487,7 @@ struct Menu {
         practice_effects.clear();practice_presentation={};
         practice_background.reset();practice_scene.reset();
         if(select){start_character_select();return;}
-        local_versus=false;training=TrainingView::none;
+        local_versus=false;cpu_quick_match=false;original_cpu.reset();training=TrainingView::none;
         if(audio){audio->stop_combat();audio->music("menu_intro","menu_loop");}
     }
     bool versus_input(WPARAM key,bool repeated){
@@ -13467,7 +13534,15 @@ struct Menu {
 
     // Apply navigation to the current setup screen and start loading after stage confirmation.
     void training_input(WPARAM key, bool accept, bool cancel) {
-        if(local_versus&&player==1){
+        if(training==TrainingView::challenges){
+            if(cancel){training=TrainingView::none;return;}
+            if(accept||key==VK_RETURN){begin_challenge(challenge_list.at(challenge_cursor));return;}
+            const auto n=challenge_list.size();
+            challenge_cursor=(challenge_cursor+n+(key==VK_DOWN)-(key==VK_UP))%n;
+            return;
+        }
+        if(training==TrainingView::lessons){lesson_select(key,accept,cancel);return;}
+        if(local_versus&&!cpu_quick_match&&player==1){
             switch(key){
             case 'J':key=VK_LEFT;break;case 'L':key=VK_RIGHT;break;case 'K':key=VK_DOWN;break;case 'I':key=VK_UP;break;
             case 'V':key='A';break;case 'B':key='S';break;case 'N':key='D';break;
@@ -13711,7 +13786,21 @@ struct Menu {
         return target + (submenu_from - target) * remaining * remaining;
     }
 
+    void sync_difficulty(MenuOption& option,bool save) {
+        const auto name=[](const std::wstring& value){return std::string(value.begin(),value.end());};
+        if(option.keyword!="Difficulty"||option.choices.empty())return;
+        if(save) {
+            audio_preferences.original_settings["OPT_STR_SPDIFFICULTY"]=name(option.choices.at(option.choice));
+            save_original_settings();
+        } else {
+            option.choice=0;
+            const auto saved=audio_preferences.original_settings.find("OPT_STR_SPDIFFICULTY");
+            if(saved!=audio_preferences.original_settings.end())
+                for(std::size_t i=0;i<option.choices.size();++i)if(name(option.choices[i])==saved->second)option.choice=i;
+        }
+    }
     void set_submenu(bool open) {
+        if(open&&selected==4)for(auto& option:options[4])sync_difficulty(option,false);
         if (audio) audio->ui(open ? "submenu.select.wav" : "ui.nope.wav");
         const auto now = Clock::now();
         submenu_from = submenu_position(now);
@@ -13874,6 +13963,8 @@ struct Menu {
         }
     }
     void report_practice_load_error(HWND window, const std::exception& error) {
+        if(challenge_match()){leave_arcade();MessageBoxA(window,error.what(),"Challenge",MB_OK|MB_ICONERROR);return;}
+        if(lesson_active){leave_lesson();MessageBoxA(window,error.what(),"Lesson",MB_OK|MB_ICONERROR);return;}
         if(online_lobby){
             try{if(online_lobby->state().side<2)online_lobby->return_to_lobby();}catch(...){}
             fail_online(error);return;
@@ -14167,6 +14258,7 @@ struct Menu {
         return row->choices[row->default_choice];
     }
     unsigned original_time_limit() const {
+        if(challenge_match())return arcade->current().seconds;
         if(online_competitive && online_rules)return online_rules->time;
         const auto limit=original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_STR_TIME_LIMIT":"OPT_STR_TIME_LIMIT_TEAMS");
         return limit=="Infinity"?0:unsigned(std::stoi(limit.empty()?"99":limit));
@@ -14318,13 +14410,22 @@ struct Menu {
         if(cursor>=entries.size())return;
         const auto& option=entries[cursor];
         if(cursor+1==entries.size())set_submenu(false);
+        else if(selected==3&&option.keyword=="Credits")begin_story("filia",true);
+        else if(selected==3&&option.keyword=="Marie300%"){
+            skullgirls::SpriteArchive core(game_data/"core.gfs");
+            begin_challenge(skullgirls::ArcadeRun::marie_extra(core.read("core/arcade/extras/SquiglyvsTrollMarie.ini")));
+        }
+        else if(selected==6&&option.keyword=="Challenges")open_challenges();
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
         else if(selected==4&&option.keyword=="Arcade Mode")begin_arcade(skullgirls::ArcadeRun::Mode::arcade);
+        else if(selected==4&&option.keyword=="CPUQuickMatch")begin_local_versus(true);
         else if(selected==4&&option.keyword=="Survival")begin_arcade(skullgirls::ArcadeRun::Mode::endless);
         else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
         else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
         else if(selected==7&&option.keyword=="VideoSettings"){open_video_settings();}
+        else if(selected==6&&(option.keyword=="Tutorials"||option.keyword=="Trials"))
+            open_lessons(option.keyword=="Trials");
         else if(selected==6&&cursor==0){local_versus=false;network_mode=false;training=TrainingView::options;}
         else unavailable=true;
     }
@@ -14792,7 +14893,10 @@ struct Menu {
             if (training == TrainingView::stage_confirmed)
                 draw_text(dc, L"Stage selected", {420, 690, 440, 28}, 21, Gdiplus::StringAlignmentCenter);
         }
-        if(local_versus&&!showing_stage_select()){
+        if(cpu_quick_match&&!showing_stage_select()){
+            draw_text(dc,player?L"CPU Quick Match   /   Choose your opponent":L"CPU Quick Match   /   Choose your team",
+                {160,680,960,30},20,Gdiplus::StringAlignmentCenter);
+        }else if(local_versus&&!showing_stage_select()){
             if(!controller_names[player].empty()){
                 const auto& name=controller_names[player];
                 const auto hint=L"PLAYER "+std::to_wstring(player+1)+L": "+std::wstring(name.begin(),name.end())+L"   Stick/Pad: Move   A/Start: Confirm   B/Back: Back   Y: Palette";
@@ -14838,6 +14942,8 @@ struct Menu {
             loading_animation.draw(dc, static_cast<std::uint64_t>(elapsed * 60));
             return;
         }
+        if(training==TrainingView::challenges){paint_challenges(dc);return;}
+        if(training==TrainingView::lessons){paint_lessons(dc);return;}
         if(video_settings_open){paint_video_settings(dc);return;}
         if(audio_settings){paint_audio_settings(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
@@ -14848,6 +14954,7 @@ struct Menu {
         if (training == TrainingView::practice) {
             dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
             paint_practice(dc);
+            if(lesson_active)paint_lessons(dc);
             if(story)draw_text(dc,L"Story preview — enemy idle     Enter: next scene     Esc: menu",{180,694,920,24},18,Gdiplus::StringAlignmentCenter);
             return;
         }
@@ -15050,7 +15157,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 if (menu.training == Menu::TrainingView::stage_select)
                     caption = L"Skullgirls - Select Stage";
                 else if (menu.training == Menu::TrainingView::practice)
-                    caption = menu.practice_paused ? L"Skullgirls - Paused" : menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room";
+                    caption = menu.practice_paused ? L"Skullgirls - Paused" : menu.challenge_match()?L"Skullgirls - Challenge":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.cpu_quick_match?L"Skullgirls - CPU Quick Match":menu.lesson_active?L"Skullgirls - Lessons":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room";
                 SetWindowTextW(window, caption);
                 InvalidateRect(window, nullptr, FALSE);
             }
@@ -15094,6 +15201,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
                 if (!option.choices.empty() && (wparam == VK_LEFT || wparam == VK_RIGHT || accept)) {
                     const auto count = option.choices.size();
                     option.choice = (option.choice + (wparam == VK_LEFT ? count - 1 : 1)) % count;
+                    if(menu.selected==4)menu.sync_difficulty(option,true);
                 } else if (accept) {
                     menu.activate_menu_option();
                 }
@@ -15116,10 +15224,12 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         }
         const wchar_t* caption = L"Skullgirls Main Menu Reconstruction";
         switch (menu.training) {
+        case Menu::TrainingView::challenges: caption=L"Skullgirls - Challenges";break;
+        case Menu::TrainingView::lessons: caption=L"Skullgirls - Lessons";break;
         case Menu::TrainingView::options: caption = L"Skullgirls - Training Options"; break;
         case Menu::TrainingView::team_size: caption = L"Skullgirls - Select Team Size"; break;
         case Menu::TrainingView::fighters: caption = menu.choosing_palette ? L"Skullgirls - Select Palette" : L"Skullgirls - Select Fighter"; break;
-        case Menu::TrainingView::practice: caption = menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"; break;
+        case Menu::TrainingView::practice: caption = menu.challenge_match()?L"Skullgirls - Challenge":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.cpu_quick_match?L"Skullgirls - CPU Quick Match":menu.lesson_active?L"Skullgirls - Lessons":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"; break;
         case Menu::TrainingView::stage_select: caption = L"Skullgirls - Select Stage"; break;
         case Menu::TrainingView::stage_confirmed: caption = L"Skullgirls - Stage Selected"; break;
         default: break;
@@ -15382,7 +15492,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                     menu.finish_practice(window);
                     if(menu.online_aborted_loading){menu.online_aborted_loading=false;menu.stop_online_match();}
                     else if(menu.online_rules)menu.finish_online_loading();
-                    SetWindowTextW(window, menu.network_mode?L"Skullgirls - Online Multiplayer":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
+                    SetWindowTextW(window, menu.network_mode?L"Skullgirls - Online Multiplayer":menu.challenge_match()?L"Skullgirls - Challenge":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.cpu_quick_match?L"Skullgirls - CPU Quick Match":menu.lesson_active?L"Skullgirls - Lessons":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
                 } catch (const std::exception& error) {
                     menu.report_practice_load_error(window, error);
                 }

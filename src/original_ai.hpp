@@ -10,7 +10,7 @@ struct AiSprite {
     FoitScriptState state;
     std::array<float,0xb1> defaults{};
     float x=0,y=0;
-    std::uint64_t id=0,hit_id=0;
+    std::uint64_t id=0,hit_id=0,last_attacker=0;
     std::vector<std::uint32_t> tags,assist_tags;
     std::vector<AiSprite> children;
 };
@@ -21,6 +21,16 @@ struct AiFrame {
 };
 struct AiInput { unsigned held=0,pressed=0; };
 struct AiWrite {std::uint64_t id=0;unsigned slot=0;float value=0;bool bit=false;};
+struct LessonProgress {
+    struct Row { std::string text; int count=0, goal=0; bool done=false; };
+    std::vector<Row> rows;
+    std::string explanation,details;
+    bool explaining=false,disabled=false,finished=false;
+    unsigned checkpoint=0,restore=0;
+    unsigned first=0;
+    std::array<bool,2> blocking{true,true};
+    std::vector<std::string> forbidden;
+};
 class OriginalAi {
 public:
     struct Saved;
@@ -32,6 +42,9 @@ public:
     OriginalAi& operator=(const OriginalAi&)=delete;
     AiInput tick(const AiFrame& frame);
     void reset(std::uint32_t seed=1);
+    void load_lesson(const std::string& path);
+    LessonProgress& lesson();
+    bool lesson_checkpoint_live(unsigned id) const;
     Snapshot save() const;
     void restore(const Snapshot& snapshot);
     const std::string& error() const;

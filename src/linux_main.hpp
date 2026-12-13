@@ -243,7 +243,7 @@ int main(int argc,char** argv) {
                 window_proc(window.get(),WM_KEYDOWN,value,0);window_proc(window.get(),WM_KEYUP,value,0);
             });
             if(menu->practice_load.valid() && menu->practice_load.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
-                try { menu->finish_practice(window.get()); if(menu->online_aborted_loading){menu->online_aborted_loading=false;menu->stop_online_match();}else if(menu->online_rules)menu->finish_online_loading(); SetWindowTextW(window.get(),menu->local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"); }
+                try { menu->finish_practice(window.get()); if(menu->online_aborted_loading){menu->online_aborted_loading=false;menu->stop_online_match();}else if(menu->online_rules)menu->finish_online_loading(); SetWindowTextW(window.get(),menu->cpu_quick_match?L"Skullgirls - CPU Quick Match":menu->lesson_active?L"Skullgirls - Lessons":menu->local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"); }
                 catch(const std::exception& error) { menu->report_practice_load_error(window.get(), error); }
                 deadline=Clock::now()+period;
             }

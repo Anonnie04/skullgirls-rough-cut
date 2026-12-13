@@ -31,6 +31,12 @@ The goal is the original game's supported observable behavior on Windows and Lin
 
 The Windows x64 gameplay test passed. The separate Win32 build failed during Arcade testing and is excluded from Preview 7.
 
+### Development after Preview 7
+
+- [x] Loaded objective lists for all 44 installed tutorials and 72 trials. Completed Basic Attacks with live inputs and verified that its saved progress reopens on Windows x64.
+
+These [local changes](docs/lessons-and-quick-match.md) are outside the Preview 7 downloads.
+
 ### Required before calling the recomp complete
 
 - [ ] **Combat — partial:** verify every character's moves, cancels, collisions, throws, damage, meter and defensive systems against the original.
@@ -39,8 +45,8 @@ The Windows x64 gameplay test passed. The separate Win32 build failed during Arc
 - [ ] **CPU behavior — partial:** verify the engine state and child/projectile graph consumed by the original AI in full matches at every difficulty.
 - [ ] **Story and bosses — partial:** replace preview checkpoints with authentic BossMarie and scripted encounter behavior; complete encounter overrides and presentation.
 - [ ] **Arcade and Endless — partial:** original routes, Boss Marie, recovery, retries and credits are included in Preview 7; complete full match/presentation/progression parity and Linux verification.
-- [ ] **Other single-player modes — missing:** implement CPU Quick Match and the shipped challenge/Marie 300% flows and their original rules.
-- [ ] **Tutorials and trials — missing:** implement original lessons, objectives, scripted opponent behavior and completion tracking.
+- [ ] **Other single-player modes — partial:** verify the development build’s CPU Quick Match, five challenges and Marie 300% encounter. Finish remaining challenges, rules and results.
+- [ ] **Tutorials and trials — partial:** verify all objective sequences, opponent behavior, restrictions, presentation and progression in the [development build](docs/lessons-and-quick-match.md).
 - [ ] **Menus and extras — partial:** finish unavailable menu actions and the intended extras/gallery/replay flows.
 - [ ] **Persistence — partial:** finish and validate progression, unlocks, records and local save handling beyond settings.
 - [ ] **Presentation — partial:** finish original UI/text timing, camera, effects, character-specific HUDs and audio behavior.

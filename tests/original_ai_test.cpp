@@ -1,4 +1,5 @@
 #include "original_ai.hpp"
+#include "lesson.hpp"
 #include "sprite_asset.hpp"
 #include <iostream>
 #include <stdexcept>
@@ -20,6 +21,16 @@ AiFrame frame_for(const std::string& character="Filia") {
 int main(int argc,char** argv) {try {
     auto empty=[](const std::string&)->SpriteBytes{return {};};
     auto f=frame_for();
+    {
+        const std::string code="local first,second,n=nil,nil,0; setUpdate(function() n=n+1; "
+            "if n==1 then first=saveState() elseif n==2 then second=saveState() "
+            "elseif n==3 then first() else second() end end)";
+        OriginalAi tutor([&](const std::string&){return SpriteBytes(code.begin(),code.end());});
+        tutor.load_lesson("checkpoint test");
+        tutor.tick(f);tutor.tick(f);tutor.tick(f);
+        check(tutor.lesson().restore==1&&tutor.lesson_checkpoint_live(2),"First restore closure");
+        tutor.tick(f);check(tutor.lesson().restore==2,"Second restore closure");
+    }
     OriginalAi probe(empty,17);
     probe.load("setUpdate(function() assert(getChar(3):hasTag('Idle')); assert(not getChar(3):hasTag('Idle','Attack')); assert(getChar(3)==getChar(3)); assert(getChar(3).defaultlifebar==15500); assert(getChar(6)==nil); doMotion('D,DF,F+Jab,N+~Jab,N+^Jab') end)");
     auto input=probe.tick(f);check(probe.error().empty(),probe.error());check(input.held==4,"Motion starts down");
@@ -52,6 +63,55 @@ int main(int argc,char** argv) {try {
     OriginalAi missing(empty);missing.tick(f);check(!missing.error().empty(),"Missing game scripts report a failure");
     if(argc>1) {
         SpriteArchive core(std::filesystem::path(argv[1])/"core.gfs");
+        for(bool trials:{false,true}) {
+            auto entries=Lesson::catalog(core,trials);
+            check(entries.size()==(trials?72u:44u),"Installed lesson catalog count");
+            for(const auto& entry:entries) {
+                if(entry.script=="core/training/combosystem/doublesnaps.lua")
+                    check(entry.corner&&entry.assists[1].at(1)=="Robo_Taunt_Info","Corner setup and assist binding");
+                if(entry.script=="core/training/trials/annie/annie_03.lua")
+                    check(entry.colors[1].at(0)==25,"Trial palette");
+                OriginalAi tutor([&](const std::string& file){return core.read(file);});
+                tutor.load_lesson(entry.script);
+                auto frame=frame_for(entry.teams[1][0]);frame.characters[0]->name=entry.teams[0][0];
+                auto& status=tutor.lesson();
+                for(int i=0;i<120;++i) {
+                    tutor.tick(frame);status.explaining=false;
+                    if(!tutor.error().empty())break;
+                }
+                check(!status.rows.empty()&&!status.finished&&tutor.error().empty()&&tutor.diagnostic().empty(),
+                    entry.script+": "+tutor.error()+tutor.diagnostic());
+                auto& p1=*frame.characters[0];auto& p2=*frame.characters[3];
+                auto advance=[&](int frames) {
+                    for(int i=0;i<frames&&!status.finished;++i) {
+                        status.explaining=false;
+                        tutor.tick(frame);
+                        check(tutor.error().empty()&&tutor.diagnostic().empty(),entry.script+": "+tutor.error()+tutor.diagnostic());
+                    }
+                };
+                if(entry.script=="core/training/beginner/basicattacks.lua") {
+                    for(auto stance:{"Standing","Jumping","Crouching"}) {
+                        p1.tags={OriginalAi::hash("Normal"),OriginalAi::hash(stance)};
+                        p1.state.variables[1]=0;advance(3);
+                        check(!status.finished,"Whiff cannot finish Basic Attacks");
+                        p1.state.variables[1]=1;advance(3);
+                        p1.tags={OriginalAi::hash("Idle")};advance(120);
+                    }
+                    check(status.finished,"Three distinct normal hits finish Basic Attacks");
+                }
+                if(entry.script=="core/training/trials/filia/filia_01.lua") {
+                    p2.tags={OriginalAi::hash("Hitstun")};
+                    p1.state.variables[1]=1;
+                    for(auto move:{"s.WP","s.WK","s.MP","c.MK","c.HP","Hairball","FenrirDrive"}) {
+                        p1.tags={OriginalAi::hash(move)};
+                        p1.state.variables[0xae]=2;
+                        advance(2);
+                    }
+                    p1.tags=p2.tags={OriginalAi::hash("Idle")};advance(150);
+                    check(status.finished,"Filia trial 1 requires the full ordered chain");
+                }
+            }
+        }
         for(const char* name:{"Annie","Beowulf","BigBand","BlackDahlia","Cerebella","Double","Eliza","Filia","Fukua","Marie","MsFortune","Painwheel","Parasoul","Peacock","RoboFortune","Squigly","Umbrella","Valentine"}) {
             OriginalAi ai([&](const std::string& path){return core.read(path);},12345);
             auto frame=frame_for(name);unsigned active=0;

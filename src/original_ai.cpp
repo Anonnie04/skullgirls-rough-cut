@@ -76,6 +76,7 @@ struct OriginalAi::Impl {
     AiFrame frame;
     std::string failure;
     std::string diagnostic;
+    std::optional<LessonProgress> lesson;
     std::vector<std::string> loaded;
     std::uint32_t rng=1;
     int init=LUA_NOREF,update=LUA_NOREF;
@@ -146,9 +147,35 @@ struct OriginalAi::Impl {
     }
     static int index(lua_State* l) {
         const auto key=lower(luaL_checkstring(l,2));
+        if(self(l).lesson && key=="blockingallowed") {
+            lua_pushcfunction(l,[](lua_State* l)->int {
+                const auto* actor=sprite(l);
+                if(actor)self(l).lesson->blocking[actor->id>3]=lua_toboolean(l,2)!=0;
+                return 0;
+            });
+            return 1;
+        }
+        if(self(l).lesson && (key=="addforbiddentag"||key=="clearforbiddentags")) {
+            lua_pushboolean(l,key=="clearforbiddentags");
+            lua_pushcclosure(l,[](lua_State* l)->int {
+                auto& tags=self(l).lesson->forbidden;
+                if(lua_toboolean(l,lua_upvalueindex(1)))tags.clear();
+                else for(int i=2;i<=lua_gettop(l);++i)tags.emplace_back(luaL_checkstring(l,i));
+                return 0;
+            },1);
+            return 1;
+        }
         if(key=="ref"){lua_pushcfunction(l,reference);return 1;}
         if(key=="hastag"||key=="hasassisttag") {
             lua_pushboolean(l,key=="hasassisttag");lua_pushcclosure(l,has_tag,1);return 1;
+        }
+        if(key=="getlastattacker") {
+            lua_pushcfunction(l,[](lua_State* l)->int {
+                const auto* actor=sprite(l);
+                push(l,actor && actor->last_attacker?self(l).find(actor->last_attacker):nullptr);
+                return 1;
+            });
+            return 1;
         }
         if(key=="getchildren"){lua_pushcfunction(l,children);return 1;}
         if(key=="gethitinfo"){lua_pushcfunction(l,hit_info);return 1;}
@@ -270,7 +297,7 @@ struct OriginalAi::Impl {
         if(name.empty()||name.find("..")!=std::string::npos||name.front()=='/'||name.find('\\')!=std::string::npos)
             return luaL_error(l,"Invalid AI module path");
         SpriteBytes bytes;
-        try{bytes=p.reader("core/AI/"+name+".lua");}catch(const std::exception& e){p.failure=e.what();}
+        try{bytes=p.reader(p.lesson && name=="TutorialLib" ? "core/training/TutorialLib.lua" : "core/AI/"+name+".lua");}catch(const std::exception& e){p.failure=e.what();}
         if(bytes.empty())return luaL_error(l,"AI module missing: %s",name.c_str());
         const int status=luaL_loadbuffer(l,reinterpret_cast<const char*>(bytes.data()),bytes.size(),name.c_str());
         if(status)return lua_error(l);
@@ -312,6 +339,54 @@ struct OriginalAi::Impl {
         auto it=p.sequences.find(name);
         if(it==p.sequences.end())return luaL_error(l,"Sequence has not been loaded: %s",name.c_str());
         p.motion=it->second;return 0;
+    }
+    static int lesson_ui(lua_State* l) {
+        auto& ui=*self(l).lesson;
+        const std::string_view method=lua_tostring(l,lua_upvalueindex(1));
+        const auto text=[&](int i){const auto* value=lua_tostring(l,i);return std::string(value?value:"");};
+        const auto index=[&](){return std::size_t(lua_tointeger(l,1))-1;};
+        if(method=="clearall"){ui.rows.clear();ui.first=0;}
+        else if(method=="add")ui.rows.push_back({text(1),int(lua_tointeger(l,2)),int(lua_tointeger(l,3))});
+        else if(method=="update" && index()<ui.rows.size())
+            ui.rows[index()]={text(2),int(lua_tointeger(l,3)),int(lua_tointeger(l,4))};
+        else if(method=="complete" && index()<ui.rows.size())ui.rows[index()].done=lua_toboolean(l,2)!=0;
+        else if(method=="scrollto")ui.first=unsigned(std::max(1,int(lua_tointeger(l,1)))-1);
+        else if(method=="setexplanation")ui.explanation=text(1);
+        else if(method=="showexplanation")ui.explaining=lua_toboolean(l,1)!=0;
+        else if(method=="getexplanationstatus"){lua_pushboolean(l,ui.explaining);return 1;}
+        else if(method=="setdetails")ui.details=text(1);
+        else if(method=="showdetails"&&!lua_toboolean(l,1))ui.details.clear();
+        else if(method=="p1disable")ui.disabled=lua_toboolean(l,1)!=0;
+        else if(method=="endmission")ui.finished=true;
+        return 0;
+    }
+    void start_lesson(const std::string& path) {
+        lesson.emplace();
+        lua_newtable(lua);
+        for(const char* method:{"loadcatalog","displayplayerinputs","setslowmopct","setmax","screenfade",
+            "clearall","add","update","complete","scrollto","setexplanation","showexplanation",
+            "getexplanationstatus","setdetails","showdetails","p1disable","endmission"}) {
+            lua_pushstring(lua,method);lua_pushcclosure(lua,lesson_ui,1);lua_setfield(lua,-2,method);
+        }
+        lua_setglobal(lua,"ui");
+        // Weak values let the host release combat snapshots when a script
+        // replaces a restore closure. The Lua coroutine itself keeps running.
+        lua_newtable(lua);lua_newtable(lua);
+        lua_pushliteral(lua,"v");lua_setfield(lua,-2,"__mode");lua_setmetatable(lua,-2);
+        lua_setfield(lua,LUA_REGISTRYINDEX,"lesson-checkpoints");
+        bind("saveState",[](lua_State* l)->int {
+            const auto id=++self(l).lesson->checkpoint;
+            lua_pushinteger(l,id);
+            lua_pushcclosure(l,[](lua_State* l)->int {
+                self(l).lesson->restore=unsigned(lua_tointeger(l,lua_upvalueindex(1)));
+                return 0;
+            },1);
+            lua_getfield(l,LUA_REGISTRYINDEX,"lesson-checkpoints");
+            lua_pushvalue(l,-2);lua_rawseti(l,-2,int(id));lua_pop(l,1);
+            return 1;
+        });
+        const auto bytes=reader(path);
+        load(std::string(bytes.begin(),bytes.end()),path);
     }
     void bind(const char* name,lua_CFunction fn){lua_pushcfunction(lua,fn);lua_setglobal(lua,name);}
     explicit Impl(Reader r,std::uint32_t seed):reader(std::move(r)),rng(seed) {
@@ -375,12 +450,21 @@ struct OriginalAi::Saved {
     std::vector<std::string> loaded;
     std::string failure;
     std::string diagnostic;
+    std::optional<LessonProgress> lesson;
     std::uint32_t rng=0;
     unsigned previous=0;
     std::vector<AiWrite> writes;
     int init=0,update=0;
     bool started=false;
 };
+void OriginalAi::load_lesson(const std::string& path){impl_->start_lesson(path);}
+bool OriginalAi::lesson_checkpoint_live(unsigned id) const {
+    if(!impl_->lesson)return false;
+    auto* l=impl_->lua;
+    lua_getfield(l,LUA_REGISTRYINDEX,"lesson-checkpoints");lua_rawgeti(l,-1,int(id));
+    const bool live=lua_isfunction(l,-1);lua_pop(l,2);return live;
+}
+LessonProgress& OriginalAi::lesson(){return impl_->lesson.value();}
 OriginalAi::OriginalAi(Reader reader,std::uint32_t seed):impl_(std::make_unique<Impl>(std::move(reader),seed)){}
 OriginalAi::~OriginalAi()=default;
 AiInput OriginalAi::tick(const AiFrame& frame){return impl_->tick(frame);}
@@ -393,7 +477,7 @@ OriginalAi::Snapshot OriginalAi::save()const {
         saved->blocks.push_back({block.data.get(),{bytes,bytes+block.size}});
     }
     saved->frame=p.frame;saved->motion=p.motion;saved->direct=p.direct;saved->sequences=p.sequences;
-    saved->loaded=p.loaded;saved->failure=p.failure;saved->diagnostic=p.diagnostic;saved->rng=p.rng;saved->previous=p.previous;
+    saved->lesson=p.lesson;saved->loaded=p.loaded;saved->failure=p.failure;saved->diagnostic=p.diagnostic;saved->rng=p.rng;saved->previous=p.previous;
     saved->writes=p.writes;
     saved->init=p.init;saved->update=p.update;saved->started=p.started;return saved;
 }
@@ -409,7 +493,7 @@ void OriginalAi::restore(const Snapshot& saved) {
     p.free_blocks.clear();
     for(std::size_t i=0;i<p.allocations.size();++i)if(!p.allocations[i].active)p.free_blocks.emplace(p.allocations[i].capacity,i);
     p.frame=saved->frame;p.motion=saved->motion;p.direct=saved->direct;p.sequences=saved->sequences;
-    p.loaded=saved->loaded;p.failure=saved->failure;p.diagnostic=saved->diagnostic;p.rng=saved->rng;p.previous=saved->previous;
+    p.lesson=saved->lesson;p.loaded=saved->loaded;p.failure=saved->failure;p.diagnostic=saved->diagnostic;p.rng=saved->rng;p.previous=saved->previous;
     p.init=saved->init;p.update=saved->update;p.started=saved->started;p.instructions=0;p.writes=saved->writes;
 }
 const std::string& OriginalAi::error()const{return impl_->failure;}

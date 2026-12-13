@@ -1,4 +1,8 @@
 // Float operand names recovered from the original FOIT operand parser.
+// Original Lua registration loop: SLOT0 through SLOT8 map to 0xa8 through 0xb0.
+{"xvel",0x9e},{"yvel",0x9f},{"grd",5},
+{"slot0",0xa8},{"slot1",0xa9},{"slot2",0xaa},{"slot3",0xab},{"slot4",0xac},
+{"slot5",0xad},{"slot6",0xae},{"slot7",0xaf},{"slot8",0xb0},
 {"numhits",0x1},
 {"numblocks",0x2},
 {"numtouches",0x3},
