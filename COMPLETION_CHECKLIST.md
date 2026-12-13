@@ -79,6 +79,11 @@ absence of a named TODO is not evidence that a character is finished.
 
 ## Modes and user-facing systems
 
+- [x] **M04/M05 route rules** — The Windows development build passed the nine-fight Arcade route and two full Survival loops with the fight 10 modifiers, Boss Marie at fight 18, health recovery and KO revival.
+- [ ] **M04/M05 gameplay and release** — Resolve the Win32 allocation failure, verify Linux gameplay and compare full encounters, presentation and progression against the original.
+
+On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending script changes passed `arcade-run` and `bossmarie-data` on Win32 and x64. The x64 `arcade-moves` test also passed boss phases, KO, retry, credits and the Survival loop. The Win32 `arcade-moves` run reported `bad allocation` after both boss phase transitions. Route tests use controlled outcomes. This local result does not change the published preview.
+
 | ID | Status | Current behavior | Completion requirement |
 | --- | --- | --- | --- |
 | M01 | Partial | Local Versus, team/palette/stage selection, pause, results and rematch work. | Complete original rules and all round/team edge cases; see E07. |
