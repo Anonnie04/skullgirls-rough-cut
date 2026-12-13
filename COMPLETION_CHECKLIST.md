@@ -1,6 +1,6 @@
 # Rough Cut completion checklist
 
-Audit baseline: **12 December 2026 · 0.1.0-preview.7**. The repository's
+Audit baseline: **13 December 2026 · 0.1.0-preview.7**. The repository's
 [first-page checklist](README.md#completion-checklist) summarizes this document.
 This is a feature/evidence audit, not a percentage derived from recovered
 function counts. Historical notes under `docs/` retain their original dates;
@@ -42,7 +42,7 @@ validate full fights against original assets.
 | E01 | Verified, bounded | [Archive reader](src/gfs.cpp), [FOIT reader](src/foit.cpp), [asset resolution](src/sprite_asset.cpp) load local original data. | Preserve validated bounds/format behavior and exercise both supported depot layouts; reject corrupt data safely. |
 | E02 | Verified, bounded | [Movement audit](docs/character-movement.md) and [landing checks](docs/jump-landings.md). | Verify collision-clipped movement, state changes, facing, stage edges and all character exceptions in full matches. |
 | E03 | Verified, bounded | [Damage arithmetic](docs/damage-scaling.md), [capture](docs/beowulf-function-parity.md), [capture tests](tests/foit_capture_test.cpp). | Finish per-record ordering/proration, lethal settlement, fractional transfers and all team/difficulty factors. |
-| E04 | Partial | [Script evaluator](src/foit_script.cpp), [playback](src/cerebella.hpp), [contact state](src/foit_script.hpp). Missing optional operands remain explicit. | Inventory and resolve required engine operands, callbacks, related entities and scheduling behavior for every supported move. |
+| E04 | Partial | [Script evaluator](src/foit_script.cpp), [playback](src/cerebella.hpp), [contact state](src/foit_script.hpp). [Script flags](docs/script-flags.md) include captured and last-contact word writes. The Windows comparison runner matched 39,008 dispatcher cases. Missing optional operands remain explicit. | Inventory and resolve required engine operands, callbacks, related entities and scheduling behavior for every supported move. |
 | E05 | Partial | [Combat/input host](src/main_menu.cpp), [live test suite](tests/). | Compare normals, specials, supers, cancel windows, buffering/negative edges, collision and hit/block outcomes in both facings and air/ground states. |
 | E06 | Partial | Throws, captures, guard, pushblock, tech and burst paths exist. | Original-reference coverage for defense, IPS/undizzy, armor, invulnerability, recovery, corner and simultaneous-contact edge cases. |
 | E07 | Partial | Local Versus supports teams, assists, tags, rounds, KO/timeouts and rematches; [mode notes](docs/project.md#local-versus-match-flow-2026-11-27). | Exhaustive solo/team ratios, DHC/alpha counters, incoming, double KO, draw/tiebreaker and resource behavior. |
@@ -82,7 +82,7 @@ absence of a named TODO is not evidence that a character is finished.
 - [x] **M04/M05 route rules** — The Windows development build passed the nine-fight Arcade route and two full Survival loops with the fight 10 modifiers, Boss Marie at fight 18, health recovery and KO revival.
 - [ ] **M04/M05 gameplay and release** — Resolve the Win32 allocation failure, verify Linux gameplay and compare full encounters, presentation and progression against the original.
 
-On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending script changes passed `arcade-run` and `bossmarie-data` on Win32 and x64. The x64 `arcade-moves` test also passed boss phases, KO, retry, credits and the Survival loop. The Win32 `arcade-moves` run reported `bad allocation` after both boss phase transitions. Route tests use controlled outcomes. This local result does not change the published preview.
+On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending script changes passed `arcade-run` and `bossmarie-data` on Win32 and x64. The x64 `arcade-moves` test also passed boss phases, KO, retry, credits and the Survival loop. The Win32 `arcade-moves` run reported `bad allocation` after both boss phase transitions. Route tests use controlled outcomes. Preview 7 uses x64 on Windows. The Win32 issue remains open.
 
 | ID | Status | Current behavior | Completion requirement |
 | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ this is not a new full-suite audit or full character parity certification.
 [KO/time-out/draw/double-KO presentation](docs/round-end-presentation.md) now
 uses original outcome keys, localized captions, font pages and label tracks,
 with a continuous ending clock across knockout recovery and results.
-This follow-up is local; the published builds have not been updated.
+Preview 7 includes this follow-up.
 Full captured-match timing and platform acceptance remain open.
 
 ## Preview 7 presentation validation
@@ -182,8 +182,8 @@ the commands and platform distinction.
 
 ## Local Arcade and Endless follow-up (13 December 2026)
 
-The local preview now exposes Arcade and Survival from Single Player. Survival
+Preview 7 now exposes Arcade and Survival from Single Player. Survival
 implements the requested Endless mode with the original 18-fight repeating
 route and health carry-over. BossMarie uses her original separate character
 and AI data. [Recovered functions, checks and remaining limits](docs/arcade-endless.md).
-These changes remain local and are not a published installer update.
+Preview 7 includes these modes. Linux gameplay with original assets remains unverified.

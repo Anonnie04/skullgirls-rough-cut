@@ -41,7 +41,7 @@ jobs:
           root = pathlib.Path('artifacts')
           output = pathlib.Path('release-files')
           output.mkdir()
-          names = [f'Skullgirls-Rough-Cut-{version}-windows-x86-setup.exe',
+          names = [f'Skullgirls-Rough-Cut-{version}-windows-x64-setup.exe',
                    f'Skullgirls-Rough-Cut-{version}-linux-x86_64.AppImage']
           sums = []
           for name in names:

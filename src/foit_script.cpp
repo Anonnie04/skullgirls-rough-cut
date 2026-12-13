@@ -67,6 +67,11 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
     case 1:
         if (operand.value < state.variables.size()) return state.variables[operand.value];
         break;
+    // FUN_0048bec0 selects +0x2d8 before FUN_0048bf30 reads the flag.
+    case 0x30: case 0x32:
+        if (const auto i=bit_index(operand); state.opponent_bits && i && *i<96)
+            return (*state.opponent_bits)[*i];
+        break;
     case 0x11:
         if(state.opponent_variables && operand.value<state.opponent_variables->size())
             return (*state.opponent_variables)[operand.value];
@@ -75,7 +80,7 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
         if(state.last_contact && operand.value<state.last_contact->variables.size())
             return state.last_contact->variables[operand.value];
         break;
-    case 0xa0:
+    case 0xa0: case 0xa2:
         if(state.last_contact) {
             if(const auto index=bit_index(operand))return state.last_contact->bits[*index]?
                 std::optional<float>{float(*state.last_contact->bits[*index])}:std::nullopt;
@@ -84,6 +89,7 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
     case 0x19:
         if (operand.value < state.team_variables.size()) return state.team_variables[operand.value];
         break;
+    case 0x22:
     case 0x20:
         if (const auto index = bit_index(operand); index && state.bits[*index])
             return *state.bits[*index] ? 1.0f : 0.0f;
@@ -290,7 +296,8 @@ std::optional<bool> foit_palette_matches(const FoitScriptState& state, FoitOpera
     return state.palette->number == *requested;
 }
 
-void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& state)
+static void assign_with_bits(const FoitExpression& expression, FoitScriptState& state,
+    decltype(FoitScriptState::bits)& bits)
 {
     if (expression.comparison) return;
     std::optional<float> pending_result;
@@ -307,19 +314,31 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
     else if (destination.flags == 0x19 && destination.value < state.team_variables.size() && state.team_variables[destination.value])
         variable = &state.team_variables[destination.value];
     else if (destination.flags == 0x20) {
-        if (const auto index = bit_index(destination); index && state.bits[*index]) bit = &state.bits[*index];
+        if (const auto index = bit_index(destination); index && bits[*index]) bit = &bits[*index];
     }
-    if (!variable && !bit) return;
+    // FUN_0048c150 fills one of three 32-bit words for flag 0x22.
+    const auto word = destination.flags==0x22 ? bit_index(destination) : std::nullopt;
+    if (!variable && !bit && (!word || *word>=96)) return;
+    const auto store = [&](float value) {
+        if (variable) { *variable=value; return; }
+        const auto integer=script_integer(value);
+        if (!integer) return;
+        if (bit) *bit=*integer!=0;
+        else {
+            const auto start=(*word/32)*32;
+            for(auto i=start;i<start+32;++i)
+                if(bits[i]) bits[i]=*integer!=0;
+        }
+    };
     if(pending_result) {
-        if(variable)*variable=*pending_result;else *bit=*pending_result!=0;
+        store(*pending_result);
         return;
     }
 
     if (expression.opcode == 0x32 && expression.left.flags == 1) {
         const auto result = foit_palette_matches(state, expression.right, state);
         if (result) {
-            if (variable) *variable = float(*result);
-            else *bit = *result;
+            store(float(*result));
         }
         return;
     }
@@ -331,8 +350,7 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         const float result = foit_named_point(state, expression.right.value,
             expression.opcode == 0x29 || expression.opcode == 0x2d,
             expression.opcode == 0x28 || expression.opcode == 0x29);
-        if (variable) *variable = result;
-        else *bit = result != 0;
+        store(result);
         return;
     }
     const auto* category_state=expression.left.flags==1?&state:
@@ -342,8 +360,7 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         const auto& tags=*category_state->move_categories;
         const bool found=std::find(tags.begin(),tags.end(),expression.right.value)!=tags.end();
         const bool result=expression.opcode==0x26?found:!found;
-        if(variable)*variable=float(result);
-        else *bit=result;
+        store(float(result));
         return;
     }
     const auto left = read_operand(expression.left, state);
@@ -440,8 +457,12 @@ void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& st
         break;
     }
     }
-    if (variable) *variable = result;
-    else if (const auto integer = script_integer(result)) *bit = *integer != 0;
+    store(result);
+}
+
+void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& state)
+{
+    assign_with_bits(expression,state,state.bits);
 }
 
 std::array<float,2> foit_capture_position(const FoitScriptState& controller,
@@ -488,22 +509,22 @@ void apply_foit_capture_expression(const FoitExpression& original, FoitScriptSta
 {
     if (original.comparison) return;
     auto expression = original;
-    const bool destination_captured = expression.destination.flags == 0x41 || expression.destination.flags == 0x60;
+    const bool destination_captured = capture_operand(expression.destination);
     if (destination_captured && !captured) return;
     // FUN_0048c150 leaves the engine-owned slots 0..0x24 read-only.
     if(expression.destination.flags==0x41 && expression.destination.value<=0x24)return;
     const auto source = [&](FoitOperand operand) -> const FoitScriptState* {
-        return operand.flags == 0x41 || operand.flags == 0x60 ? captured : &state;
+        return capture_operand(operand) ? captured : &state;
     };
     const auto number = [](float value) {
         FoitOperand operand{0, 0}; std::memcpy(&operand.value, &value, 4); return operand;
     };
     const auto bind = [&](FoitOperand operand) {
-        if (operand.flags != 0x41 && operand.flags != 0x60 && !destination_captured) return operand;
+        if (!capture_operand(operand) && !destination_captured) return operand;
         const auto* context = source(operand);
         if (!context) return FoitOperand{0xff, 0};
         if (operand.flags == 0x41) operand.flags = 1;
-        else if (operand.flags == 0x60) operand.flags = 0x20;
+        else if (operand.flags == 0x60 || operand.flags == 0x62) operand.flags = 0x20;
         const auto value = read_operand(operand, *context);
         return value ? number(*value) : FoitOperand{0xff, 0};
     };
@@ -531,7 +552,7 @@ void apply_foit_capture_expression(const FoitExpression& original, FoitScriptSta
             const auto* argument_state=source(argument);
             if(!argument_state)return;
             if(argument.flags==0x41)argument.flags=1;
-            else if(argument.flags==0x60)argument.flags=0x20;
+            else if(argument.flags==0x60 || argument.flags==0x62)argument.flags=0x20;
             const auto value=read_operand(argument,*argument_state);
             if(!value)return;
             if(const auto match=foit_palette_matches(*context,number(*value),state))result=float(*match);
@@ -552,9 +573,22 @@ void apply_foit_capture_expression(const FoitExpression& original, FoitScriptSta
         expression.left = bind(expression.left); expression.right = bind(expression.right);
     }
     if (destination_captured) {
-        expression.destination.flags = original.destination.flags == 0x41 ? 1 : 0x20;
+        expression.destination.flags = original.destination.flags & 0x23;
         apply_foit_assignment(expression, *captured);
     } else apply_foit_assignment(expression, state);
+}
+
+// Send only modeled changes so deferred writes preserve unrelated target flags.
+static void queue_flag_changes(const decltype(FoitScriptState::bits)& before,
+    const decltype(FoitScriptState::bits)& after, std::vector<FoitExpression>& writes)
+{
+    for(unsigned i=0;i<after.size();++i) {
+        if(!after[i] || after[i]==before[i])continue;
+        const float number=float(i);
+        std::uint32_t raw;
+        std::memcpy(&raw,&number,4);
+        writes.push_back({1,false,{0,*after[i]?0x3f800000u:0u},{0,0},{0x20,raw}});
+    }
 }
 
 void apply_foit_contact_expression(const FoitExpression& original,FoitScriptState& state,
@@ -565,7 +599,7 @@ void apply_foit_contact_expression(const FoitExpression& original,FoitScriptStat
     auto expression=original;
     for(auto* operand:{&expression.left,&expression.right,&expression.destination}) {
         if(operand->flags==0x81)operand->flags=0x41;
-        else if(operand->flags==0xa0)operand->flags=0x60;
+        else if(operand->flags==0xa0 || operand->flags==0xa2)operand->flags-=0x40;
     }
     apply_foit_capture_expression(expression,state,defaults,contact.get(),state.last_contact_defaults.get());
     if(original.destination.flags==0x81 && original.destination.value>0x24 &&
@@ -575,10 +609,8 @@ void apply_foit_contact_expression(const FoitExpression& original,FoitScriptStat
             std::uint32_t bits;const float value=*contact->variables[slot];std::memcpy(&bits,&value,4);
             state.contact_writes.push_back({1,false,{0,bits},{0,0},{1,slot}});
         }
-    } else if(original.destination.flags==0xa0) {
-        if(const auto index=bit_index(original.destination);index && contact->bits[*index] &&
-           contact->bits[*index]!=state.last_contact->bits[*index])
-            state.contact_writes.push_back({1,false,{0,*contact->bits[*index]?0x3f800000u:0u},{0,0},{0x20,original.destination.value}});
+    } else if(original.destination.flags==0xa0 || original.destination.flags==0xa2) {
+        queue_flag_changes(state.last_contact->bits,contact->bits,state.contact_writes);
     }
     state.last_contact=std::move(contact);
 }
@@ -586,7 +618,21 @@ void apply_foit_contact_expression(const FoitExpression& original,FoitScriptStat
 void apply_foit_opponent_expression(const FoitExpression& original,FoitScriptState& state,
     const FoitScriptState& defaults)
 {
-    if(!state.opponent_variables || original.comparison || original.destination.flags!=0x11 ||
+    if(original.comparison)return;
+    if(original.destination.flags==0x30 || original.destination.flags==0x32) {
+        const auto index=bit_index(original.destination);
+        if(!state.opponent_bits || !index || *index>=96)return;
+        auto expression=original;
+        expression.destination.flags=original.destination.flags==0x30?0x20:0x22;
+        // Evaluate inputs against the caller while redirecting just the output.
+        auto flags=*state.opponent_bits;
+        assign_with_bits(expression,state,flags);
+        if(flags==*state.opponent_bits)return;
+        queue_flag_changes(*state.opponent_bits,flags,state.opponent_writes);
+        state.opponent_bits=std::make_shared<const decltype(flags)>(flags);
+        return;
+    }
+    if(!state.opponent_variables || original.destination.flags!=0x11 ||
        original.destination.value<=0x24 || original.destination.value>=state.variables.size())return;
     FoitScriptState opponent;opponent.variables=*state.opponent_variables;
     auto expression=original;
@@ -608,6 +654,10 @@ void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScrip
     // separate condition evaluator and are ignored by FUN_0048c260.
     for (const auto& expression : expressions) {
         if (expression.comparison) continue;
+        if (expression.destination.flags==0x11 || expression.destination.flags==0x30 || expression.destination.flags==0x32) {
+            apply_foit_opponent_expression(expression,state,defaults);
+            continue;
+        }
         if (expression.opcode == 8 && expression.left.flags == 1 &&
             expression.left.value < defaults.variables.size() && defaults.variables[expression.left.value]) {
             // FUN_0048c0d0 reads the source slot's default; FUN_0048c150

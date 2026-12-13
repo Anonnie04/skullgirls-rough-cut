@@ -51,7 +51,7 @@ jobs:
           [[ $SOURCE_RUN =~ ^[0-9]+$ ]]
           case $PLATFORM in
             linux) prefix=linux-appimage; workflow=linux-release.yml; suffix=linux-x86_64.AppImage ;;
-            windows) prefix=windows-installer; workflow=windows-release.yml; suffix=windows-x86-setup.exe ;;
+            windows) prefix=windows-installer; workflow=windows-release.yml; suffix=windows-x64-setup.exe ;;
             *) exit 1 ;;
           esac
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN")

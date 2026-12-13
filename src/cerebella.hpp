@@ -206,11 +206,9 @@ struct CerebellaPlayback {
     void apply(const std::vector<FoitExpression>& script) {
         const float previous_facing = value(0x38);
         for(const auto& expression:script) {
-            if(expression.destination.flags==0x11) {
+            if(expression.destination.flags==0x11 || expression.destination.flags==0x30 || expression.destination.flags==0x32) {
                 apply_foit_opponent_expression(expression,state,script_defaults());continue;
             }
-            const auto contact_operand=[](const FoitOperand& operand){return operand.flags==0x81||operand.flags==0xa0;};
-            const auto capture_operand=[](const FoitOperand& operand){return operand.flags==0x41||operand.flags==0x60;};
             if((contact_operand(expression.left)||contact_operand(expression.right)||contact_operand(expression.destination)) &&
                !capture_operand(expression.left)&&!capture_operand(expression.right)&&!capture_operand(expression.destination)) {
                 apply_foit_contact_expression(expression,state,script_defaults());continue;
@@ -263,6 +261,7 @@ struct CerebellaPlayback {
         playback.move=move;playback.record=record;playback.ticks=ticks;
         playback.record_duration=record_duration;playback.pose=pose;playback.facing_right=facing_right;
         playback.x=value(0xa0);playback.y=value(0xa1);
+        if(state.opponent_bits)playback.opponent.bits=*state.opponent_bits;
         if(state.opponent_variables)playback.opponent.variables=*state.opponent_variables;
         if(!record&&!ticks)playback.start(move);
         // The common native evaluator reads this character's move/default

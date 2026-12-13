@@ -30,8 +30,8 @@ jobs:
       - name: Read version from release tag
         if: github.ref_type == 'tag'
         run: '"RELEASE_VERSION=$($env:GITHUB_REF_NAME.Substring(1))" >> $env:GITHUB_ENV'
-      - name: Configure Win32 Release
-        run: cmake -S . -B build-release -A Win32 -DBUILD_TESTING=ON
+      - name: Configure x64 Release
+        run: cmake -S . -B build-release -A x64 -DBUILD_TESTING=ON
       - name: Build
         run: cmake --build build-release --config Release --parallel 4
       - name: Test without proprietary game assets
@@ -51,7 +51,7 @@ jobs:
             New-Item -ItemType Directory -Path $folder -Force | Out-Null
             foreach ($archive in $archives) { [IO.File]::WriteAllBytes((Join-Path $folder $archive), [byte[]]@(1,2,3)) }
           }
-          $setup = Join-Path $PWD "build-release-packages/Skullgirls-Rough-Cut-$env:RELEASE_VERSION-windows-x86-setup.exe"
+          $setup = Join-Path $PWD "build-release-packages/Skullgirls-Rough-Cut-$env:RELEASE_VERSION-windows-x64-setup.exe"
           $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=`"$destination`"","/DATA01=`"$original/data01`"","/DATA02=`"$original/data02`"")
           $process = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0) { throw "Setup failed: $($process.ExitCode)" }

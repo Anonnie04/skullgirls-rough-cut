@@ -4644,7 +4644,7 @@ struct Menu {
             for(unsigned i=0;i<context.bits.size();++i)if(context.bits[i])voice.state.bits[i]=context.bits[i];
             voice.state.bits[20]=true;
             voice.state.palette=context.palette;voice.state.points=context.points;voice.state.point_offset=context.point_offset;
-            voice.state.opponent_variables=context.opponent_variables;voice.state.team_variables=context.team_variables;
+            voice.state.opponent_bits=context.opponent_bits;voice.state.opponent_variables=context.opponent_variables;voice.state.team_variables=context.team_variables;
             voice.defaults=voice.state;voice.authored_timeline=true;
             voice.facing_right=fighter.hurt_facing_right;voice.start(unsigned(found-filia_move_table.names.begin()));
         }
@@ -5183,21 +5183,18 @@ struct Menu {
         state.variables[0x3b]=airborne?2.0f:3.0f;
         state.variables[0x9f]=defender.jump_velocity;
         state.variables[0x5d]=0.0f;
+        bind_native_contact(state,source,practice_move_table(attacker),point_entity_id(side));
+        state.contact_writes.clear();
         for (auto expression:hit.scripts[airborne?0:1]) {
-            for (auto* operand:{&expression.left,&expression.right}) {
-                if (operand->flags!=0x81 || operand->value>=source.variables.size()) continue;
-                const float value=source.variables[operand->value].value_or(0.0f);
-                operand->flags=0;std::memcpy(&operand->value,&value,sizeof(value));
+            if (skullgirls::contact_operand(expression.left) || skullgirls::contact_operand(expression.right) ||
+                skullgirls::contact_operand(expression.destination)) {
+                skullgirls::apply_foit_contact_expression(expression,state,defaults);
+                for(const auto& write:state.contact_writes)
+                    skullgirls::apply_foit_assignment(write,attacker.blockbuster_playback->state);
+                state.contact_writes.clear();
+                continue;
             }
-            if (expression.destination.flags==0x81 || expression.destination.flags==0xa0) {
-                expression.destination.flags=expression.destination.flags==0x81?1:0x20;
-                for (auto* operand:{&expression.left,&expression.right}) {
-                    if (operand->flags!=1 || operand->value>=state.variables.size()) continue;
-                    const float number=state.variables[operand->value].value_or(0.0f);
-                    operand->flags=0;std::memcpy(&operand->value,&number,sizeof(number));
-                }
-                skullgirls::apply_foit_assignment(expression,attacker.blockbuster_playback->state);
-            } else skullgirls::apply_foit_script({expression},state,defaults);
+            skullgirls::apply_foit_script({expression},state,defaults);
         }
         const auto value=[&](unsigned slot){return state.variables[slot].value_or(0.0f);};
         const auto reaction=unsigned(std::max(0.0f,value(0x5d)));
@@ -7201,7 +7198,7 @@ struct Menu {
             fighter.set_meter(practice_players[side].exact_meter());
             auto& assist_state=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
             const auto opponent_context=effect_parent_state(opponent);
-            assist_state.opponent_variables=std::make_shared<const decltype(opponent_context.variables)>(opponent_context.variables);
+            assist_state.bind_opponent(opponent_context);
             if (fighter.cerebella) tick_cerebella(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.peacock) tick_peacock(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.robofortune) tick_robofortune(fighter, opponent.practice_x, left, right, side == 0);
@@ -10457,7 +10454,7 @@ struct Menu {
             refresh_native_contact(native_fighter_state(fighter));
             auto& script=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
             const auto opponent=effect_parent_state(practice_players[1-side]);
-            script.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
+            script.bind_opponent(opponent);
             script.team_variables[0x40]=float(hud_stats[side].life);
             bind_practice_palette(fighter, side, practice_teams[side].active_slot);
             if (practice_super_frozen() && fighter_visuals(fighter).freeze == 0) {

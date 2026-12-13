@@ -20,6 +20,7 @@ struct LogicalNetHash {
     void add(const FoitNamedPoint& p){fields(p.name,p.position);}
     void script(const FoitScriptState& s,unsigned depth=0){
         fields(s.variables,s.bits,s.team_variables,s.last_contact_id,s.point_offset,s.points,s.move_categories,s.native_hit_pending);
+        add(bool(s.opponent_bits));if(s.opponent_bits)add(*s.opponent_bits);
         add(bool(s.opponent_variables));if(s.opponent_variables)add(*s.opponent_variables);
         add(bool(s.last_contact));if(s.last_contact && depth<2)script(*s.last_contact,depth+1);
         add(bool(s.palette));if(s.palette)add(s.palette->number);

@@ -25,6 +25,11 @@ struct FoitScriptState {
     // Native operand 0x11 follows entity + 0x2d8 (the opponent).
     // Immutable input keeps snapshots independent of later opponent updates.
     std::shared_ptr<const std::array<std::optional<float>, 0xb1>> opponent_variables;
+    std::shared_ptr<const std::array<std::optional<bool>,128>> opponent_bits;
+    void bind_opponent(const FoitScriptState& other) {
+        opponent_variables=std::make_shared<const decltype(other.variables)>(other.variables);
+        opponent_bits=std::make_shared<const decltype(other.bits)>(other.bits);
+    }
     // Native entity +0x2e0: last contact, which may be a projectile rather
     // than the opposing point character. Immutable for rollback snapshots.
     std::shared_ptr<const FoitScriptState> last_contact;
@@ -54,6 +59,12 @@ float foit_named_point(const FoitScriptState& state, std::uint32_t name, bool y,
 float foit_horizontal_drag(float velocity,float friction);
 std::optional<bool> foit_palette_matches(const FoitScriptState& state, FoitOperand number,
                                          const FoitScriptState& variables);
+inline bool capture_operand(FoitOperand operand) {
+    return operand.flags==0x41 || operand.flags==0x60 || operand.flags==0x62;
+}
+inline bool contact_operand(FoitOperand operand) {
+    return operand.flags==0x81 || operand.flags==0xa0 || operand.flags==0xa2;
+}
 void apply_foit_assignment(const FoitExpression& expression, FoitScriptState& state);
 bool test_foit_expressions(const std::vector<FoitExpression>& expressions, const FoitScriptState& state);
 void apply_foit_script(const std::vector<FoitExpression>& expressions, FoitScriptState& state,

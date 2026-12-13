@@ -1,4 +1,4 @@
-Skullgirls Rough Cut - Windows preview
+Skullgirls Rough Cut - Windows x64 preview
 
 Run the setup executable and select both data01 and data02 from your original
 Skullgirls installation (usually Steam/steamapps/common/Skullgirls).

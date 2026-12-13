@@ -1,7 +1,7 @@
 # Windows preview installer
 
 The Windows installer is a per-user installation for Windows 10/11. It includes
-the Win32 Release executable, SDL3 controller runtime, app-local Visual C++
+the x64 Release executable, SDL3 controller runtime, app-local Visual C++
 runtime DLLs, redistribution notices and an uninstaller. It contains no original
 game archives, artwork, audio, executable or generated decompiler output.
 
@@ -23,14 +23,14 @@ game. The preview is unsigned; Windows may show an unknown-publisher prompt.
 
 Run the `Windows release installer` workflow manually with a version such as
 `0.1.0-preview.5`. It uses the existing Inno Setup compiler on `windows-2022`,
-builds Win32 Release from that commit, runs asset-independent CTest cases, and
+builds x64 Release from that commit, runs asset-independent CTest cases, and
 uploads a versioned installer artifact with `SHA256SUMS.txt`. Version tags
 trigger the workflow with the tag’s version.
 
 For a local build, use Visual Studio 2022, CMake and Inno Setup 6:
 
 ```powershell
-cmake -S . -B build-release -A Win32 -DBUILD_TESTING=ON
+cmake -S . -B build-release -A x64 -DBUILD_TESTING=ON
 cmake --build build-release --config Release --parallel 4
 ctest --test-dir build-release -C Release --output-on-failure
 ./scripts/package-windows.ps1 -Version 0.1.0-preview.5

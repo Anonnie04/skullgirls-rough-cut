@@ -195,7 +195,7 @@ struct FoitEffectPlayback {
     FoitExpression bind(FoitExpression expression, const FoitScriptState& parent) const {
         if(movement_end && table==root)for(auto* item:{&expression.left,&expression.right,&expression.destination}) {
             if(item->flags==9)item->flags=1;
-            else if(item->flags==0x28)item->flags=0x20;
+            else if(item->flags==0x28 || item->flags==0x2a)item->flags &= ~8u;
         }
         const auto palette_flags = expression.left.flags;
         const auto* palette_source = palette_flags == 9 ? &parent : palette_flags == 0x91 ? (spawner ? &*spawner : &parent) :
@@ -243,11 +243,13 @@ struct FoitEffectPlayback {
                 const float number = *context.variables[item.value];
                 item.flags = 0;
                 std::memcpy(&item.value, &number, sizeof(number));
-            } else if (item.flags == 0x28 || item.flags == 0x38 || item.flags == 0xb0) {
+            } else if ((captured_target && (item.flags == 0x60 || item.flags == 0x62)) || item.flags == 0x30 || item.flags == 0x32 || item.flags == 0x28 || item.flags == 0x2a ||
+                       item.flags == 0x38 || item.flags == 0xb0 || item.flags == 0xb2) {
                 float index;
                 std::memcpy(&index, &item.value, sizeof(index));
-                const auto& context = item.flags == 0xb0 && spawner ? *spawner : parent;
-                if (index >= 0 && index < context.bits.size() && context.bits[unsigned(index)]) {
+                const auto& context = (item.flags == 0x60 || item.flags == 0x62) ? capture_state :
+                    (item.flags == 0x30 || item.flags == 0x32) ? opponent : (item.flags == 0xb0 || item.flags == 0xb2) && spawner ? *spawner : parent;
+                if (index >= 0 && index < 96 && std::trunc(index)==index && context.bits[unsigned(index)]) {
                     const float number = *context.bits[unsigned(index)] ? 1.0f : 0.0f;
                     item.flags = 0;
                     std::memcpy(&item.value, &number, sizeof(number));
@@ -277,27 +279,24 @@ struct FoitEffectPlayback {
     void apply(const std::vector<FoitExpression>& script, FoitScriptState parent) {
         const auto previous_facing=value(0x38);
         for (const auto& original : script) {
-            if(original.destination.flags==0x11) {
-                state.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
+            if(original.destination.flags==0x11 || original.destination.flags==0x30 || original.destination.flags==0x32) {
+                state.bind_opponent(opponent);
                 apply_foit_opponent_expression(original,state,defaults);
+                if(state.opponent_bits)opponent.bits=*state.opponent_bits;
                 if(state.opponent_variables)opponent.variables=*state.opponent_variables;
                 continue;
             }
-            const auto contact_operand=[](const FoitOperand& operand){return operand.flags==0x81||operand.flags==0xa0;};
-            const auto capture_operand=[](const FoitOperand& operand){return operand.flags==0x41||operand.flags==0x60;};
             if((contact_operand(original.left)||contact_operand(original.right)||contact_operand(original.destination)) &&
                !capture_operand(original.left)&&!capture_operand(original.right)&&!capture_operand(original.destination)) {
                 apply_foit_contact_expression(original,state,defaults);continue;
             }
             if (original.opcode==0x19 || original.opcode==0x1a ||
-                original.left.flags == 0x41 || original.left.flags == 0x60 ||
-                original.right.flags == 0x41 || original.right.flags == 0x60 ||
-                original.destination.flags == 0x41 || original.destination.flags == 0x60) {
+                capture_operand(original.left) || capture_operand(original.right) || capture_operand(original.destination)) {
                 // Resolve self/parent operands in this child, then execute the
                 // capture operation before the next authored expression.
                 auto expression = original;
                 const auto related = [&](FoitOperand operand) {
-                    if (operand.flags == 0x41 || operand.flags == 0x60) return operand;
+                    if (capture_operand(operand)) return operand;
                     FoitExpression probe{1,false,operand,{0,0},{1,0x7f}};
                     return bind(probe,parent).left;
                 };
@@ -330,7 +329,8 @@ struct FoitEffectPlayback {
                 parent_writes.push_back(expression);apply_foit_assignment(expression,parent);
                 parent.variables[0x42]=parent.team_variables[0x42];continue;
             }
-            if (!expression.comparison && (expression.destination.flags == 9 || expression.destination.flags == 0x91 || expression.destination.flags == 0x28 || expression.destination.flags == 0xb0)) {
+            if (!expression.comparison && (expression.destination.flags == 9 || expression.destination.flags == 0x91 || expression.destination.flags == 0x28 ||
+                expression.destination.flags == 0x2a || expression.destination.flags == 0xb0 || expression.destination.flags == 0xb2)) {
                 // Resolve child operands now; the caller commits these owner handshakes
                 // before advancing the next child or collecting a nested spawn.
                 for (auto* operand : {&expression.left, &expression.right}) {
@@ -338,7 +338,7 @@ struct FoitEffectPlayback {
                         const float number = *state.variables[operand->value];
                         operand->flags = 0;
                         std::memcpy(&operand->value, &number, sizeof(number));
-                    } else if(operand->flags==0x20) {
+                    } else if(operand->flags==0x20 || operand->flags==0x22) {
                         float index;std::memcpy(&index,&operand->value,sizeof(index));
                         if(index>=0&&index<state.bits.size()&&std::trunc(index)==index&&state.bits[unsigned(index)]) {
                             const float number=*state.bits[unsigned(index)]?1.0f:0.0f;
@@ -346,8 +346,9 @@ struct FoitEffectPlayback {
                         }
                     }
                 }
-                const bool to_spawner = (expression.destination.flags == 0x91 || expression.destination.flags == 0xb0) && spawner.has_value();
-                expression.destination.flags = (expression.destination.flags == 0x28 || expression.destination.flags == 0xb0) ? 0x20 : 1;
+                const bool to_spawner = (expression.destination.flags == 0x91 || expression.destination.flags == 0xb0 ||
+                    expression.destination.flags == 0xb2) && spawner.has_value();
+                expression.destination.flags = (expression.destination.flags & 0x20) ? (expression.destination.flags & 0x22) : 1;
                 (to_spawner ? spawner_writes : parent_writes).push_back(expression);
                 apply_foit_assignment(expression,to_spawner?*spawner:parent);
                 continue;

@@ -2,7 +2,7 @@
 
 Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
-**Latest preview: [0.1.0-preview.7](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.7)** · [Windows installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/Skullgirls-Rough-Cut-0.1.0-preview.7-windows-x86-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/Skullgirls-Rough-Cut-0.1.0-preview.7-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/SHA256SUMS.txt)
+**Latest preview: [0.1.0-preview.7](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.7)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/Skullgirls-Rough-Cut-0.1.0-preview.7-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/Skullgirls-Rough-Cut-0.1.0-preview.7-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/SHA256SUMS.txt)
 
 ## Completion checklist
 
@@ -13,7 +13,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Load the user's GFS/FOIT, sprite, palette, stage and audio assets without distributing game content.
 - [x] Native Windows and Linux preview applications, Windows Setup and a Linux AppImage.
 - [x] Original active-character Hunger/ammunition displays and normal/Perfect round-end artwork; [presentation evidence and remaining work](docs/presentation.md).
-- [x] Original KO/time-out/draw/double-KO captions and ending fonts in seven languages; [local follow-up and verification](docs/round-end-presentation.md).
+- [x] Original KO/time-out/draw/double-KO captions and ending fonts in seven languages; [implementation and verification](docs/round-end-presentation.md).
 - [x] Playable adapters for all 18 roster characters, character/palette/stage selection and local Versus.
 - [x] Training room with dummy controls, recording/playback, settings and combat save/load.
 - [x] Execute all 18 original character Lua AI scripts in Story and Training; preserve suspended bot state in snapshots.
@@ -23,11 +23,13 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Recovered GGPO synchronization and packet functions, with bounded rollback/convergence tests.
 - [x] Bounded original-code comparisons for shared physics, damage and capture behavior, documented with their limits.
 
-### Local verification (13 December 2026)
+### Preview 7 verification (13 December 2026)
 
 - [x] **Arcade and Survival route rules (M04/M05)** — Verified the nine-fight Arcade route, two 18-fight Survival loops, health recovery and teammate revival in the Windows development build. [Test results and remaining work](COMPLETION_CHECKLIST.md#modes-and-user-facing-systems).
 
-This check tracks local development. The published preview has no Arcade or Survival update.
+- [x] [Script flag handling](docs/script-flags.md) for captured fighters and last contacts passed 39,008 dispatcher comparisons, including 96 word-write cases.
+
+The Windows x64 gameplay test passed. The separate Win32 build failed during Arcade testing and is excluded from Preview 7.
 
 ### Required before calling the recomp complete
 
@@ -36,7 +38,7 @@ This check tracks local development. The published preview has no Arcade or Surv
 - [ ] **Team combat — partial:** finish and compare assist/tag/DHC/revival, incoming, KO and timeout edge cases for all team sizes.
 - [ ] **CPU behavior — partial:** verify the engine state and child/projectile graph consumed by the original AI in full matches at every difficulty.
 - [ ] **Story and bosses — partial:** replace preview checkpoints with authentic BossMarie and scripted encounter behavior; complete encounter overrides and presentation.
-- [ ] **Arcade and Endless — partial:** original routes, Boss Marie, recovery, retries and credits are implemented locally; complete full match/presentation/progression parity and Linux verification.
+- [ ] **Arcade and Endless — partial:** original routes, Boss Marie, recovery, retries and credits are included in Preview 7; complete full match/presentation/progression parity and Linux verification.
 - [ ] **Other single-player modes — missing:** implement CPU Quick Match and the shipped challenge/Marie 300% flows and their original rules.
 - [ ] **Tutorials and trials — missing:** implement original lessons, objectives, scripted opponent behavior and completion tracking.
 - [ ] **Menus and extras — partial:** finish unavailable menu actions and the intended extras/gallery/replay flows.
@@ -54,7 +56,7 @@ Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud sa
 
 ## Install and play
 
-Windows Setup asks for the original Skullgirls `data01` and `data02` folders and reads them in place. The Linux AppImage detects standard installations or accepts `--setup --game-data /path/to/Skullgirls`, including Linux `data01`-only installations. Keep the original game installed. Downloads contain no original assets.
+Windows Setup requires 64-bit Windows 10 or 11 and asks for the original Skullgirls `data01` and `data02` folders and reads them in place. The Linux AppImage detects standard installations or accepts `--setup --game-data /path/to/Skullgirls`, including Linux `data01`-only installations. Keep the original game installed. Downloads contain no original assets.
 
 [Windows setup and packaging](docs/windows-release.md) · [Linux setup and packaging](docs/linux-release.md)
 

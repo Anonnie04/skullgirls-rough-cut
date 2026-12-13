@@ -58,6 +58,11 @@ def main():
                     for _ in range(32):
                         values = [rng.choice([0, 0.25, -0.75, 1, -1, 34, rng.uniform(-100, 100)]) for _ in range(3)]
                         inputs.append((opcode, af, bf, df, *map(bits, values)))
+    # Append word destinations without changing the original random corpus.
+    for df in (0x22, related | 0x22):
+        for af in operand_flags:
+            for value in (0, 0.75, -0.75, 1, -1, 42):
+                inputs.append((1, af, 1, df, bits(value), bits(1), bits(0)))
     result = subprocess.run([str(args.runner.resolve()), "--evaluate-contact" if args.relation == "contact" else "--evaluate"], text=True,
         input="".join(" ".join(map(str, case)) + "\n" for case in inputs),
         capture_output=True, check=True, timeout=120)
@@ -90,14 +95,17 @@ def main():
         if emulator.reg_read(UC_X86_REG_EIP) != stop:
             raise RuntimeError(f"Native dispatcher did not return for {case}")
         destination = victim if df & related else entity
-        if df & 0x20:
+        if df & 0x22 == 0x22:
+            native = struct.unpack("<I", emulator.mem_read(destination + 0x2c4, 4))[0]
+        elif df & 0x20:
             native = bits(float(bool(struct.unpack("<I", emulator.mem_read(destination + 0x2c4, 4))[0] & 16)))
         else:
             native = struct.unpack("<I", emulator.mem_read(destination + 0x7f * 4, 4))[0]
         if native != actual:
             mismatches.append({"case": case, "native": native, "reconstruction": actual})
     report = {"executable_sha256": sha256, "cases": len(inputs),
-        "relation": args.relation, "operand_flags": [hex(flag) for flag in operand_flags], "mismatch_count": len(mismatches),
+        "relation": args.relation, "word_cases": sum((case[3] & 0x22) == 0x22 for case in inputs),
+        "operand_flags": [hex(flag) for flag in operand_flags], "mismatch_count": len(mismatches),
         "mismatches": mismatches[:20],
         "scope": "Finite arithmetic and default-value queries with self/related slots and bits; excludes attachment, damage scaling and full-match parity."}
     print(json.dumps(report, indent=2))

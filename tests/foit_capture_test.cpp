@@ -31,6 +31,12 @@ void evaluate(bool contact=false){
             apply_foit_contact_expression(expression,state,defaults);
         } else apply_foit_capture_expression(expression,state,defaults,&target,&target_defaults);
         const auto& result=contact?(df&0x80?*state.last_contact:state):(df&0x40?target:state);
+        if((df&0x22)==0x22) {
+            std::uint32_t word=0;
+            for(unsigned i=0;i<32;++i)if(result.bits[i].value_or(false))word|=1u<<i;
+            std::cout<<word<<'\n';
+            continue;
+        }
         std::cout<<bits(df&0x20?float(*result.bits[4]):*result.variables[0x7f])<<'\n';
     }
 }
@@ -72,6 +78,32 @@ void verify(){
     check(actor.value(0xa8)==59.5f,"Captured default/read chain must use the victim's gravity");
     check(actor.target_state.variables[0xa9]==7,"Victim writes must see the preceding attacker assignment");
     check(actor.target_state.bits[6]==true,"Captured bit destination must be writable");
+    actor.apply({{1,false,{0x60,bits(6)},{0,0},{0x62,bits(63)}},
+                 {1,false,{0x62,bits(32)},{0,0},{1,0x7d}}});
+    check(actor.value(0x7d)==1 && actor.target_state.bits[31]==false &&
+        actor.target_state.bits[63]==true && actor.target_state.bits[64]==false,
+        "Captured word write must be visible before the next expression");
+    FoitEffectPlayback effect;
+    effect.captured_target=true;
+    effect.capture_state=actor.target_state;
+    effect.state.variables[0x7d]=1;
+    effect.apply({{1,false,{0,bits(0.75f)},{0,0},{0x62,bits(32)}},
+                  {1,false,{0x60,bits(63)},{0,0},{1,0x7d}}},{});
+    check(effect.state.variables[0x7d]==0 && effect.capture_state.bits[32]==false &&
+        effect.capture_state.bits[6]==true,"Effect capture clears only the selected word after truncation");
+    FoitScriptState receiver,contact;
+    contact.bits.fill(false);
+    contact.bits[68].reset();
+    receiver.last_contact=std::make_shared<const FoitScriptState>(contact);
+    const auto saved=receiver;
+    apply_foit_contact_expression({1,false,{0,bits(-2)},{0,0},{0xa2,bits(95)}},receiver,{});
+    check(receiver.contact_writes.size()==31 && saved.last_contact->bits[95]==false,
+        "Last-contact writes preserve unknown bits and saved snapshots");
+    for(const auto& write:receiver.contact_writes)apply_foit_assignment(write,contact);
+    check(contact.bits==receiver.last_contact->bits && contact.bits[63]==false &&
+        contact.bits[64]==true && contact.bits[95]==true,"Deferred contact writes reproduce the word");
+    apply_foit_contact_expression({1,false,{0xa2,bits(95)},{0,0},{0xa2,bits(64)}},receiver,{});
+    check(receiver.contact_writes.size()==31,"Idempotent contact writes stay out of the queue");
     actor.target_state.variables[0x19]=2.0f;
     actor.apply({{1,false,{0,bits(99)},{0,0},{0x41,0x19}}});
     check(actor.target_state.variables[0x19]==2,"Engine-owned victim slots must stay read-only");

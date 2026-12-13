@@ -361,6 +361,21 @@ int main()
         child.state.bits[0]=true;
         child.spawner.emplace().bits[0]=false;
         FoitScriptState manager;manager.bits[0]=false;
+        {
+            FoitEffectPlayback effect;
+            effect.spawner.emplace().bits.fill(false);
+            effect.opponent.bits.fill(false);
+            effect.state.bits[0]=true;
+            FoitScriptState parent;
+            parent.bits.fill(false);
+            effect.apply({{1,false,{0x20,0},{0,0},{0x30,0}},
+                          {1,false,{0x30,0},{0,0},{0x2a,0}},
+                          {1,false,{0x28,0},{0,0},{0xb2,0x42800000}}},parent);
+            for(const auto& write:effect.parent_writes)apply_foit_assignment(write,parent);
+            check(parent.bits[31]==true && parent.bits[32]==false &&
+                effect.spawner->bits[63]==false && effect.spawner->bits[95]==true,
+                "Child forwards opponent flags to distinct parent and spawner words");
+        }
         child.apply({{0x0e,false,{0,0x3f800000},{0x20,0},{0xb0,0}}},{});
         for(const auto& write:child.spawner_writes)apply_foit_assignment(write,manager);
         check(manager.bits[0].value_or(false),"Deferred manager write tests the child's bit, not the manager's bit");
@@ -379,7 +394,23 @@ int main()
                 "Counter eligibility can query the incoming source's move categories");
             apply_foit_contact_expression({1,false,{0,0},{0,0},{0x81,0x05}},controller,defaults);
             check(controller.last_contact->variables[0x05]==1,"Engine-owned source slots remain read-only");
-            controller.opponent_variables=std::make_shared<const decltype(source.variables)>(source.variables);
+            source.bits.fill(false);
+            source.bits[35].reset();
+            controller.bind_opponent(source);
+            const auto snapshot=controller;
+            controller.bits[0]=true;
+            apply_foit_opponent_expression({1,false,{0x20,0},{0,0},{0x30,0x40000000}},controller,defaults);
+            apply_foit_assignment({1,false,{0x30,0x40000000},{0,0},{1,0x7f}},controller);
+            check(controller.variables[0x7f]==1 && (*snapshot.opponent_bits)[2]==false,
+                "Opponent flag reads see writes without changing snapshots");
+            apply_foit_opponent_expression({1,false,{0,0x3f800000},{0,0},{0x32,0x42000000}},controller,defaults);
+            check(controller.opponent_writes.size()==32,"Only changed, modeled flags are queued");
+            for(const auto& write:controller.opponent_writes)apply_foit_assignment(write,source);
+            check(source.bits==*controller.opponent_bits && source.bits[31]==false && source.bits[32]==true &&
+                !source.bits[35] && source.bits[63]==true && source.bits[64]==false,"Word boundaries and replay");
+            controller.opponent_writes.clear();
+            apply_foit_opponent_expression({1,false,{0,0x3f800000},{0,0},{0x32,0x42c00000}},controller,defaults);
+            check(controller.opponent_writes.empty(),"Fourth word is outside native storage");
             apply_foit_opponent_expression({2,false,{0x11,0x42},{1,0x7d},{0x11,0x42}},controller,defaults);
             check((*controller.opponent_variables)[0x42]==110 && controller.opponent_writes.size()==1,
                 "Authored opponent meter writes remain separate from projectile source writes");
