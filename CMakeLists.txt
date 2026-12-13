@@ -327,6 +327,11 @@ if(TARGET hud-moves-test AND TARGET skullgirls-main-menu)
         resource-hud-test round-end-test hud-moves-test intro-moves-test match_start-moves-test
         versus-moves-test netplay-moves-test)
 endif()
+if(TARGET beowulf-moves-test AND TARGET umbrella-moves-test)
+    add_custom_target(combat-regression-check DEPENDS skullgirls-main-menu
+        beowulf-moves-test umbrella-moves-test beowulf-playback-test
+        capture-moves-test movement-moves-test damage-moves-test netplay-moves-test)
+endif()
 if(BUILD_TESTING AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/core.gfs"
    AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/ui-win.gfs")
     add_executable(settings-data-test tests/settings_data_test.cpp)

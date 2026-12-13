@@ -54,13 +54,12 @@ void combat(Menu& m,bool facing){
   bool air=(move>=149&&move<=164);
   if(air){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
 
-  unsigned hits=0;std::ostringstream trace;unsigned damage=0;bool freeze=false;std::set<unsigned> children;
-  for(unsigned t=0;t<1100;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);hits=std::max(hits,m.hud_stats[0].hits);freeze|=m.practice_super_frozen();
-   for(auto& e:m.practice_effects)if(e.root==&m.beowulf_assets){
-    if(move>=156&&move<=160&&e.table==&m.beowulf_assets.children[51]&&t%10==0&&t<100)trace<<" tick="<<t<<" x="<<e.x<<" y="<<e.y<<" move="<<e.move<<" hit="<<(e.hit?e.hit->damage:0)<<" alive="<<e.alive;
-    children.insert(unsigned(e.table-m.beowulf_assets.children.data()));}
+  unsigned damage=0;bool freeze=false,ground_gravity=false;
+  for(unsigned t=0;t<1100;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);freeze|=m.practice_super_frozen();
+   if(move==124&&t<15){check(a.move==124,"Grounded heavy kick must not enter a landing during startup");ground_gravity|=a.value(0x3b)==2&&f.jump_height==0;}
   }
-  check(damage>0,"Combat damages Parasoul: "+std::to_string(move)+" facing="+std::to_string(facing)+trace.str());
+  if(move==124)check(ground_gravity,"Heavy-kick fixture exercises grounded gravity before its hit");
+  check(damage>0,"Combat damages Parasoul: "+std::to_string(move)+" facing="+std::to_string(facing));
   check(!a.attacking(),"Combat move recovers: "+std::to_string(move));
   check(m.practice_players[1].throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,"Special releases opponent: "+std::to_string(move));
 

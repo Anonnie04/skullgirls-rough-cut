@@ -82,7 +82,13 @@ regression pass, not a rerun of the complete asset-backed gameplay suite.
 The outcome table, captions, font data and scene animation are reference-backed.
 The start of the ending is wired to the host's final-outcome event; the complete
 original game's combat-to-UI event latency and knockdown/camera/audio ordering
-still need captured-match comparison. KO settlement, team rules and the two
-known character combat failures are not certified by these presentation checks.
+still need captured-match comparison. KO settlement, team rules and full character combat parity are not certified
+by these presentation checks.
 The result-choice prompt still uses the reconstruction's text renderer. Native
 Linux asset-backed and physical display/audio checks remain independent work.
+
+## Combat follow-up
+
+The previously recorded Beowulf/Umbrella combat failures are addressed in the
+[13 December combat follow-up](combat-failures-2026-12-13.md). Those checks pass
+locally; their scope remains distinct from full presentation or combat parity.

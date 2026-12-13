@@ -86,5 +86,11 @@ arguments to the HUD and match-start executables write local PNG previews.
   platforms' actual graphics/audio devices.
 
 These are acceptance requirements, not completed items inferred from loading
-the corresponding assets. The game's two known combat failures remain separate
-from presentation work.
+the corresponding assets. Combat verification remains separate from presentation work; the recorded
+failures are addressed in the follow-up below.
+
+## Combat follow-up
+
+The previously recorded Beowulf/Umbrella combat failures are addressed in the
+[13 December combat follow-up](combat-failures-2026-12-13.md). Those checks pass
+locally; their scope remains distinct from full presentation or combat parity.

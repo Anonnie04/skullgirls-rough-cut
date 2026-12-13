@@ -70,10 +70,10 @@ absence of a named TODO is not evidence that a character is finished.
 | Double | Partial | [Adapter](src/double.hpp), [Nightmare Legion host path](src/main_menu.cpp). Opponent-linked morph sequence and complete team parity. |
 | Big Band | Partial | [Adapter](src/bigband.hpp), [combat checks](tests/bigband_moves_test.cpp). Parry interception and five-bar trumpet/song paths still require completion/verification. |
 | Eliza | Partial | [Adapter](src/eliza.hpp). Blood-pool collection and Vampire owner-health/healing callbacks remain. |
-| Beowulf | Partial | [Bounded native probes](docs/beowulf-function-parity.md), [reference route](docs/beowulf-reference.md). Pin/referee, complete EX/regrab, Hype HUD/announcer and exact reference route remain. Combat remains an open failure. Intro recovery is fixed; see [presentation validation](docs/presentation.md). |
+| Beowulf | Partial | [Bounded native probes](docs/beowulf-function-parity.md), [reference route](docs/beowulf-reference.md). Pin/referee, complete EX/regrab, Hype HUD/announcer and exact reference route remain. The recorded combat and intro checks now pass locally; see [combat follow-up](docs/combat-failures-2026-12-13.md) and [presentation validation](docs/presentation.md). |
 | Robo-Fortune | Partial | [Adapter](src/robofortune.hpp), [combat checks](tests/robofortune_moves_test.cpp). Complete headrone, beam, resource and team interaction parity remains. |
 | Annie | Partial | [Adapter](src/annie.hpp), [combat checks](tests/annie_moves_test.cpp). Team/DHC callbacks and dedicated Star Power HUD verification remain. |
-| Umbrella | Partial | [Adapter](src/umbrella.hpp). Bubble pop/capture/Jump, s.HK catch eligibility, reflection and full Hunger HUD parity remain; the active meter now renders its original artwork and state. Current combat damage check fails; see validation below. |
+| Umbrella | Partial | [Adapter](src/umbrella.hpp). Bubble pop/capture/Jump, s.HK catch eligibility, reflection and full Hunger HUD parity remain; the active meter now renders its original artwork and state. The recorded j.HP hit-fixture failure is resolved with explicit hit/whiff checks; see [combat follow-up](docs/combat-failures-2026-12-13.md). |
 | Marie | Partial | [Playable adapter](src/marie.hpp). Mortuary Charge/Dust Bunny callbacks, armor, summon interruption and team/DHC validation remain. This is not BossMarie. |
 | Black Dahlia | Partial | [Adapter](src/blackdahlia.hpp), [combat checks](tests/blackdahlia_moves_test.cpp). Counter/empower and secondary projectile interactions, reserve ammunition indicators, full active-ammunition presentation parity and team/DHC parity remain. |
 
@@ -110,6 +110,15 @@ absence of a named TODO is not evidence that a character is finished.
 | P03 | Partial | Focused synthetic/native/reference and asset-backed suites exist. | Complete the comparison matrix; record exact revision, executable/data identity, commands, expected/actual results and known failures for each release. |
 | P04 | Partial | Asset-independent CI and local asset-backed testing have different coverage. | Do not claim asset-backed, cross-platform or hardware parity from asset-free CI. Complete those independent gates before a full-parity release. |
 
+## Local combat follow-up (13 December 2026)
+
+Both full Beowulf and Umbrella combat suites now pass locally. The Beowulf
+landing cancellation was fixed; Umbrella's short-airtime j.HP fixture was
+corrected and retained as an explicit whiff regression alongside a valid hit
+case. [Evidence and validation scope](docs/combat-failures-2026-12-13.md).
+The three checks that failed in Preview 6 now pass in focused local reruns;
+this is not a new full-suite audit or full character parity certification.
+
 ## Local round-ending follow-up (13 December 2026)
 
 [KO/time-out/draw/double-KO presentation](docs/round-end-presentation.md) now
@@ -124,7 +133,8 @@ The focused presentation target rebuilds the application, resource/HUD, intro,
 match-start/result, Versus and rollback regressions. See [presentation evidence
 and remaining acceptance requirements](docs/presentation.md) and [Preview 7
 release notes](docs/releases/0.1.0-preview.7.md). Beowulf intro recovery now
-passes; the two combat failures below remain open. No new whole-suite pass
+passes. The later combat follow-up above resolves the two recorded combat
+checks as well. No new whole-suite pass
 count is inferred from that focused rerun.
 
 ## Previous full audit (Preview 6)
@@ -150,7 +160,8 @@ failed**, in 177.28 seconds. The failures recorded at that baseline were:
 
 The Beowulf combat failure reproduces the one disclosed in Preview 4. The
 Umbrella and intro failures are current findings; this audit does not establish
-when they were introduced. The two combat failures remain release limitations; Preview 7 fixes intro recovery. This is
+when they were introduced. At that baseline the two combat failures were release limitations. The local
+follow-ups above now resolve all three recorded failing checks. This is
 not a clean full-suite result or full character parity. The local run used
 source `239819281c94bcadd39ba6088f5aa8ab53d03879` with packaging/docs-only
 changes pending. See [the release notes](docs/releases/0.1.0-preview.6.md) for

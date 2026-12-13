@@ -9336,7 +9336,6 @@ struct Menu {
         else if (!throwing && fighter.throw_phase == PracticeFighter::ThrowPhase::start)
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         fighter.throw_facing_right = actor.facing_right;
-        const float before = fighter.jump_height;
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
         fighter.jump_height=std::max(0.0f,actor.value(0xa1));
         const float falling=actor.value(0x9f);
@@ -9349,7 +9348,10 @@ struct Menu {
             if(landing!=actor.move)actor.start(landing);
             actor.state.variables[0x9f]=0.0f;
         }
-        const bool landed=fighter.jump_height==0&&(before>0||actor.value(0x9f)<0);
+        // A grounded move can enable gravity without leaving the floor.
+        // s.HK does this during startup; negative vertical speed alone must
+        // not cancel it into a landing before its active records.
+        const bool landed=fighter.jump_height==0&&!grounded;
         if(fighter.jump_height==0&&(actor.move==153||actor.move==158||actor.move==160))actor.start(actor.move==153?154u:49u);
         else if(fighter.jump_height==0&&actor.move==226)actor.start(227);
         else if(landed&&!(actor.move>=184&&actor.move<=342)&&!(actor.move>=592&&actor.move<=594)&&!(actor.move>=137&&actor.move<=141))actor.start(42);

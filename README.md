@@ -39,7 +39,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [ ] **Platform parity — partial:** validate controllers, rendering, audio, performance and deterministic gameplay on both operating systems with real assets.
 - [ ] **Release acceptance — partial:** complete the full regression and original-game comparison matrix; disclose and resolve remaining release blockers.
 
-**Last full local gameplay audit (Preview 6): 60/63 passed.** The Beowulf intro-recovery failure is fixed and its full intro regression now passes. Beowulf and Umbrella combat remain open failures. Preview 7 uses focused presentation/Versus/rollback checks; it does not claim a fresh clean full-suite result. [Exact validation and limits](docs/releases/0.1.0-preview.7.md#validation-and-limits).
+**Last full local gameplay audit (Preview 6): 60/63 passed.** All three recorded failing checks now pass in local follow-ups: Beowulf intro recovery, Beowulf combat and Umbrella combat. The combat work fixes a false Beowulf landing and corrects an Umbrella hit-fixture assumption with explicit hit/whiff coverage. These focused reruns do not imply a new full-suite pass count. [Combat evidence and limits](docs/combat-failures-2026-12-13.md).
 
 [Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.7.md)
 

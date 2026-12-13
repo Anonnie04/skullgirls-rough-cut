@@ -40,11 +40,32 @@ void combat(Menu& m){
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.umbrella;f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
   for(unsigned n=0;n<3;++n)m.practice_tick();a.start(move);++f.attack_instance;
-  if(move>=154&&move<=175){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
+  // j.HP installs its attack in the later loop; give that fixture enough
+  // airtime to reach the authored hit rather than landing during startup.
+  if(move>=154&&move<=175){const float height=move==171?600.0f:300.0f;f.jump_height=height;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=height;}
   unsigned damage=0;bool freeze=false;for(unsigned t=0;t<1500;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);freeze|=m.practice_super_frozen();}
   check(damage>0,"Umbrella combat damage move="+std::to_string(move)+" facing="+std::to_string(facing));
   check(!a.attacking(),"Umbrella combat recovery move="+std::to_string(move)+" end="+std::to_string(a.move));
   if(move>=244)check(freeze&&f.tension==4,"Super freezes and spends one bar");
+ }
+}
+void jump_hp_startup(Menu& m){
+ // The original startup has no descriptor; the loop's per-tick variants
+ // install the 150-damage hit. A short fall must not acquire an invented hit.
+ const auto& startup=m.umbrella_assets.animations[171];
+ for(const auto& frame:startup){check(!frame.hit,"Native j.HP startup has no hit descriptor");for(const auto& variant:frame.variants)check(!variant.hit,"Native j.HP startup alternatives have no hit descriptor");}
+ for(bool facing:{true,false})for(float height:{300.0f,600.0f}){
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& fighter=m.practice_players[0];auto& actor=*fighter.umbrella;
+  fighter.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;
+  for(unsigned tick=0;tick<3;++tick)m.practice_tick();
+  actor.facing_right=facing;actor.start(171);++fighter.attack_instance;
+  fighter.jump_height=m.practice_players[1].jump_height=height;actor.state.variables[0x3b]=2.0f;
+  bool loop=false,descriptor=false;unsigned damage=0;
+  for(unsigned tick=0;tick<200;++tick){m.practice_tick();loop|=actor.move==172;descriptor|=actor.hit&&actor.hit->damage>0;damage=std::max(damage,m.hud_stats[0].damage);}
+  if(height==300)check(!loop&&!descriptor&&damage==0,"Low-height j.HP lands before the original active loop and correctly whiffs");
+  else check(loop&&descriptor&&damage>0,"High-height j.HP reaches its original active loop and damages the target");
+  check(fighter.jump_height==0&&!actor.attacking(),"j.HP returns to ground control after either hit or startup whiff");
  }
 }
 void grabs(Menu& m){
@@ -172,5 +193,5 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);commands(*m,true);commands(*m,false);grabs(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);std::cout<<"Umbrella tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);std::cout<<"Umbrella tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}
