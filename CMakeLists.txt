@@ -101,6 +101,10 @@ if(BUILD_TESTING)
     target_include_directories(resource-hud-test PRIVATE src)
     target_compile_features(resource-hud-test PRIVATE cxx_std_17)
     add_test(NAME resource-hud COMMAND resource-hud-test)
+    add_executable(round-end-test tests/round_end_test.cpp)
+    target_include_directories(round-end-test PRIVATE src)
+    target_compile_features(round-end-test PRIVATE cxx_std_17)
+    add_test(NAME round-end COMMAND round-end-test)
     add_executable(foit-script-test tests/foit_script_test.cpp)
     target_link_libraries(foit-script-test PRIVATE skullgirls_sprite)
     add_test(NAME foit-script COMMAND foit-script-test)
@@ -320,7 +324,7 @@ if(TARGET story_roster-moves-test AND TARGET skullgirls-main-menu)
 endif()
 if(TARGET hud-moves-test AND TARGET skullgirls-main-menu)
     add_custom_target(presentation-preview-check DEPENDS skullgirls-main-menu
-        resource-hud-test hud-moves-test intro-moves-test match_start-moves-test
+        resource-hud-test round-end-test hud-moves-test intro-moves-test match_start-moves-test
         versus-moves-test netplay-moves-test)
 endif()
 if(BUILD_TESTING AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/core.gfs"

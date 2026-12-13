@@ -30,6 +30,20 @@ struct CombatScene {
         Transform transform;
         std::vector<Node> children;
         bool flip_x = false, flip_y = false;
+        unsigned font=0, alignment=0;
+        std::uint32_t text_color=0xffffffff;
+        float text_scale_x=1, text_scale_y=1;
+        std::string text;
+    };
+    struct Glyph {
+        unsigned x,y,width,height,page;
+        int top,advance,bearing;
+    };
+    struct Font {
+        std::string name;
+        unsigned width=0,height=0,pages=0;
+        int top=0;
+        std::map<unsigned,Glyph> glyphs;
     };
     struct Tile {
         unsigned page = 0;
@@ -86,6 +100,7 @@ struct CombatScene {
     std::map<std::string, unsigned> texture_names;
     std::map<unsigned, Tile> tiles;
     std::map<std::string, Animation> animations;
+    std::map<unsigned,Font> fonts;
 
     const Node* find(std::string_view name) const {
         const auto search = [&](auto&& self, const auto& list) -> const Node* {
@@ -123,6 +138,26 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
     };
     if (bytes.size() < 56 || bytes.substr(0,4) != "CSGG") throw std::runtime_error("Invalid InGame.gbs");
     CombatScene scene;
+    if(view_name!="HUD") {
+        auto at=56ull+word(36);
+        for(unsigned i=0;i<word(16);++i) {
+            const auto end=end_record(at,100,bytes.size());
+            CombatScene::Font font;
+            font.name=name(at+12,64);font.width=word(at+80);font.height=word(at+84);
+            font.top=int(word(at+88));font.pages=word(at+92);
+            if(!font.width||!font.height||!font.pages||font.pages>64||word(at+96)>(end-at-100)/40)
+                throw std::runtime_error("Invalid combat font table");
+            for(unsigned j=0;j<word(at+96);++j) {
+                const auto g=at+100+j*40;
+                if(word(g+4))continue;
+                CombatScene::Glyph glyph{word(g+8),word(g+12),word(g+16),word(g+20),word(g+36),int(word(g+24)),int(word(g+28)),int(word(g+32))};
+                if(glyph.page>=font.pages||glyph.x>font.width||glyph.width>font.width-glyph.x||glyph.y>font.height||glyph.height>font.height-glyph.y)
+                    throw std::runtime_error("Invalid combat font glyph");
+                font.glyphs.emplace(word(g),glyph);
+            }
+            scene.fonts.emplace(word(at+8),std::move(font));at=end;
+        }
+    }
     const auto textures = 56ull + word(40);
     if (textures > bytes.size() || word(20) > (bytes.size() - textures) / 284) throw std::runtime_error("Invalid HUD texture table");
     for (unsigned i = 0; i < word(20); ++i) {
@@ -158,6 +193,11 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
             else if (tag == "RPSG") {
                 node.texture = word(at+112);
                 if(end-at>=132){node.flip_x=word(at+124)!=0;node.flip_y=word(at+128)!=0;}
+            } else if(tag=="LBLG") {
+                if(end-at<160||word(at+156)>end-at-160)throw std::runtime_error("Truncated combat label");
+                node.font=word(at+112);node.text_color=word(at+116);
+                node.text_scale_x=real(at+120);node.text_scale_y=real(at+124);
+                node.alignment=word(at+136);node.text=name(at+160,word(at+156));
             }
             result.push_back(std::move(node));
             at = end;
@@ -186,13 +226,14 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
                         for (unsigned k=0;k<word(track+12);++k) {
                             const auto key_end = end_record(key,88,track_end);
                             const auto kind = bytes.substr(key+52,4);
-                            if (kind=="TLPG" || kind=="TLPS" || kind=="TLRA") {
-                                if (kind=="TLPS" && key_end-key<92) throw std::runtime_error("Truncated HUD color key");
+                            if (kind=="TLPG" || kind=="TLPS" || kind=="TLRA" || kind=="TLBL") {
+                                if ((kind=="TLPS"||kind=="TLBL") && key_end-key<92) throw std::runtime_error("Truncated HUD color key");
                                 if (kind=="TLRA" && key_end-key<108) throw std::runtime_error("Truncated HUD arc key");
-                                const float opacity = kind=="TLPS" ? float(word(key+88)>>24)/255 : 1;
+                                const bool colored=kind=="TLPS"||kind=="TLBL";
+                                const float opacity = colored ? float(word(key+88)>>24)/255 : 1;
                                 CombatScene::Transform transform{real(key+68),real(key+72),real(key+76),real(key+80),real(key+84),opacity};
                                 transform.pivot_x=real(key+60);transform.pivot_y=real(key+64);
-                                if(kind=="TLPS")transform.color=color(word(key+88));
+                                if(colored)transform.color=color(word(key+88));
                                 if(kind=="TLRA") {
                                     transform.arc_radius=float(word(key+88));transform.arc_width=float(word(key+92));
                                     transform.color=color(word(key+96));transform.opacity=float(word(key+96)>>24)/255;

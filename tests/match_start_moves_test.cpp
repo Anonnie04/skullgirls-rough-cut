@@ -49,11 +49,83 @@ void assets(Menu& menu) {
     const auto& result=menu.match_start_scenes[4];
     check(result.animations.at("Fight Win Animation").frames==208&&result.animations.at("Fight Win Animation Perfect").frames==208,"Original normal/perfect result timeline lengths");
     check(result.find("Posthud_Header")&&result.texture_names.count("Textures/Posthud/posthud_pefect_large01.png"),"Native result header and Perfect replacement texture");
+    const auto* header=result.find("Win Header");const auto* footer=result.find("Win Footer");
+    check(header&&footer&&header->font==0x12&&footer->font==0x12,"Round-end labels retain the original RityRemix font");
+    const auto& end_animation=result.animations.at("Fight Win Animation");
+    check(header->transform.opacity==0&&end_animation.sample(*header,33).opacity==0&&end_animation.sample(*header,46).opacity==1&&end_animation.sample(*header,207).opacity==0,"Native label activation, fade-in and fade-out keys");
+    check(result.fonts.at(0x2e).pages==4&&menu.round_end_fonts.size()==5,"Load the English and all four Japanese original font pages");
     auto truncated=ui.read("ui/Win/PrePostHud.gbs");truncated.resize(truncated.size()/2);
     bool rejected=false;
     try { skullgirls::read_combat_scene(truncated,"Action Animation"); }
     catch(const std::runtime_error&) { rejected=true; }
     check(rejected,"Reject truncated match-start records");
+    // A glyph escaping its atlas must fail before any draw reads that region.
+    auto bad_font=ui.read("ui/Win/PrePostHud.gbs");const std::uint32_t invalid_page=99;
+    std::memcpy(bad_font.data()+56+100+36,&invalid_page,4);rejected=false;
+    try{skullgirls::read_combat_scene(bad_font,"Round Win");}catch(const std::runtime_error&){rejected=true;}
+    check(rejected,"Reject a malformed font page index");
+}
+
+void ending_outcomes(Menu& menu) {
+    using Outcome=skullgirls::RoundEnd::Outcome;
+    using Phase=Menu::PracticePresentation::Phase;
+    struct Case {bool timeout,p1,p2;Outcome outcome;};
+    for(const auto& value:{Case{false,false,true,Outcome::p1_ko},Case{false,true,false,Outcome::p2_ko},
+            Case{true,false,true,Outcome::p1_timeout},Case{true,true,false,Outcome::p2_timeout},
+            Case{true,true,true,Outcome::draw},Case{false,true,true,Outcome::double_ko}}) {
+        menu.fighters[0]=menu.fighters[1]={9};menu.reset_practice();
+        menu.practice_presentation.defeated={value.p1,value.p2};
+        if(!value.timeout){if(value.p1)menu.hud_stats[0].life=0;if(value.p2)menu.hud_stats[1].life=0;}
+        check(menu.begin_practice_knockout(value.timeout),"Start native ending outcome");
+        auto& result=menu.practice_presentation.round_end;
+        check(result.outcome==value.outcome&&result.frame==0,"Freeze outcome and start a new ending clock");
+        check(!menu.combat_presentation.match_start.visible(),"Ending cancels any remaining match-start overlay");
+        menu.practice_paused=true;menu.practice_tick();menu.practice_paused=false;
+        check(result.frame==0,"Pause stops the round-end clock");
+        for(unsigned tick=0;menu.practice_presentation.phase==Phase::knockout&&tick<130;++tick)menu.practice_tick();
+        check(menu.practice_presentation.phase==Phase::results&&result.frame>0&&result.frame<208,"KO recovery hands off to results without restarting the native animation");
+        const auto frame=result.frame;menu.save_or_restore_practice(false);
+        menu.practice_tick();check(result.frame==frame+1,"Result phase advances the same timeline");
+        menu.save_or_restore_practice(true);check(result.frame==frame&&result.outcome==value.outcome,"Restore ending clock and outcome together");
+        for(unsigned tick=frame;tick<208;++tick)menu.practice_tick();
+        check(!result.visible(),"Ending timeline completes while result choices remain available");
+    }
+    // A winning reserve that lost life also prevents a Perfect caption.
+    menu.fighters[0]={9,9};menu.fighters[1]={9};menu.reset_practice();menu.hud_stats[1].life=0;
+    menu.practice_teams[0].health[1].life--;
+    check(menu.begin_practice_knockout()&&!menu.practice_presentation.round_end.perfect,"Reserve damage prevents Perfect");
+}
+
+void localized_endings(Menu& menu) {
+    const auto& scene=menu.match_start_scenes[4];
+    skullgirls::SpriteArchive core(menu.game_data/"core.gfs");const auto en=core.read("core/localization/en_loc.json");
+    const std::string english(en.begin(),en.end());
+    for(const auto* language:{"en","jp","es","de","fr","it","pt"}) {
+        const auto bytes=core.read("core/localization/"+std::string(language)+"_loc.json");
+        menu.active_language=language;menu.ui_localization.load(std::string(bytes.begin(),bytes.end()),english);
+        const auto& font=scene.fonts.at(std::string_view(language)=="jp"?0x2e:0x12);
+        for(const auto& [key,fallback]:menu.round_end_english) {
+            const auto text=Menu::story_wide(menu.ui_localization.text(key,fallback));
+            check(!text.empty(),"Every ending caption has an installed translation");
+            for(const auto code:text)check(font.glyphs.count(unsigned(code))==1,"Original caption font covers every translated glyph");
+        }
+        menu.practice_presentation.round_end.start(true,true,true,50,false);
+        check(menu.round_end_label_text(*scene.find("Win Header"))==Menu::story_wide(menu.ui_localization.text("DrawTop","")),"Draw header uses its selected original translation");
+        check(menu.round_end_label_text(*scene.find("Win Footer"))==Menu::story_wide(menu.ui_localization.text("Draw","")),"Draw footer uses its selected original translation");
+        Gdiplus::Bitmap label(1280,80,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&label);dc.Clear(Gdiplus::Color::Transparent);
+            const auto* node=scene.find("Win Header");menu.paint_round_end_label(dc,*node,node->transform,1,scene);}
+        unsigned visible=0;
+        for(int y=0;y<80;++y)for(int x=0;x<1280;++x){Gdiplus::Color color;label.GetPixel(x,y,&color);visible+=color.GetA()!=0;}
+        check(visible>100,"Installed translated captions render from original glyph atlas pages");
+        if(std::string_view(language)=="jp") {
+            auto space=*scene.find("Win Header");space.name="Whitespace fixture";space.text=" \xe3\x80\x80 ";
+            {Gdiplus::Graphics dc(&label);dc.Clear(Gdiplus::Color::Transparent);menu.paint_round_end_label(dc,space,space.transform,1,scene);}
+            visible=0;for(int y=0;y<80;++y)for(int x=0;x<1280;++x){Gdiplus::Color color;label.GetPixel(x,y,&color);visible+=color.GetA()!=0;}
+            check(visible==0,"Japanese ASCII/full-width spaces advance without drawing placeholder boxes");
+        }
+    }
+    menu.active_language="en";menu.ui_localization.load(english,english);
 }
 void lifecycle(Menu& menu) {
     menu.load_movement_frames();
@@ -83,14 +155,14 @@ void lifecycle(Menu& menu) {
     menu.reset_practice();check(!graphic.visible(),"Reset clears the previous match graphics");
     menu.fighters[0]=menu.fighters[1]={9};menu.reset_practice();
     menu.hud_stats[1].life=0;
-    check(menu.begin_practice_knockout()&&menu.practice_presentation.perfect,"An undamaged winning team selects Perfect");
+    check(menu.begin_practice_knockout()&&menu.practice_presentation.round_end.perfect,"An undamaged winning team selects Perfect");
     menu.hud_stats[0].life--;
     menu.practice_presentation={};
-    check(menu.begin_practice_knockout()&&!menu.practice_presentation.perfect,"Any damage to the winner selects the ordinary result");
+    check(menu.begin_practice_knockout()&&!menu.practice_presentation.round_end.perfect,"Any damage to the winner selects the ordinary result");
     menu.practice_presentation.phase=Menu::PracticePresentation::Phase::results;
-    menu.practice_presentation.tick=35;menu.save_or_restore_practice(false);
-    menu.practice_presentation.tick=100;menu.save_or_restore_practice(true);
-    check(menu.practice_presentation.tick==35&&!menu.practice_presentation.perfect,"Result timeline and Perfect selection restore with the fight snapshot");
+    menu.practice_presentation.tick=35;menu.practice_presentation.round_end.frame=73;menu.save_or_restore_practice(false);
+    menu.practice_presentation.tick=100;menu.practice_presentation.round_end.frame=100;menu.save_or_restore_practice(true);
+    check(menu.practice_presentation.tick==35&&menu.practice_presentation.round_end.frame==73&&!menu.practice_presentation.round_end.perfect,"Result timeline and Perfect selection restore with the fight snapshot");
 }
 #ifdef _WIN32
 void preview(Menu& menu,const std::filesystem::path& output) {
@@ -113,11 +185,27 @@ void preview(Menu& menu,const std::filesystem::path& output) {
         }
     }
     for(bool perfect:{false,true})for(unsigned frame:{0u,24u,60u,120u,207u,208u}) {
-        menu.practice_presentation.perfect=perfect;menu.practice_presentation.tick=frame;
+        menu.practice_presentation.round_end.start(false,false,true,100,perfect);menu.practice_presentation.round_end.frame=frame;
         Gdiplus::Bitmap image(1280,720,PixelFormat32bppPARGB);
         {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,45,60,75));
             check(menu.paint_match_result(dc)==(frame<208),"Native result overlay completes after 208 ticks");}
         check(image.Save((output/((perfect?std::wstring(L"perfect-"):std::wstring(L"thats-a-wrap-"))+std::to_wstring(frame)+L".png")).c_str(),&png)==Gdiplus::Ok,"Render native result preview");
+    }
+    skullgirls::SpriteArchive core(menu.game_data/"core.gfs");const auto en=core.read("core/localization/en_loc.json");
+    const std::string english(en.begin(),en.end());
+    for(const auto* lang:{"en","jp"}) {
+        const auto bytes=core.read("core/localization/"+std::string(lang)+"_loc.json");
+        menu.active_language=lang;menu.ui_localization.load(std::string(bytes.begin(),bytes.end()),english);
+        struct Case {bool timeout,p1,p2;const wchar_t* name;};
+        for(const auto& value:{Case{false,false,true,L"p1-ko"},Case{false,true,false,L"p2-ko"},
+                Case{true,false,true,L"p1-timeout"},Case{true,true,false,L"p2-timeout"},
+                Case{true,true,true,L"draw"},Case{false,true,true,L"double-ko"}}) {
+            menu.practice_presentation.round_end.start(value.timeout,value.p1,value.p2,42,false);
+            menu.practice_presentation.round_end.frame=60;
+            Gdiplus::Bitmap image(1280,720,PixelFormat32bppPARGB);
+            {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,45,60,75));menu.paint_match_result(dc);}
+            check(image.Save((output/(std::wstring(value.name)+L"-"+Menu::story_wide(lang)+L".png")).c_str(),&png)==Gdiplus::Ok,"Render localized native ending outcome");
+        }
     }
 }
 #endif
@@ -126,7 +214,7 @@ int main(int argc,char** argv) {
     Gdiplus::GdiplusStartupInput startup;ULONG_PTR graphics=0;Gdiplus::GdiplusStartup(&graphics,&startup,nullptr);int result=0;
     try {
         check(argc>=2,"Pass game data directory");auto storage=std::make_unique<Menu>();auto& menu=*storage;menu.game_data=argv[1];
-        sampler();assets(menu);lifecycle(menu);
+        sampler();assets(menu);lifecycle(menu);ending_outcomes(menu);localized_endings(menu);
 #ifdef _WIN32
         if(argc>2)preview(menu,argv[2]);
 #endif

@@ -13,6 +13,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Load the user's GFS/FOIT, sprite, palette, stage and audio assets without distributing game content.
 - [x] Native Windows and Linux preview applications, Windows Setup and a Linux AppImage.
 - [x] Original active-character Hunger/ammunition displays and normal/Perfect round-end artwork; [presentation evidence and remaining work](docs/presentation.md).
+- [x] Original KO/time-out/draw/double-KO captions and ending fonts in seven languages; [local follow-up and verification](docs/round-end-presentation.md).
 - [x] Playable adapters for all 18 roster characters, character/palette/stage selection and local Versus.
 - [x] Training room with dummy controls, recording/playback, settings and combat save/load.
 - [x] Execute all 18 original character Lua AI scripts in Story and Training; preserve suspended bot state in snapshots.

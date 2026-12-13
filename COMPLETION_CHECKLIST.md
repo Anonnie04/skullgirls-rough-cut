@@ -110,6 +110,14 @@ absence of a named TODO is not evidence that a character is finished.
 | P03 | Partial | Focused synthetic/native/reference and asset-backed suites exist. | Complete the comparison matrix; record exact revision, executable/data identity, commands, expected/actual results and known failures for each release. |
 | P04 | Partial | Asset-independent CI and local asset-backed testing have different coverage. | Do not claim asset-backed, cross-platform or hardware parity from asset-free CI. Complete those independent gates before a full-parity release. |
 
+## Local round-ending follow-up (13 December 2026)
+
+[KO/time-out/draw/double-KO presentation](docs/round-end-presentation.md) now
+uses original outcome keys, localized captions, font pages and label tracks,
+with a continuous ending clock across knockout recovery and results.
+This follow-up is local; the published builds have not been updated.
+Full captured-match timing and platform acceptance remain open.
+
 ## Preview 7 presentation validation
 
 The focused presentation target rebuilds the application, resource/HUD, intro,

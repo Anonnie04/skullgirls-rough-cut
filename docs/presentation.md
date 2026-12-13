@@ -3,6 +3,12 @@
 This pass restores specific original presentation paths. It does not establish
 complete visual or audio parity with the original game.
 
+## Round-ending follow-up (13 December 2026)
+
+KO, time-out, draw and double-KO now select their original localized captions,
+render native label/font tracks and share one clock across recovery/results.
+See [round-ending references, checks and remaining limits](round-end-presentation.md).
+
 ## Character resource displays
 
 The HUD now draws Black Dahlia's six chambers and Umbrella's Hunger display
@@ -73,9 +79,9 @@ arguments to the HUD and match-start executables write local PNG previews.
   character resources; the current team host does not retain a full bench actor.
 - Compare interrupted/repeated Hunger transitions, veins and resource visibility
   during assists, tags and super freezes against the original UI controller.
-- Finish the remaining original text/font, KO/time-out/draw presentation and
-  localized result labels; the current result controls and winner label use
-  the reconstruction's text renderer.
+- Finish original text/font behavior outside the round-ending labels, and
+  compare complete ending-event timing with captured original matches.
+  The result-choice prompt still uses the reconstruction's text renderer.
 - Validate the shared rendering path on Linux with original assets and on both
   platforms' actual graphics/audio devices.
 

@@ -58,6 +58,7 @@
 #include "hud_portrait.hpp"
 #include "combat_scene.hpp"
 #include "resource_hud.hpp"
+#include "round_end.hpp"
 #include "story_scene.hpp"
 #include "original_ai.hpp"
 #include "stage_select.hpp"
@@ -1186,6 +1187,8 @@ struct Menu {
     skullgirls::CombatScene combat_scene;
     std::array<skullgirls::CombatScene,5> match_start_scenes;
     std::map<unsigned,std::unique_ptr<Texture>> match_start_textures;
+    std::map<std::pair<unsigned,unsigned>,std::unique_ptr<Texture>> round_end_fonts;
+    std::map<std::string,std::string> round_end_english;
     skullgirls::CombatPresentation combat_presentation;
     std::map<unsigned,std::wstring> combo_sayings;
     std::array<std::unique_ptr<Texture>, roster.size()> super_portraits;
@@ -5438,7 +5441,7 @@ struct Menu {
         unsigned tick = 0;
         std::array<Actor, 2> actors{};
         std::array<bool, 2> defeated{};
-        bool perfect=false;
+        skullgirls::RoundEnd round_end;
     };
     PracticePresentation practice_presentation;
     unsigned practice_intro_cycle = 0, practice_win_cycle = 0;
@@ -7562,13 +7565,19 @@ struct Menu {
             scene.defeated[side] = !hud_stats[side].life && !next_practice_reserve(side);
         if (!scene.defeated[0] && !scene.defeated[1]) return false;
 
-        scene.perfect=false;
+        bool flawless=false;unsigned percentage=0;
         if(scene.defeated[0]!=scene.defeated[1]) {
             const std::size_t winner=scene.defeated[0]?1:0;
-            scene.perfect=true;
-            for(std::size_t slot=0;slot<fighters[winner].size();++slot)
-                if((slot==practice_teams[winner].active_slot?hud_stats[winner].life:practice_teams[winner].health[slot].life)!=training_life())scene.perfect=false;
+            flawless=true;std::uint64_t life=0;
+            for(std::size_t slot=0;slot<fighters[winner].size();++slot) {
+                const auto health=slot==practice_teams[winner].active_slot?hud_stats[winner].life:practice_teams[winner].health[slot].life;
+                life+=health;if(health!=training_life())flawless=false;
+            }
+            const auto maximum=std::uint64_t(training_life())*fighters[winner].size();
+            if(maximum)percentage=unsigned(life*100/maximum);
         }
+        scene.round_end.start(timeout,scene.defeated[0],scene.defeated[1],percentage,flawless);
+        combat_presentation.match_start={};
 
         scene.phase = Phase::knockout;
         if(audio&&(competitive_match()||story)&&!rollback_replaying)audio->announce(timeout?"CutTimeOut":scene.defeated[0]&&scene.defeated[1]?"CutDoubleKO":"CutNormal");
@@ -7609,6 +7618,7 @@ struct Menu {
         using Phase = PracticePresentation::Phase;
         auto& scene = practice_presentation;
         const unsigned tick = scene.tick++;
+        if(scene.phase==Phase::knockout||scene.phase==Phase::results)scene.round_end.advance();
         ++practice_stage_tick;
         if (scene.phase == Phase::intro) {
             bool finished = true;
@@ -12263,7 +12273,11 @@ struct Menu {
             auto id=node.texture;
             if(node.name=="Number Forward" || node.name=="Number Reverse")
                 id=0xf0010034u+std::clamp(combat_presentation.match_start.round,1u,7u);
-            if(practice_presentation.perfect && node.name=="Posthud_Header") {
+            if(node.font) {
+                paint_round_end_label(dc,node,transform,opacity,*start_scene);
+                dc.Restore(saved);return;
+            }
+            if(practice_presentation.round_end.perfect && node.name=="Posthud_Header") {
                 const auto found=start_scene->texture_names.find("Textures/Posthud/posthud_pefect_large01.png");
                 if(found!=start_scene->texture_names.end())id=found->second;
             }
@@ -12278,10 +12292,65 @@ struct Menu {
         dc.Restore(saved);
     }
 
+    std::wstring round_end_label_text(const skullgirls::CombatScene::Node& node) const {
+        const auto& result=practice_presentation.round_end;
+        const auto key=node.name=="Win Header"?result.header_key():node.name=="Win Footer"?result.footer_key():std::string{};
+        if(key.empty())return story_wide(node.text);
+        const auto found=round_end_english.find(key);
+        return story_wide(ui_localization.text(key,found==round_end_english.end()?node.text:found->second));
+    }
+
+    void paint_round_end_label(Gdiplus::Graphics& dc,const skullgirls::CombatScene::Node& node,
+                               const skullgirls::CombatScene::Transform& transform,float opacity,
+                               const skullgirls::CombatScene& scene) const {
+        const auto text=round_end_label_text(node);if(text.empty())return;
+        auto selected=scene.fonts.find(node.font);if(selected==scene.fonts.end())return;
+        if(active_language=="jp") {
+            const auto jp=std::find_if(scene.fonts.begin(),scene.fonts.end(),[&](const auto& item){return item.second.name==selected->second.name+"_JP";});
+            if(jp!=scene.fonts.end())selected=jp;
+        }
+        const auto& font=selected->second;
+        float width=0;
+        for(const auto code:text)if(const auto glyph=font.glyphs.find(unsigned(code));glyph!=font.glyphs.end())width+=glyph->second.advance;
+        const float sx=node.text_scale_x,sy=node.text_scale_y;
+        float x=node.alignment==1?(transform.width-width*sx)/2:node.alignment==2?transform.width-width*sx:0;
+        Gdiplus::ColorMatrix matrix{};for(unsigned i=0;i<5;++i)matrix.m[i][i]=1;
+        matrix.m[0][0]=transform.color[0]*float((node.text_color>>16)&255)/255;
+        matrix.m[1][1]=transform.color[1]*float((node.text_color>>8)&255)/255;
+        matrix.m[2][2]=transform.color[2]*float(node.text_color&255)/255;
+        matrix.m[3][3]=opacity*float(node.text_color>>24)/255;
+        Gdiplus::ImageAttributes attributes;attributes.SetColorMatrix(&matrix);
+        for(const auto code:text) {
+            const auto found=font.glyphs.find(unsigned(code));if(found==font.glyphs.end())continue;
+            const auto& glyph=found->second;
+            const auto page=round_end_fonts.find({selected->first,glyph.page});
+            // The Japanese space entries point at a visible placeholder cell.
+            // Preserve their advances, but whitespace never emits a glyph quad.
+            if(code!=L' '&&code!=0x3000&&page!=round_end_fonts.end()&&glyph.width&&glyph.height) {
+                const auto& texture=*page->second;
+                const float tx=float(texture.width)/font.width,ty=float(texture.height)/font.height;
+                dc.DrawImage(texture.pixels(),Gdiplus::RectF(x+glyph.bearing*sx,(font.top-glyph.top)*sy,glyph.width*sx,glyph.height*sy),
+                    glyph.x*tx,glyph.y*ty,glyph.width*tx,glyph.height*ty,Gdiplus::UnitPixel,&attributes);
+            }
+            x+=glyph.advance*sx;
+        }
+    }
+
     void load_match_start_art(skullgirls::SpriteArchive& archive) {
         const auto bytes=archive.read("ui/Win/PrePostHud.gbs");
         const std::array<std::string_view,5> views{"Match Intro","1v1 Match Intro","Showtime Animation","Action Animation","Round Win"};
         match_start_textures.clear();
+        round_end_fonts.clear();
+        skullgirls::SpriteArchive core(game_data/"core.gfs");
+        const auto english=core.read("core/localization/en_loc.json");
+        const std::string_view json(reinterpret_cast<const char*>(english.data()),english.size());
+        round_end_english.clear();
+        for(const auto* key:{"P1Win","P2Win","P1WinByTO","P2WinByTO","TimeOut","DrawTop","Draw","DoubleKOTop","DoubleKO",
+                             "WinnerLife1","WinnerLife10","WinnerLife25","WinnerLife35","WinnerLife50","WinnerLife75","WinnerLife100"}) {
+            const auto value=skullgirls::stage_localized_name(json,key);
+            if(!value)throw std::runtime_error("Missing original round-end caption");
+            round_end_english.emplace(key,*value);
+        }
         for(unsigned i=0;i<views.size();++i) {
             auto& scene=match_start_scenes[i];
             scene=skullgirls::read_combat_scene(bytes,views[i]);
@@ -12297,6 +12366,12 @@ struct Menu {
                 }
             };
             load(load,scene.nodes);
+            if(views[i]=="Round Win")for(const auto& [id,font]:scene.fonts)
+                for(unsigned page=0;page<font.pages;++page) {
+                    auto texture=std::make_unique<Texture>();
+                    texture->load(archive.read("ui/Win/Fonts/"+font.name+"_"+std::to_string(page)+".dds"));
+                    round_end_fonts.emplace(std::make_pair(id,page),std::move(texture));
+                }
         }
         for(unsigned round=1;round<=7;++round) {
             const auto id=0xf0010034u+round;
@@ -12339,11 +12414,12 @@ struct Menu {
 
     bool paint_match_result(Gdiplus::Graphics& dc) const {
         const auto& scene=match_start_scenes[4];
-        const auto found=scene.animations.find(practice_presentation.perfect?"Fight Win Animation Perfect":"Fight Win Animation");
+        const auto& result=practice_presentation.round_end;
+        const auto found=scene.animations.find(result.perfect?"Fight Win Animation Perfect":"Fight Win Animation");
         if(found==scene.animations.end())return false;
-        if(practice_presentation.tick>=found->second.frames)return false;
+        if(!result.visible()||result.frame>=found->second.frames)return false;
         const auto saved=dc.Save();dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
-        for(const auto& node:scene.nodes)draw_combat_node(dc,node,found->second,float(practice_presentation.tick),0,1,&scene);
+        for(const auto& node:scene.nodes)draw_combat_node(dc,node,found->second,float(result.frame),0,1,&scene);
         dc.Restore(saved);return true;
     }
 
@@ -12657,14 +12733,8 @@ struct Menu {
             draw_text(dc, status.c_str(), {320, 195, 640, 32}, 20, Gdiplus::StringAlignmentCenter);
         }
         using Phase = PracticePresentation::Phase;
-        if (practice_presentation.phase == Phase::knockout) {
-            draw_text(dc, competitive_match()&&versus_match.timeout?L"TIME OUT":L"K.O.", {320, 304, 640, 75}, 42, Gdiplus::StringAlignmentCenter);
-        } else if (practice_presentation.phase == Phase::results) {
-            paint_match_result(dc);
-            const auto& defeated = practice_presentation.defeated;
-            const wchar_t* result = defeated[0] && defeated[1] ? L"Draw" :
-                defeated[0] ? L"Player 2 wins" : L"Player 1 wins";
-            draw_text(dc, result, {320, 159, 640, 60}, 42, Gdiplus::StringAlignmentCenter);
+        if(practice_presentation.phase==Phase::knockout||practice_presentation.phase==Phase::results)paint_match_result(dc);
+        if (practice_presentation.phase == Phase::results) {
             draw_text(dc, online_competitive?(versus_match.match_over?L"Confirming result...":L"Next round starts shortly"):local_versus?(versus_match.match_over?L"Enter: Rematch    S: Character Select    Esc: Main Menu":L"Enter: Next Round    S: Character Select    Esc: Main Menu"):L"R to reset", {320, 219, 640, 35}, 22, Gdiplus::StringAlignmentCenter);
         }
         paint_match_start(dc);
