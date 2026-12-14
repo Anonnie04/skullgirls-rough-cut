@@ -6,6 +6,14 @@ data02 archives. The comparison executable has SHA-256
 Only offline tests were run. The installed executable and saves are separate
 from the reconstruction.
 
+The Preview 8 source passed all 121 Windows x64 Release tests in
+238.67 seconds. All 12 comparison groups passed on 48 fresh traces.
+The test run supplied 46 traces and the runner collected the other
+two directly. The silent data check passed. The local Release build,
+runtime and checkpoint had SHA-256
+`4b2819119ede2b975af441f5fd3aee21e6b533c3feafeec9ad5b9363c8f59f8c`.
+The installers are built separately on GitHub.
+
 All 118 Windows Release tests and all 12 original comparison groups
 passed with the projectile counter and cancel changes on 45 fresh
 traces. The combined run took 43 traces from the 118 Windows tests
@@ -938,6 +946,19 @@ three kicks together. Starting local speeds were 11, 22, 29 and 29.
 The test checks the first displacement and further travel through
 tick 155. The complete roll, collisions and explosion need independent
 trajectory checks.
+
+## Bunny Brigade exit
+
+The stage cleanup code could remove each assistant before its final
+record decremented the number of active members. In one focused
+replay, all three disappeared seven updates early. The counter stayed
+at three even after 2,700 updates. With the change, an offscreen
+character effect can complete a remaining write to its owner or the
+object that spawned it. In the same replay the count fell at ticks 825,
+850 and 983. The restriction cleared on tick 984. The corresponding
+return-tag trial cleared it on tick 958. These are local observations.
+The original timing of the full move and a second summon still need
+comparison.
 
 ## Grounded cancel priority
 

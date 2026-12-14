@@ -2,7 +2,7 @@
 
 Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
-**Latest preview: [0.1.0-preview.7](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.7)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/Skullgirls-Rough-Cut-0.1.0-preview.7-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/Skullgirls-Rough-Cut-0.1.0-preview.7-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.7/SHA256SUMS.txt)
+**Latest preview: [0.1.0-preview.8](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.8)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.8/Skullgirls-Rough-Cut-0.1.0-preview.8-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.8/Skullgirls-Rough-Cut-0.1.0-preview.8-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.8/SHA256SUMS.txt)
 
 ## Completion checklist
 
@@ -21,7 +21,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Preview all 18 original story routes, endings and post-credits scenes; regular encounters use original character AI.
 - [x] Steam-free relay multiplayer: lobby browsing, quick match, chat, queues, spectators, results and rematches.
 - [x] Recovered GGPO synchronization and packet functions, with bounded rollback/convergence tests.
-- [x] Bounded original-code comparisons for shared physics, damage and capture behavior, documented with their limits.
+- [x] [Original-code checks for movement, collision and damage](docs/combat-runtime-2026-12-14.md) and mirrored Training replays across all 18 playable fighters.
 
 ### Preview 7 verification (13 December 2026)
 
@@ -31,11 +31,18 @@ The goal is the original game's supported observable behavior on Windows and Lin
 
 The Windows x64 gameplay test passed. The separate Win32 build failed during Arcade testing and is excluded from Preview 7.
 
-### Development after Preview 7
+### Changes in Preview 8
+
+- [x] Moved the main menu, intro and character and stage selection to the GPU. See the [rendering checks and timings](docs/projectiles-and-menu-2026-12-14.md#main-menu-and-match-start).
+- [x] Corrected Umbrella’s [entrance layers](docs/combat-runtime-2026-12-14.md#umbrella-entrances), Parasoul’s [tear trajectories](docs/projectiles-and-menu-2026-12-14.md#napalm-toss-flight) and [Egret Charge](docs/projectiles-and-menu-2026-12-14.md#tracking-launches-and-egret-charge), and [Peacock’s projectiles](docs/projectiles-and-menu-2026-12-14.md#peacock).
+- [x] Fixed [cancel priority](docs/projectiles-and-menu-2026-12-14.md#grounded-cancel-priority), [move restrictions after tags](docs/projectiles-and-menu-2026-12-14.md#move-restrictions-after-a-return-tag) and [Black Dahlia’s barrel launch](docs/projectiles-and-menu-2026-12-14.md#barrel-launch-and-move-identifiers).
 
 - [x] Loaded objective lists for all 44 installed tutorials and 72 trials. Completed Basic Attacks with live inputs and verified that its saved progress reopens on Windows x64.
+- [x] Started all 129 Story fights across the 18 routes with their installed teams, stages and opponents. This includes Boss Marie on both sides and the scripted health and meter encounters.
+- [x] Opened all 26 challenges and tested their opponent scripts, timeout outcomes and selected restrictions on Windows x64.
+- [x] Added Play Again, Change Characters, Change Stage and Return to Main Menu to local Versus results.
 
-These [local changes](docs/lessons-and-quick-match.md) are outside the Preview 7 downloads.
+See the [encounter and results audit](docs/encounter-comparison.md) and [lesson notes](docs/lessons-and-quick-match.md) for tested scenarios and outstanding work.
 
 ### Required before calling the recomp complete
 
@@ -43,10 +50,10 @@ These [local changes](docs/lessons-and-quick-match.md) are outside the Preview 7
 - [ ] **Character callbacks — partial:** finish the known specialized move/resource/projectile callbacks listed in the [character checklist](COMPLETION_CHECKLIST.md#characters).
 - [ ] **Team combat — partial:** finish and compare assist/tag/DHC/revival, incoming, KO and timeout edge cases for all team sizes.
 - [ ] **CPU behavior — partial:** verify the engine state and child/projectile graph consumed by the original AI in full matches at every difficulty.
-- [ ] **Story and bosses — partial:** replace preview checkpoints with authentic BossMarie and scripted encounter behavior; complete encounter overrides and presentation.
-- [ ] **Arcade and Endless — partial:** original routes, Boss Marie, recovery, retries and credits are included in Preview 7; complete full match/presentation/progression parity and Linux verification.
-- [ ] **Other single-player modes — partial:** verify the development build’s CPU Quick Match, five challenges and Marie 300% encounter. Finish remaining challenges, rules and results.
-- [ ] **Tutorials and trials — partial:** verify all objective sequences, opponent behavior, restrictions, presentation and progression in the [development build](docs/lessons-and-quick-match.md).
+- [ ] **Story and bosses** — Compare full fights, team scaling, boss callbacks, encounter-specific presentation and route progression against the original.
+- [ ] **Arcade and Endless — partial:** verify complete matches, boss behavior, retries, presentation and progression on both platforms.
+- [ ] **Other single-player modes** — Verify full CPU Quick Matches, all challenge rules through completion and the separate Marie 300% encounter.
+- [ ] **Tutorials and trials — partial:** verify all objective sequences, opponent behavior, restrictions, presentation and progression in the [lesson runtime](docs/lessons-and-quick-match.md).
 - [ ] **Menus and extras — partial:** finish unavailable menu actions and the intended extras/gallery/replay flows.
 - [ ] **Persistence — partial:** finish and validate progression, unlocks, records and local save handling beyond settings.
 - [ ] **Presentation — partial:** finish original UI/text timing, camera, effects, character-specific HUDs and audio behavior.
@@ -54,9 +61,9 @@ These [local changes](docs/lessons-and-quick-match.md) are outside the Preview 7
 - [ ] **Platform parity — partial:** validate controllers, rendering, audio, performance and deterministic gameplay on both operating systems with real assets.
 - [ ] **Release acceptance — partial:** complete the full regression and original-game comparison matrix; disclose and resolve remaining release blockers.
 
-**Last full local gameplay audit (Preview 6): 60/63 passed.** All three recorded failing checks now pass in local follow-ups: Beowulf intro recovery, Beowulf combat and Umbrella combat. The combat work fixes a false Beowulf landing and corrects an Umbrella hit-fixture assumption with explicit hit/whiff coverage. These focused reruns do not imply a new full-suite pass count. [Combat evidence and limits](docs/combat-failures-2026-12-13.md).
+**Preview 8 passed 121 Windows x64 tests and 12 comparison groups against the installed original.** The [verification log](RECOMP_TASKS.md#verification-log) records the scope and remaining gaps. The [combat report](docs/combat-runtime-2026-12-14.md) covers the Training replays, 44,010 box transforms and 352,080 edge checks. The [encounter report](docs/encounter-comparison.md) covers 137,518 other comparison cases and 155 encounter starts. Full matches and Linux gameplay remain open. The [Preview 6 combat audit](docs/combat-failures-2026-12-13.md) records the earlier results.
 
-[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.7.md)
+[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.8.md)
 
 Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.
 
@@ -69,16 +76,20 @@ Windows Setup requires 64-bit Windows 10 or 11 and asks for the original Skullgi
 The installers and their checksums are also available from [GitHub Packages](https://github.com/users/Anonnie04/packages?repo_name=skullgirls-rough-cut) as OCI artifacts. With ORAS installed:
 
 ```sh
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.7
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.7
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.8
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.8
 ```
 
-Single Player → Story Mode previews all 18 original story routes, including their
-endings and post-credits scenes, using your local game assets. Space/Z advances
-dialogue; Enter/Start skips a cutscene; Escape returns to the menu. Regular
-enemies run the original character Lua AI, and special/boss encounters offer a
-continue checkpoint. Training's CPU difficulty uses the same scripts. See
-[original CPU opponent support](docs/original-ai.md).
+Single Player → Story Mode follows all 18 routes
+through their endings and post-credits scenes. Space or Z advances dialogue.
+Enter or Start skips a cutscene and pauses during combat. Win to advance,
+confirm after a loss or draw to retry, or press Escape during play to exit.
+The [original CPU scripts](docs/original-ai.md) control the opponents.
+
+Training → Challenges lists all 26 installed challenges. Use Up and Down to
+choose one and Enter to start. At the results, S returns to the list.
+In local Versus, Change Stage keeps both teams and palettes.
+
 Audio includes original music, menu/combat effects, announcers, and available
 English/Japanese character and story recordings. Help & Options → Settings
 selects voices and volume levels. Recordings absent from the installed game
