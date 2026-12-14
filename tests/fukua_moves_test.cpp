@@ -92,6 +92,52 @@ void grabs(Menu& m){
   check(caught && damage>0 && !a.captured_target && !a.attacking(),"Throw captures, damages, releases and recovers: "+std::to_string(move));
  }
 }
+void throw_replay(Menu& m,bool right) {
+    m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+    auto& f=m.practice_players[0];auto& d=m.practice_players[1];
+    f.practice_x=right?700.f:1000.f;d.practice_x=right?820.f:880.f;
+    f.tension=5;d.tension=0;f.fukua->facing_right=right;
+    for(int i=0;i<6;++i)m.practice_tick();
+    for(unsigned key:{right?2u:1u,4u,right?1u:2u,8u|(9u<<4)}) {
+        m.practice_keys_held[0]=key;m.practice_tick();
+    }
+    m.practice_keys_held={};
+    check(f.fukua->move==168,"Five-bar command");
+    for(int n=1;n<=84;++n)m.practice_tick();
+    check(f.fukua->captured_target && f.jump_height==-38,"Attached lift");
+    const auto held=m.capture_netplay_state();
+    for(int n=85;n<=111;++n)m.practice_tick();
+    const auto armed=m.capture_netplay_state();
+    const auto advance=[&](int from) {
+        std::ostringstream result;result<<std::hexfloat;
+        for(int n=from+1;n<=380;++n) {
+            m.practice_tick();
+            auto& owner=m.practice_players[0];auto& other=m.practice_players[1];
+            result<<owner.practice_x<<' '<<owner.jump_height<<' '<<owner.fukua->move<<' '<<owner.fukua->record
+                  <<' '<<owner.fukua->captured_target<<' '<<other.practice_x<<' '<<other.jump_height<<' '
+                  <<other.jump_velocity<<' '<<other.exact_meter()<<' '<<m.hud_stats[0].hits<<' '
+                  <<m.hud_stats[0].damage<<' '<<m.hud_stats[1].life<<'\n';
+            for(const auto& e:m.practice_effects)if(e.root==&m.fukua_assets)
+                result<<e.entity_id<<' '<<e.move<<' '<<e.record<<' '<<e.ticks<<' '<<e.x<<' '<<e.y<<'\n';
+        }
+        return result.str();
+    };
+    const auto landed=advance(111);
+    check(m.hud_stats[0].damage==3000,"One landing hit");
+    m.load_netplay_state(held);
+    for(int n=85;n<=111;++n)m.practice_tick();
+    check(advance(111)==landed,"Rollback through throw release and landing");
+    // Force a hit at the host boundary, independent of the move's invulnerability.
+    for(bool late:{false,true}) {
+        m.load_netplay_state(late?armed:held);
+        m.practice_players[0].take_hit({0,10,0,3},right,-1);
+        advance(late?111:84);
+        const auto& owner=m.practice_players[0];const auto& other=m.practice_players[1];
+        check(!owner.jump_height && owner.fukua->value(0xa2)==1 && other.hurt_group<0 &&
+              !owner.fukua->captured_target && other.throw_phase==Menu::PracticeFighter::ThrowPhase::none &&
+              m.hud_stats[0].damage==(late?3000u:0u),"Capture interruption or independent landing hit");
+    }
+}
 void snapshot(Menu& m){
  m.begin_netplay_match(1234);m.practice_presentation={};auto& a=*m.practice_players[0].fukua;a.start(172);
  for(unsigned t=0;t<55;++t)m.advance_netplay_frame({},false);
@@ -120,9 +166,13 @@ void teams(Menu& m){
  check(acted && !team.assist,"Fukua assist acts and exits");
  m.fighters[0]={character("fukua")};m.locked_colors[0]={0};m.reset_practice();
 }
-void chain(Menu& m,bool facing){
+void chain_at(Menu& m,bool facing,int distance){
+ m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.fukua;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?880:820;a.facing_right=facing;
+ f.practice_x=facing?700:1000;m.practice_players[1].practice_x=f.practice_x+(facing?distance:-distance);a.facing_right=facing;
+ const float origin=f.practice_x,sign=facing?1.0f:-1.0f;
+ auto& target=m.practice_players[1];
+ bool medium=false,launcher=false;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
   if(!stage){mask=16;stage=1;}
@@ -134,11 +184,33 @@ void chain(Menu& m,bool facing){
   }
   if(stage==3 && f.jump_height>60){mask=16;stage=4;}
   m.practice_keys_held[0]=mask;m.practice_tick();
+  if(!medium && a.move==95 && a.value(1)>0){
+   // The second grounded hit uses -15. Slot 7 gates the -20 block impulse.
+   check(target.recoil_x==sign*15 && target.hurt_hold==24,
+         "Unblocked s.MP retains its own recoil and stun during a chain");
+   medium=true;
+  }
+  if(!launcher && a.move==97 && a.hit){
+   check(f.practice_x==origin+sign*57 && target.practice_x==origin+sign*(distance+108),
+         "The launcher advances 57 after the two impulses move Parasoul 108");
+   check(m.hud_stats[0].hits==(distance<=201?3u:2u),
+         "Launcher contact is inclusive on the first active tick");
+   launcher=true;
+  }
   max_hits=std::max(max_hits,m.hud_stats[0].hits);launch=std::max(launch,m.practice_players[1].jump_height);
   air_attack|=a.move>=107&&a.move<=119;
  }
- std::cout<<"CHAIN "<<stage<<" hits "<<max_hits<<" launch "<<launch<<" air "<<air_attack<<'\n';
- check(max_hits>=4 && launch>100 && air_attack,"Ground chain launches and follows with air normals");
+ std::cout<<"CHAIN distance "<<distance<<" stage "<<stage<<" hits "<<max_hits<<" launch "<<launch<<" air "<<air_attack<<'\n';
+ check(medium&&launcher,"Chain must reach both medium and active launcher");
+ if(distance>201)check(stage==3&&max_hits==2&&launch==0&&!air_attack,"Launcher misses by one unit after two hits");
+ else check(stage==5&&max_hits==10&&launch>100&&air_attack,"Ground chain launches and follows with both air normals");
+}
+void chain(Menu& m,bool facing){
+ // Test the touching edge and the adjacent miss as well as the original spacings.
+ chain_at(m,facing,202);
+ chain_at(m,facing,201);
+ chain_at(m,facing,180);
+ chain_at(m,facing,120);
 }
 void movement(Menu& m,bool facing){
  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.fukua.emplace();a.facing_right=facing;
@@ -190,5 +262,5 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);held_shadow(*m,true);held_shadow(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Fukua movement, normals, specials, super meter/presentation, combat, throws, shadow and projectile, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);held_shadow(*m,true);held_shadow(*m,false);combat(*m,true);combat(*m,false);grabs(*m);throw_replay(*m,true);throw_replay(*m,false);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Fukua movement, normals, specials, super meter/presentation, combat, throws, shadow and projectile, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

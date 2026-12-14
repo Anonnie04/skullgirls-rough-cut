@@ -59,11 +59,17 @@ void resources(Menu& m) {
     for(unsigned training=0;training<2;++training)for(unsigned side=0;side<2;++side) {
         m.local_versus=training==0;
         auto& attacker=m.practice_players[side];auto& victim=m.practice_players[1-side];
-        attacker.set_meter(125.25f);victim.set_meter(160.75f);
-        m.apply_contact_meter(side,*jab,false,jab->damage);
-        if(!close_value(attacker.exact_meter(),125.25f+jab->meter))std::cerr<<"side="<<side<<" gain="<<jab->meter<<" attacker="<<attacker.exact_meter()<<" victim="<<victim.exact_meter()<<"\n";
-        check(close_value(attacker.exact_meter(),125.25f+jab->meter),"Hit awards original attacker meter above one stock");
-        check(close_value(victim.exact_meter(),160.75f+jab->meter*0.25f),"Hit awards original defender meter");
+        // The second s.Hit record adds the base award, then tests the
+        // resulting opponent meter against 100. Its variant adds 80% of
+        // the same gain when strictly above one stock. Check both sides
+        // without waiting for the next tick to refresh the opponent.
+        for(auto [start,expected]:std::array{std::pair{0.f,jab->meter},std::pair{100.f-jab->meter,100.f},
+                std::pair{99.75f,102.25f},std::pair{125.25f,127.75f}}) {
+            attacker.set_meter(start);victim.set_meter(160.75f);
+            m.apply_contact_meter(side,*jab,false,jab->damage);
+            check(close_value(attacker.exact_meter(),expected),"Hit evaluates the one-stock condition after its first award");
+            check(close_value(victim.exact_meter(),160.75f+jab->meter*0.25f),"Hit awards original defender meter");
+        }
         attacker.set_meter(125.25f);victim.set_meter(160.75f);
         m.apply_contact_meter(side,*jab,true,0);
         check(close_value(attacker.exact_meter(),125.25f+jab->meter*0.75f),"Blocked hit awards original attacker meter");
@@ -75,10 +81,10 @@ void resources(Menu& m) {
     auto& filia=m.practice_players[0];filia.set_meter(0);
     auto opponent=skullgirls::CerebellaPlayback::defaults();opponent.variables[0x53]=1.0f;
     filia.script_state.opponent_variables=std::make_shared<const decltype(opponent.variables)>(opponent.variables);
-    for(const auto& frame:m.filia_move_table.animations[97])filia.apply_meter_script(frame.script);
+    for(const auto& frame:m.filia_move_table.animations[97])filia.apply_attack_script(frame.script);
     check(close_value(filia.exact_meter(),1.3888888f),"Filia preserves authored fractional whiff gain");
     filia.set_meter(125.25f);
-    for(const auto& frame:m.filia_move_table.animations[97])filia.apply_meter_script(frame.script);
+    for(const auto& frame:m.filia_move_table.animations[97])filia.apply_attack_script(frame.script);
     check(close_value(filia.exact_meter(),125.25f),"Original whiff gain stops at one stock");
     auto& robo=m.practice_players[1];robo.set_meter(149.25f);
     robo.scripted()->sample(8,0,0,true,robo.tension);

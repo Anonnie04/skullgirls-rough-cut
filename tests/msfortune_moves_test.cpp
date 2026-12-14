@@ -307,7 +307,9 @@ void head_lifecycle(Menu& menu) {
                 [](const auto& e){return !e.persistent_owner || e.side!=0;}),menu.practice_effects.end());
             Gdiplus::Bitmap canvas(1700,700,PixelFormat32bppARGB);
             {Gdiplus::Graphics dc(&canvas);dc.Clear(Gdiplus::Color::Transparent);
-                menu.paint_practice_effects(dc,0,600,false);menu.paint_practice_effects(dc,0,600,true);}
+                const auto order=menu.practice_effect_draw_order();
+                menu.paint_practice_effects(dc,0,600,order.behind);
+                menu.paint_practice_effects(dc,0,600,order.front);}
             unsigned painted=0;
             for(int y=0;y<700;++y)for(int x=0;x<1700;++x){Gdiplus::Color pixel;canvas.GetPixel(x,y,&pixel);painted+=pixel.GetAlpha()!=0;}
             menu.practice_effects=effects;

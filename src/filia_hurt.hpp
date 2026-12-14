@@ -116,9 +116,6 @@ constexpr NormalHit filia_normal_hits[][6] = {
 };
 constexpr NormalHit ringlet_spike_hit{0, 12, 0, 3};
 constexpr NormalHit tricobezoar_hit{0, 15, 0, 3};
-// The grounded reference capture holds the impact pose for about twelve
-// additional 30 fps frames before the launch begins.
-constexpr unsigned ringlet_grounded_impact_hold = 24;
 
 // Base damage from the same FOIT hit descriptors, in contact order.
 constexpr unsigned filia_hit_damage[][6] = {
@@ -142,6 +139,14 @@ struct HeavyReaction {
     enum Type { none, knockback, ground_bounce, launch, back_knockdown, sweep, wall_bounce, air_launch,
                 sliding, ceiling_bounce, crumple, stagger, freeze } type = none;
     float horizontal = 0, upward = 0;
+    // A script can override the descriptor timers and the default hit height.
+    int stun = -1, stop = -1;
+    HurtHeight height = HurtHeight::automatic;
+    // Native 5d is also read by subsequent contact conditions. A missing
+    // script leaves the actor's current response intact. Zero is a real code.
+    int script_code = -1;
+    // Negative if the incoming tag removed armor before the hit.
+    float armor_break = 0;
 };
 // Child record 6 writes target slots 0x9e = -9, 0x9f = 16 and 0x5d = 2.
 // Airborne reaction 2 dispatches to the front fall in move 272.
@@ -152,7 +157,9 @@ constexpr HeavyReaction filia_heavy_reaction(int move, bool airborne = false) {
     case 2: return {HeavyReaction::air_launch, 6, airborne ? 28.0f : 37.0f};
     // Move 103 selects reaction 8, with horizontal recoil -30 and vertical launch +18.
     case 5: return {HeavyReaction::wall_bounce, 30, 18};
-    case 8: return airborne ? HeavyReaction{} : HeavyReaction{HeavyReaction::ground_bounce, 6, -15};
+    case 7: return {HeavyReaction::air_launch, 4, 28};
+    case 8: return airborne ? HeavyReaction{HeavyReaction::ground_bounce, 6, -15} :
+                              HeavyReaction{HeavyReaction::none, 19, 0};
     case 11: return {HeavyReaction::sweep, 13, 16};
     case gregor_end: case gregor_air_end: return {HeavyReaction::wall_bounce, 40, 45};
     case fenrir_start: case fenrir_rise: case fenrir_peak: return {HeavyReaction::launch, 5, 26};

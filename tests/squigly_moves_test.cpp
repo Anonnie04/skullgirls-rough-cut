@@ -101,11 +101,11 @@ void daisy(Menu& m){
   victim.set_meter(0);
   a.start(286);++f.attack_instance;unsigned damage=0;bool captured=false,crumple=false,hidden=false;
   for(unsigned n=0;n<1000;++n){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);captured|=a.captured_target;
-   if(victim.throw_reaction)crumple|=victim.throw_reaction->table->names[victim.throw_reaction->move]=="Hit_Crumple";
+   if(victim.reaction_playback)crumple|=victim.reaction_playback->table->names[victim.reaction_playback->move]=="Hit_Crumple";
    if(const auto* state=m.captured_visual_state(1))hidden|=state->variables[0xa4]==0;
   }
   check(captured==connects && damage==(connects?2500u:0u),"Daisy Pusher connects or whiffs without invented damage");
-  check(!a.captured_target&&!a.attacking()&&!victim.throw_reaction,"Daisy Pusher and its victim return control");
+  check(!a.captured_target&&!a.attacking()&&!victim.reaction_playback,"Daisy Pusher and its victim return control");
   check(f.tension==4,"Daisy Pusher spends exactly one stock on hit or whiff");
   if(connects)check(crumple,"Daisy Pusher releases into the victim's authored crumple");
   if(connects)check(hidden,"Daisy Pusher hides its buried victim using the original throw-pose script");
@@ -118,7 +118,7 @@ void daisy(Menu& m){
  check(a.captured_target,"Daisy Pusher interruption fixture must capture");
  const auto before=m.hud_stats[0].damage;f.take_hit({0,30,0,3},false,-1);
  for(unsigned n=0;n<1000;++n)m.practice_tick();
- check(!a.captured_target && victim.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed && !victim.throw_reaction,
+ check(!a.captured_target && victim.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed && !victim.reaction_playback,
   "Interrupting the attacker must free the captured victim");
  check(m.hud_stats[0].damage<=before,"Interrupted Daisy Pusher must not apply its later damage records");
 }
@@ -150,9 +150,11 @@ void teams(Menu& m){
  check(acted && !team.assist,"Squigly assist acts and exits");
  m.fighters[0]={character("squigly")};m.locked_colors[0]={0};m.reset_practice();
 }
-void chain(Menu& m,bool facing){
+void chain_at(Menu& m,bool facing,int distance){
+ m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.squigly;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?880:820;a.facing_right=facing;
+ f.practice_x=facing?700:1000;m.practice_players[1].practice_x=f.practice_x+(facing?distance:-distance);a.facing_right=facing;
+ bool launcher=false, pulled=false;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
   if(!stage){mask=16;stage=1;}
@@ -164,11 +166,33 @@ void chain(Menu& m,bool facing){
   }
   if(stage==3 && f.jump_height>60){mask=16;stage=4;}
   m.practice_keys_held[0]=mask;m.practice_tick();
+  launcher|=a.move==127&&a.hit;
+  if (a.move==119 && a.value(1)>0 && !pulled) {
+   // The original s.MP expression sets local 0x9e to +12. Verify the
+   // descriptor as well as its world-space sign for this facing.
+   const auto& clip=m.squigly_assets.animations.at(119);
+   const auto frame=std::find_if(clip.begin(),clip.end(),[](const auto& record){return bool(record.hit);});
+   check(frame!=clip.end(),"Standing medium punch has a hit descriptor");
+   skullgirls::FoitScriptState authored{};
+   authored.variables[0x9e]=0.0f;
+   authored.variables[0x07]=0.0f;
+   skullgirls::apply_foit_script(frame->hit->scripts[1],authored,skullgirls::CerebellaPlayback::defaults());
+   check(authored.variables[0x9e]==12 && m.practice_players[1].recoil_x==(facing?-12.f:12.f),
+    "Standing medium punch pulls the defender toward Squigly");
+   pulled=true;
+  }
   max_hits=std::max(max_hits,m.hud_stats[0].hits);launch=std::max(launch,m.practice_players[1].jump_height);
   air_attack|=a.move>=134&&a.move<=139;
  }
- std::cout<<"CHAIN "<<stage<<" hits "<<max_hits<<" launch "<<launch<<" air "<<air_attack<<'\n';
- check(max_hits>=4 && launch>100 && air_attack,"Ground chain launches and follows with air normals");
+ std::cout<<"CHAIN distance "<<distance<<" stage "<<stage<<" hits "<<max_hits<<" launch "<<launch<<" air "<<air_attack<<'\n';
+ if(distance==360)check(stage==1&&!launcher&&!max_hits&&!launch&&!air_attack,"Out-of-range jab cannot start the chain");
+ else check(pulled&&launcher&&stage==5&&max_hits==5&&launch>100&&air_attack,
+            "The pull sets up the launcher and both airborne follow-ups");
+}
+void chain(Menu& m,bool facing){
+ chain_at(m,facing,360);
+ chain_at(m,facing,180);
+ chain_at(m,facing,120);
 }
 void movement(Menu& m,bool facing){
  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.squigly.emplace();a.facing_right=facing;

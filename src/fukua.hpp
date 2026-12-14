@@ -28,11 +28,11 @@ struct FukuaPlayback : CerebellaPlayback {
         state.variables[0x80]=5.0f;state.variables[0x81]=15.0f;
         for(auto slot:{0xa2,0xa3,0xa4,0xa5,0xa6})state.variables[slot]=1.0f;
         state.variables[0x1b]=1.0f; // Point body; the assist adapter sets this to zero.
-        throw_damage_slot = 0x73;
+        defer_throw_damage = true;
     }
 
     void start(unsigned target) {
-        CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=script_defaults().variables[0x36];
+        CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;state.variables[0x36]=script_defaults().variables[0x36];
     }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
@@ -54,12 +54,17 @@ struct FukuaPlayback : CerebellaPlayback {
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
-            else {
+            if (record < clip.size()) {
+                // FUN_0049a7f0 clears the capture counters per record.
+                // Some catches advance the counter before any damage.
+                state.variables[0x73] = state.variables[0x74] = state.variables[0x78] = 0.0f;
+                load_frame(clip[record++]);
+                if (value(0x3a) || value(0x6f)) flush_capture_damage();
+            } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move>=45&&move<=59&&id>=53&&id<=86) ||
                         (move>=91&&move<=119&&id>=91&&id<=119) ||
-                        (move>=144&&move<=195&&id>=144&&id<=195&&id!=168);
+                        (move>=144&&move<=195&&id>=144&&id<=195);
                 });
                 start(target != move ? target : moves.successors.at(move));
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];

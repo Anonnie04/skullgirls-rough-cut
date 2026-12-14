@@ -21,7 +21,7 @@ on:
       version:
         description: Version or tag
         required: true
-        default: 0.1.0-preview.7
+        default: 0.1.0-preview.8
         type: string
       run_id:
         description: GitHub Actions run ID that built the installer

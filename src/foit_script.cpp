@@ -98,6 +98,18 @@ std::optional<float> read_operand(FoitOperand operand, const FoitScriptState& st
     return std::nullopt;
 }
 
+// A tag is a 32-bit identifier. Effect bindings can also deliver an
+// entity slot as an immediate word, including a NaN bit pattern.
+std::optional<std::uint32_t> operand_word(FoitOperand operand, const FoitScriptState& state)
+{
+    if (operand.flags == 0 || operand.flags == 0x24) return operand.value;
+    const auto value = read_operand(operand, state);
+    if (!value) return std::nullopt;
+    std::uint32_t word;
+    std::memcpy(&word, &*value, sizeof(word));
+    return word;
+}
+
 // FUN_0048ce00 compares operands A and C. Operand B belongs to arithmetic.
 std::optional<bool> compare(const FoitExpression& expression, const FoitScriptState& state)
 {
@@ -115,6 +127,12 @@ std::optional<bool> compare(const FoitExpression& expression, const FoitScriptSt
     if (expression.opcode == 0x32 && expression.left.flags == 1) {
         return foit_palette_matches(state, expression.destination, state);
     }
+    if (expression.opcode == 0x16 || expression.opcode == 0x17) {
+        const auto left = operand_word(expression.left, state);
+        const auto right = operand_word(expression.destination, state);
+        if (!left || !right) return std::nullopt;
+        return expression.opcode == 0x16 ? *left == *right : *left != *right;
+    }
     const auto left = read_operand(expression.left, state);
     const auto right = read_operand(expression.destination, state);
     if (!left || !right) return std::nullopt;
@@ -125,10 +143,10 @@ std::optional<bool> compare(const FoitExpression& expression, const FoitScriptSt
     switch (expression.opcode) {
     case 0x10: return *left < *right;
     case 0x11: return *left > *right;
-    case 0x12: case 0x16: return *left == *right;
+    case 0x12: return *left == *right;
     case 0x13: return *left >= *right;
     case 0x14: return *left <= *right;
-    case 0x15: case 0x17: return *left != *right;
+    case 0x15: return *left != *right;
     case 0x18: return true;
     default: return std::nullopt;
     }
@@ -191,9 +209,12 @@ bool matches_command(const FoitCondition& condition, const FoitInputHistory& his
     for (unsigned age = start + 1; age < end; ++age) {
         if (rejected(age)) return false;
         const auto& wanted = steps[step];
-        bool match = wanted.hold < end - age && matches(wanted, age);
+        // FUN_0046dd60 compares the additional held samples with the
+        // remaining window inclusively. The last one may sit exactly
+        // on the boundary. History is a ring in the original matcher.
+        bool match = wanted.hold <= start + condition.window - age && matches(wanted, age);
         for (unsigned held = 1; match && held <= wanted.hold; ++held)
-            match = matches(wanted, age + held);
+            match = matches(wanted, (age + held) % history.size());
         if (match) {
             if (++step == steps.size()) return true;
             matched_older_step = true;
@@ -330,6 +351,12 @@ static void assign_with_bits(const FoitExpression& expression, FoitScriptState& 
                 if(bits[i]) bits[i]=*integer!=0;
         }
     };
+    // Store the complete identifier before numeric literal validation.
+    // Dahlia's barrel kick sends 0x7fdbbbfa through slot ad.
+    if (variable && expression.opcode == 1 && expression.left.flags == 0x24) {
+        std::memcpy(&variable->value(), &expression.left.value, sizeof(float));
+        return;
+    }
     if(pending_result) {
         store(*pending_result);
         return;
@@ -469,27 +496,14 @@ std::array<float,2> foit_capture_position(const FoitScriptState& controller,
     const FoitScriptState& victim,const SpriteFrame* attacker_frame,const SpriteFrame* victim_frame,
     float x,float y)
 {
-    const auto hash=[](const char* name) {
-        std::uint32_t value=0x1505;
-        while(*name){const auto ch=unsigned(*name++);value=value*33u^(ch>='a'&&ch<='z'?ch-'a'+'A':ch);}
-        return value;
-    };
-    const auto point=[&](const SpriteFrame* frame,const char* name) {
-        if(!frame)return std::array<float,2>{0,0};
-        const auto found=std::find_if(frame->points.begin(),frame->points.end(),
-            [&](const auto& point){return point.name==hash(name);});
-        if(found==frame->points.end())return std::array<float,2>{0,0};
-        return std::array<float,2>{float(found->position[0]-frame->origin[0]),float(found->position[1]-frame->origin[1])};
-    };
     const auto value=[&](unsigned slot){return controller.variables[slot].value_or(0.0f);};
-    const auto anchor=point(attacker_frame,"Victim");
+    const auto anchor=foit_capture_offset(attacker_frame,6);
     const auto facing=value(0x38)==1?1.0f:-1.0f;
     x=std::trunc(x)+(anchor[0]+std::trunc(value(0x70)))*facing;
     y=std::trunc(y)-anchor[1]+std::trunc(value(0x71));
     const int selector=int(value(0x72));
     if(selector && attacker_frame && victim_frame) {
-        const char* names[]{"","Head","Shoulder","Hips","Knees","Feet","Victim"};
-        const auto offset=selector>=1&&selector<=6?point(victim_frame,names[selector]):std::array<float,2>{0,0};
+        const auto offset=foit_capture_offset(victim_frame,selector);
         const float origin_x=float(victim_frame->origin[0]-victim_frame->primary_layer_offset[0]);
         const float origin_y=float(victim_frame->origin[1]-victim_frame->primary_layer_offset[1]);
         const float radians=-((victim.variables[0x7a].value_or(0)*3.1415927f)/180.0f);

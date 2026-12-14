@@ -13,6 +13,52 @@ void prepare(Menu& m){
  m.locked_colors[0]=m.locked_colors[1]={0};m.practice_width=1700;m.practice_height=2000;m.practice_floor=64;m.practice_starts={400,1250};
  m.reset_practice();m.practice_presentation={};
 }
+void collision_audit(Menu& m){
+ const auto step=[&](std::initializer_list<WPARAM> keys){
+  for(auto key:keys)m.practice_key(key,true);
+  m.practice_tick();
+  for(auto key:keys)m.practice_key(key,false);
+ };
+ for(bool reversed:{false,true})for(bool lethal:{false,true}){
+  m.fighters[0]=m.fighters[1]={character("filia")};
+  m.practice_starts=reversed?std::array<float,2>{850,750}:std::array<float,2>{750,850};
+  m.reset_practice();m.practice_presentation={};
+  if(lethal)for(auto& stats:m.hud_stats)stats.reset_life(200);
+  step({});step({'A','V'});
+  bool simultaneous=false;
+  for(unsigned i=0;i<60;++i){
+   const auto a=m.hud_stats[0].life,b=m.hud_stats[1].life;
+   step({});
+   simultaneous|=m.hud_stats[0].life<a&&m.hud_stats[1].life<b;
+  }
+  std::cout<<"Trade reversed="<<reversed<<" same tick="<<simultaneous
+           <<" lethal="<<lethal<<" life="<<m.hud_stats[0].life<<","<<m.hud_stats[1].life<<std::endl;
+  check(simultaneous&&m.hud_stats[0].life==m.hud_stats[1].life,"Mirrored jabs trade on the same tick");
+  if(lethal)check(m.practice_presentation.defeated[0]&&m.practice_presentation.defeated[1],
+                  "Lethal trade eliminates both fighters");
+ }
+ m.fighters[0]={character("filia"),character("robofortune")};
+ m.fighters[1]={character("filia")};m.locked_colors[0]={0,0};
+ m.practice_starts={650,1000};m.reset_practice();m.practice_presentation={};
+ m.practice_players[0].set_meter(300);
+ step({VK_DOWN});step({VK_DOWN,VK_LEFT});step({VK_LEFT,'Z','X'});
+ check(m.practice_players[0].active_normal==skullgirls::gregor_start,"DHC fixture starts Gregor Samson");
+ bool tried=false,switched=false;
+ for(unsigned i=0;i<160;++i){
+  if(i%8==0&&m.practice_players[0].blockbuster_playback){
+   tried=true;
+   step({VK_DOWN});step({VK_DOWN,VK_RIGHT});step({VK_RIGHT,'A','S'});
+  }
+  step({});
+  switched|=m.practice_teams[0].active_slot==1;
+ }
+ check(tried,"DHC fixture attempted the reserve super during the point super");
+ check(switched && m.practice_players[0].robofortune && m.practice_players[0].tension==1,
+       "Gregor cancels into the reserve beam and spends one additional bar");
+ std::cout<<"Gregor to Robo-Fortune DHC switched="<<switched
+          <<" meter="<<m.practice_players[0].tension<<std::endl;
+ m.locked_colors[0]={0};prepare(m);
+}
 void combat(Menu& m){
  Menu::VersusMatch clock_units;
  check(clock_units.displayed_time()==99,"Native clock starts at 99");
@@ -90,6 +136,54 @@ void reserves(Menu& m){
  m.reset_practice();m.versus_match.remaining_ticks=1;m.practice_tick();
  check(m.practice_presentation.defeated[0]&&!m.practice_presentation.defeated[1],"Timeout includes living reserves in the original total-health comparison");
 }
+void result_actions(Menu& m){
+ using Phase=Menu::PracticePresentation::Phase;
+ using View=Menu::TrainingView;
+ const auto result=[&]{
+  m.practice_presentation={};m.practice_presentation.phase=Phase::results;
+  m.practice_presentation.tick=30;m.versus_match.match_over=true;m.versus_match.wins={2,0};
+ };
+ prepare(m);m.team_size={1,1};
+ m.stage_selection.reset();
+ const auto group=std::find_if(m.stage_groups.begin(),m.stage_groups.end(),[](const auto& g){return g.size()>1;});
+ check(group!=m.stage_groups.end(),"A stage with alternatives is installed");
+ m.stage_selection.resolved=group->back();
+ const auto original=m.current_stage().id;
+ const auto teams=m.fighters;
+ m.locked_colors[0][0]=1;
+ const auto colors=m.locked_colors;
+ result();
+ const std::array<const char*,4> keys{"Again","ChangeCharacter","ChangeStage","BackToMain"};
+ for(unsigned i=0;i<keys.size();++i){
+  check(m.ui_localization.by_key.count(keys[i])&&m.result_label(i)==Menu::story_wide(m.ui_localization.by_key.at(keys[i])),
+        "Results use installed localization keys in retail order");
+ }
+ m.practice_presentation.tick=29;m.practice_input(VK_DOWN,false);m.practice_input(VK_RETURN,false);
+ check(!m.result_cursor&&m.practice_presentation.phase==Phase::results,"Result delay blocks navigation and confirmation");
+ m.practice_presentation.tick=30;
+ m.practice_input(VK_UP,false);check(m.result_cursor==3,"Results wrap backwards");
+ m.practice_input(VK_DOWN,false);m.practice_input(VK_DOWN,true);check(m.result_cursor==0,"Wrap forward and ignore repeated keydown");
+ m.practice_input('K',false);m.practice_input('K',false);m.practice_input('F',false);
+ check(m.training==View::stage_select&&m.current_stage().id==original&&m.stage_selection.variant>0,
+       "P2 can choose Change Stage and recover the actual alternate after Random");
+ m.training_input(VK_RIGHT,false,false);m.training_input(VK_ESCAPE,false,true);
+ check(m.training==View::practice&&m.stage_selection.random()&&m.current_stage().id==original&&m.result_cursor==2&&
+       m.versus_match.match_over&&m.fighters==teams&&m.locked_colors==colors,"Cancel restores the result and both teams");
+ m.practice_input('A',false);m.training_input(VK_UP,false,false);m.training_input(VK_RETURN,true,false);
+ check(m.practice_load.valid()&&m.current_stage().id!=original,"Confirming another stage starts the same matchup");
+ m.finish_practice(nullptr);
+ check(m.training==View::practice&&m.practice_presentation.phase==Phase::intro&&m.fighters==teams&&m.locked_colors==colors&&
+       !m.versus_match.match_over&&m.versus_match.wins[0]==0&&!m.result_cursor,"New stage preserves palettes and starts a fresh match");
+ result();
+ std::array<skullgirls::ControllerSample,2> pads{};pads[1].connected=true;
+ const auto emit=[&](WPARAM key){m.practice_input(key,false);};
+ m.controller_frame(pads,true,emit);pads[1].buttons=1u<<12;m.controller_frame(pads,true,emit);
+ check(m.result_cursor==1,"Second controller can highlight Change Characters");
+ pads[1].buttons=1;m.controller_frame(pads,true,emit);
+ check(m.training==View::team_size&&m.local_versus&&m.fighters[0].empty()&&m.fighters[1].empty(),"Controller confirmation reopens character selection");
+ prepare(m);result();m.practice_input(VK_UP,false);m.practice_input(VK_RETURN,false);
+ check(!m.local_versus&&m.training==View::none,"Last results action returns to the menu");
+}
 void navigation(Menu& m){
  const auto& entries=m.options[5];const auto local=std::find_if(entries.begin(),entries.end(),[](const auto& o){return o.keyword=="Local_Versus";});
  check(local!=entries.end(),"Original Versus menu exposes Local_Versus");
@@ -120,6 +214,8 @@ void preview(Menu& m){
  for(unsigned n=0;n<3;++n)m.practice_tick();m.versus_match.remaining_ticks=42*125-1;save(L"match.png");
  m.practice_input(VK_RETURN,false);save(L"pause.png");m.practice_input(VK_RETURN,false);
  m.hud_stats[1].life=0;for(unsigned n=0;n<240;++n)m.practice_tick();save(L"round-result.png");
+ m.versus_match.match_over=true;m.practice_presentation.tick=50;m.practice_input(VK_DOWN,false);m.practice_input(VK_DOWN,false);
+ save(L"match-result.png");
  check(m.combat_scene.texture_names.count("Textures/HUD/Timer_Number_Glow_4.png")!=0,"Native timer artwork is available");
 }
 #endif
@@ -134,5 +230,5 @@ int main(int argc,char** argv)
 #ifdef _WIN32
  if(argc>2){preview(*m);}else
 #endif
- {prepare(*m);combat(*m);outcomes(*m);rounds(*m);reserves(*m);navigation(*m);std::cout<<"Local Versus tests passed\n";}}
+ {prepare(*m);combat(*m);collision_audit(*m);outcomes(*m);rounds(*m);reserves(*m);result_actions(*m);navigation(*m);std::cout<<"Local Versus tests passed\n";}}
  catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

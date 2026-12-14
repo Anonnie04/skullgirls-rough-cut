@@ -181,7 +181,7 @@ int main(int argc,char** argv)
  check(captured==6,"Rendered opening, dialogue, flashback return, boss dialogue, ending and last line");snapshot(*m,L"complete.png");
 #endif
  m->story->route_index=1;m->story->enter();m->story_fight_started=false;m->story_tick();
- check(m->practice_load.valid()&&!m->story_boss_checkpoint,"First native encounter loads combat");
+ check(m->practice_load.valid(),"First native encounter loads combat");
  const auto story_cues = audio->announcements.size();
  m->finish_practice(nullptr);check(m->training==Menu::TrainingView::practice,"Story fight starts");
  check(audio->announcements.size() == story_cues + 1 && audio->announcements.back() == "MatchIntro", "Story fight requests MatchIntro");
@@ -192,7 +192,7 @@ int main(int argc,char** argv)
  m->practice_keys_held[1]=0x3ff;m->practice_attack_edges[1]=0x3f0;
  std::array<skullgirls::ControllerSample, 2> pads{};
  pads[1].connected = true;
- const auto emit = [&](WPARAM key) { m->story_input(key, false); };
+ const auto emit = [&](WPARAM key) { if(!m->story_input(key,false))m->practice_input(key,false); };
  m->controller_frame(pads, true, emit);
  pads[1].buttons = 1u << 6;
  m->controller_frame(pads, true, emit);
@@ -204,23 +204,55 @@ int main(int argc,char** argv)
 #ifdef _WIN32
  snapshot(*m,L"cpu-encounter.png");
 #endif
- check(m->story_input(VK_RETURN,false),"Enter skips combat");check(m->story->route_index==2,"Next native encounter reached");
+ emit(VK_RETURN);
+ check(m->practice_paused&&m->story->route_index==1,"Start pauses a fight without skipping it");
+ emit(VK_RETURN);
+ check(!m->practice_paused,"Start resumes Story combat");
+ const auto settle=[&](bool p1_loses,bool p2_loses){
+  if(p1_loses)m->hud_stats[0].life=0;
+  if(p2_loses)m->hud_stats[1].life=0;
+  for(unsigned i=0;i<350;++i){
+   m->practice_tick();
+   if(m->practice_presentation.phase==Menu::PracticePresentation::Phase::results&&m->practice_presentation.tick>30)return;
+  }
+  throw std::runtime_error("Story did not settle a KO");
+ };
+ settle(true,false);
+ m->story_tick();
+ check(m->story->route_index==1&&!m->story_won(),"Defeat retains the current encounter");
+ emit(VK_RETURN);
+ check(!m->versus_match.match_over&&m->hud_stats[0].life==14300&&!m->original_cpu,"Retry restores health and discards AI state");
+ m->finish_practice_intro();
+ settle(true,true);m->story_tick();
+ check(m->story->route_index==1&&!m->story_won(),"A draw cannot advance Story");
+ emit(VK_RETURN);m->finish_practice_intro();
+ settle(false,true);m->story_tick();
+ check(m->story->route_index==2&&!m->story_fight_started,"Victory reaches exactly the next encounter");
+ emit(VK_RETURN);
+ check(m->story->route_index==2,"Confirm before loading cannot skip the next encounter");
  for(const auto node:{2u,4u,6u,8u}) {
   m->story->route_index=node;m->story->enter();m->story_fight_started=false;m->story_tick();
   check(m->story_error.empty()&&m->practice_load.valid(),"Every regular encounter loads its native stage/team");m->finish_practice(nullptr);
   check(m->fighters[1].size()==(node==8?2u:1u),"Native Double/Valentine team retained");
-  check(m->current_stage().id==m->story->world,"Native encounter stage retained");
+  check(m->current_stage().id==m->story->encounter.world,"Native encounter stage retained");
   m->practice_presentation={};m->practice_keys_held[1]=0x3ff;m->practice_attack_edges[1]=0x3f0;
   for(unsigned i=0;i<60;++i)m->practice_tick();check(m->original_cpu&&m->original_cpu->error().empty(),"Every regular story encounter initializes native character AI");
   m->story_continue();
  }
  m->story->route_index=13;m->story->enter();m->story_fight_started=false;m->story_tick();
- check(m->story_boss_checkpoint&&!m->practice_load.valid(),"Original boss has explicit preview checkpoint, no DLC substitution");
-
+ check(m->practice_load.valid()&&m->story_error.empty(),"Original boss loads for the Story finale");
+ m->finish_practice(nullptr);m->finish_practice_intro();
+ check(m->practice_players[1].bossmarie&&m->hud_stats[1].life==25000&&m->rounds_to_win()==1,
+       "BossMarie has her own playback, life and one-round rules");
+ bool attacks=false;
+ for(int i=0;i<600;++i){m->practice_tick();attacks|=(m->practice_keys_previous[1]&0x3f0)!=0;}
+ check(m->original_cpu&&m->original_cpu->error().empty()&&attacks,"Story runs the original boss AI");
 #ifdef _WIN32
- snapshot(*m,L"boss-checkpoint.png");
+ snapshot(*m,L"boss-encounter.png");
 #endif
- m->story_continue();check(m->story->route_index==14,"Boss checkpoint reaches ending");
+ settle(false,true);m->story_tick();
+ check(m->story->route_index==14&&m->story->phase==skullgirls::StoryPlayback::Phase::scene,
+       "Defeating the original boss reaches the ending");
  m->story_input(VK_ESCAPE,false);check(!m->story&&m->training==Menu::TrainingView::none,"Escape returns to main menu");
  m->begin_story();
  m->practice_load = std::async(std::launch::async, [] { throw std::runtime_error("Encounter asset load failed"); });
@@ -232,5 +264,5 @@ int main(int argc,char** argv)
  check(!m->practice_load.valid() && m->story_error == "Encounter asset load failed", "Story reports an asynchronous encounter load failure");
  check(m->story_input(VK_ESCAPE, false) && !m->story && m->story_error.empty(), "Escape returns from a failed encounter load");
  check(!audio->sounds.empty(),"Full narrative emits native timed sound effects");
- std::cout<<"Story menu, narrative rendering, original CPU combat, encounter skipping and boss handoff passed\n";
+ std::cout<<"Story menu, narrative rendering, original CPU combat, retry, victory and boss handoff passed\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

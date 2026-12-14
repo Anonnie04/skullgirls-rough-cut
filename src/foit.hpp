@@ -96,6 +96,7 @@ struct FoitFrameVariant {
     std::uint8_t script_flags = 0;
     std::uint32_t serialized_flags = 0;
     std::vector<std::uint32_t> sounds;
+    std::optional<std::uint8_t> draw_layer;
 };
 
 struct FoitAnimationFrame {
@@ -110,6 +111,7 @@ struct FoitAnimationFrame {
     std::uint8_t script_flags = 0;
     std::uint32_t serialized_flags = 0;
     std::vector<std::uint32_t> sounds;
+    std::optional<std::uint8_t> draw_layer;
 };
 
 using FoitAnimation = std::vector<FoitAnimationFrame>;
@@ -121,6 +123,18 @@ struct FoitTickOverride {
 
 // Move-indexed arrays describe one entity. Child entities share the root sprite table.
 struct FoitMoveTable {
+    // Assist commands in header order, paired with Assist_Called_DoAction.
+    struct Assist {
+        std::string name;
+        std::uint16_t move;
+        int offset;
+    };
+    std::vector<Assist> assists;
+    const Assist* find_assist(const std::string& name) const {
+        // Alternate input patterns can share a name. FUN_00450dd0 takes the first.
+        for(const auto& assist:assists)if(assist.name==name)return &assist;
+        return nullptr;
+    }
     std::vector<FoitAnimation> animations;
     std::vector<std::vector<std::uint32_t>> categories;
     std::vector<std::uint16_t> successors;
@@ -132,6 +146,10 @@ struct FoitMoveTable {
     std::array<std::vector<FoitExpression>,3> entity_scripts;
     std::string entity_name;
     std::vector<std::optional<FoitTickOverride>> tick_overrides;
+    // Entity bounds at +0x360 in FUN_004927d0, in local FOIT box order.
+    FoitBox camera_bounds{};
+    // FUN_004927d0 stores the default at +0x373. A record can override it.
+    std::uint8_t draw_layer = 4;
 };
 
 struct FoitAnimationAsset : FoitMoveTable {

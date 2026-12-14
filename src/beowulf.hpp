@@ -90,7 +90,7 @@ struct BeowulfPlayback : CerebellaPlayback {
     unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63,bool* selected=nullptr) const {
         if(selected)*selected=false;
         for(const auto& link:moves.transitions[source])
-            if(accept(link.target)&&matches(link.condition,oldest)) {
+            if(accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest)) {
                 if(selected)*selected=true;
                 return link.target;
             }
@@ -108,28 +108,6 @@ struct BeowulfPlayback : CerebellaPlayback {
         }
     }
 
-    static std::int32_t native_integer(float number) {
-        // CVTTSS2SI, including the x86 indefinite result.
-        if(!std::isfinite(number)||double(number)<-2147483648.0||double(number)>=2147483648.0)
-            return std::numeric_limits<std::int32_t>::min();
-        return std::int32_t(number);
-    }
-    void flush_capture_damage() {
-        if(!captured_target)return;
-        const auto hits=std::max(0,native_integer(value(0x73)));
-        const auto damage=native_integer(value(0x74));
-        if(hits||damage) {
-            FoitDamageRequest request{};
-            request.move=move;request.source=state;request.victim=target_state;request.descriptor=hit;
-            request.native_capture=true;request.capture_hits=unsigned(hits);request.capture_damage=damage;
-            throw_damage_requests.push_back(std::move(request));
-            // The host drains hit-only and negative-damage callbacks too.
-            throw_damage=1;
-        }
-        // FUN_004978c0 leaves these values intact. The next evaluator pass
-        // clears them before any record scripts are evaluated.
-        if(value(0x6f)<0){release_target=true;release_pose=value(0x6f);}
-    }
     void reset_record_transients() {
         for(auto slot:{0x3d,0x3f,0x3a,0x3e,0x73,0x74,0x78,0x6b,0x6e,0x93,0x96,0x97,0x88,0x8c})
             state.variables[slot]=0.0f;
@@ -165,6 +143,7 @@ struct BeowulfPlayback : CerebellaPlayback {
         }
         if(settle)flush_capture_damage();
         record_duration=ticks;
+        record_protection=value(0x3d);
     }
 
     bool attacking() const { return (move>=112&&move<=342)||(move>=592&&move<=594)||move==543||move==544||move==400||move==558||move==559; }

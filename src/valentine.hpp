@@ -12,13 +12,13 @@ struct ValentinePlayback : CerebellaPlayback {
     // Savage Bypass, vial loading/tossing, Checkmate Incision and EKG Flatliner.
     // Mortuary Drop and Operation use the native toss/recapture timeline.
     // Poison controllers and Countervenom use native hit/source callbacks.
-    // TODO(VALENTINE): s.AED revival and the counter's dummy-clone hook.
+    // Countervenom uses the last contact's point and reserve slots to select the dummy.
     ValentinePlayback() {
         mirror_script_positions=true;
         for (auto& bit : state.bits) bit = false;
         state.variables[0x44] = 1.0f;
         state.variables[0x8e] = 0.0f;
-        for(auto slot:{0x09,0x1b,0x1e,0x62,0x63,0x64,0x65,0x68,0x69,0x6a,0x7e,0x7f,0x81,0x82,0x89,0x8a,0x90,0x95,0x96,0x98})state.variables[slot]=0.0f;
+        for(auto slot:{0x09,0x1b,0x1e,0x62,0x63,0x64,0x65,0x68,0x69,0x6a,0x7e,0x7f,0x81,0x82,0x89,0x8a,0x8f,0x90,0x95,0x96,0x98})state.variables[slot]=0.0f;
         state.variables[0x1b]=1.0f; // Point body; the assist adapter sets this to zero.
         throw_damage_slot = 0x73;
     }
@@ -28,7 +28,10 @@ struct ValentinePlayback : CerebellaPlayback {
     bool attacking() const { return move >= first_attack && move <= last_attack; }
     unsigned grab_successor() const { return move == 152 ? 153 : move == 161 ? 163 : move == 188 ? 189 : move == 238 ? 239 : move == 190 ? 191 : move == 240 ? 241 : 0; }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -36,8 +39,18 @@ struct ValentinePlayback : CerebellaPlayback {
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
+            if (record < clip.size()) {
+                load_frame(clip[record++]);
+                if(value(0x3a)) {
+                    recheck();
+                    if(move<moves.categories.size())state.move_categories=moves.categories[move];
+                }
+            }
             else {
+                // CounterSuper_LoseMeter_Hit spends its two bars above.
+                // On a failed counter the caller still resolves the incoming
+                // hit. Leave s.Hit to that path so both teams get meter once.
+                if(move==229 && state.native_hit_pending.value_or(false))break;
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move >= 52 && move <= 70 && id >= 60 && id <= 97) ||
                         (move >= 119 && move <= 147 && id >= 119 && id <= 147) ||

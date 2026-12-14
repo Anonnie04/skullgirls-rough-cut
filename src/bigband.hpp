@@ -36,7 +36,8 @@ struct BigBandPlayback : CerebellaPlayback {
     void start(unsigned target) {
         const bool carry=(target==136&&(move==135||move==136)) ||
             (target==171&&move==170) || (target==184&&move==183) ||
-            (target==204&&(move==203||move==204)) || (target==498&&move==497);
+            (target==204&&(move==203||move==204)) || (target==226&&move==226) ||
+            (target==498&&move==497);
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=script_defaults().variables[0x36];
         // FUN_0049cdf0 restores both render scales on every move change.
@@ -68,7 +69,8 @@ struct BigBandPlayback : CerebellaPlayback {
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
-        state.variables[0x3a]=0.0f;apply(frame.script);descriptor(frame);ticks=frame.ticks;
+        state.variables[0x3a]=state.variables[0x3d]=0.0f;
+        apply(frame.script);descriptor(frame);ticks=frame.ticks;
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
@@ -78,12 +80,13 @@ struct BigBandPlayback : CerebellaPlayback {
             present(variant);
         }
         record_duration=ticks;
+        record_protection=value(0x3d);
         if(value(0x3a)!=0)ticks=0;
     }
 
     bool attacking() const { return (move >= first_attack && move <= last_attack) || (move>=495&&move<=498) || move==302||move==460||move==461; }
     unsigned grab_successor() const { return move==143?144u:move==151?153u:move==194?197u:move==195?196u:0; }
-    static bool supported_entry(unsigned id) { return !(id>=219&&id<=239); }
+    static bool supported_entry(unsigned id) { return !(id>=228&&id<=239); }
 
     void apply_tick(const FoitMoveTable& moves) {
         if (const auto& tick = moves.tick_overrides.at(move); tick) {
@@ -106,6 +109,38 @@ struct BigBandPlayback : CerebellaPlayback {
         }
     }
 
+    // During the level five, a multi-tick record can drain meter or
+    // count down the rush again without rearming its previous hit.
+    // Immediate records also evaluate the timer and contact overrides.
+    bool level_five() const { return move>=219 && move<=227; }
+
+    void animate_level_five(const FoitMoveTable& moves) {
+        for(unsigned pass=0;pass<64 && level_five();++pass) {
+            const auto& clip=moves.animations.at(move);
+            if(!ticks && record>=clip.size()) {
+                start(moves.successors[move]);
+                continue;
+            }
+            state.move_categories=moves.categories.at(move);
+            state.variables[0x3d]=0.f;
+            apply(moves.scripts[move]);
+            if(!ticks)++record;
+            CerebellaPlayback::load_frame(clip.at(record-1),true);
+            apply_tick(moves);
+            const bool immediate=value(0x3a)!=0;
+            state.variables[0x3a]=0.f;
+            if(ticks)--ticks;
+            if(immediate) {
+                const auto link=transition(moves,move,[](unsigned id){return id>=219&&id<=227;});
+                if(link!=move)start(link);
+                continue;
+            }
+            age=std::min(age+1,unsigned(inputs.size()));
+            return;
+        }
+        if(!level_five())animate(moves);
+    }
+
     void animate(const FoitMoveTable& moves) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
@@ -118,6 +153,7 @@ struct BigBandPlayback : CerebellaPlayback {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        if(level_five())return animate_level_five(moves);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);

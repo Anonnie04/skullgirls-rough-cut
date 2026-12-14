@@ -1,5 +1,6 @@
 #include "foit_script.hpp"
 #include "foit_effects.hpp"
+#include "foit_push.hpp"
 
 #include <iostream>
 #include <cmath>
@@ -26,6 +27,68 @@ int main()
 {
     using namespace skullgirls;
     try {
+        {
+            // These identifiers have an all-ones float exponent. The
+            // interpreter passes each complete word to the child selector.
+            FoitEffectPlayback effect;
+            FoitScriptState owner;
+            owner.variables[0xad]=0.f;
+            for(const std::uint32_t id:{0x7fdbbbfau,0xfff729feu,0xffa167b0u}) {
+                apply_foit_assignment({1,false,{0x24,id},{0,0},{1,0xad}},owner);
+                auto signal=step(9);
+                signal.tests.push_back({0x16,true,{0x91,0xad},{0,0},{0x24,id}});
+                FoitCondition link{1,0,4,{signal},{}};
+                check(effect.matches(link,owner),"Non-numeric child identifier did not survive the handoff");
+                auto& test=link.steps[0].tests[0];
+                test.destination.value^=1;
+                check(!effect.matches(link,owner),"Different child identifiers compared equal");
+                test.opcode=0x17;
+                check(effect.matches(link,owner),"Unequal identifier test failed");
+            }
+            auto zero=step(9);
+            zero.tests.push_back({0x16,true,{0,0x80000000u},{0,0},{0,0}});
+            FoitCondition link{1,0,0,{zero},{}};
+            check(!effect.matches(link,owner),"Word equality merged signed zeros");
+            link.steps[0].tests[0].opcode=0x12;
+            check(effect.matches(link,owner),"Numeric equality split signed zeros");
+        }
+        {
+            // Original FUN_0049d2b0 corrections. The initial overlap is
+            // retained when both actors freeze. A growing pose still pushes.
+            using Pair=std::array<FoitPushBox,2>;
+            const Pair overlap{{{1425,0,{285,-6,1381,1478}},{1500,0,{285,-6,1447,1544}}}};
+            check(foit_point_push(overlap,overlap,false)==std::array{-8,7},"Stationary point separation");
+            check(foit_point_push(overlap,overlap,true)==std::array{0,0},"Frozen overlap retained");
+            const Pair before{{{3312,0,{285,-6,3268,3365}},{3510,0,{326,-5,3365,3637}}}};
+            auto impact=before;
+            impact[1].edges={365,28,3344,3681};
+            check(foit_point_push(before,impact,true)==std::array{-11,10},"Big Band impact pose expands");
+            const Pair leap{{{1355,450,{735,444,1311,1408}},{1615,0,{285,-6,1562,1659}}}};
+            const Pair descent{{{1725,225,{510,219,1681,1778}},{1615,40,{325,34,1610,1749}}}};
+            check(foit_point_push(leap,descent,false)==std::array{-74,73},"Fast cross with late vertical contact");
+        }
+        {
+            FoitMoveTable table;
+            table.animations.resize(1);
+            auto& frame=table.animations[0].emplace_back();
+            const auto enabled=[](const FoitCondition& c){return c.window==1;};
+            const auto pushes=[&]{return foit_frame_pushes(table,0,1,enabled);};
+            check(!pushes(),"Disabled body flag permits crossing");
+            frame.serialized_flags=2;
+            auto& conditional=frame.variants.emplace_back();
+            conditional.condition.window=0;
+            check(pushes(),"Inactive variant preserves the body flag");
+            conditional.condition.window=1;
+            check(!pushes(),"Enabled variant can suppress separation");
+            conditional.serialized_flags=2;
+            auto& tick=table.tick_overrides.emplace_back().emplace();
+            tick.condition.window=1;
+            check(!pushes(),"Enabled tick record suppresses separation");
+            tick.frame.serialized_flags=2;
+            check(pushes(),"All enabled records preserve separation");
+            tick.frame.variants.emplace_back().condition.window=1;
+            check(!pushes(),"Conditional tick variant can suppress separation");
+        }
         {
             FoitMoveTable definition;
             definition.categories.resize(3);
@@ -153,6 +216,24 @@ int main()
         inputs[2].direction = 3;
         inputs[3].direction = inputs[4].direction = 2;
         check(!match_foit_condition(motion, inputs, false, state), "The reject pattern interrupts an otherwise valid motion");
+
+        // A 48-frame command accepts a held step whose 35 additional
+        // samples end on the boundary, including a release edge.
+        auto back = step(4);
+        back.hold = 35;
+        const FoitCondition charge{48, 0, 0, {forward_punch, back}, {}};
+        for (bool facing : {false, true}) for (bool release : {false, true}) {
+            inputs = {};
+            inputs[0] = foit_input_sample(facing ? 0 : 4, release ? 0 : 1, release ? 0 : 1, release ? 1 : 0);
+            for (unsigned i = 13; i <= 48; ++i) inputs[i].direction = facing ? 4 : 0;
+            check(match_foit_condition(charge, inputs, facing, state) == 0, "The final held sample may reach age 48");
+            inputs[13].direction = 8;
+            inputs[49].direction = facing ? 4 : 0;
+            check(!match_foit_condition(charge, inputs, facing, state), "The charge cannot end one sample later");
+            inputs[13].direction = facing ? 4 : 0;
+            inputs[42].direction = 8;
+            check(!match_foit_condition(charge, inputs, facing, state), "A gap inside a charge interrupts the hold");
+        }
 
         const auto held_punch = foit_input_sample(8, 0, 3, 0);
         const auto released_punch = foit_input_sample(8, 0, 0, 3);

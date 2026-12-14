@@ -85,6 +85,37 @@ void grabs(Menu& m){
   check(caught && damage>0 && !a.captured_target && !a.attacking(),"Throw captures, damages, releases and recovers: "+std::to_string(move));
  }
 }
+void healing(Menu& m){
+ m.local_versus=true;
+ for(unsigned life:{8000u,14250u}) {
+  m.reset_practice();m.practice_presentation={};
+  auto& f=m.practice_players[0];auto& actor=*f.eliza;
+  f.practice_x=700;m.practice_players[1].practice_x=800;
+  m.hud_stats[0].reset_life(life);
+  actor.start(257);actor.captured_target=true;
+  actor.target_state=m.capture_state_for(m.practice_players[1]);
+  actor.captured_defaults=&m.parasoul_assets.initial_variables;
+  actor.record=11;actor.ticks=0;
+  const auto before=m.hud_stats[1].life;
+  m.tick_eliza(f,800,0,1700,true);
+  const auto lost=before-m.hud_stats[1].life;
+  const auto expected=std::min(unsigned(m.eliza_assets.initial_variables[0x40]),life+lost*3/4);
+  std::cout<<"Vampire damage="<<lost<<" life="<<m.hud_stats[0].life<<" expected="<<expected<<" move="<<actor.move<<" record="<<actor.record<<std::endl;
+  check(lost>0 && m.hud_stats[0].life==expected && !actor.throw_damage,"Vampire uses actual damage and owner cap");
+ }
+ for(unsigned distance:{80u,149u,150u,200u}) {
+  m.reset_practice();m.practice_presentation={};m.hud_stats[0].reset_life(8000);
+  auto& f=m.practice_players[0];f.practice_x=700;f.eliza->start(21);m.tick_eliza(f,1000,0,1700,true);
+  auto& pool=m.practice_effects.emplace_back();pool.root=&m.eliza_assets;
+  pool.initialize(m.eliza_assets.children.at(65));pool.initialize_before_links=pool.combat_entity=pool.independent_owner=true;
+  pool.x=700+float(distance);pool.state.variables[0xa0]=pool.x;
+  pool.state.variables[0x63]=300;pool.start(3);
+  for(int i=0;i<30;++i)m.advance_practice_effects(false);
+  std::cout<<"Pool distance="<<distance<<" life="<<m.hud_stats[0].life<<std::endl;
+  check(m.hud_stats[0].life==(distance<150?8200u:8000u),"Ground blood collection distance and ten healing ticks");
+ }
+ m.local_versus=false;m.reset_practice();
+}
 void sekhmet(Menu& m){
  for(unsigned entry:{204u,205u,206u,208u,209u,210u,202u,203u}){
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.eliza;
@@ -117,7 +148,8 @@ void sekhmet_combat(Menu& m){
  f.take_hit(strike,false,-1);m.record_practice_damage(1,600);
  check(a.move==259&&f.hurt_group<0&&m.hud_stats[0].life==life-450,"Native Sekhmet armor preserves the move and applies authored 75 percent damage");
  for(unsigned n=0;n<4;++n){f.take_hit(strike,false,-1);m.record_practice_damage(1,1);}
- check(m.hud_stats[0].life==life-453,"Fractional Sekhmet armor loss is retained between hits");
+ check(m.hud_stats[0].life==life-454 && m.hud_stats[0].recoverable_life==life-304,
+       "Sekhmet floors both life layers after each armored hit");
  m.reset_practice();m.practice_presentation={};m.practice_players[0].eliza->start(204);
  const auto before=m.hud_stats[0].life;for(unsigned t=0;t<150;++t)m.practice_tick();
  check(m.hud_stats[0].life<before,"Native anchor health drain reaches the HUD");
@@ -129,7 +161,7 @@ void snapshot(Menu& m){
  const auto saved=m.capture_netplay_state();
  const auto observe=[&](){std::ostringstream o;auto s=m.capture_netplay_state();
   o<<s.next_entity<<','<<s.simulation.stage_tick<<','<<s.simulation.combat.tick<<','<<s.simulation.stats[0].damage<<','<<s.simulation.stats[1].life<<','<<s.simulation.stats[0].life;
-  auto& f=s.simulation.fighters[0];o<<','<<f.eliza->move<<','<<f.eliza->record<<','<<f.eliza->ticks<<','<<f.eliza->health_remainder<<','<<f.eliza->native_hit_pending;
+  auto& f=s.simulation.fighters[0];o<<','<<f.eliza->move<<','<<f.eliza->record<<','<<f.eliza->ticks<<','<<s.simulation.stats[0].life_remainder<<','<<f.eliza->native_hit_pending;
   for(auto& e:s.simulation.effects)o<<','<<e.entity_id<<','<<e.move<<','<<e.record<<','<<e.ticks<<','<<e.x<<','<<e.y;
   return o.str();};
  for(unsigned t=0;t<120;++t)m.advance_netplay_frame({},false);const auto expected=observe();
@@ -221,10 +253,10 @@ int main(int argc,char** argv)
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--sekhmet"){sekhmet(*m);}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/eliza-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--healing")healing(*m);else if(std::filesystem::path(argv[2])==L"--sekhmet"){sekhmet(*m);}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/eliza-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);sekhmet(*m);sekhmet_combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Eliza movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{healing(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);sekhmet(*m);sekhmet_combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Eliza movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

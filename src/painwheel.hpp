@@ -10,7 +10,7 @@ struct PainwheelPlayback : CerebellaPlayback {
 
     PainwheelPlayback() {
         for (auto& bit : state.bits) bit = false;
-        for (auto slot : {0x09, 0x1b, 0x1e, 0x40, 0x58, 0x59, 0x5a, 0x5e, 0x62, 0x63,
+        for (auto slot : {0x09, 0x1b, 0x1e, 0x40, 0x43, 0x6a, 0x58, 0x59, 0x5a, 0x5e, 0x62, 0x63,
                           0x64, 0x65, 0x68, 0x69, 0x7b, 0x80, 0x81, 0x82, 0x89, 0x8a,
                           0x8e, 0x90, 0x95, 0x96, 0x98}) state.variables[slot] = 0.0f;
         state.variables[0x44] = 1.0f;
@@ -44,7 +44,10 @@ struct PainwheelPlayback : CerebellaPlayback {
         if (rolling) { hit = active_hit; hit_resolved = resolved; }
     }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         for (auto slot : {0x80, 0x82, 0x89, 0x8a})
@@ -57,8 +60,10 @@ struct PainwheelPlayback : CerebellaPlayback {
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
-            else {
+            if (record < clip.size()) {
+                load_frame(clip[record++]);
+                if(value(0x3a))recheck();
+            } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return ((move>=52 && move<=70) && id>=61 && id<=108) ||
                         (move==116 && id==118) || (move==129 && id==131) ||

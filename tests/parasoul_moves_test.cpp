@@ -257,14 +257,14 @@ void egret_camera(Menu& menu) {
         });
         check(egret!=menu.practice_effects.end(),"Egret Call spawns its soldier");
         auto view=menu.practice_viewport();
-        check(egret->x>=view.left && egret->x<=view.left+view.width,"Egret enters the visible camera in both facings");
+        check(egret->x>=view.left && egret->x<=view.right,"Egret enters the visible camera in both facings");
         check(egret->pose>1 && menu.parasoul_frames.at(egret->pose).width,"Egret has visible soldier artwork");
         menu.practice_camera_center-=300;
         menu.practice_camera_zoom=0.5f;
         view=menu.practice_viewport();
         menu.advance_practice_effects(false);
         check(std::abs(egret->value(0x0f)-view.left)<0.01f &&
-              std::abs(egret->value(0x10)-(view.left+view.width))<0.01f,"Egret camera bounds refresh during pan and zoom");
+              egret->value(0x10)==view.right,"Egret camera bounds refresh during pan and zoom");
     }
     menu.practice_width=width;menu.reset_practice();
 }
@@ -281,6 +281,56 @@ void portrait_transparency(Menu& menu) {
     check(map[4]==2 && (hair>>24)>=250 && ((hair>>16)&255)>(hair&255),
         "Parasoul red hair stays opaque instead of exposing the portrait background");
     check(pixels.front()==0,"Parasoul portrait background stays transparent");
+}
+void napalm_clashes(Menu& menu) {
+    const auto id=int(std::find(roster.begin(),roster.end(),std::string_view("parasoul"))-roster.begin());
+    menu.fighters[0]=menu.fighters[1]={id};
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    for(bool reversed:{false,true})for(bool delayEarlyShot:{false,true}) {
+        menu.practice_starts=reversed?std::array<float,2>{2375,1375}:std::array<float,2>{1375,2375};
+        menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+        menu.reset_practice();
+        menu.practice_presentation={};
+        std::array<bool,2> launched{},set{};
+        for(int t=0;t<6;++t)menu.practice_tick();
+        const unsigned delayedSide=reversed?0u:1u;
+        for(unsigned side=0;side<2;++side) {
+            auto& fighter=menu.practice_players[side];
+            const bool right=(side==0)!=reversed;
+            fighter.set_meter(0);
+            fighter.parasoul->facing_right=right;
+            if(!delayEarlyShot||side!=delayedSide){
+                fighter.parasoul->start(210);
+                ++fighter.attack_instance;
+            }
+        }
+        std::array<int,2> contact{-1,-1};
+        for(unsigned tick=0;tick<130;++tick) {
+            if(delayEarlyShot&&tick==7){
+                auto& fighter=menu.practice_players[delayedSide];
+                fighter.parasoul->start(210);
+                ++fighter.attack_instance;
+            }
+            menu.practice_tick();
+            for(const auto& effect:menu.practice_effects)if(effect.alive) {
+                if(effect.table==&menu.parasoul_assets.children[34] && (effect.move==2 || effect.move==9))
+                    set[effect.side]=true;
+                if(effect.table!=&menu.parasoul_assets.children[32])continue;
+                launched[effect.side]=true;
+                if(effect.value(6)!=0) {
+                    check(contact[effect.side]<0 && effect.value(3)==1 && effect.value(1)==1 &&
+                          effect.contacted_helper(effect.state.last_contact_id),"Both directed shot contacts occur once");
+                    contact[effect.side]=int(tick);
+                }
+            }
+        }
+        check(launched[0]&&launched[1]&&set[0]&&set[1],"Clashing Napalm Shots both set tears");
+        check(contact[0]==(delayEarlyShot?36:32) && contact[0]==contact[1],"Light shots collide on their first overlap");
+        for(unsigned side=0;side<2;++side)
+            check(!menu.hud_stats[side].damage && !menu.hud_stats[side].hits &&
+                  menu.practice_players[side].exact_meter()==2.5f,"A shot clash never awards a fighter hit");
+    }
 }
 void projectile_regressions(Menu& menu) {
     const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
@@ -326,14 +376,192 @@ void projectile_regressions(Menu& menu) {
         }}
         check(down && bounced,"Medium Napalm Shot uses its downward trajectory and floor bounce");
     }
-    // A released toss sets in the air instead of skating along the floor;
-    // its finite tear timer proceeds even while the owner stands idle.
-    menu.reset_practice();menu.practice_players[0].parasoul->start(186);bool set=false,expired=false;
+    // An unheld medium toss sets in the air on its default countdown.
+    menu.reset_practice();menu.practice_players[0].parasoul->start(187);bool set=false,expired=false;
     for(unsigned t=0;t<350;++t){menu.practice_tick();for(const auto&e:menu.practice_effects)if(e.table==&menu.parasoul_assets.children[34]){
-        set|=e.move==2;expired|=e.move>=3;
+        set|=e.move==2;expired|=set && e.move>=3;
     }}
     check(set && expired,"Set tears expire/ignite on their authored timer");
 
+}
+
+void ignition(Menu& m) {
+    m.load_movement_frames();
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    const auto& bank=m.parasoul_assets.children;
+    const auto fighter=[](std::string_view n){return int(std::find(roster.begin(),roster.end(),n)-roster.begin());};
+    std::cout.precision(9);
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(int setup=0;setup<3;++setup) {
+        const float sign=right?1.f:-1.f;
+        const unsigned back=right?1u:2u;
+        m.fighters[side]={fighter("parasoul")};m.fighters[1-side]={fighter("filia")};
+        m.practice_floor=side?145.f:64.f;
+        m.practice_starts[side]=right?1400.f:2350.f;
+        m.practice_starts[1-side]=m.practice_starts[side]+900*sign;
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& f=m.practice_players[side];auto& a=*f.parasoul;a.facing_right=right;
+        for(int t=0;t<6;++t)m.practice_tick();
+        // Tap LK to set a ground tear, release on 23 for an air tear,
+        // or tap twice with a 50-tick gap to test a chain reaction.
+        const auto toss=[&](int t) {
+            return t==-2?4u:t==-1?back|4u:t==0?back|128u:setup==1 && t<23?128u:0u;
+        };
+        for(int t=-2;t<=(setup==2?96:47);++t) {
+            m.practice_keys_held[side]=toss(t<48?t:t-50);
+            m.practice_tick();
+        }
+        std::vector<std::uint64_t> tears;
+        for(const auto& e:m.practice_effects)if(e.table==&bank[34]) {
+            check(e.move==(setup==1?2u:9u),"Expected a live set tear");
+            tears.push_back(e.entity_id);
+        }
+        check(tears.size()==(setup==2?2u:1u),"Wrong set tear count");
+        const auto start=m.capture_practice_state();
+        // Keys 1..3 select a charged shot, 4 selects light Quake.
+        for(unsigned key:{16u,32u,64u,128u,256u,512u,20u,36u,68u,132u,260u,516u,1u,2u,3u,4u}) {
+            if(setup==2 && key!=16 && key!=2 && key!=4)continue;
+            const auto run=[&](bool emit) {
+                m.load_practice_state(start);
+                const auto find=[&](unsigned id)->const skullgirls::FoitEffectPlayback& {
+                    const auto i=std::find_if(m.practice_effects.begin(),m.practice_effects.end(),
+                        [&](const auto& e){return e.entity_id==tears[id];});
+                    check(i!=m.practice_effects.end(),"Set tear disappeared before ignition");return *i;
+                };
+                std::array<int,4> result{-1,0,-1,0};
+                if(emit)for(unsigned id=0;id<tears.size();++id) {
+                    const auto& e=find(id);
+                    std::cout<<"S "<<side<<' '<<right<<' '<<setup<<' '<<key<<' '<<id<<' '
+                             <<e.move<<' '<<e.record<<' '<<e.ticks<<' '<<e.pose<<' '<<e.x<<' '<<e.y
+                             <<' '<<e.value(0xae)<<' '<<e.value(0x80)<<' '<<e.value(0x86)<<' '<<e.value(0x7c)<<'\n';
+                }
+                for(int t=0;t<90;++t) {
+                    if(key>4)m.practice_keys_held[side]=t==0?key:key&4u;
+                    else if(key==4)m.practice_keys_held[side]=t<40?4u:t==40?8u|128u:0u;
+                    else m.practice_keys_held[side]=t<40?back|4:t==40?(3-back)|(16u<<(key-1)):0u;
+                    m.practice_tick();
+                    for(unsigned id=0;id<tears.size();++id) {
+                        if(result[id*2]>=0)continue;
+                        const auto& e=find(id);
+                        const auto& c=e.state.last_contact;
+                        const float source=c?c->variables[0x2f].value_or(0):0;
+                        unsigned hash;std::memcpy(&hash,&source,4);
+                        if(e.hit){result[id*2]=t;result[id*2+1]=int(e.hit->damage);}
+                        if(emit)std::cout<<"I "<<id<<' '<<t<<' '<<f.practice_x<<' '<<f.jump_height<<' '
+                            <<a.state.bits[17].value_or(false)<<' '<<e.value(6)<<' '<<hash<<' '
+                            <<(c && c->bits[10].value_or(false))<<' '<<e.move<<' '<<e.record<<' '<<e.ticks<<' '
+                            <<e.pose<<' '<<e.value(0xae)<<' '<<e.value(0xa8)<<' '<<e.value(0xa4)<<' '
+                            <<(e.hit?e.hit->damage:0)<<'\n';
+                    }
+                }
+                if(emit)std::cout<<"Z "<<result[0]<<' '<<result[1]<<' '<<result[2]<<' '<<result[3]<<'\n';
+                return result;
+            };
+            const auto outcome=run(true);
+            check(run(false)==outcome,"Set tear ignition changed on replay");
+            if(setup==2) {
+                const auto expected=key==16?std::array<int,4>{73,400,84,600}:
+                                    key==2?std::array<int,4>{69,400,71,400}:std::array<int,4>{52,600,52,600};
+                check(outcome==expected,"Wrong expiry, chain, shot or Quake on a second tear");
+            } else {
+                int tick=-1,damage=0;
+                switch(key) {
+                case 32:tick=21;damage=600;break;
+                case 64:tick=30;damage=600;break;
+                case 36:tick=22;damage=600;break;
+                case 68:tick=27;damage=600;break;
+                case 1:if(setup==1){tick=67;damage=400;}break;
+                case 2:if(setup==0){tick=71;damage=400;}break;
+                case 3:if(setup==1){tick=69;damage=400;}break;
+                case 4:tick=52;damage=600;break;
+                }
+                check(outcome[0]==tick && outcome[1]==damage,"Wrong single tear ignition or damage");
+            }
+        }
+    }
+}
+
+void toss_and_charge(Menu& menu) {
+    const auto id=[](std::string_view n){return int(std::find(roster.begin(),roster.end(),n)-roster.begin());};
+    menu.fighters[0]={id("parasoul")};menu.fighters[1]={id("filia")};
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    const auto& children=menu.parasoul_assets.children;
+    for (bool right:{true,false}) {
+        const float sign=right?1.f:-1.f;
+        const unsigned back=right?1:2;
+        const auto reset=[&](float start) {
+            menu.practice_starts={start,start+sign*400};
+            menu.practice_keys_held={};menu.practice_attack_edges={};menu.practice_keys_previous={};
+            menu.reset_practice();menu.practice_presentation={};
+            menu.practice_players[0].parasoul->facing_right=right;
+            for(int i=0;i<6;++i)menu.practice_tick();
+        };
+        const float center=right?1600.f:2150.f;
+        for(bool air:{false,true})for(unsigned k=0;k<3;++k)for(int release:{0,23,80}) {
+            reset(center);
+            auto& point=menu.practice_players[0];auto& actor=*point.parasoul;
+            if(air){point.jump_height=450;actor.start(97);actor.state.variables[0x3b]=2;}
+            const unsigned kick=128u<<k;
+            const float vx=(air?std::array{5,13,24}:std::array{9,13,30})[k];
+            const float vy=(air?std::array{-17,-7,-3}:std::array{13,39,31})[k];
+            bool launched=false,set=false;int start=0;float x=0,y=0;
+            for(int t=-2;t<90;++t) {
+                menu.practice_keys_held[0]=t==-2?4:t==-1?back|4:t==0?back|kick:t<release?kick:0;
+                menu.practice_tick();
+                if(t==0)check(actor.move==(air?201u:189u),"Quarter circle back and kick selects Tear Toss");
+                if(!air && t==45)check((point.practice_x-center)*sign==52,"Recovery moves forward in either facing");
+                for(const auto& e:menu.practice_effects) {
+                    if(e.table==&children[33] && !launched) {
+                        launched=true;start=t;x=e.x;y=e.y;
+                        check(e.value(0x9e)==vx && e.value(0x9f)==vy,"Toss starts at its authored velocity");
+                        check((x-center)*sign==(air?(k?239:156):91),"Toss starts at the facing-relative hand");
+                    } else if(e.table==&children[33] && t==start+6) {
+                        const float expected=y+6*vy-15*children[33].initial_variables[0x36];
+                        check((e.x-x)*sign==6*vx && std::abs(e.y-expected)<0.01f,"Six ticks of parabolic flight");
+                    } else if(e.table==&children[34] && !set) {
+                        set=true;
+                        check(launched && t>start+6,"A tap does not immediately set the tear");
+                        if(release==23) {
+                            check(t==24 && (e.x-x)*sign==(release-start)*vx && e.y>0,"Button release sets the tear during flight");
+                        } else if(k==0 || (k==1 && (air || release==80))) {
+                            check(e.y==0,"Land subtracts the 30-unit collision offset exactly once");
+                        } else if(k==1) {
+                            check(t==start+36 && (e.x-x)*sign==35*vx && e.y>0,"Medium tap uses the original 35-tick timer");
+                        } else {
+                            check((e.x-center)*sign>750 && (e.x-center)*sign<950,"Heavy tear sets near the gameplay edge");
+                        }
+                    }
+                }
+            }
+            check(launched&&set,"All six kick variants create a persistent tear");
+        }
+        for(bool corner:{false,true}) {
+            const float start=corner?(right?3100.f:650.f):center;
+            reset(start);
+            auto& point=menu.practice_players[0];
+            point.parasoul->start(217);++point.attack_instance;
+            bool grabbed=false,released=false;float zoom=0;
+            for(unsigned t=0;t<155;++t) {
+                const auto expected=menu.practice_horizontal_motion(menu.parasoul_assets,point.practice_x,0,right,1);
+                menu.practice_tick();
+                if(!released)check(point.practice_x==expected.x,"Only the wall can displace Parasoul before the slam");
+                for(const auto& e:menu.practice_effects)if(e.table==&children[45]) {
+                    grabbed|=e.captured_target;
+                    if(!released && e.move==6) {
+                        released=true;zoom=menu.practice_camera_zoom;
+                        check(grabbed&&!e.captured_target,"Egret slams and releases its captive");
+                        check(e.value(13)>1 || e.capture_state.variables[13].value_or(0)<0,"Authored exit link triggers Slam");
+                        check(menu.hud_stats[0].damage==500,"Egret grab and slam each deal damage once");
+                    }
+                }
+                if(!released)check(std::abs(point.practice_x-start)<=(corner?0.f:right?1.f:2.f),
+                    "Egret Charge keeps Parasoul near the starting position during the carry");
+            }
+            check(grabbed && released && (corner || zoom>0.97f),"Egret Charge reaches the correct edge after camera expansion");
+        }
+    }
 }
 
 }
@@ -343,14 +571,18 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if(argc!=2) return 2;
+    if(argc!=2 && (argc!=3 || std::filesystem::path(argv[2])!="--ignition"))return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; menu.load_parasoul();
         check(menu.parasoul_assets.animations.size()==568 && menu.parasoul_frames[2].width,"Parasoul assets load");
-        commands(menu,true); commands(menu,false); specials(menu,true);specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);combat(menu);projectile_regressions(menu);egret_camera(menu);portrait_transparency(menu);
-        std::cout<<"Parasoul moves, projectiles, throws, and Training integration passed\n";
+        if(argc==3)ignition(menu);
+        else {
+            commands(menu,true); commands(menu,false); specials(menu,true);specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);combat(menu);projectile_regressions(menu);napalm_clashes(menu);egret_camera(menu);portrait_transparency(menu);
+            toss_and_charge(menu);
+            std::cout<<"Parasoul moves, projectiles, throws, and Training integration passed\n";
+        }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;
 }

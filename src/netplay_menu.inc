@@ -21,52 +21,80 @@ std::unique_ptr<skullgirls::NetplaySession> online_session;
 struct OnlineConnection {std::shared_ptr<skullgirls::TcpNetplayTransport> transport;std::string compatibility;};
 std::future<OnlineConnection> online_connection;
 
-bool competitive_match()const{return local_versus||online_competitive||arcade.has_value();}
+bool competitive_match()const{return local_versus||online_competitive||arcade.has_value()||story_fight();}
 static std::wstring online_wide(const std::string& s){return std::wstring(s.begin(),s.end());}
 
 static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFighter& f){
-    h.fields(f.practice_x,f.palette_slot,f.last_head_hit_instance,f.practice_left,f.practice_right,f.practice_down,f.practice_up,
+    h.fields(f.practice_x,f.palette_slot,f.attack_instance,f.last_head_hit_instance,f.practice_left,f.practice_right,f.practice_down,f.practice_up,
         f.dash_direction,f.forward_dash,f.dash_frame,f.dash_tick,f.movement_sprite,f.walk_tick,f.dash_velocity,f.idle_tick,
         f.walk_direction,f.ground_transition,f.ground_transition_tick,f.ground_facing,f.stance_tick,f.crouching,f.rising,
-        f.jump_start,f.air_ticks,f.landing,f.jump_height,f.jump_velocity,f.jump_horizontal,f.jump_direction,f.jump_facing_right,
+        f.jump_start,f.air_ticks,f.landing,f.landing_lockout,f.attack_landing,f.jump_height,f.jump_velocity,f.jump_horizontal,f.jump_direction,f.jump_facing_right,
         f.air_dash_used,f.super_jump,f.air_dash_tick,f.air_dash_lockout,f.fall_tick,f.air_dash_fall,f.air_hurt_fall,
         f.air_dash_direction,f.pending_air_dash,f.normal_input,f.active_normal,f.pressed_punches,f.pressed_kicks,
         f.held_attack_buttons,f.script_inputs,f.script_held_buttons,f.next_script_record,f.script_move_age,
         f.hairball_speed,f.airball_lift,f.hairball_roll_ticks,f.updo_flight_ticks,f.airball_dash_cancelled,f.airball_used,
         f.airball_hits,f.airball_blocks,f.taunt_step,f.taunt_ticks,f.blockbuster_ticks,f.fenrir_connected,f.fenrir_captured,
-        f.ringlet_strength,f.ringlet_entry_ticks,f.tension,f.meter_remainder,f.queued_followup,f.normal_frame,f.normal_tick,f.normal_pose,
-        f.hurt_group,f.hit_stop,f.blockstun,f.hurt_hold,f.throw_phase,f.heavy_reaction,f.recoil_x,f.recoil_ticks,
+        f.ringlet_strength,f.ringlet_entry_ticks,f.tension,f.meter_remainder,f.queued_followup,f.queued_jump,f.normal_frame,f.normal_tick,f.normal_pose,
+        f.normal_contact,f.normal_hit_landed,f.guard_phase,f.guard_stance,f.guard_special_height,f.guard_tick,
+        f.recoil_source_slot,f.recoil_same_team,f.pushblock_stun,f.pushblock_pending,
+        f.hurt_group,f.scaling_hits,f.armor_before_hit,f.hit_stop,f.blockstun,f.hurt_hold,f.throw_phase,f.heavy_reaction,f.recoil_x,f.recoil_ticks,
         f.reaction_phase,f.hurt_height,f.hurt_facing_right,f.hurt_phase,f.hurt_frame,f.hurt_tick,f.dash_input_history);
     for(const auto& input:f.normal_inputs)h.fields(input.buttons,input.down);
     h.script(f.script_state);h.visual(f.visual);
     h.add(bool(f.buffered_special));if(f.buffered_special)h.fields(f.buffered_special->command.move,f.buffered_special->command.strength,
         f.buffered_special->command.half_circle,f.buffered_special->ticks,f.buffered_special->facing_right);
     const auto* actor=f.scripted();h.add(bool(actor));
+    if(actor)h.fields(bool(actor->frozen_command),actor->frozen_command.value_or(0));
     if(actor){h.fields(actor->move,actor->record,actor->ticks,actor->age,actor->pose,actor->held,actor->facing_right,
         actor->hit_resolved,actor->reacting,actor->captured_target,actor->release_target,actor->capture_attached,
-        actor->throw_damage,actor->record_duration,actor->meter_remainder,actor->inputs);
+        actor->throw_damage,actor->record_duration,actor->record_protection,actor->contact_height,actor->meter_remainder,actor->inputs);
         h.script(actor->state);h.script(actor->target_state);h.visual(actor->visual);
         h.add(bool(actor->movement));if(actor->movement)h.effect(*actor->movement);
     }
     h.add(bool(f.blockbuster_playback));if(f.blockbuster_playback)h.effect(*f.blockbuster_playback);
-    h.add(f.ringlet_spikes.size());for(const auto& p:f.ringlet_spikes)h.fields(p.x,p.facing_right,p.attack_instance,p.palette_slot,p.frame,p.tick,p.hit);
-    h.add(bool(f.tricobezoar));if(f.tricobezoar)h.fields(f.tricobezoar->x,f.tricobezoar->y,f.tricobezoar->facing_right,f.tricobezoar->attack_instance,f.tricobezoar->age);
+    h.add(bool(f.sequel_entry));if(f.sequel_entry)h.effect(*f.sequel_entry);
+    h.fields(f.wall_bounce_tick,f.recoil_landed,f.waking_up,f.ground_tech_direction);
+    h.add(bool(f.reaction_playback));if(f.reaction_playback)h.effect(*f.reaction_playback);
+    const bool robo_reaction=f.robofortune && f.robofortune->reaction;
+    h.add(robo_reaction);if(robo_reaction)h.effect(*f.robofortune->reaction);
+    h.add(f.ringlet_spikes.size());
+    for(const auto& p:f.ringlet_spikes)
+        h.fields(p.x,p.facing_right,p.attack_instance,p.palette_slot,p.frame,p.tick,p.hit,p.spin,
+                 p.clashes.id,p.clashes.targets,p.clashes.stop);
+    h.add(bool(f.tricobezoar));
+    if(f.tricobezoar) {
+        const auto& p=*f.tricobezoar;
+        h.fields(p.x,p.y,p.facing_right,p.attack_instance,p.palette_slot,p.age,
+                 p.clashes.id,p.clashes.targets,p.clashes.stop);
+    }
 }
 static std::uint32_t online_state_checksum(const NetplayState& state){
     skullgirls::LogicalNetHash h;const auto& s=state.simulation;
-    h.fields(s.stage_tick,s.training_rng,s.recent_dummy_contact,state.held,state.previous,state.edges,state.commands,state.simulation_frame,state.end_frame,state.next_entity,state.paused,
+    h.fields(s.stage_tick,s.camera_center,s.camera_bottom,s.boundary_center,s.camera_zoom,
+        s.training_rng,s.recent_dummy_contact,state.held,state.previous,state.edges,state.commands,state.simulation_frame,state.end_frame,state.next_entity,state.paused,
         s.presentation.phase,s.presentation.tick,s.presentation.defeated,s.intro_cycle,s.win_cycle,
         s.versus.remaining_ticks,s.versus.timeout,s.versus.round_awarded,s.versus.match_over,s.versus.wins);
     std::ostringstream rng;rng<<s.cpu_rng;h.add(rng.str());
     const auto travel=[&](const PracticeTeamTravel& t){h.fields(t.x,t.height,t.facing_right,t.motion,t.ticks,t.span,t.pose,t.landing_ticks,
         t.exit_flight_ticks,t.takeoff_height,t.progress,t.exit_gate);};
     for(unsigned side=0;side<2;++side){
+        const auto& box=s.push_boxes[side];
+        h.add(bool(box));if(box)h.fields(box->x,box->y,box->edges);
         hash_online_fighter(h,s.fighters[side]);const auto& team=s.teams[side];const auto& stats=s.stats[side];
-        h.fields(team.active_slot,team.assist_cooldown,stats.life,stats.recoverable_life,stats.last_hit,stats.damage,stats.maximum,
+        h.fields(team.active_slot,team.assist_cooldown,stats.life,stats.life_remainder,stats.recoverable_life,stats.last_hit,stats.damage,stats.maximum,
             stats.hits,stats.blocked_hits,stats.combo,stats.combo_attacks,s.inputs[side].entries,s.inputs[side].count,s.inputs[side].last);
-        for(const auto& health:team.health)h.fields(health.life,health.recoverable_life);
+        for(const auto& health:team.health)h.fields(health.life,health.life_remainder,health.recoverable_life);
+        for(const auto& owner:team.effect_owners) {
+            h.add(bool(owner));
+            if(owner)h.script(*owner);
+        }
         h.add(bool(team.assist));if(team.assist){hash_online_fighter(h,team.assist->fighter);h.fields(team.assist->phase,team.assist->actor.slot,
-            team.assist->command.move,team.assist->command.strength);travel(team.assist->actor.travel);}
+            team.assist->command.move,team.assist->command.strength);
+            const auto& strike=team.assist->point_contact;
+            h.fields(strike.instance,strike.slot,bool(strike.descriptor));
+            if(strike.descriptor)h.fields(strike.descriptor->damage,strike.descriptor->height,
+                strike.descriptor->stun,strike.descriptor->stop,strike.descriptor->strength);
+            travel(team.assist->actor.travel);}
         h.add(bool(team.tag));if(team.tag){h.fields(team.tag->incoming.slot,team.tag->kind,team.tag->startup_tick,team.tag->from_burst);travel(team.tag->incoming.travel);
             h.add(bool(team.tag->forced_exit));if(team.tag->forced_exit)travel(*team.tag->forced_exit);}
         h.add(bool(team.departing));if(team.departing){h.add(team.departing->slot);travel(team.departing->travel);}

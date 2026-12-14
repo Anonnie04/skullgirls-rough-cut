@@ -21,8 +21,19 @@ int main(int argc,char** argv){if(argc<2)return 2;try{
  SpriteArchive ui(std::filesystem::path(argv[1])/"ui-win.gfs"),core(std::filesystem::path(argv[1])/"core.gfs");
  const auto scene=read_combat_scene(ui.read("ui/Win/InGame.gbs"));
  for(const auto* title:{"Tournament_Mode_On","Tournament_Mode_Off"}){
-  const auto found=scene.animations.find(title);check(found!=scene.animations.end()&&found->second.tracks.size()==2,"Native tournament animation recovered");
-  for(unsigned side=1;side<=2;++side){const auto* group=scene.find("P"+std::to_string(side)+"_Match_Win_GRP");check(group,"Native match win group");const auto transform=found->second.sample(*group,1);check(std::string(title)=="Tournament_Mode_On"?transform.y>120:transform.y<6,"Native tournament win-label placement");}
+  const bool on=std::string(title)=="Tournament_Mode_On";
+  const auto found=scene.animations.find(title);
+  check(found!=scene.animations.end()&&found->second.tracks.size()==4,"Two group and two label tracks per tournament animation");
+  for(unsigned side=1;side<=2;++side){
+   const auto prefix="P"+std::to_string(side);
+   const auto* group=scene.find(prefix+"_Match_Win_GRP");
+   const auto* tag=scene.find(prefix+" Gamertag");
+   check(group&&tag&&found->second.tracks.count(group->id)&&found->second.tracks.count(tag->id),"Both HUD nodes are animated");
+   const auto win_y=found->second.sample(*group,1).y;
+   const auto tag_y=found->second.sample(*tag,1).y;
+   check(on?win_y>120:win_y<6,"Native tournament win-label placement");
+   check(std::abs(tag_y-(on?17.34f:128.1111f))<0.01f,"Native tournament gamertag placement");
+  }
  }
  const auto en=core.read("core/localization/en_loc.json");
  for(const auto* code:{"en","jp","es","de","fr","it","pt"}){

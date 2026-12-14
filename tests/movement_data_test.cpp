@@ -26,16 +26,27 @@ namespace {
 void check(bool ok,const std::string& message){if(!ok)throw std::runtime_error(message);}
 std::uint32_t bits(float value){std::uint32_t result;std::memcpy(&result,&value,4);return result;}
 float number(std::uint32_t value){float result;std::memcpy(&result,&value,4);return result;}
-void integrate(){
-    std::array<std::uint32_t,8> input;
-    while(std::cin>>input[0]) {
-        for(unsigned i=1;i<input.size();++i)if(!(std::cin>>input[i]))throw std::runtime_error("Invalid physics input");
-        CerebellaPlayback actor;actor.state.variables[0x36]=number(input[0]);actor.state.variables[0x37]=number(input[1]);
-        actor.state.variables[0x3b]=number(input[2]);actor.facing_right=number(input[3])==1;
-        actor.state.variables[0x9e]=number(input[4]);actor.state.variables[0x9f]=number(input[5]);
+void integrate(bool floor=false) {
+    std::array<std::uint32_t,11> input{};
+    while (std::cin >> input[0]) {
+        const unsigned count=floor?11:8;
+        for (unsigned i=1; i<count; ++i)
+            if (!(std::cin >> input[i])) throw std::runtime_error("Invalid physics case");
+        CerebellaPlayback actor;
+        actor.state.variables[0x36]=number(input[0]);
+        actor.state.variables[0x37]=number(input[1]);
+        actor.state.variables[0x3b]=number(input[2]);
+        actor.facing_right=number(input[3])==1;
+        actor.state.variables[0x9e]=number(input[4]);
+        actor.state.variables[0x9f]=number(input[5]);
         float x=number(input[6]),y=number(input[7]),velocity=number(input[5]);
-        actor.integrate(x,y,velocity,-100000,100000);
-        std::cout<<bits(x)<<' '<<bits(y)<<' '<<bits(actor.value(0x9e))<<' '<<bits(actor.value(0x9f))<<'\n';
+        actor.state.variables[0x8e]=number(input[8]);
+        actor.state.variables[5]=number(input[9]);
+        actor.integrate(x,y,velocity,-100000,100000,number(input[10]));
+        std::cout<<bits(x)<<' '<<bits(y)<<' '<<bits(actor.value(0x9e))<<' '
+                 <<bits(actor.value(0x9f));
+        if (floor) std::cout<<' '<<int(actor.value(5));
+        std::cout<<'\n';
     }
 }
 template<class Playback> void verify(const std::filesystem::path& data,const char* name,bool profile){
@@ -52,7 +63,10 @@ template<class Playback> void verify(const std::filesystem::path& data,const cha
     // Each derived start must honor the loaded definition, even when its
     // constructor's fallback and the shared template have different values.
     auto changed=table;changed.initial_variables[0x36]=0.875f;changed.initial_variables[0x37]=0.625f;
-    Playback rebound;rebound.bind_defaults(changed);rebound.start(Playback::stand);
+    Playback rebound;rebound.bind_defaults(changed);
+    rebound.state.variables[0x8e]=20.f;
+    rebound.start(Playback::stand);
+    check(rebound.value(0x8e)==0,std::string(name)+" ground offset reset on move entry");
     check(rebound.value(0x36)==0.875f&&rebound.value(0x37)==0.625f,std::string(name)+" derived move entry must restore loaded physics");
     // A live record writes after the move script, on every tick unless its
     // native entry-only flag is set. Old adapters applied it once, before it.
@@ -94,6 +108,7 @@ void filia(const std::filesystem::path& data,bool profile){
 }
 int main(int argc,char** argv){try{
     if(argc==2&&std::string(argv[1])=="--integrate"){integrate();return 0;}
+    if(argc==2&&std::string(argv[1])=="--floor"){integrate(true);return 0;}
     if(argc<2)return 2;const bool profiles=argc>2&&std::string(argv[2])=="--profiles";
     std::cout<<std::setprecision(9);filia(argv[1],profiles);
     verify<CerebellaPlayback>(argv[1],"cerebella",profiles);

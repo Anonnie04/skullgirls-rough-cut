@@ -29,6 +29,7 @@ void condition(const FoitCondition& value) {
 }
 template<class Data> void payload(const Data& value) {
     std::cout<<",\"serialized_flags\":"<<value.serialized_flags;
+    if(value.draw_layer)std::cout<<",\"draw_layer\":"<<unsigned(*value.draw_layer);
     std::cout<<",\"flags\":"<<unsigned(value.script_flags)<<",\"script\":";script(value.script);
     std::cout<<",\"clear_hit\":"<<(value.clear_hit?"true":"false")<<",\"hit\":";
     if(value.hit) {
@@ -59,6 +60,8 @@ void frame(const FoitAnimationFrame& value) {
 }
 void table(const FoitMoveTable& value) {
     std::cout<<"{\"entity_name\":"<<std::quoted(value.entity_name)<<",\"initial\":";array(value.initial_variables,[](auto n){std::cout<<n;});
+    std::cout<<",\"draw_layer\":"<<unsigned(value.draw_layer);
+    std::cout<<",\"camera_bounds\":";array(value.camera_bounds,[](auto n){std::cout<<n;});
     std::cout<<",\"entity_scripts\":";array(value.entity_scripts,script);
     std::cout<<",\"moves\":[";
     for(unsigned i=0;i<value.animations.size();++i) {

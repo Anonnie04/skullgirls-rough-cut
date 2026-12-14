@@ -30,10 +30,11 @@ struct LogicalNetHash {
         for(const auto& p:v.pending){fields(p.effect,p.x,p.y,p.parameter,p.attached,p.spawn_position);script(p.parent);}
     }
     void effect(const FoitEffectPlayback& e){
-        fields(e.move,e.record,e.ticks,e.pose,e.x,e.y,e.offset_x,e.offset_y,e.facing_right,e.alive,e.generic,
+        fields(e.move,e.record,e.ticks,e.pose,e.draw_layer,e.x,e.y,e.offset_x,e.offset_y,e.facing_right,e.alive,e.generic,
             e.authored_timeline,e.combat_entity,e.record_duration,e.inputs,e.input_facing,e.side,e.palette_slot,
-            e.owner_instance,e.entity_id,e.spawner_id,e.attachment_position,e.hit_resolved,e.hit_stop,
-            e.captured_target,e.capture_claimed,e.capture_damage,e.random_state);
+            e.owner_instance,e.entity_id,e.spawner_id,e.attachment_position,e.contact_height,e.hit_resolved,e.hit_stop,
+            e.captured_target,e.capture_claimed,e.capture_damage,e.random_state,e.hit_owner,e.helper_contacts);
+        for(const auto& contact:e.point_contacts)fields(bool(contact.descriptor),contact.instance,contact.slot);
         script(e.state);script(e.opponent);script(e.capture_state);visual(e.visual);
         fields(e.capture_damage_requests.size(),e.parent_writes.size(),e.spawner_writes.size());
         add(bool(e.pending_owner_signal));if(e.pending_owner_signal)script(*e.pending_owner_signal);

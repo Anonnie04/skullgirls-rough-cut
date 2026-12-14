@@ -9,7 +9,11 @@ struct ParasoulPlayback : CerebellaPlayback {
     static constexpr unsigned first_attack = 112, last_attack = 229;
 
     ParasoulPlayback() {
-        for (unsigned bit = 22; bit <= 35; ++bit) state.bits[bit] = false;
+        mirror_script_positions = true;
+        // Shot and Egret links test 4c on diagonal and delayed finishes.
+        // An absent value fails the comparison, unlike its initial zero.
+        state.variables[0x4c] = 0.f;
+        for (auto& bit:state.bits) bit=false;
         state.variables[0x44] = 1.0f;
         state.variables[0x8e] = 0.0f;
         state.variables[0x63] = state.variables[0x64] = 0.0f; // set-tear count and rotating tear slot
@@ -19,14 +23,19 @@ struct ParasoulPlayback : CerebellaPlayback {
     bool attacking() const { return move >= first_attack && move <= last_attack; }
     unsigned grab_successor() const { return move == 165 ? 167 : move == 174 ? 176 : 0; }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
-            else {
+            if (record < clip.size()) {
+                load_frame(clip[record++]);
+                if(value(0x3a))recheck();
+            } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move >= 51 && move <= 68 && id >= 59 && id <= 86) ||
                         (move == 138 && (id == 139 || id == 140)) || (move == 222 && id == 223);

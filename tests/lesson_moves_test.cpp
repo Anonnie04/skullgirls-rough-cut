@@ -133,24 +133,26 @@ int main(int argc,char** argv)
             m.cursor=std::size_t(it-list.begin());m.activate_menu_option();
         };
         activate("Challenges");
-        check(m.challenge_list.size()==5&&m.training==Menu::TrainingView::challenges,"Challenge catalog");
+        check(m.challenge_list.size()==26&&m.training==Menu::TrainingView::challenges,"Challenge catalog");
         for(auto& choice:m.challenge_list) {
             check(std::any_of(m.stages.begin(),m.stages.end(),[&](auto& stage){return stage.id==choice.world;}),
                 "Challenge stage "+choice.world);
         }
+        m.training_input(VK_DOWN,false,false);
         m.training_input(VK_RETURN,true,false);
         check(m.training==Menu::TrainingView::team_size,"Choose challenge team");
         m.team_size[0]=1;m.training_input('A',true,false);
         m.fighter_cursor=int(std::find(roster.begin(),roster.end(),std::string_view("filia"))-roster.begin());
         m.training_input('A',true,false);m.practice_load.get();
-        m.training=Menu::TrainingView::practice;m.reset_practice();m.arcade_apply_health();
-        check(m.original_time_limit()==80&&m.team_size[1]==3&&m.hud_stats[1].life==23250&&
+        m.training=Menu::TrainingView::practice;m.reset_practice();
+        check(m.original_time_limit()==80&&m.team_size[1]==3&&m.hud_stats[1].life==21450&&
             m.practice_players[1].tension==5,"Music challenge uses configured rules");
         m.leave_arcade();
         m.selected=3;activate("Marie300%");
-        m.practice_load.get();m.training=Menu::TrainingView::practice;m.reset_practice();m.arcade_apply_health();
+        m.practice_load.get();m.training=Menu::TrainingView::practice;m.reset_practice();
         check(m.practice_players[0].squigly&&m.practice_players[1].bossmarie&&
-            m.hud_stats[1].life==75000&&m.original_time_limit()==0,"Squigly vs Marie 300%");
+            m.hud_stats[1].life==75000&&m.original_time_limit()==99&&m.story_cpu_difficulty()==3,
+            "Extras uses the standard clock and the selected difficulty for Marie 300%");
         m.practice_presentation.phase=Menu::PracticePresentation::Phase::results;
         m.practice_presentation.tick=60;m.versus_match.match_over=true;m.versus_match.wins[0]=1;
         m.practice_input(VK_RETURN,false);

@@ -22,6 +22,22 @@ int main(int argc,char** argv)
         auto cpu_option=std::find_if(m->training_options.begin(),m->training_options.end(),[](const auto& option){return option.keyword=="OPT_STR_TRAINING_CPU_DIFFICULTY";});
         check(cpu_option!=m->training_options.end(),"Native training menu has CPU difficulty");cpu_option->choice=5;
         m->reset_practice();m->practice_presentation={};
+        for(unsigned side=0;side<2;++side) {
+            auto& actor=m->practice_players[side];
+            const auto has=[&](const char* tag) {
+                const auto frame=m->original_ai_frame(3);
+                const auto& tags=frame.characters[3*side].value().tags;
+                return std::find(tags.begin(),tags.end(),skullgirls::OriginalAi::hash(tag))!=tags.end();
+            };
+            actor.dash_direction=1;
+            check(has("Dash"),"CPU sees grounded dash outside lessons");
+            actor.dash_direction=0;
+            actor.jump_height=100;actor.super_jump=true;actor.air_dash_direction=-1;
+            check(has("AirDash")&&has("SuperJump"),"CPU sees airborne movement");
+            actor.air_dash_direction=0;actor.active_normal=12;
+            check(has("j.WP")&&has("Normal")&&has("Jumping"),"CPU identifies airborne light punch");
+            m->reset_practice();m->practice_presentation={};
+        }
         auto manual=m->training_dummy_input({1,16});check(manual.held==1&&manual.attack_edges==16&&!m->original_cpu,"Manual dummy control retains priority over CPU");
         unsigned attacks=0,movement=0;
         for(int i=0;i<600;++i){m->practice_tick();auto input=m->practice_keys_previous[1];attacks+=bool(input&0x3f0);movement+=bool(input&15);}

@@ -5,6 +5,7 @@
 
 #include "../src/main_menu.cpp"
 #include <iostream>
+#include <iomanip>
 
 namespace {
 void check(bool ok, const std::string& message) {
@@ -13,6 +14,67 @@ void check(bool ok, const std::string& message) {
 int character(std::string_view name) {
     return int(std::find(roster.begin(), roster.end(), name) - roster.begin());
 }
+// Keep the immediate follow-up and both neighboring misses in the
+// wide-spacing fixture. The closer starting positions link immediately.
+void gregor_wall(Menu& m) {
+    m.load_movement_frames();m.load_robofortune();
+    m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    std::cout<<std::setprecision(9);
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(int width:{1700,3750})
+    for(int gap:{180,850})for(int delay:{0,18,19,20,21}) {
+        if(gap==180 && delay)continue;
+        m.fighters[side]={character("filia")};m.fighters[1-side]={character("robofortune")};
+        m.practice_width=float(width);
+        m.practice_starts[side]=right?400.f:width-400.f;
+        m.practice_starts[1-side]=right?400.f+gap:width-400.f-gap;
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& attacker=m.practice_players[side];auto& victim=m.practice_players[1-side];
+        auto& stats=m.hud_stats[side];
+        victim.robofortune->facing_right=!right;
+        m.update_practice_camera(true);
+        int fifth=-1,forward=0,second=-1,wait=0,impact=-1,sixth=-1,maximum=0,recovered=-1;
+        bool captured=false;
+        const unsigned back=right?1u:2u;
+        std::cout<<"G "<<side<<' '<<right<<' '<<width<<' '<<gap<<' '<<delay<<'\n';
+        for(int t=-2;t<600+delay;++t) {
+            if(second<0 && fifth>=0 && attacker.active_normal<0 && wait++==delay) {
+                second=t;forward=attacker.practice_x<victim.practice_x?2:1;
+            }
+            m.practice_keys_held[side]=t==-2?4u:t==-1?4u|back:t==0?back|128u|256u:
+                second<0?0u:t==second?forward:t==second+1?4u:t==second+2?4u|forward|16u|32u:0u;
+            const auto [low,high]=m.practice_horizontal_limits();
+            const float x=victim.practice_x,y=victim.jump_height;
+            m.practice_tick();
+            if(t==0)check(attacker.active_normal==skullgirls::gregor_start,"Gregor command");
+            if(second>=0 && t==second+2)check(attacker.active_normal==skullgirls::fenrir_start,"Fenrir command");
+            if(fifth<0 && stats.hits==5) {
+                fifth=t;
+                std::cout<<"H "<<t<<' '<<victim.practice_x<<' '<<victim.jump_height<<' '<<victim.recoil_x<<' '
+                    <<victim.jump_velocity<<' '<<victim.hit_stop<<' '<<victim.hurt_hold<<' '<<victim.reaction_code<<'\n';
+            }
+            if(fifth>=0 && stats.hits==5 && victim.reaction_playback && sixth<0) {
+                const auto& r=*victim.reaction_playback;
+                if(impact<0 && r.table->names[r.move]=="Wallbounce_ForReal")impact=t;
+                if(r.move>=305 && r.move<=310)std::cout<<"R "<<t-fifth<<' '<<low<<' '<<high<<' '<<x<<' '<<y<<' '
+                    <<r.move<<' '<<r.record<<' '<<r.ticks<<' '<<r.value(0x38)<<' '<<r.value(0x0d)<<' '
+                    <<r.x<<' '<<r.y<<' '<<r.value(0x9e)<<' '<<r.value(0x9f)<<' '<<r.value(0x36)<<' '<<r.value(0x3b)<<'\n';
+            }
+            if(stats.hits>=6 && sixth<0)sixth=t;
+            maximum=std::max(maximum,int(stats.hits));
+            captured|=victim.fenrir_captured;
+            if(stats.hits==15 && recovered<0 && !victim.fenrir_captured && victim.hurt_group<0)recovered=t;
+        }
+        std::cout<<"L "<<fifth<<' '<<impact<<' '<<second<<' '<<sixth<<' '<<maximum<<' '<<captured<<' '<<stats.damage<<'\n';
+        check(fifth>=0 && impact>fifth && second>=0 && !victim.fenrir_captured,"Incomplete Gregor/Fenrir attempt");
+        const bool link=gap==180 || (width==1700?(delay==19 || delay==20):delay>=18);
+        if(link)check(recovered==(gap==180?581:595+delay),"Wakeup after Fenrir release");
+        check(captured==link && (sixth>=0)==link && maximum==(link?15:5) &&
+              stats.damage==(link?4524:2501),"Gregor into Fenrir timing, capture or damage");
+    }
+}
+
 void setup(Menu& menu) {
     menu.load_movement_frames();
     menu.load_robofortune();
@@ -208,13 +270,16 @@ void sequence(Menu& menu, const std::filesystem::path& output = {}, bool mirrore
     const WPARAM back=mirrored?VK_RIGHT:VK_LEFT;
     step({VK_DOWN}); step({VK_DOWN,back}); step({back,'Z','X'});
     check(menu.practice_players[0].active_normal == skullgirls::gregor_start, "Quarter-circle back + two kicks starts Gregor");
-    unsigned old_hits = 0;
+    // At this distance the victim travels behind Filia before returning.
+    // --rebound also checks the same input at delays 0, 18, 20 and 21.
+    unsigned old_hits = 0, recovery = 0;
     bool second = false, captured=false, pause_checked=false, snapshot_checked=false;
     unsigned freezes=0; bool frozen=false;
-    for (unsigned tick = 0; tick < 600; ++tick) {
+    constexpr unsigned neutral_ticks = 19;
+    for (unsigned tick = 0; tick < 600 + neutral_ticks; ++tick) {
         auto& filia = menu.practice_players[0];
         auto& robo = menu.practice_players[1];
-        if (!second && filia.active_normal < 0 && menu.hud_stats[0].hits) {
+        if (!second && filia.active_normal < 0 && menu.hud_stats[0].hits && recovery++ == neutral_ticks) {
             const WPARAM forward = filia.practice_x < robo.practice_x ? VK_RIGHT : VK_LEFT;
             step({forward}); step({VK_DOWN}); step({VK_DOWN, forward, 'A', 'S'});
             second = true;
@@ -263,6 +328,13 @@ void sequence(Menu& menu, const std::filesystem::path& output = {}, bool mirrore
 #endif
         if (menu.hud_stats[0].hits != old_hits) {
             old_hits = menu.hud_stats[0].hits;
+            // Gregor writes -24 to the target's local X velocity on its
+            // four ordinary contacts. The fifth hit starts the wall bounce.
+            if (old_hits>=1 && old_hits<=4)
+                check(robo.recoil_x==(mirrored?-24.f:24.f),"Gregor pushes the victim away in both facings");
+            if (old_hits==5)
+                check(robo.heavy_reaction==skullgirls::HeavyReaction::wall_bounce &&
+                      robo.recoil_x==(mirrored?35.f:-35.f),"Gregor wall launch uses the unblocked hit script");
         }
     }
     if (!captured || freezes!=2) std::cerr<<"Sequence hits="<<menu.hud_stats[0].hits<<" freezes="<<freezes<<" captured="<<captured<<" damage="<<menu.hud_stats[0].damage<<"\n";
@@ -289,29 +361,33 @@ int main(int argc, char** argv)
     try {
         auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage;
         menu.game_data = argv[1];
-        setup(menu);
+        if(argc==3 && std::filesystem::path(argv[2])=="--rebound") {
+            gregor_wall(menu);
+        } else {
+            setup(menu);
 #ifdef _WIN32
-        combat_art_cache(menu);
-        direct_composition(menu);
+            combat_art_cache(menu);
+            direct_composition(menu);
 #endif
-        const auto output=argc==3?std::filesystem::path(argv[2]):std::filesystem::path{};
-        if (!output.empty()) {
-            std::filesystem::create_directories(output);
-            menu.practice_background.reset();
-            menu.practice_scene=std::make_unique<PracticeScene>(menu.game_data,"class_notes_3d",
-                3750,2000,menu.practice_floor,66,200,24000);
-            // Keep the compact combat fixture, but preserve the authored scenery proportions.
-            for(auto& mesh:menu.practice_scene->meshes) for(auto& vertex:mesh.vertices)
-                vertex.x+=(menu.practice_width-3750)*0.5f;
-            menu.practice_scene->initialize_gpu(nullptr);
+            const auto output=argc==3?std::filesystem::path(argv[2]):std::filesystem::path{};
+            if (!output.empty()) {
+                std::filesystem::create_directories(output);
+                menu.practice_background.reset();
+                menu.practice_scene=std::make_unique<PracticeScene>(menu.game_data,"class_notes_3d",
+                    3750,2000,menu.practice_floor,66,200,24000);
+                // Keep the compact combat fixture, but preserve the authored scenery proportions.
+                for(auto& mesh:menu.practice_scene->meshes) for(auto& vertex:mesh.vertices)
+                    vertex.x+=(menu.practice_width-3750)*0.5f;
+                menu.practice_scene->initialize_gpu(nullptr);
+            }
+            robo_commands(menu);
+            sequence(menu,output);
+            menu.reset_practice();
+            for(auto& p:menu.practice_players)p.practice_x=menu.practice_width-p.practice_x;
+            menu.update_practice_camera(true);
+            sequence(menu,{},true);
+            std::cout << "Filia/Robo-Fortune 15-hit sequence, both facings, two meter spends, capture/release, recovery, pause and presentation passed\n";
         }
-        robo_commands(menu);
-        sequence(menu,output);
-        menu.reset_practice();
-        std::swap(menu.practice_players[0].practice_x,menu.practice_players[1].practice_x);
-        menu.update_practice_camera(true);
-        sequence(menu,{},true);
-        std::cout << "Filia/Robo-Fortune 15-hit sequence, both facings, two meter spends, capture/release, recovery, pause and presentation passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         result = 1;

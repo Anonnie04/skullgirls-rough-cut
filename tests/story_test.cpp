@@ -47,7 +47,7 @@ int main(int argc,char** argv){try{
     story.advance();
    }else story.tick();
   }else if(story.phase==skullgirls::FiliaStory::Phase::fight){
-   fights.insert(story.route_index);check(!story.enemies.empty()&&!story.world.empty(),"Native encounter metadata");
+   fights.insert(story.route_index);check(!story.encounter.teams[1].empty()&&!story.encounter.world.empty(),"Native encounter metadata");
    story.advance();
   }else story.advance();
  }

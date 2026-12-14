@@ -2,10 +2,221 @@
 #define SKULLGIRLS_NO_MAIN
 #endif
 #include "../src/main_menu.cpp"
+#include <iomanip>
 #include <iostream>
+#include <set>
 
 namespace {
 void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
+// Exercise actual commands, team handoffs, child timelines and rollback.
+// 0 = tag, 1 = assist, 2 = tag to Filia, 3 = tag back, 4 = unrelated Quake flag.
+void projectile_owners(Menu& m) {
+    m.load_parasoul();
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    const auto character=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    const auto snapshot=[&] {return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));};
+    for(unsigned side:{0u,1u})for(bool right:{false,true})for(unsigned kind=0;kind<9;++kind) {
+        const bool george=kind<3,tear=kind>=6,item=!george && !tear;
+        const unsigned strength=kind%3,flag=george?25+strength:item?23:17;
+        const auto source=character(tear?"parasoul":"peacock");
+        const auto& root=tear?m.parasoul_assets:m.peacock_assets;
+        const auto* child=&root.children[george?28+strength:item?32:34];
+        for(unsigned mode=0;mode<5;++mode) {
+            const bool assist=mode==1,filia=mode==2,returning=mode==3;
+            if((assist && tear) || (filia && !item) || (returning && kind!=0) || (mode==4 && !tear))continue;
+            const auto other=character(filia?"filia":tear?"peacock":"parasoul");
+            const unsigned slot=assist?1:0;
+            m.local_versus=!assist;
+            m.training_options={{L"Assist",{},kind+3,Menu::practice_assist_options[side*3+1]}};
+            m.fighters[side]={source,other};
+            if(assist)std::swap(m.fighters[side][0],m.fighters[side][1]);
+            m.fighters[1-side]={character("filia")};
+            m.locked_colors[side]={0,0};m.locked_colors[1-side]={0};
+            for(int when:{42,95,175}) {
+                if((!item || assist) && when!=42)continue;
+                const int tag=item?when:50;
+                const auto label="Projectile "+std::to_string(kind)+"/"+std::to_string(mode)+
+                    "/"+std::to_string(side)+"/"+std::to_string(right)+"/"+std::to_string(tag);
+                m.practice_starts[side]=right?(item && !assist?1450.f:1350.f):(item && !assist?2300.f:2400.f);
+                m.practice_starts[1-side]=3750.f-m.practice_starts[side];
+                m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+                m.reset_practice();m.practice_presentation={};
+                auto& point=m.practice_players[side];auto& team=m.practice_teams[side];
+                point.scripted()->facing_right=right;
+                for(int t=0;t<6;++t)m.practice_tick();
+                if(assist)point.set_meter(152.75f);
+                const unsigned forward=right?2u:1u,dir=george?forward:3-forward;
+                const unsigned button=item?16u<<strength:tear?(kind==8?256u:128u):128u<<strength;
+                const auto tick=[&](int t) {
+                    unsigned keys=assist?(t==0?16u|256u:0u):t==-2?4u:t==-1?4u|dir:t==0?dir|button:
+                        ((item && t<185) || (kind==7 && t<23))?button:0u;
+                    if(!assist && (t==tag || (returning && t==102))) {
+                        // MP is still held for the middle item. Trigger the
+                        // regular team transition directly for that variant.
+                        if(item && strength==1)m.begin_practice_tag(side,1,Menu::PracticeTag::Kind::regular);
+                        else keys|=32u|256u;
+                    }
+                    m.practice_keys_held[side]=keys;m.practice_tick();
+                };
+                const auto find=[&]()->const skullgirls::FoitEffectPlayback* {
+                    for(const auto& e:m.practice_effects)if(e.side==side && e.palette_slot==slot &&
+                        e.root==&root && e.table==child)return &e;
+                    return nullptr;
+                };
+                int handoff=-1;
+                for(int t=-2;t<=tag+45;++t) {
+                    tick(t);
+                    if(team.effect_owners[slot]) {handoff=t;break;}
+                }
+                check(handoff>=0 && (assist || handoff==tag+39) && find(),label+" failed handoff");
+                const auto& owner=*team.effect_owners[slot];
+                const int original=owner.bits[flag].value_or(false);
+                check(original==int(!tear),label+" lost original flag");
+                // Deliberately exercise the same slot on the other fighter.
+                // Filia's unbound bit reproduces the stuck shadow.
+                const int unrelated=filia?-1:int(!item && (!tear || mode==4));
+                if(!filia)point.scripted()->state.bits[flag]=bool(unrelated);
+                const int child_bit=find()->state.bits[flag].value_or(false);
+                const unsigned move=find()->move;
+                const auto saved=snapshot();
+                const auto follow=[&](bool emit) {
+                    int released=-1,finished=-1,exploded=-1,back=-1;
+                    for(int t=handoff+1;t<=330;++t) {
+                        tick(t);
+                        if(returning && team.active_slot==slot && back<0) {
+                            back=t;
+                            check(!team.effect_owners[slot] && point.peacock->state.bits[flag].value_or(false),
+                                  label+" returning fighter lost a live George");
+                        }
+                        if(!filia && back<0)check(point.scripted()->state.bits[flag]==bool(unrelated),
+                                                    label+" wrote to another fighter");
+                        const auto* e=find();
+                        const auto* state=back>=0?&point.scripted()->state:
+                            (team.effect_owners[slot]?&*team.effect_owners[slot]:nullptr);
+                        if(!e) {
+                            finished=t;
+                            if(george && state && state->bits[flag]==false)released=t;
+                            break;
+                        }
+                        check(state!=nullptr,label+" missing owner");
+                        if(!tear && !state->bits[flag].value_or(false) && released<0)released=t;
+                        if(tear && (e->move==8 || e->move==13) && exploded<0)exploded=t;
+                    }
+                    check(finished>handoff+1,label+" child expired on tag or stayed forever");
+                    if(returning)check(back==141,label+" missing return");
+                    if(george)check(released==finished && m.hud_stats[side].damage==(strength==1?650:550),
+                                    label+" George release or damage");
+                    if(assist && george)check(point.exact_meter()==159.75f,label+" shared team meter");
+                    if(tear)check(exploded==(kind==6?170:kind==7?156:180),label+" wrong tear detonation");
+                    if(item)check(released>=0 && finished==released+1,label+" dropped shadow cleanup");
+                    // Item landing poses and George's last puff can outlive the projectile.
+                    for(int t=finished+1;t<finished+160 && team.effect_owners[slot];++t)tick(t);
+                    check(!team.effect_owners[slot],label+" stranded owner");
+                    if(emit)std::cout<<"OWNER "<<side<<' '<<right<<' '<<kind<<' '<<mode<<' '<<tag<<' '
+                        <<handoff<<' '<<move<<' '<<child_bit<<' '<<original<<' '<<unrelated<<' '
+                        <<released<<' '<<finished<<' '<<exploded<<' '<<back<<'\n';
+                    return Menu::online_state_checksum(*snapshot());
+                };
+                const auto hash=follow(true);m.load_netplay_state(*saved);
+                check(follow(false)==hash,label+" replay");
+            }
+        }
+    }
+}
+
+// Compare the failed two-bar counter with an ordinary contact that
+// starts two bars lower. Use the unopposed hit tick to time the input.
+void team_counters(Menu& m) {
+    const auto character=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    std::cout<<std::setprecision(9);
+    m.load_cerebella();m.load_valentine();m.load_parasoul();
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(unsigned kind:{0u,1u,2u,5u})
+    for(bool assist:{false,true})for(bool valentine:{false,true}) {
+        // QCF kick selects one of the three Georges. QCB HP holds the item.
+        const bool item=kind==5;
+        const auto& root=m.peacock_assets;
+        const auto* child=&root.children[item?33:28+kind];
+        const unsigned slot=assist?1:0;
+        m.local_versus=!assist;
+        m.training_options={{L"Assist",{},kind+3,Menu::practice_assist_options[side*3+1]}};
+        m.fighters[side]={character("peacock"),character("parasoul")};
+        if(assist)std::swap(m.fighters[side][0],m.fighters[side][1]);
+        m.fighters[1-side]={character(valentine?"valentine":"cerebella")};
+        m.locked_colors[side]={0,0};m.locked_colors[1-side]={0};
+        int base=-1;
+        float base_source=0,base_target=0;
+        const unsigned damage=item?(assist?850:1200):kind==1?650:550;
+        for(int lag:{-1,3,9,25}) {
+            if(item && lag==9)continue;
+            const auto label=std::to_string(side)+"/"+std::to_string(right)+"/"+std::to_string(kind)+"/"+
+                std::to_string(assist)+"/"+std::to_string(valentine)+"/"+std::to_string(lag);
+            m.practice_starts[side]=right?1350.f:2400.f;
+            m.practice_starts[1-side]=3750.f-m.practice_starts[side];
+            m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+            m.reset_practice();m.practice_presentation={};
+            auto& point=m.practice_players[side];auto& team=m.practice_teams[side];
+            auto& defender=m.practice_players[1-side];
+            auto& actor=*defender.scripted();
+            point.scripted()->facing_right=right;actor.facing_right=!right;
+            for(int t=0;t<6;++t)m.practice_tick();
+            defender.set_meter(valentine?(lag<0?300.f:500.f):0.f);point.set_meter(0);
+            const unsigned forward=right?2u:1u,dir=item?3-forward:forward;
+            const unsigned button=item?64u:128u<<kind;
+            const int tag=item?95:50;
+            int handoff=-1,hit=-1,entered=-1,caught=-1,dummy=-1,diamond=-1,returned=-1;
+            int returned_to=-1;
+            const auto partner_life=assist?team.health[1].life:m.hud_stats[side].life;
+            const int when=lag<0?999:base-lag;
+            const unsigned motion=valentine?forward:3-forward;
+            std::uint64_t id=0;
+            for(int t=-2;t<300;++t) {
+                unsigned keys=assist?(t==0?16u|256u:0u):t==-2?4u:t==-1?4u|dir:t==0?dir|button:item&&t<185?button:0u;
+                if(!assist && t==tag)keys|=32u|256u;
+                m.practice_keys_held[side]=keys;
+                m.practice_keys_held[1-side]=t==when-2?motion:t==when-1?4u:t==when?4u|motion|(valentine?384u:16u):0u;
+                m.practice_tick();
+                if(team.effect_owners[slot] && handoff<0)handoff=t;
+                if(actor.move==(valentine?227:182)&&entered<0)entered=t;
+                if(actor.move==(valentine?231:183)&&caught<0)caught=t;
+                for(const auto& e:m.practice_effects){
+                    if(e.side==side && e.palette_slot==slot && e.root==&root && e.table==child){
+                        if(hit<0 && e.value(1))hit=t;
+                    }
+                    if(e.side==1-side&&e.root==&m.cerebella_assets&&e.table==&m.cerebella_assets.children[2]){
+                        if(diamond<0) {diamond=t;id=e.entity_id;}
+                        check(e.entity_id==id && e.facing_right!=right && e.palette_slot==0,label+" diamond identity");
+                    }
+                    if(e.side==1-side&&e.root==&m.valentine_assets&&e.table==&m.valentine_assets.children[43]&&dummy<0)dummy=t;
+                }
+                if(m.hud_stats[side].hits&&hit<0)hit=t;
+                if(m.hud_stats[1-side].hits && returned<0){returned=t;returned_to=int(team.active_slot);}
+                if(hit>=0 && t>=hit+90 && handoff>=0)break;
+            }
+            const auto incoming=m.hud_stats[side].damage,outgoing=m.hud_stats[1-side].damage;
+            std::cout<<"D "<<side<<' '<<right<<' '<<kind<<' '<<assist<<' '<<valentine<<' '<<lag<<' '
+                <<handoff<<' '<<entered<<' '<<hit<<' '<<caught<<' '<<diamond<<' '<<returned<<' '<<returned_to<<' '
+                <<incoming<<' '<<outgoing<<' '<<defender.exact_meter()<<' '<<point.exact_meter()<<'\n';
+            check(hit>=0 && handoff>=0 && dummy<0,label+" contact, handoff or counter dummy");
+            check(lag<0 || entered>=0,label+" defense input");
+            if(lag<0) {
+                check(incoming==damage && !outgoing,label+" baseline");
+                base=hit;base_source=point.exact_meter();base_target=defender.exact_meter();
+            } else if(valentine) {
+                check(caught<0 && incoming==damage && !outgoing,label+" Countervenom projectile");
+                check(defender.exact_meter()==base_target && point.exact_meter()==base_source,label+" duplicate awards");
+            } else if(caught>=0) {
+                check(!incoming && outgoing==300 && hit==caught && diamond==caught+1 && returned>diamond,
+                      label+" reflected damage or timing");
+                check(returned_to==(assist?0:1) && team.health[assist?1:0].life==partner_life,
+                      label+" wrong target after handoff");
+            } else {
+                check(diamond<0 && !outgoing && incoming>0,label+" deflector miss");
+            }
+        }
+    }
+}
+
 void commands(Menu& menu, bool facing) {
     constexpr unsigned normals[][6] = {{120,123,125,122,124,126}, {127,130,132,129,131,133}, {134,136,141,135,140,142}};
     for (unsigned stance=0; stance<3; ++stance) for (unsigned button=0; button<6; ++button) {
@@ -176,6 +387,9 @@ void combat(Menu& menu) {
         if (move==170) target.practice_x=f.practice_x+(facing?290:-290);
         // Heavy Shadow tracks beyond its authored minimum distance of 775.
         if (move==172) { f.practice_x=facing?400.0f:1300.0f;target.practice_x=facing?1300.0f:400.0f; }
+        // George's plane enters relative to the camera. Recenter after
+        // teleporting the two points into the mirrored test formation.
+        menu.update_practice_camera(true);
         if (move==157) { f.jump_height=target.jump_height=450; f.peacock->state.variables[0x3b]=2.0f; }
         bool captured=false;
         unsigned maximum=0;
@@ -280,6 +494,902 @@ void throw_victim(Menu& menu) {
         menu.training_options.pop_back();
     }
 }
+void projectile_timelines(Menu& menu) {
+    const auto& children=menu.peacock_assets.children;
+    menu.practice_width=3750;menu.practice_floor=64;menu.practice_height=2000;
+    for(bool right:{false,true}) {
+        const float sign=right?1.f:-1.f;
+        const float x=1875-sign*255;
+        menu.practice_starts={x,x+sign*510};
+        const auto begin=[&](unsigned move) {
+            menu.practice_keys_held={};menu.practice_keys_previous={};menu.practice_attack_edges={};
+            menu.reset_practice();menu.practice_presentation={};
+            auto& owner=menu.practice_players[0];
+            owner.peacock->facing_right=right;
+            // The previous movement category used to cancel the beam if
+            // Peacock had been idle before the super.
+            for(int t=0;t<4;++t)menu.practice_tick();
+            owner.peacock->start(move);++owner.attack_instance;
+        };
+        begin(201);
+        std::set<std::uint64_t> shots;
+        bool beam=false;
+        std::vector<unsigned> primary_damage;
+        for(int t=0;t<400;++t) {
+            menu.practice_tick();
+            unsigned segments=0;
+            for(const auto& e:menu.practice_effects) {
+                if(e.table==&children[48] && !beam) {
+                    check(e.value(0xb0)==segments+1 && (e.x-x)*sign==173+315*segments,
+                          "Consecutive beam segments retain their owner offsets");
+                    ++segments;
+                }
+                if(e.table==&children[51])shots.insert(e.entity_id);
+            }
+            if(segments){check(segments==7,"All seven beam segments spawn together");beam=true;}
+            const auto& stats=menu.hud_stats[0];
+            if(shots.empty() && stats.hits>primary_damage.size())primary_damage.push_back(stats.last_hit);
+        }
+        // The five 300 descriptors and 750 finisher count separately.
+        // Original damage and combo routines give 1,893 at this range.
+        check(beam && primary_damage==std::vector<unsigned>{300,300,300,262,229,502},
+              "Argus beam applies the original scale to each hit before the barrage");
+        check(shots.size()==30,"The ninety-tick barrage produces one laser every three ticks");
+        check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
+            return e.table==&children[48]||e.table==&children[49]||e.table==&children[51];
+        }),"Argus beam and barrage expire after recovery");
+
+        // Manual guard against the first beam hit. Release back for the
+        // remaining five contacts while the defender is in blockstun.
+        const bool versus=menu.local_versus;
+        menu.local_versus=true;
+        begin(201);
+        for(unsigned t=0;t<132 && menu.hud_stats[0].blocked_hits<6;++t) {
+            menu.practice_keys_held[1]=menu.hud_stats[0].blocked_hits?0u:right?2u:1u;
+            menu.practice_tick();
+        }
+        check(menu.hud_stats[0].blocked_hits==6 && !menu.hud_stats[0].hits,
+              "Releasing back during Argus blockstun must guard the rest of the main beam");
+        menu.local_versus=versus;
+
+        begin(171);
+        bool dropped=false;
+        unsigned wait_ticks=0;
+        for(int t=0;t<90 && !dropped;++t) {
+            menu.practice_tick();
+            for(const auto& e:menu.practice_effects)
+                if(e.table==&children[32] && e.move==1)++wait_ticks;
+            for(const auto& e:menu.practice_effects)if(e.table==&children[33]) {
+                const auto view=menu.practice_viewport();
+                check(e.x==menu.practice_players[1].practice_x,"Medium shadow tracks the opponent");
+                check(e.y==view.bottom+view.height-menu.practice_floor+50,"Item falls from just above the visible camera");
+                dropped=true;
+            }
+        }
+        check(dropped,"The shadow creates a falling item");
+        check(wait_ticks>=10,"Tapping item drop still allows the shadow to finish its growth");
+
+        // Restore the falling item before its first active frame and
+        // check its trajectory and any secondary entities on replay.
+        const auto saved=menu.capture_netplay_state();
+        const auto replay=[&] {
+            std::vector<std::tuple<std::uint64_t,unsigned,unsigned,float,float,unsigned>> result;
+            for(int t=0;t<155;++t) {
+                menu.practice_tick();
+                for(const auto& e:menu.practice_effects)if(e.root==&menu.peacock_assets)
+                    result.emplace_back(e.entity_id,e.move,e.record,e.x,e.y,e.random_state);
+            }
+            check(menu.hud_stats[0].damage>=850,"The medium item reaches the opponent");
+            return result;
+        };
+        const auto first=replay();
+        menu.load_netplay_state(saved);
+        check(!first.empty() && replay()==first,"Item trajectory and child state survive rollback");
+        begin(167);
+        std::set<std::uint64_t> bullets;
+        for(unsigned t=0;t<185;++t) {
+            menu.practice_keys_held[0]=t%6==0&&t<58?64u:0u;
+            menu.practice_tick();
+            for(const auto& e:menu.practice_effects)if(e.table==&children[22]&&e.move==0) {
+                if(bullets.insert(e.entity_id).second)
+                    check(e.facing_right==right && e.value(0x9e)==44,"Bang fires in the facing direction");
+            }
+        }
+        check(bullets.size()==3 && menu.hud_stats[0].damage==1050,"Bang and both follow-up shots hit once each");
+
+        begin(140);
+        auto& point=menu.practice_players[0];
+        point.jump_height=300;point.peacock->state.variables[0x3b]=2;
+        bool grounded=false,armed=false;
+        for(unsigned t=0;t<75;++t) {
+            menu.practice_tick();
+            for(const auto& e:menu.practice_effects)if(e.table==&children[8]) {
+                grounded|=e.y==0 && e.pose>1;
+                armed|=grounded && e.hit && e.hit->damage==500;
+            }
+        }
+        check(grounded&&armed,"Jumping medium kick places its delayed hit on the floor");
+
+        begin(147);
+        menu.practice_players[1].practice_x=x+sign*118;
+        menu.update_practice_camera(true);
+        bool captured=false,lit=false,exploded=false;
+        for(unsigned t=0;t<600;++t) {
+            const auto& actor=*menu.practice_players[0].peacock;
+            const unsigned back=right?1:2;
+            const auto age=actor.age%5;
+            menu.practice_keys_held[0]=actor.move!=148?0u:age==0?4u:age==1?(4u|back):age==2?(back|48u):0u;
+            menu.practice_tick();
+            captured|=actor.captured_target;
+            for(const auto& e:menu.practice_effects)if(e.table==&children[57]) {
+                lit|=e.move==2 && actor.state.bits[20].value_or(false);
+                exploded|=e.move==3;
+            }
+        }
+        check(captured && lit && exploded,"Goodfellas signals the delayed bomb from the throw follow-up");
+        check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
+            return e.table==&children[57];
+        }),"Goodfellas bomb does not linger after the throw");
+        for(unsigned move:{193u,197u}) {
+            begin(move);
+            bool entered=false;
+            for(int t=0;t<80&&!entered;++t) {
+                const auto view=menu.practice_viewport();
+                menu.practice_tick();
+                for(const auto& e:menu.practice_effects)if(e.table==&children[move==193?29:30] && e.move==1) {
+                    const float edge=right?view.left:view.left+view.width;
+                    check(std::abs((e.x-edge)*sign+50-e.value(0x9e))<0.01f,"George enters from 50 units outside the current view");
+                    entered=true;
+                }
+            }
+            check(entered,"George begins driving or flying");
+        }
+    }
+}
+void conditional_projectiles(Menu& menu) {
+    const auto& children=menu.peacock_assets.children;
+    for(bool right:{false,true}) {
+        const float sign=right?1.f:-1.f,x=1875-sign*245;
+        menu.practice_starts={x,x+sign*490};
+        const auto begin=[&](unsigned move) {
+            menu.practice_keys_held={};menu.practice_keys_previous={};menu.practice_attack_edges={};
+            menu.reset_practice();menu.practice_presentation={};
+            auto& owner=menu.practice_players[0];owner.peacock->facing_right=right;
+            for(unsigned t=0;t<6;++t)menu.practice_tick();
+            owner.peacock->start(move);++owner.attack_instance;
+        };
+        begin(214);
+        for(int t=0;t<120;++t)menu.practice_tick();
+        auto& point=menu.practice_players[0];
+        check(point.peacock->value(0x63)==1,"Taunt primes the special large item");
+        point.peacock->start(171);++point.attack_instance;
+        bool weight=false;
+        int previous=-1;
+        std::set<std::uint64_t> spikes;
+        for(int t=0;t<600;++t) {
+            menu.practice_keys_held[0]=t<239?32u:0u;
+            menu.practice_tick();
+            for(const auto& e:menu.practice_effects) {
+                if(e.table==&children[33] && e.move==54)weight=true;
+                if(e.table!=&children[39] || e.move!=1 || !spikes.insert(e.entity_id).second)continue;
+                check(previous<0 || t-previous==7,"Each secondary ball starts seven ticks after its predecessor");
+                check(e.hit && e.hit->damage==200,"Each falling ball carries its own hit");
+                previous=t;
+            }
+        }
+        check(weight && spikes.size()==8 && point.peacock->value(0x63)==0,
+              "A charged drop consumes the taunt and releases eight staggered balls");
+        for(bool punch:{false,true}) {
+            begin(185);bool bomb=false;
+            for(int t=0;t<150;++t) {
+                menu.practice_keys_held[0]=punch && t<10?16u:0u;
+                menu.practice_tick();
+                for(const auto& e:menu.practice_effects)bomb|=e.table==&children[26];
+            }
+            check(bomb==punch && menu.hud_stats[0].damage==(punch?550u:0u),
+                  "Only the punch variant of heavy teleport leaves a damaging explosion");
+        }
+        begin(171);menu.practice_keys_held[0]=32;
+        for(int t=0;t<35;++t)menu.practice_tick();
+        check(std::any_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
+            return e.table==&children[32]&&e.move==1;
+        }),"The held item is waiting when its owner is grabbed");
+        point.throw_phase=Menu::PracticeFighter::ThrowPhase::grabbed;
+        for(int t=0;t<20;++t)menu.advance_practice_effects(false);
+        check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
+            return e.table==&children[32]||e.table==&children[33];
+        }) && !point.peacock->state.bits[23].value_or(true),"Capture cancels the drop and clears the shadow");
+    }
+}
+
+// Send each eligible pair, including misses, to the original rectangle
+// contact procedure. Keep the data independent of the host overlap test.
+void write_projectile(const Menu& menu,const skullgirls::FoitEffectPlayback& shot) {
+    const auto& boxes=menu.capture_effect_metadata(shot.root).at(shot.pose-1).box_groups[0];
+    const auto& hit=*shot.hit;
+    std::cout<<' '<<int(shot.x)<<' '<<int(shot.y)<<' '<<shot.facing_right
+        <<' '<<shot.value(0xa4)<<' '<<shot.value(0xa5)<<' '<<shot.value(0x8f)
+        <<' '<<shot.value(0x90)<<' '<<shot.value(0x3d)<<' '<<hit.stun<<' '<<hit.damage
+        <<' '<<hit.chip<<' '<<hit.stop<<' '<<int(hit.reaction)<<' '<<int(hit.height)
+        <<' '<<int(hit.strength)<<' '<<int(hit.flags)<<' '<<int(hit.extra_flags)<<' '<<hit.meter;
+    for(auto r:hit.responses)std::cout<<' '<<int(r);
+    std::cout<<' '<<boxes.size();
+    for(const auto& box:boxes)for(auto edge:box)std::cout<<' '<<edge;
+}
+
+void interceptions(Menu& m) {
+    using Shot=skullgirls::FoitEffectPlayback;
+    const auto character=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    m.load_parasoul();m.load_umbrella();
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    std::cout<<std::setprecision(9)<<std::noboolalpha;
+    unsigned count=0;
+    // These are also the original executable comparison inputs. Include
+    // misses so the comparison can detect contacts lost by the host.
+    const auto sample=[&](unsigned trial,unsigned kind,int tick,const Shot& shot,const Shot& guard,
+                          bool stopped,bool covers) {
+        const auto& boxes=m.capture_effect_metadata(guard.root).at(guard.pose-1).box_groups[1];
+        const auto impact=m.projectile_overlap(shot,boxes,guard.x,guard.y,guard.facing_right,guard.value(0xa4),guard.value(0xa5));
+        std::cout<<trial<<' '<<kind<<' '<<tick<<' '<<stopped<<' '<<covers<<' '<<int(m.practice_players[1].practice_x)
+                 <<' '<<int(guard.x)<<' '<<int(guard.y)<<' '<<guard.facing_right<<' '<<guard.value(0xa4)<<' '<<guard.value(0xa5)
+                 <<' '<<guard.value(0x8f)<<' '<<guard.value(0x90)<<' '<<guard.value(0x3d)<<' '<<guard.value(0x45)
+                 <<' '<<guard.value(0x53)<<' '<<(stopped?guard.value(0x54):0)<<' '<<(stopped?guard.value(0x34):0)
+                 <<' '<<(stopped?guard.value(0x35):0)<<' '<<(stopped&&impact?int(impact->X):0)
+                 <<' '<<(stopped&&impact?int(impact->Y):0)<<' '<<boxes.size();
+        for(const auto& box:boxes)for(auto edge:box)std::cout<<' '<<edge;
+        write_projectile(m,shot);
+        std::cout<<'\n';++count;
+    };
+    unsigned trial=0;
+    const auto begin=[&](std::string_view source,std::string_view target,bool right){
+        m.fighters[0]={character(source)};m.fighters[1]={character(target)};
+        m.practice_starts=right?std::array<float,2>{1625,2125}:std::array<float,2>{2125,1625};
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.next_effect_id=1;m.reset_practice();m.practice_presentation={};
+        for(int t=0;t<6;++t)m.practice_tick();
+    };
+    for(bool right:{true,false})for(unsigned move:{210u,167u,189u,193u,197u}) {
+        begin(move==210?"parasoul":"peacock","parasoul",right);
+        auto& source=m.practice_players[0];auto& victim=m.practice_players[1];
+        const auto child=move==210?32u:move==167?22u:move==189?28u:move==193?29u:30u;
+        const auto* table=move==210?&m.parasoul_assets.children[child]:&m.peacock_assets.children[child];
+        source.set_meter(150);victim.set_meter(100);
+        victim.parasoul->start(216);++victim.attack_instance;
+        int intercepted=-1;
+        for(int t=0;t<120;++t) {
+            if(t==15){source.scripted()->start(move);++source.attack_instance;}
+            m.practice_tick();
+            const auto it=std::find_if(m.practice_effects.begin(),m.practice_effects.end(),[&](const auto& e){
+                return e.table==&m.parasoul_assets.children[44];
+            });
+            if(it==m.practice_effects.end())continue;
+            if(intercepted>=0) {
+                const auto age=t-intercepted;
+                check(!it->value(6) && it->hit_stop==(age<4?4-age:0) && victim.exact_meter()==109.5f,
+                      "Repeated Egret response "+std::to_string(move)+" tick "+std::to_string(t));
+                continue;
+            }
+            for(const auto& shot:m.practice_effects) {
+                if(shot.table!=table || !shot.alive || !shot.hit || shot.pose<=1)continue;
+                const bool accepted=shot.contacted_helper(it->entity_id);
+                sample(trial,move,t,shot,*it,accepted,accepted);
+                if(accepted) {
+                    check(it->value(6) && shot.value(1)==1 && shot.value(2)==0,"Egret source must record one hit");
+                    intercepted=t;break;
+                }
+            }
+        }
+        check((intercepted>=0)==(move!=197) && (m.hud_stats[0].damage==0)==(move!=197),
+              "Egret flight coverage "+std::to_string(move)+" "+std::to_string(right));
+        ++trial;
+    }
+    // Hold the selected helper pose while varying the shot's origin. A
+    // second test with the same source must not charge the helper again.
+    struct Guard { unsigned child,move,pose,mask; };
+    for(const auto test:{Guard{44,1,1445,0}, {44,2,1447,0}, {44,3,1450,23},
+                         {34,0,1786,0}, {57,2,2048,0}, {57,1,2045,23}})
+    for(bool right:{true,false}) {
+        begin("filia",test.child==44?"parasoul":"umbrella",right);
+        m.practice_effects.clear();
+        auto& guard=m.practice_effects.emplace_back();
+        guard.root=test.child==44?static_cast<const skullgirls::FoitMoveTable*>(&m.parasoul_assets):&m.umbrella_assets;
+        guard.initialize(guard.root->children.at(test.child));
+        guard.combat_entity=true;guard.entity_id=m.next_effect_id++;guard.side=1;
+        guard.start(test.move);guard.pose=test.pose;guard.facing_right=!right;
+        guard.x=1875;guard.y=0;guard.state.variables[0x3d]=float(test.mask);
+        const auto initial=guard;
+        for(unsigned kind:{0u,1u,2u}) {
+            int tick=0;
+            for(int y:{0,150})for(float offset:{-420.f,-120.f,-40.f,0.f,.75f,40.f,120.f,420.f}) {
+                guard=initial;
+                const auto* hit=m.filia_projectile_descriptor(!kind,kind==1,false);
+                check(hit!=nullptr,"Missing Filia projectile descriptor");
+                const auto x=guard.x+offset*(right?1.f:-1.f);
+                auto shot=m.filia_shot(0,0,kind?3:0,kind,kind?kind==1?1192:1193:
+                     skullgirls::ringlet_spike_frames[skullgirls::ringlet_spike_arm_frame+1].sprite,x,float(y),right,hit);
+                const auto result=m.intercept_with_helpers(shot);
+                const bool accepted=shot.contacted_helper(guard.entity_id);
+                sample(trial,kind,tick++,shot,guard,accepted,result.point);
+                check(accepted==bool(guard.value(6)) && (!accepted || !test.mask),"Shield protection");
+                if(accepted) {
+                    check(result.point==(right?int(x)<=int(guard.x):int(x)>=int(guard.x)),"Shield direction");
+                    m.intercept_with_helpers(shot);
+                    check(shot.value(1)==1 && shot.value(3)==1,"Repeated shield contact");
+                }
+            }
+            ++trial;
+        }
+    }
+
+    check(count==748 && trial==46,"Missing projectile and helper samples");
+
+    // Filia's two shots have independent clocks. Exercise the actual
+    // point resolver with the shot overlapping both Parasoul and the soldier.
+    const auto snapshot=[&] {return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));};
+    for(bool right:{false,true})for(unsigned kind:{0u,1u,2u})for(int offset:{-40,0,40}) {
+        begin("filia","parasoul",right);
+        auto& source=m.practice_players[0];auto& target=m.practice_players[1];
+        target.parasoul->start(216);++target.attack_instance;
+        for(int t=0;t<20;++t)m.practice_tick();
+        const auto soldier=[&]() -> const Shot& {
+            const auto it=std::find_if(m.practice_effects.begin(),m.practice_effects.end(),[&](const auto& e){
+                return e.table==&m.parasoul_assets.children[44];
+            });
+            check(it!=m.practice_effects.end(),"Missing Egret Dive soldier");
+            return *it;
+        };
+        const auto label="Filia vs Egret "+std::to_string(kind)+" "+std::to_string(right)+" "+std::to_string(offset);
+        const float sign=right?1.f:-1.f;
+        const float x=soldier().x+offset*sign;
+        target.practice_x=soldier().x+50*sign;
+        if(!kind)source.ringlet_spikes.push_back({x,right,1,0,skullgirls::ringlet_spike_arm_frame+1});
+        else source.tricobezoar=Menu::Tricobezoar{x,125.f,right,1,0,
+            kind==1?skullgirls::tricobezoar_charge_ticks:skullgirls::tricobezoar_start_ticks};
+        m.resolve_filia_projectiles(0);
+        check(soldier().value(6)!=0 && !source.tricobezoar && (kind || source.ringlet_spikes.front().hit),
+              label+" helper overlap");
+        check(bool(m.hud_stats[0].damage)==(offset>0),label+" wrong side of the soldier");
+        const auto before=target.exact_meter();
+        const auto saved=snapshot();
+        const auto run=[&] {
+            for(int t=0;t<6;++t)m.practice_tick();
+            check(!soldier().value(6) && target.exact_meter()==before+7,label+" repeated meter");
+            return Menu::online_state_checksum(*snapshot());
+        };
+        const auto hash=run();m.load_netplay_state(*saved);
+        check(run()==hash,label+" pending contact did not replay");
+    }
+}
+
+// Use a live shot from each side. The Filia child starts at midstage
+// on six different ticks, before, during and after the other shot.
+void paired_filia(Menu& m,bool emit) {
+    const auto character=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    m.load_parasoul();m.training_options.clear();
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    unsigned trial=0,spike_clashes=0,ball_clashes=0;
+    std::cout<<std::setprecision(9)<<std::noboolalpha;
+    for(unsigned move:{167u,189u,193u,197u,210u,211u,212u})for(bool right:{true,false})
+    for(unsigned kind:{0u,1u})for(int start:{16,24,32,40,48,56}) {
+        const auto& enemy=move<210?m.peacock_assets:m.parasoul_assets;
+        const auto child=move==167?22:move==189?28:move==193?29:move==197?30:32;
+        m.fighters[0]={character("filia")};m.fighters[1]={character(move<210?"peacock":"parasoul")};
+        m.practice_starts=right?std::array<float,2>{1375,2375}:std::array<float,2>{2375,1375};
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.next_effect_id=1;m.practice_stage_tick=0;
+        m.reset_practice();m.practice_presentation={};
+        auto& owner=m.practice_players[0];auto& other=m.practice_players[1];
+        for(int t=-6;t<start;++t) {
+            if(t==0){other.scripted()->facing_right=!right;other.scripted()->start(move);++other.attack_instance;}
+            m.practice_tick();
+        }
+        if(!kind)owner.ringlet_spikes.push_back({1875.f,right,1,0,skullgirls::ringlet_spike_arm_frame+1});
+        else owner.tricobezoar=Menu::Tricobezoar{1875.f,125.f,right,1,0,2};
+        const auto label=std::to_string(move)+" vs Filia child "+std::to_string(kind)+" at "+std::to_string(start);
+        const auto snapshot=[&] {return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));};
+        const auto saved=snapshot();
+        const auto run=[&](bool dump) {
+            int clash=-1;
+            std::uint32_t contact=0;
+            for(int t=start;t<120;++t) {
+                m.practice_tick();
+                const auto* spike=owner.ringlet_spikes.empty()?nullptr:&owner.ringlet_spikes.front();
+                const auto* tri=owner.tricobezoar?&*owner.tricobezoar:nullptr;
+                if((spike && !spike->can_hit()) || (!spike && !tri) || clash>=0)continue;
+                const auto& history=spike?spike->clashes:tri->clashes;
+                for(const auto& shot:m.practice_effects) {
+                    if(shot.side!=1 || !shot.alive || !shot.hit || shot.table!=&enemy.children[child] || shot.pose<=1)continue;
+                    const bool hit=shot.contacted_helper(history.id);
+                    const bool reverse=std::find(history.targets.begin(),history.targets.end(),shot.entity_id)!=history.targets.end();
+                    check(hit==reverse,label+" one-sided clash");
+                    Gdiplus::PointF spark{};
+                    if(hit) {
+                        clash=t;
+                        const auto& sparks=m.hud_stats[1].sparks.empty()?m.hud_stats[0].sparks:m.hud_stats[1].sparks;
+                        check(!sparks.empty() && !owner.script_state.bits[65].value_or(false),label+" unexpected fighter reaction");
+                        spark=sparks.back().position;
+                        contact=Menu::online_state_checksum(*snapshot());
+                    }
+                    if(dump) {
+                        const bool startup=tri && tri->age<skullgirls::tricobezoar_start_ticks;
+                        const auto* descriptor=m.filia_projectile_descriptor(!kind,startup);
+                        const auto source=m.filia_shot(0,0,kind?3:0,kind?(startup?1:2):0,
+                            spike?spike->sprite():tri->sprite(),spike?spike->x:tri->x,tri?tri->y:0.f,right,descriptor);
+                        std::cout<<trial<<' '<<t<<' '<<hit<<' '<<spark.X<<' '<<spark.Y<<' '<<(kind?(startup?1:2):0);
+                        write_projectile(m,source);write_projectile(m,shot);std::cout<<'\n';
+                    }
+                }
+            }
+            if(clash>=0)check(!m.hud_stats[1].damage,label+" clashed shot reached Filia");
+            return std::tuple{clash,contact,Menu::online_state_checksum(*snapshot())};
+        };
+        const auto result=run(emit);
+        const auto clash=std::get<0>(result);
+        if(clash>=0)++(kind?ball_clashes:spike_clashes);
+        if(move==167 && start==16)check(clash==(kind?19:22),label+" Bang timing");
+        if(move==212 && kind==1 && start==32)
+            check(clash==32 && m.hud_stats[0].damage==4500,label+" traveling shot survives the clash");
+        m.load_netplay_state(*saved);
+        check(run(false)==result,label+" clash or recovery changed after restore");
+        ++trial;
+    }
+    check(trial==168 && spike_clashes==30 && ball_clashes==40,"Filia projectile pair coverage");
+}
+
+void projectile_clashes(Menu& menu,bool emit=false) {
+    struct Pair { unsigned first,second,delay; int clash; unsigned a=0,b=0; };
+    constexpr Pair pairs[]{
+        {210,210,0,32},{210,210,7,36},{210,212,0,29},{210,211,7,36},
+        {167,167,0,23},{167,210,0,27},{210,167,7,31},{167,210,7,29},
+        {189,193,0,52},{193,189,7,53},{193,193,0,48},{197,197,7,47},
+        {211,197,7,40},{211,197,0,-1,0,550},
+        {210,193,0,-1,375,650},{193,210,7,-1,650,375},
+        {210,197,7,-1,375,550},{197,210,0,-1,550,375}
+    };
+    const auto slot=[](unsigned move) {
+        const auto name=std::string_view(move<210?"peacock":"parasoul");
+        return int(std::find(roster.begin(),roster.end(),name)-roster.begin());
+    };
+    const auto child=[](unsigned move) {
+        return move==167?22u:move==189?28u:move==193?29u:move==197?30u:32u;
+    };
+    menu.load_parasoul();menu.training_options.clear();menu.local_versus=false;
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    unsigned trial=0;
+    for(auto spec:pairs)for(bool right:{true,false}) {
+        const std::array moves{spec.first,spec.second};
+        const auto label=std::to_string(spec.first)+" vs "+std::to_string(spec.second)+" delay="+
+            std::to_string(spec.delay)+" right="+std::to_string(right);
+        for(unsigned s=0;s<2;++s) {
+            menu.fighters[s]={slot(moves[s])};
+            menu.practice_starts[s]=(s==0)==right?1375.f:2375.f;
+        }
+        menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+        menu.reset_practice();menu.practice_presentation={};
+        for(int i=0;i<6;++i)menu.practice_tick();
+        for(auto& point:menu.practice_players)point.set_meter(0);
+        for(unsigned t=0;t<18;++t) {
+            for(unsigned s=0;s<2;++s)if(t==(s?spec.delay:0u)) {
+                auto& point=menu.practice_players[s];
+                point.scripted()->facing_right=(s==0)==right;
+                point.scripted()->start(moves[s]);++point.attack_instance;
+            }
+            menu.practice_tick();
+        }
+        const auto saved=std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(menu.capture_netplay_state()));
+        const auto replay=[&](bool dump) {
+            int clash=-1;
+            using Shot=skullgirls::FoitEffectPlayback;
+            using Tick=std::tuple<unsigned,unsigned,float,float,unsigned,unsigned,float,float>;
+            std::vector<Tick> timeline;
+            for(int t=18;t<118;++t) {
+                menu.practice_tick();
+                std::array<const Shot*,2> shot{};
+                for(const auto& e:menu.practice_effects) {
+                    const auto index=child(moves[e.side]);
+                    const auto& children=moves[e.side]<210?menu.peacock_assets.children:menu.parasoul_assets.children;
+                    if(e.alive && e.table==&children[index] && e.hit && !e.hit_resolved &&
+                       e.pose>1 && e.value(0x90)>0)shot[e.side]=&e;
+                }
+                if(shot[0] && shot[1] && clash<0) {
+                    const bool first=shot[0]->contacted_helper(shot[1]->entity_id);
+                    const bool second=shot[1]->contacted_helper(shot[0]->entity_id);
+                    check(first==second,label+" one-sided projectile clash");
+                    Gdiplus::PointF spark{};
+                    if(first) {
+                        clash=t;
+                        for(const auto* e:shot)check(e->value(6)==1 && e->value(1)==1 && e->value(3)==1 &&
+                            e->state.last_contact_id==shot[1-e->side]->entity_id,label+" projectile flags");
+                        const auto& sparks=menu.hud_stats[0].sparks.empty()?menu.hud_stats[1].sparks:menu.hud_stats[0].sparks;
+                        check(!sparks.empty(),label+" missing spark");
+                        spark=sparks.back().position;
+                    }
+                    if(dump) {
+                        std::cout<<std::setprecision(9)<<trial<<' '<<t<<' '<<first<<' '<<spark.X<<' '<<spark.Y;
+                        for(const auto* e:shot)write_projectile(menu,*e);
+                        std::cout<<'\n';
+                    }
+                }
+                const auto& p=menu.practice_players;
+                timeline.emplace_back(menu.hud_stats[0].life,menu.hud_stats[1].life,p[0].exact_meter(),
+                    p[1].exact_meter(),p[0].hit_stop,p[1].hit_stop,p[0].recoil_x,p[1].recoil_x);
+            }
+            check(clash==spec.clash,label+" clash tick "+std::to_string(clash));
+            check(menu.hud_stats[0].damage==spec.a && menu.hud_stats[1].damage==spec.b,
+                  label+" damage "+std::to_string(menu.hud_stats[0].damage)+","+std::to_string(menu.hud_stats[1].damage));
+            if(clash>=0)for(auto& point:menu.practice_players)
+                check(point.exact_meter()==2.5f,label+" fighter received meter from a clash");
+            return timeline;
+        };
+        const auto expected=replay(emit);
+        menu.load_netplay_state(*saved);
+        check(replay(false)==expected,label+" contact timeline after rewind");
+        ++trial;
+    }
+}
+
+void projectile_protection(Menu& menu) {
+    struct Case {unsigned move;int start,protected_overlap,hit;};
+    constexpr Case cases[]{
+        {165,27,-1,32}, // Flag protects against grabs and permits ordinary strikes.
+        {166,10,29,34},{166,16,26,40},{166,20,26,-1},{166,29,31,-1},
+        {185,10,-1,32},{185,16,33,37},{185,20,35,-1},{185,29,29,-1}
+    };
+    const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    menu.load_parasoul();menu.training_options.clear();menu.local_versus=false;
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    for(const auto spec:cases)for(bool right:{true,false}) {
+        const std::string label="Protection "+std::to_string(spec.move)+" start "+std::to_string(spec.start);
+        menu.fighters[0]={id("parasoul")};
+        menu.fighters[1]={id(spec.move==185?"parasoul":"peacock")};
+        menu.practice_starts={right?1615.f:2135.f,right?2135.f:1615.f};
+        menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+        menu.reset_practice();menu.practice_presentation={};
+        auto& a=menu.practice_players[0];auto& b=menu.practice_players[1];
+        a.scripted()->facing_right=right;b.scripted()->facing_right=!right;
+        for(int t=0;t<6;++t)menu.practice_tick();
+        a.set_meter(0);b.set_meter(0);a.parasoul->start(210);++a.attack_instance;
+        int overlap=-1,hit=-1;
+        float loss=0,counter=0;
+        for(int t=0;t<90;++t) {
+            if(t==spec.start){b.scripted()->start(spec.move);++b.attack_instance;}
+            menu.practice_tick();
+            if(menu.hud_stats[0].hits && hit<0) {
+                hit=t;
+                loss=15500.f-menu.hud_stats[1].exact_life();
+                counter=b.scripted()->value(0x46);
+            }
+            if(hit>=0 || overlap>=0)continue;
+            for(const auto& shot:menu.practice_effects) {
+                if(shot.side!=0 || shot.table!=&menu.parasoul_assets.children[32] || !shot.hit ||
+                   !menu.projectile_overlap(shot,b,!right))continue;
+                check(!shot.hit_resolved && !shot.value(3) && b.scripted()->value(0x3d)==(spec.move==185?23:3),
+                      label+" protected overlap cannot count as a hit or block");
+                overlap=t;
+            }
+        }
+        check(overlap==spec.protected_overlap && hit==spec.hit,label+" overlap="+std::to_string(overlap)+
+              " hit="+std::to_string(hit));
+        // All exposed contacts occur while the defender's attack
+        // still has slot 84 set. The reaction multiplies 375 by 1.5.
+        check(menu.hud_stats[0].damage==(hit<0?0u:563u) && !menu.hud_stats[0].blocked_hits &&
+              loss==(hit<0?0.f:563.f) && counter==(hit<0?0.f:1.f),label+" projectile contact damage");
+    }
+}
+
+struct ProjectileCase {
+    unsigned move,child,hold,damage,chip,stop,guard_stop,stun,guard_stun;
+    float recoil;
+};
+// Incoming hit scripts plus the victim's BlockStunStart records.
+constexpr ProjectileCase projectile_cases[]{
+    {167,22,0,350,133,11,8,18,15,16},
+    {189,28,0,550,200,9,7,27,13,14},
+    {193,29,0,650,250,9,9,23,17,13},
+    {197,30,0,550,250,9,9,23,17,15},
+    {171,33,0,850,200,9,9,26,21,16},
+    {171,33,120,1200,300,11,11,34,21,18},
+    {171,33,239,2100,500,14,14,38,24,4},
+    {210,32,0,375,100,10,8,24,17,13},
+    {211,32,0,375,100,10,8,24,17,15},
+    {212,32,0,400,100,10,8,26,17,17}
+};
+
+void guarded_projectiles(Menu& menu,bool emit=false) {
+    const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    menu.load_parasoul();
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    for(const auto& shot:projectile_cases)for(unsigned guard=0;guard<(shot.move==171 && !shot.hold?4u:2u);++guard) {
+        const bool peacock=shot.move<210;
+        const bool drop=shot.child==33;
+        const bool blocked=guard==1 || guard==2;
+        const auto& children=peacock?menu.peacock_assets.children:menu.parasoul_assets.children;
+        menu.fighters[0]={id(peacock?"peacock":"parasoul")};
+        menu.fighters[1]={id(peacock?"parasoul":"peacock")};
+        std::array<float,2> meters{};
+        for(bool right:{true,false}) {
+            const float sign=right?1.f:-1.f,x=1875-sign*260;
+            menu.training_options.clear();
+            if(guard==1)menu.training_options.push_back({L"Block",{},2,"OPT_STR_BLOCKING"});
+            menu.local_versus=guard>=2;
+            menu.practice_starts={x,x+sign*520};
+            menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+            menu.reset_practice();menu.practice_presentation={};
+            auto& point=menu.practice_players[0];auto& victim=menu.practice_players[1];
+            point.scripted()->facing_right=right;victim.scripted()->facing_right=!right;
+            for(int i=0;i<6;++i)menu.practice_tick();
+            point.set_meter(0);victim.set_meter(0);
+            point.scripted()->start(shot.move);++point.attack_instance;
+            const auto life=menu.hud_stats[1].life;
+            const auto& stats=menu.hud_stats[0];
+            const auto label=std::to_string(shot.move)+" hold="+std::to_string(shot.hold)+
+                " guard="+std::to_string(guard)+" facing="+std::to_string(right);
+            std::array<float,2> before{};
+            for(unsigned t=0;t<350 && !stats.hits && !stats.blocked_hits;++t) {
+                before={point.exact_meter(),victim.exact_meter()};
+                menu.practice_keys_held[0]=t<shot.hold?32u:0u;
+                // Manual back and forward just before the item lands.
+                if(t>=33 && guard>=2)menu.practice_keys_held[1]=right==(guard==2)?2u:1u;
+                menu.practice_tick();
+            }
+            check(stats.hits==unsigned(!blocked) && stats.blocked_hits==unsigned(blocked),label+" contact type");
+            check(life-menu.hud_stats[1].life==(blocked?shot.chip:shot.damage),label+" damage or chip");
+            check(victim.hit_stop==(blocked?shot.guard_stop:shot.stop) &&
+                  (blocked?victim.blockstun:victim.hurt_hold)==(blocked?shot.guard_stun:shot.stun),
+                  label+" hitstop or stun");
+            if(right)meters={point.exact_meter(),victim.exact_meter()};
+            else check(meters==std::array{point.exact_meter(),victim.exact_meter()},label+" mirrored meter");
+            const auto projectile=std::find_if(menu.practice_effects.begin(),menu.practice_effects.end(),
+                [&](const auto& e){return e.table==&children[shot.child] && e.hit && e.hit_resolved;});
+            check(projectile!=menu.practice_effects.end(),label+" lost incoming entity");
+            // Direct team gain precedes the ordinary Hit or BlockStunStart
+            // award. The item script also caps scaling before the hit award.
+            const float base=projectile->hit->meter;
+            const float direct=shot.child==22?1.2f:peacock?(blocked?2.f:3.f):0.f;
+            const float scale=drop?.6f:1.f;
+            check(std::abs(victim.exact_meter()-(before[1]+direct+base*(blocked?.1875f:
+                  (1.f-scale)*1.25f+.25f)))<.00001f,label+" defender meter");
+            check(std::abs(point.exact_meter()-(before[0]+base*(blocked?.75f:scale)))<.00001f,
+                  label+" attacker meter");
+            // YukkuriFortune sets its own facing to +1. The defender
+            // turns relative to that value on hit, while the saved owner
+            // direction still controls the sign of the world impulse.
+            if(drop)check(projectile->value(0xaf)==sign,label+" missing owner direction");
+            check(victim.hurt_facing_right==(blocked?!right:!projectile->facing_right) &&
+                  victim.recoil_x==sign*(drop && blocked?-shot.recoil:shot.recoil),label+" facing or recoil");
+            if(emit)std::cout<<shot.move<<' '<<shot.child<<' '<<shot.hold<<' '<<right<<' '<<guard<<' '
+                <<projectile->value(0x38)<<' '<<projectile->value(0xaf)<<' '<<victim.hurt_facing_right<<' '
+                <<victim.recoil_x<<' '<<victim.hit_stop<<' '<<(victim.hurt_hold+victim.blockstun)<<' '
+                <<(life-menu.hud_stats[1].life)<<' '<<std::setprecision(9)
+                <<before[0]<<' '<<before[1]<<' '<<point.exact_meter()<<' '<<victim.exact_meter()<<'\n';
+        }
+    }
+    menu.training_options.clear();menu.local_versus=false;
+}
+
+void air_projectiles(Menu& menu) {
+    menu.load_parasoul();
+    const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    std::cout<<std::setprecision(9)<<std::noboolalpha;
+    for(const auto& shot:projectile_cases)for(bool right:{true,false}) {
+        const bool peacock=shot.move<210;
+        const auto& children=peacock?menu.peacock_assets.children:menu.parasoul_assets.children;
+        menu.fighters[0]={id(peacock?"peacock":"parasoul")};
+        menu.fighters[1]={id(peacock?"parasoul":"peacock")};
+        const float sign=right?1.f:-1.f,x=1875-sign*260;
+        menu.practice_starts={x,x+sign*520};
+        const auto reset=[&](unsigned guard){
+            menu.training_options.clear();
+            if(guard==1)menu.training_options.push_back({L"Block",{},2,"OPT_STR_BLOCKING"});
+            menu.local_versus=guard>=2;
+            menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+            menu.reset_practice();menu.practice_presentation={};
+            for(int i=0;i<6;++i)menu.practice_tick();
+        };
+        // Let the installed move choose its descriptor and facing, including
+        // the item variant. Replay that live shot at an airborne overlap.
+        reset(0);
+        auto& source=menu.practice_players[0];auto& victim=menu.practice_players[1];
+        source.scripted()->start(shot.move);++source.attack_instance;
+        for(unsigned t=0;t<350 && !menu.hud_stats[0].hits;++t) {
+            menu.practice_keys_held[0]=t<shot.hold?32u:0u;
+            menu.practice_tick();
+        }
+        const auto projectile=std::find_if(menu.practice_effects.begin(),menu.practice_effects.end(),
+            [&](const auto& e){return e.table==&children[shot.child] && e.hit && e.hit_resolved;});
+        check(projectile!=menu.practice_effects.end(),"Lost incoming entity");
+        auto saved=std::make_unique<skullgirls::FoitEffectPlayback>(*projectile);
+        saved->hit_resolved=false;saved->hit_stop=0;
+        saved->state.variables[1]=saved->state.variables[2]=saved->state.variables[3]=0.f;
+        for(float velocity:{-7.f,7.f})for(unsigned guard=0;guard<4;++guard) {
+            reset(guard);
+            const auto& table=menu.practice_move_table(victim);
+            auto& actor=*victim.scripted();
+            actor.start(menu.named_record(table,"JumpFall"));
+            actor.state.variables[0x3b]=2.f;actor.state.variables[0x9f]=velocity;
+            victim.jump_height=300;victim.jump_velocity=velocity;
+            menu.practice_tick();
+            victim.jump_velocity=velocity;
+            actor.state.variables[0x9f]=velocity;
+            victim.practice_left=guard>=2 && right!=(guard==2);
+            victim.practice_right=guard>=2 && right==(guard==2);
+            source.set_meter(100.25f);victim.set_meter(99.5f);
+            menu.practice_effects.clear();
+            auto& e=menu.practice_effects.emplace_back(*saved);
+            const auto& hits=menu.capture_effect_metadata(e.root).at(e.pose-1).box_groups[0];
+            const auto& hurts=menu.practice_metadata(victim).at(victim.sprite()-1).box_groups[1];
+            check(!hits.empty() && !hurts.empty(),"Missing air contact boxes");
+            // Align the two leading boxes to isolate reaction from flight time.
+            const auto a=Menu::scaled_box(hits.front(),0,0,e.facing_right,e.value(0xa4),e.value(0xa5));
+            const auto [sx,sy]=Menu::fighter_scale(victim);
+            const auto b=Menu::scaled_box(hurts.front(),victim.practice_x,victim.jump_height,!right,sx,sy);
+            check(a&&b,"Invalid air contact boxes");
+            e.x=float(((*b)[2]+(*b)[3]-(*a)[2]-(*a)[3])/2);
+            e.y=float(((*b)[0]+(*b)[1]-(*a)[0]-(*a)[1])/2);
+            e.state.variables[0xa0]=e.x;e.state.variables[0xa1]=e.y;
+            const auto life=menu.hud_stats[1].life;
+            const auto& stats=menu.hud_stats[0];
+            menu.resolve_scripted_projectiles();
+            const bool blocked=guard==1 || guard==2;
+            check(stats.hits==unsigned(!blocked) && stats.blocked_hits==unsigned(blocked) &&
+                  life-menu.hud_stats[1].life==(blocked?shot.chip:shot.damage),"Wrong airborne hit or block");
+            check(victim.hit_stop==(blocked?shot.guard_stop:shot.stop) &&
+                  (blocked?victim.blockstun:victim.hurt_hold)==(blocked?shot.guard_stun:shot.stun),
+                  "Airborne projectile stop or stun");
+            if(blocked)check(victim.guard_stance==Menu::PracticeFighter::GuardStance::airborne &&
+                             std::abs(victim.recoil_x)==7 && victim.jump_velocity<=0,"Air guard impulse");
+            std::cout<<shot.move<<' '<<shot.child<<' '<<shot.hold<<' '<<right<<' '<<guard<<' '
+                <<saved->value(0x38)<<' '<<saved->value(0xaf)<<' '<<velocity<<' '<<stats.hits<<' '<<stats.blocked_hits<<' '
+                <<victim.hurt_facing_right<<' '<<victim.recoil_x<<' '<<victim.jump_velocity<<' '
+                <<victim.hit_stop<<' '<<victim.hurt_hold+victim.blockstun<<' '<<life-menu.hud_stats[1].life<<' '
+                <<source.exact_meter()<<' '<<victim.exact_meter()<<'\n';
+        }
+    }
+}
+
+// Save an actual Boom and replay it near Peacock in both directions.
+// The bomb may already have contacted the other point in the same tick.
+void lenny_self(Menu& menu) {
+    const auto id=int(std::find(roster.begin(),roster.end(),std::string_view("peacock"))-roster.begin());
+    check(id<int(roster.size()),"Missing Peacock roster entry");
+    menu.fighters[0]=menu.fighters[1]={id};menu.locked_colors[0]=menu.locked_colors[1]={0};
+    menu.local_versus=true;menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+    const auto reset=[&](unsigned side,bool right){
+        menu.practice_starts[side]=1875;menu.practice_starts[1-side]=1875+(right?520.f:-520.f);
+        menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+        menu.reset_practice();menu.practice_presentation={};
+        for(int t=0;t<6;++t)menu.practice_tick();
+    };
+    reset(0,true);
+    auto& caster=menu.practice_players[0];caster.peacock->start(207);++caster.attack_instance;
+    std::unique_ptr<skullgirls::FoitEffectPlayback> saved;
+    for(int t=0;t<630 && !saved;++t) {
+        menu.practice_tick();
+        for(const auto& e:menu.practice_effects)
+            if(e.table==&menu.peacock_assets.children[52] && e.move==5 && e.hit) {
+                saved=std::make_unique<skullgirls::FoitEffectPlayback>(e);
+                break;
+            }
+    }
+    check(bool(saved),"Missing Lenny explosion");
+    std::cout<<std::setprecision(9);
+    for(unsigned side:{0u,1u})for(bool right:{false,true})for(bool facing:{false,true})
+    for(bool from_right:{false,true})for(bool air:{false,true})for(unsigned control:{0u,1u,2u})
+    for(unsigned protect:{0u,3u,32u}) {
+        reset(side,right);
+        auto& owner=menu.practice_players[side];auto& opponent=menu.practice_players[1-side];
+        auto& life=menu.hud_stats[side];life.reset_life(10000);
+        owner.set_meter(80);opponent.set_meter(10);
+        // Right is the opposing point's direction. Back is the opposite input.
+        const bool guard=control==1;
+        owner.practice_left=control!=0 && (guard==right);
+        owner.practice_right=control!=0 && (guard!=right);
+        owner.jump_height=air?180.f:0.f;
+        owner.peacock->state.variables[0x3d]=float(protect);
+        menu.practice_effects.clear();
+        auto& bomb=menu.practice_effects.emplace_back(*saved);
+        bomb.side=side;bomb.facing_right=facing;bomb.hit_owner=false;bomb.hit_stop=0;
+        bomb.state.variables[0x19]=float(side+1);bomb.state.variables[0x38]=facing?1.f:-1.f;
+        bomb.state.variables[0xa0]=bomb.x=owner.practice_x+(from_right?80.f:-80.f);
+        bomb.state.variables[0xa1]=bomb.y=owner.jump_height;
+        menu.resolve_lenny_contacts();
+        const bool contacted=bomb.hit_owner;
+        const bool blocked=owner.blockstun!=0;
+        const auto label=std::string("Lenny self-contact on side ")+std::to_string(side);
+        check(contacted==(protect!=3) && blocked==(contacted && guard),label+" protection or guard");
+        check(!menu.hud_stats[1-side].damage && opponent.exact_meter()==10,label+" opponent credit");
+        if(contacted) {
+            const auto speed=blocked && air ? 7.f:20.f;
+            check(owner.hurt_facing_right==(blocked?right:!facing) &&
+                  owner.recoil_x==(facing?speed:-speed) && owner.jump_velocity==(blocked?0:60) &&
+                  owner.hit_stop==16 && owner.reaction_stun()==(blocked?27u:24u),label+" launch");
+            check(life.exact_life()==(blocked?9400:7250) && life.recoverable_life==(blocked?9400:8166) &&
+                  owner.exact_meter()==(blocked?81.125f:81.5f),label+" life or meter");
+        } else check(life.exact_life()==10000 && life.recoverable_life==10000 &&
+                     !owner.hit_stop && owner.exact_meter()==80,label+" protected point took damage");
+        std::cout<<side<<' '<<right<<' '<<facing<<' '<<from_right<<' '<<air<<' '<<control<<' '<<protect<<' '
+                 <<contacted<<' '<<blocked<<' '<<(contacted&&owner.hurt_facing_right)<<' '<<owner.recoil_x<<' '
+                 <<owner.jump_velocity<<' '<<owner.hit_stop<<' '<<owner.reaction_stun()<<' '<<life.exact_life()<<' '
+                 <<life.recoverable_life<<' '<<opponent.exact_meter()<<' '<<owner.exact_meter();
+        const auto x=owner.practice_x,other=opponent.practice_x;
+        if(blocked) {
+            menu.practice_effects.clear();
+            const auto stop=owner.hit_stop;
+            for(unsigned t=0;t<=stop;++t) {
+                menu.practice_keys_held[side]=t==0?48u:0u;
+                menu.practice_tick();
+            }
+        }
+        check(owner.practice_x-x==(blocked?(right?34.f:-34.f):0.f) &&
+              opponent.practice_x==other,label+" wrong pushblock source");
+        std::cout<<' '<<owner.practice_x-x<<' '<<opponent.practice_x-other<<'\n';
+    }
+}
+
+void lenny_contacts(Menu& menu) {
+    const auto id=[](std::string_view n){return int(std::find(roster.begin(),roster.end(),n)-roster.begin());};
+    menu.load_parasoul();
+    menu.fighters[0]={id("peacock")};menu.fighters[1]={id("parasoul")};
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    enum class Action {idle,heavy_punch,bang,napalm,retreat};
+    for(bool right:{false,true}) {
+        int idle_explosion=-1;
+        for(const auto action:{Action::idle,Action::heavy_punch,Action::bang,Action::napalm,Action::retreat}) {
+            const float sign=right?1.f:-1.f,x=1875-sign*260;
+            menu.practice_starts={x,x+sign*520};
+            menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+            menu.reset_practice();menu.practice_presentation={};
+            auto& point=menu.practice_players[0];auto& other=menu.practice_players[1];
+            auto& peacock=*point.peacock;peacock.facing_right=right;other.parasoul->facing_right=!right;
+            for(int i=0;i<6;++i)menu.practice_tick();
+            peacock.start(207);++point.attack_instance;
+            const auto life=menu.hud_stats[0].life;
+            bool struck=false,detonated=false;
+            for(int t=0;t<630;++t) {
+                if(t==150) {
+                    if(action==Action::heavy_punch || action==Action::bang) {
+                        peacock.start(action==Action::bang?167:125);++point.attack_instance;
+                    } else if(action==Action::napalm) {
+                        other.parasoul->start(210);++other.attack_instance;
+                    } else if(action==Action::retreat)point.practice_x-=sign*270;
+                }
+                menu.practice_tick();
+                for(const auto& e:menu.practice_effects)if(e.table==&menu.peacock_assets.children[52]) {
+                    if((e.move==2 || e.move==3) && !struck) {
+                        struck=true;
+                        check(action==Action::napalm?e.value(0x9e)<0:e.value(0x9e)>0,
+                              "Lenny reacts to the attacker's direction");
+                    }
+                    if(e.hit && e.move==5 && !detonated) {
+                        detonated=true;
+                        if(action==Action::idle)idle_explosion=t;
+                        else if(action!=Action::retreat)check(t<idle_explosion,"Hitting Lenny shortens the fuse");
+                        if(action==Action::idle || action==Action::retreat) {
+                            const bool nearby=action==Action::idle;
+                            check(e.hit_resolved && e.hit_owner==nearby,"Explosion checks each point separately");
+                            check(menu.hud_stats[0].life==life-(nearby?2750u:0u),"Only nearby Peacock takes self damage");
+                            check(menu.hud_stats[1].damage==0,"Self damage never creates an opponent combo");
+                        }
+                    }
+                }
+            }
+            check(detonated && struck==(action!=Action::idle && action!=Action::retreat),
+                  "Lenny reacts to strikes and projectiles and detonates in either direction");
+            check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
+                return e.table==&menu.peacock_assets.children[52];
+            }),"Lenny cleans up after the explosion");
+        }
+    }
+}
 void projectile_regressions(Menu& menu) {
     const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     menu.fighters[0]={id("peacock")};menu.fighters[1]={id("filia")};menu.locked_colors[0]=menu.locked_colors[1]={0};
@@ -314,7 +1424,12 @@ void projectile_regressions(Menu& menu) {
         for(unsigned t=0;t<180 && !travelled;++t){menu.practice_tick();for(const auto& e:menu.practice_effects)if(e.table==&menu.peacock_assets.children[29] && e.move==1){
             if(!kart){kart=e.entity_id;start=e.x;spawn=t;}
             if(e.entity_id==kart && t==spawn+10){check(std::abs((e.x-start)*(facing?1:-1)-190)<0.1f,"George's kart travels at its original 19 units/tick");
-                check(e.y==0 && std::abs(e.value(0x9f))<2,"Grounded kart does not accumulate falling velocity");travelled=true;}
+                // Drive is the third physics update. Floor contact clips
+                // displacement while gravity keeps changing slot 9f.
+                check(e.y==0 && e.value(5)==1 && e.value(0x9f)==-22.75f,
+                      "George's kart keeps its ground contact and scripted velocity");
+                travelled=true;
+            }
         }}
         check(travelled,"George kart reaches sustained flight");
         for(unsigned t=0;t<400;++t)menu.practice_tick();
@@ -331,14 +1446,42 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if(argc!=2) return 2;
+    const bool shots=argc==3 && std::filesystem::path(argv[2])=="--guarded-projectiles";
+    const bool clashes=argc==3 && std::filesystem::path(argv[2])=="--projectile-clashes";
+    const bool filia=argc==3 && std::filesystem::path(argv[2])=="--filia-clashes";
+    const bool shields=argc==3 && std::filesystem::path(argv[2])=="--interceptions";
+    const bool air=argc==3 && std::filesystem::path(argv[2])=="--air-shots";
+    const bool counters=argc==3 && std::filesystem::path(argv[2])=="--team-counters";
+    const bool owners=argc==3 && std::filesystem::path(argv[2])=="--owners";
+    const bool lenny=argc==3 && std::filesystem::path(argv[2])=="--lenny";
+    if(argc!=2 && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; menu.load_peacock();
         check(menu.peacock_assets.animations.size()==548 && menu.peacock_frames[2].width,"Peacock assets load");
-        commands(menu,true); commands(menu,false); specials(menu,true); specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu); combat(menu); projectile_regressions(menu);
-        std::cout<<"Peacock moves, projectiles, throws, and Training integration passed\n";
+        if(shots || clashes || filia || shields || air || lenny || owners || counters)menu.load_movement_frames();
+        else {
+            commands(menu,true); commands(menu,false); specials(menu,true); specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu); combat(menu); projectile_regressions(menu);
+            projectile_timelines(menu);
+            conditional_projectiles(menu);
+            lenny_contacts(menu);
+        }
+        if(counters)team_counters(menu);
+        else if(owners)projectile_owners(menu);
+        else if(lenny)lenny_self(menu);
+        else if(air)air_projectiles(menu);
+        else if(shields)interceptions(menu);
+        else if(filia)paired_filia(menu,true);
+        else {
+            if(!clashes)guarded_projectiles(menu,shots);
+            if(!shots)projectile_clashes(menu,clashes);
+            if(!shots && !clashes) {
+                projectile_protection(menu);
+                paired_filia(menu,false);
+                std::cout<<"Peacock moves, projectiles, throws, and Training integration passed\n";
+            }
+        }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;
 }

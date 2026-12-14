@@ -16,13 +16,97 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_double_actor(f,facing?1500:100,0,1700,facing);}
+void moai(Menu& m) {
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+    std::cout.precision(9);
+    for(bool right:{true,false})for(int scenario=0;scenario<6;++scenario) {
+        const bool air=scenario==1,fire=scenario<2,close_range=scenario==3,low_meter=scenario==4;
+        const float sign=right?1.f:-1.f;
+        m.practice_starts={1875.f,1875.f+sign*(close_range?174.f:920.f)};
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& f=m.practice_players[0];auto& a=*f.double_actor;
+        f.tension=low_meter?4:5;a.facing_right=right;
+        if(scenario==5)m.hud_stats[0].reset_life(1000);
+        for(int t=0;t<6;++t)m.practice_tick();
+        if(air){a.start(98);f.jump_height=800;f.jump_velocity=1;a.state.variables[0x3b]=2.f;}
+        int since=-1,loop=-1,end=-1,explosion=-1;
+        std::array<unsigned,6> counts{};
+        std::uint64_t last=0;
+        std::cout<<"M "<<right<<' '<<scenario<<'\n';
+        for(int t=-2;t<850;++t) {
+            unsigned keys=t==-2?4:t==0?(4u|(24u<<4)):0;
+            if(since>=0) {
+                if(fire) {
+                    // The extra kick taps must respect the three separate timers.
+                    const unsigned shot=since==1?1:since==61?2:since==121?4:
+                        since==5||since==25?8:since==9||since==27?16:since==13||since==29?32:0;
+                    keys=shot<<4;
+                } else keys=since==1?4:since==2?(right?5:6):since==3?((right?1:2)|((scenario==5?8:1)<<4)):0;
+                ++since;
+            }
+            m.practice_keys_held[0]=keys;
+            const float initial=f.jump_height;
+            const bool stop=f.hit_stop!=0;
+            m.practice_tick();
+            if(t<0)continue;
+            if(low_meter) {
+                check(!a.moai(),"Four bars started the five-bar mode");
+                if(t==6)break;
+                continue;
+            }
+            if(!t)check(a.move==219,"Double did not enter Moai");
+            if(a.move==222&&since<0){since=0;loop=t;}
+            if(a.move==228&&explosion<0)explosion=t;
+            if(!stop) {
+                std::cout<<"A "<<t<<' '<<keys<<' '<<initial<<' '<<a.move<<' '<<a.record<<' '
+                         <<a.ticks<<' '<<a.pose<<' '<<f.exact_meter()<<' '<<a.value(0xa4)<<' '
+                         <<a.value(0xa8)<<' '<<a.value(0xaa)<<' '<<a.value(0xab)<<' '<<a.value(0xac)
+                         <<' '<<f.jump_height<<' '<<a.value(0x9f)<<' '<<m.hud_stats[0].life<<'\n';
+            }
+            for(const auto& z:m.practice_effects) {
+                if(z.root!=&m.double_assets || z.entity_id<=last)continue;
+                for(unsigned child=74;child<=79;++child)if(z.table==&m.double_assets.children[child]) {
+                    ++counts[child-74];
+                    last=z.entity_id;
+                    if(child<=77) {
+                        std::cout<<"B "<<t<<' '<<child<<' '<<f.practice_x<<' '<<f.jump_height;
+                        for(int slot:{0x0f,0x10,0x11,0x12})std::cout<<' '<<z.value(slot);
+                        std::cout<<' '<<z.x<<' '<<z.y<<' '<<z.value(0x9e)<<' '<<z.value(0x9f)
+                                 <<' '<<(z.hit?int(z.hit->damage):-1)<<'\n';
+                    }
+                }
+            }
+            if(a.move==21){end=t;break;}
+        }
+        if(!low_meter) {
+            check(loop>0 && end>loop && !a.visual.super_mode && f.exact_meter()==0,"Moai did not return control");
+            check(counts[4]==5,"Moai exit debris");
+            if(fire) {
+                check(end==loop+480 && explosion<0 && counts==std::array<unsigned,6>{9,1,1,3,5,0},
+                      "Moai shots, cooldowns or duration");
+                check(m.hud_stats[0].life==15500 && m.hud_stats[0].damage>0,"Moai projectile contact");
+            } else {
+                check(explosion==loop+4 && counts[5]==1,"Moai early exit");
+                check(m.hud_stats[0].life==(scenario==5?1u:14000u),"Explosion must spend life just once");
+                check(m.hud_stats[0].damage==(close_range?4250u:0u),"Moai landing and explosion contact");
+            }
+        }
+        std::cout<<"Z "<<loop<<' '<<end<<' '<<explosion<<' '<<m.hud_stats[0].life<<' '
+                 <<m.hud_stats[0].damage<<' '<<f.exact_meter();
+        for(auto count:counts)std::cout<<' '<<count;
+        std::cout<<'\n';
+    }
+}
+
 void commands(Menu& m,bool facing){
  struct Command{unsigned motion,buttons,first,last,cost;bool air=false;};
  for(const auto c:{Command{0,1,156,156,0},{0,2,158,158,0},{0,4,160,160,0},
   {1,1,155,156,0},{1,2,157,158,0},{1,4,159,160,0},
   {2,8,161,165,0},{2,16,161,165,0},{2,32,161,165,0},
   {3,8,171,172,0,true},{3,16,174,175,0,true},{3,32,177,178,0,true},
-  {3,8,180,182,0},{4,40,152,153,0},{0,3,185,186,1},{0,24,188,188,2},{3,24,230,230,1}}){
+  {3,8,180,182,0},{4,40,152,153,0},{0,3,185,186,1},{0,24,188,188,2},{3,3,189,189,3},{3,24,230,230,1}}){
   for(bool enough:{true,false}){
    if(!c.cost&&!enough)continue;
    m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
@@ -40,7 +124,24 @@ void commands(Menu& m,bool facing){
    if(c.motion==4)input(4,c.buttons);
    const bool entered=a.move>=c.first&&a.move<=c.last;
    check(entered==enough,"Original command/meter entry: expected="+std::to_string(c.first)+" got="+std::to_string(a.move));
-   if(enough){bool freeze=false;for(unsigned n=0;n<1000&&a.attacking();++n){input(8,0);freeze|=m.practice_super_frozen();}
+   if(enough) {
+    bool freeze=false, landed=false, recovery=false;
+    for(unsigned n=0;n<1000&&a.attacking();++n) {
+     input(8,0);
+     freeze|=m.practice_super_frozen();
+     if(c.first==161 && c.buttons==8) {
+      if(n==26) {
+       check(a.move==167 && f.jump_height==0 && a.value(5)==1 && a.value(0x9f)==-17,
+             "Light Hornet Bomber keeps the falling pose through floor contact");
+       landed=true;
+      }
+      if(a.move==168 || a.move==169) {
+       check(a.value(5)==1 && f.jump_height==0,"Hornet Bomber stays grounded while slowing");
+       recovery|=a.move==169;
+      }
+     }
+    }
+    if(c.first==161 && c.buttons==8)check(landed && recovery,"Light Hornet Bomber landing and slide");
     check(!a.attacking(),"Command recovers: "+std::to_string(c.first)+" got="+std::to_string(a.move)+" x="+std::to_string(f.practice_x)+" d="+std::to_string(a.value(0x0d))+" b0="+std::to_string(a.value(0xb0))+" vx="+std::to_string(a.value(0x9e)));
     if(c.cost)check(freeze && f.tension==0,"Super freezes and spends its native meter once");
     check(f.practice_x>=0&&f.practice_x<=1700,"Super returns its owner to the playfield");}
@@ -193,7 +294,7 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2 && std::filesystem::path(argv[2])=="--moai"){moai(*m);}else if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/double-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif

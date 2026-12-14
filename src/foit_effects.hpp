@@ -109,11 +109,68 @@ struct FoitVisualState {
     }
 };
 
+// FUN_0049e400 compares the two team slots and the low four bits of 8f.
+inline bool foit_contact_allowed(bool same_team,unsigned attack_flags,unsigned target_flags) {
+    return same_team ? (attack_flags&1u) || (target_flags&2u) :
+        !(attack_flags&4u) && !(target_flags&8u);
+}
+
+// FUN_0049e470, 49ecbf..49ed08. The low byte of the current
+// protection mask is compared with the entire attack class byte.
+// Bit 5 also excludes a source with nonzero projectile slot 90.
+inline bool foit_contact_protected(float protection,unsigned attack,float projectile=0) {
+    const auto mask=protection>=-2147483648.f && protection<2147483648.f ?
+        std::uint8_t(std::int32_t(protection)) : 0;
+    return (mask&attack)!=0 || ((mask&0x20u) && projectile!=0);
+}
+
+// Flat stage segment from 0049c840. On first contact the original clips
+// both axes to the intersection. A fighter already on that segment keeps
+// moving horizontally. The origin may be below the floor during an attack.
+struct FoitFloorStep {
+    float horizontal;
+    float height;
+    bool contact;
+};
+
+inline FoitFloorStep foit_floor_step(float y, float dx, float dy, float offset, bool supported,
+                                      float floor = 0.f) {
+    // 0049c840 stores the final sum at world height. Subtracting
+    // BottomClearance before the sum can leave a spurious gap on the
+    // next tick, e.g. Double's 15-unit descent at horizontal speed 20.
+    const float origin = y + floor;
+    const float bottom = origin + offset;
+    bool contact = supported && bottom <= floor && dy <= 0;
+    if (dy < 0) {
+        if (contact) {
+            dy = 0;
+        } else {
+            // 004b6020 normalizes the travel vector before calculating
+            // the fraction. Keep both divisions for single-precision replay.
+            const float length = std::sqrt(dx * dx + dy * dy);
+            if (length > 0) {
+                const float fraction = (floor - std::max(floor, bottom)) / (dy / length) / length;
+                if (fraction <= 1.0f) {
+                    dx *= fraction;
+                    dy *= fraction;
+                    contact = true;
+                }
+            }
+        }
+    }
+    if (origin + dy + offset <= floor) {
+        dy = floor - bottom;
+        contact = true;
+    }
+    return {dx, (origin + dy) - floor, contact};
+}
+
 // Tracks one running entity's move, pose, variables, and visual requests.
 struct FoitEffectPlayback {
     const FoitMoveTable* root = nullptr;
     const FoitMoveTable* table = nullptr;
     unsigned move = 0, record = 0, ticks = 0, pose = 0;
+    std::uint8_t draw_layer = 4;
     FoitScriptState state, defaults;
     std::shared_ptr<const FoitScriptState> pending_owner_signal;
     FoitVisualState visual;
@@ -123,6 +180,7 @@ struct FoitEffectPlayback {
     bool script_facing_positions = false;
     bool native_point_attachments = false;
     bool floor_collision = false;
+    std::optional<float> contact_height;
     bool preserve_world_velocity_on_turn = false;
     bool consume_immediate_ticks = false;
     bool persistent_owner = false;
@@ -143,6 +201,24 @@ struct FoitEffectPlayback {
     std::optional<std::array<float, 2>> attachment_position;
     const FoitHit* hit = nullptr;
     bool hit_resolved = false;
+    // A helper and a point can both overlap a single descriptor. Keep
+    // their contact history independent and include it in snapshots.
+    struct PointContact {
+        const FoitHit* descriptor=nullptr;
+        std::uint64_t instance=0;
+        std::size_t slot=0;
+    };
+    std::array<PointContact,2> point_contacts{};
+    std::vector<std::uint64_t> helper_contacts;
+    bool contacted_helper(std::uint64_t id) const {
+        return std::find(helper_contacts.begin(),helper_contacts.end(),id)!=helper_contacts.end();
+    }
+    void report_helper_contact(std::uint64_t id) {
+        helper_contacts.push_back(id);
+        state.variables[1]=value(1)+1;
+        state.variables[3]=value(3)+1;
+    }
+    bool hit_owner=false;
     unsigned hit_stop = 0;
     FoitScriptState opponent;
     FoitScriptState capture_state;
@@ -162,17 +238,93 @@ struct FoitEffectPlayback {
 
     void descriptor(const FoitAnimationFrame& frame) {
         if (frame.clear_hit) hit = nullptr;
-        if (frame.hit) { hit = &*frame.hit; hit_resolved = false; }
+        if (frame.hit) { hit = &*frame.hit; hit_resolved = hit_owner = false; helper_contacts.clear(); }
     }
 
-    void report_contact(bool blocked) {
-        hit_resolved = true;
+    void report_contact(bool blocked,bool point=true) {
+        if(point)hit_resolved = true;
         const unsigned slot = blocked ? 2 : 1;
         state.variables[slot] = value(slot) + 1;
         state.variables[3] = value(3) + 1;
     }
 
     float value(unsigned slot) const { return state.variables[slot].value_or(0.0f); }
+    // Only a move restriction still held by a living child should survive
+    // a fresh fighter playback. Read the owner's command tests once at
+    // handoff. Local counters and temporary attack flags stay on the old move.
+    using CommandFlags=std::array<bool,128>;
+    static std::size_t flag_index(const FoitOperand& field) {
+        float v;
+        std::memcpy(&v,&field.value,sizeof(v));
+        constexpr auto limit=std::tuple_size<CommandFlags>::value;
+        return v>=0 && v<limit && v==std::trunc(v)?std::size_t(v):limit;
+    }
+    static CommandFlags pending_commands(const FoitMoveTable& root,const FoitScriptState& saved) {
+        CommandFlags pending{};
+        const auto stand=std::find(root.names.begin(),root.names.end(),"Stand");
+        const std::size_t source=stand-root.names.begin();
+        if(stand==root.names.end() || source>=root.transitions.size())return pending;
+        for(const auto& link:root.transitions[source])for(const auto& step:link.condition.steps)
+            for(const auto& test:step.tests)for(const auto& field:{test.left,test.destination}) {
+                if(field.flags!=0x20)continue;
+                const auto bit=flag_index(field);
+                if(bit<pending.size() && saved.bits[bit].value_or(false))pending[bit]=true;
+            }
+        return pending;
+    }
+    void restore_owner_commands(const CommandFlags& pending,FoitScriptState& owner) const {
+        if(!alive || !combat_entity || !table || table==root)return;
+        const auto inspect=[&](const auto& script) {
+            for(const auto& op:script) {
+                // 0x28 addresses the owner. 0xb0 addresses the spawner,
+                // which is the fighter only for a direct child.
+                if(op.comparison || op.left.flags || op.left.value ||
+                   (op.destination.flags!=0x28 && (op.destination.flags!=0xb0 || spawner)))continue;
+                const auto bit=flag_index(op.destination);
+                if(bit>=pending.size() || !pending[bit])continue;
+                // Fukua's returning fireball uses a conditional assignment.
+                if(op.opcode==0x0e) {
+                    const auto which=flag_index(op.right);
+                    if(op.right.flags!=0x20 || which>=state.bits.size() || !state.bits[which].value_or(false))continue;
+                } else if(op.opcode!=1)continue;
+                owner.bits[bit]=true;
+            }
+        };
+        const auto frame=[&](const auto& f) {
+            inspect(f.script);
+            for(const auto& v:f.variants)inspect(v.script);
+        };
+        for(const auto& script:table->scripts)inspect(script);
+        for(const auto& clip:table->animations)for(const auto& f:clip)frame(f);
+        for(const auto& tick:table->tick_overrides)if(tick)frame(tick->frame);
+    }
+
+    // An off-camera combat child can still own the final write to its
+    // fighter or to another child. For example, each member of Dahlia's
+    // brigade decrements the tracker after flying above the stage.
+    bool pending_owner_write() const {
+        if(!combat_entity || !table || move>=table->animations.size())return false;
+        const auto& clip=table->animations[move];
+        const auto writes=[](const auto& script) {
+            return std::any_of(script.begin(),script.end(),[](const auto& op) {
+                if(op.comparison)return false;
+                switch(op.destination.flags) {
+                case 9: case 0x28: case 0x2a:
+                case 0x91: case 0xb0: case 0xb2: return true;
+                default:return false;
+                }
+            });
+        };
+        for(std::size_t i=record;i<clip.size();++i) {
+            if(writes(clip[i].script))return true;
+            for(const auto& v:clip[i].variants)if(writes(v.script))return true;
+        }
+        return false;
+    }
+
+    bool intercepts_projectiles() const {
+        return combat_entity && table!=root && (unsigned(value(0x8f))&0x40000u);
+    }
     std::uint32_t texture() const {
         const float number = value(0x50);
         std::uint32_t bits;
@@ -182,6 +334,7 @@ struct FoitEffectPlayback {
 
     void initialize(const FoitMoveTable& definition) {
         table = &definition;
+        draw_layer = definition.draw_layer;
         // FUN_00491c30 constructs ordinary child entities with the native
         // character flag clear. Root character proxies override this context.
         static const auto no_palette = std::make_shared<const FoitScriptPalette>();
@@ -196,6 +349,15 @@ struct FoitEffectPlayback {
         if(movement_end && table==root)for(auto* item:{&expression.left,&expression.right,&expression.destination}) {
             if(item->flags==9)item->flags=1;
             else if(item->flags==0x28 || item->flags==0x2a)item->flags &= ~8u;
+        }
+        // Read the owner's default before binding its current value. Blood
+        // collection uses this cap after each incremental health write.
+        if(!expression.comparison && expression.opcode==8 && expression.left.flags==9 &&
+           root && expression.left.value<root->initial_variables.size()) {
+            expression.opcode=1;
+            const float value=root->initial_variables[expression.left.value];
+            expression.left={0,0};std::memcpy(&expression.left.value,&value,sizeof(value));
+            expression.right={0,0};
         }
         const auto palette_flags = expression.left.flags;
         const auto* palette_source = palette_flags == 9 ? &parent : palette_flags == 0x91 ? (spawner ? &*spawner : &parent) :
@@ -214,14 +376,21 @@ struct FoitEffectPlayback {
         }
         const bool category_test=expression.comparison && (expression.opcode==0x20 || expression.opcode==0x21);
         const bool category_value=!expression.comparison && (expression.opcode==0x26 || expression.opcode==0x27);
-        if((category_test || category_value) && expression.left.value==0x27) {
+        if(category_test || category_value) {
             const auto flags=expression.left.flags;
             const auto* source=flags==9?&parent:flags==0x91?(spawner?&*spawner:&parent):
                 flags==0x11?&opponent:flags==1?&state:nullptr;
             const auto hash=category_test?expression.destination:expression.right;
-            if(source && source->move_categories && hash.flags==0x24) {
-                const auto& tags=*source->move_categories;
-                bool result=std::find(tags.begin(),tags.end(),hash.value)!=tags.end();
+            // 00491b40 indexes the move named by the left operand.
+            // A child leaving an attack may query its previous record.
+            const auto* tags=source && expression.left.value==0x27 && source->move_categories ?
+                &*source->move_categories : nullptr;
+            if(flags==1 && expression.left.value==0x28 && table && combat_entity && table!=root) {
+                const float prior=value(0x28);
+                if(prior>=0 && prior<float(table->categories.size()))tags=&table->categories[unsigned(prior)];
+            }
+            if(tags && hash.flags==0x24) {
+                bool result=std::find(tags->begin(),tags->end(),hash.value)!=tags->end();
                 if(expression.opcode==0x21 || expression.opcode==0x27)result=!result;
                 const float number=result?1.0f:0.0f;std::uint32_t bits;std::memcpy(&bits,&number,4);
                 expression.left={0,bits};expression.right={0,0};
@@ -276,7 +445,7 @@ struct FoitEffectPlayback {
         return expression;
     }
 
-    void apply(const std::vector<FoitExpression>& script, FoitScriptState parent) {
+    void apply(const std::vector<FoitExpression>& script, FoitScriptState parent, bool raw_position=false) {
         const auto previous_facing=value(0x38);
         for (const auto& original : script) {
             if(original.destination.flags==0x11 || original.destination.flags==0x30 || original.destination.flags==0x32) {
@@ -360,8 +529,16 @@ struct FoitEffectPlayback {
                 state.variables[0x50] = hash;
             } else {
                 const float previous_x = value(0xa0);
+                // Binding converts the spawner's X to a literal. Its signed
+                // offset is still local to the arriving actor (Float Down).
+                if (authored_timeline && script_facing_positions && value(0x38)<0 &&
+                    expression.destination.flags==1 && expression.destination.value==0xa0 &&
+                    original.left.flags==0x91 && original.left.value==0xa0 &&
+                    (expression.opcode==2 || expression.opcode==3))
+                    expression.opcode = expression.opcode==2 ? 3 : 2;
                 apply_foit_script({expression}, state, defaults);
-                if ((script_facing_positions ? value(0x38)<0 : !facing_right) && expression.destination.flags == 1 && expression.destination.value == 0xa0 &&
+                if (!raw_position && (script_facing_positions ? value(0x38)<0 : !facing_right) &&
+                    expression.destination.flags == 1 && expression.destination.value == 0xa0 &&
                     expression.left.flags == 1 && expression.left.value == 0xa0 &&
                     (expression.opcode == 2 || expression.opcode == 3))
                     state.variables[0xa0] = previous_x - (value(0xa0) - previous_x);
@@ -393,10 +570,12 @@ struct FoitEffectPlayback {
             // The descriptor survives until a record clears or replaces it.
             // Bite installs its hit before entering the Bite_Loop lunge.
             hit_resolved=false;
-            for (auto i : {0x66,0x67,0x8e}) state.variables[i]=0.0f;
+            for (auto i : {0x66,0x67}) state.variables[i]=0.0f;
             state.variables[0x75]=0.75f;
             state.variables[0x76]=0.30000001192092896f;
         }
+        // 0049ce7d saves the outgoing move before installing the new one.
+        if(combat_entity && table!=root)state.variables[0x28]=float(move);
         move = target;
         if(table && move<table->categories.size())state.move_categories=table->categories[move];
         record = ticks = 0;
@@ -406,7 +585,7 @@ struct FoitEffectPlayback {
         if (authored_timeline || combat_entity || persistent_owner) {
             // FUN_0049cdf0 restores render scale on every move change. In
             // particular, an invisible intro proxy must yield to visible idle.
-            for (auto i : {0x01, 0x02, 0x03, 0x6f, 0x84, 0x51}) state.variables[i] = 0.0f;
+            for (auto i : {0x01, 0x02, 0x03, 0x6f, 0x84, 0x51, 0x8e}) state.variables[i] = 0.0f;
             state.variables[0x85] = 1.0f;
             for (auto i : {0xa4, 0xa5, 0x50, 0x52}) state.variables[i] = defaults.variables[i];
         }
@@ -420,7 +599,7 @@ struct FoitEffectPlayback {
         return match_foit_condition(condition, inputs, input_facing.value_or(facing_right), state).has_value();
     }
 
-    void advance_authored(FoitScriptState parent, bool integrate_motion = true) {
+    void advance_authored(FoitScriptState parent, bool integrate_motion = true, float floor = 0.f) {
         const auto permitted=[&](unsigned target){return !movement_end || (target>=movement_first && target<movement_end);};
         if(move<table->categories.size())state.move_categories=table->categories[move];
         // FUN_00499980 tests links before advancing the record clock;
@@ -428,15 +607,24 @@ struct FoitEffectPlayback {
         if (table==root) {
             state.variables[0xa0]=x;
             state.variables[0xa1]=y;
-            state.variables[0x05]=y<=0?1.0f:0.0f;
         }
+        // FUN_0049c840 tests the entity origin plus the signed ground
+        // offset (+238). Landing links need the incoming velocity and
+        // contact from the same tick, before start() clears that offset.
+        const float origin_y = y;
+        const float floor_y = floor_collision ? -value(0x8e) : 0.0f;
+        const bool on_floor = y <= floor_y || (contact_height && *contact_height == y);
+        state.variables[0x05] = on_floor ? 1.f : 0.f;
         // A newly created or restarted entity enters its first record before
         // expiry links inspect values initialized by that record.
         if(!initialize_before_links || record || ticks) for (const auto& link : table->transitions[move]) {
             if (link.target != move && permitted(link.target) && matches(link.condition, parent)) { start(link.target); break; }
         }
-        if (table!=root && floor_collision && y <= 0 && value(0x9f) < 0 && (value(0x3b) == 1 || value(0x3b) == 2))
-            state.variables[0x9f] = 0.0f;
+        // 0049c840 clips the displacement. Leave velocity in the script
+        // state until the next move changes it, including on the ground.
+        if ((!combat_entity || authored_timeline) && table!=root && floor_collision && on_floor &&
+            value(0x9f) < 0 && (value(0x3b) == 1 || value(0x3b) == 2))
+            state.variables[0x9f] = 0.f;
         if (value(0x39) == 1) {
             const auto& source = spawner ? *spawner : parent;
             const std::array<float, 2> position{source.variables[0xa0].value_or(x), source.variables[0xa1].value_or(y)};
@@ -448,7 +636,17 @@ struct FoitEffectPlayback {
         }
         state.variables[0xa0] = x;
         state.variables[0xa1] = y;
-        state.variables[0x05] = y <= 0 ? 1.0f : 0.0f;
+        state.variables[0x05] = y <= floor_y || (contact_height && *contact_height == y) ? 1.f : 0.f;
+        // 004981d0 includes BottomClearance in Y. The bunny tests its
+        // absolute height against Marie's crouching kick. Moai's children
+        // also read the intermediate X before the final facing adjustment.
+        const bool world_record=combat_entity && !authored_timeline && table!=root &&
+            (table->entity_name.rfind("DOUBLE_GRADIUS_",0)==0 || table->entity_name=="SPECIAL_BUNNY");
+        float pending_x=0, pending_y=0;
+        if(world_record) {
+            state.variables[0x11]=value(0x11)+floor;
+            state.variables[0x12]=value(0x12)+floor;
+        }
         unsigned immediate = 0;
         do {
             const bool entering = ticks == 0;
@@ -465,20 +663,40 @@ struct FoitEffectPlayback {
                 if (frame.sprites[1]) pose = frame.sprites[1]; // 0 retains, 1 hides.
                 descriptor(frame);
             }
+            // FUN_004981d0 refreshes the direction to the opposing point.
+            // On equal integer X positions, keep the current facing.
+            if(combat_entity && !authored_timeline && table!=root && opponent.variables[0xa0]) {
+                const float target=std::trunc(*opponent.variables[0xa0]),self=std::trunc(x);
+                state.variables[0x17]=target==self ? value(0x38) : target>self ? 1.f : -1.f;
+            }
+            // FUN_0049a7f0 clears 96 on every record pass, including
+            // immediate ones. The toss re-arms it only for held buttons.
+            if(world_record) {
+                state.variables[0xa0]=x;
+                state.variables[0xa1]=y+floor;
+            }
+            state.variables[0x96] = 0.0f;
             state.variables[0x3a] = 0.0f;
+            state.variables[0x3d]=0.0f;
             const auto run = [&](const auto& script) {
                 const auto first = parent_writes.size(), first_spawner = spawner_writes.size();
-                apply(script, parent);
+                apply(script, parent,world_record);
                 for (auto i = first; i < parent_writes.size(); ++i) apply_foit_assignment(parent_writes[i], parent);
                 if (spawner) for (auto i = first_spawner; i < spawner_writes.size(); ++i)
                     apply_foit_assignment(spawner_writes[i], *spawner);
             };
             run(table->scripts[move]);
+            // FUN_0049a7f0 restores the entity layer, then applies each
+            // enabled record's override, including conditional records.
+            draw_layer = table->draw_layer;
             const auto execute = [&](const auto& data, bool fresh) {
+                if (data.draw_layer) draw_layer = *data.draw_layer;
                 const auto saved = state;
                 if (!(data.script_flags & 1) || fresh) run(data.script);
                 if (data.clear_hit) hit = nullptr;
-                if (data.hit && (fresh || hit != &*data.hit)) { hit = &*data.hit; hit_resolved = false; }
+                if (data.hit && (fresh || hit != &*data.hit)) {
+                    hit = &*data.hit;hit_resolved=hit_owner=false;helper_contacts.clear();
+                }
                 // Temporary expression modes restore the same slots as the
                 // original evaluator after computing this tick's presentation.
                 if (data.script_flags & 2) {
@@ -510,6 +728,12 @@ struct FoitEffectPlayback {
                 for (const auto& variant : tick->frame.variants)
                     if (matches(variant.condition, parent)) execute(variant, true);
             }
+            if(intercepts_projectiles() && value(6)!=0) {
+                // 004981d0 publishes the pending hit for one record pass.
+                // An immediate successor must not award the same meter again.
+                state.variables[6]=0.f;
+                for(auto slot:{0x40,0x41})state.variables[slot]=std::floor(value(slot));
+            }
             if (duration != record_duration) {
                 ticks = unsigned(std::max(0, int(ticks) + int(duration) - int(record_duration)));
                 record_duration = duration;
@@ -521,6 +745,11 @@ struct FoitEffectPlayback {
                 const float number = value(i);
                 std::uint32_t bits; std::memcpy(&bits, &number, sizeof(bits));
                 events.script.push_back({1, false, {0, bits}, {0, 0}, {1, unsigned(i)}});
+            }
+            if(world_record) {
+                const float delta=value(0xa0)-x;
+                pending_x+=value(0x38)==1.f || value(0x39)==3.f ? delta : -delta;
+                pending_y+=value(0xa1)-(y+floor);
             }
             visual.enter(events, state, inputs, facing_right);
             state.variables[0x6b] = 0.0f;
@@ -534,12 +763,34 @@ struct FoitEffectPlayback {
             }
             if (ticks || !alive) break;
         } while (++immediate < 64);
+        // FUN_0049a7f0 / FUN_0044df20 select a one-based frame after the
+        // scripts run. Only tagged moves use slot 0x8b as a frame cursor.
+        const auto cursor=value(0x8b);
+        if (cursor>=1 && move<table->categories.size()) {
+            const auto& tags=table->categories[move];
+            const auto& clip=table->animations[move];
+            if (!clip.empty() && std::find(tags.begin(),tags.end(),
+                    category_hash("UseAltFramesFrameOverride"))!=tags.end()) {
+                record=unsigned(std::min(cursor,float(clip.size())));
+                const auto& selected=clip[record-1];
+                ticks=record_duration=selected.ticks;
+                if (selected.sprites[1]) pose=selected.sprites[1];
+            }
+        }
         if (ticks) --ticks;
         for (auto i : {0x80, 0x81, 0x82, 0x89, 0x8a}) {
             const int timer = int(value(i));
             state.variables[i] = float(timer > 0 ? timer - 1 : timer < 0 ? timer + 1 : 0);
         }
-        x = value(0xa0); y = value(0xa1);
+        if(world_record) {
+            state.variables[0x11]=value(0x11)-floor;
+            state.variables[0x12]=value(0x12)-floor;
+            state.variables[0xa0]=x+pending_x;
+            state.variables[0xa1]=(y+floor+pending_y)-floor;
+        }
+        if(!world_record || value(0x3b)==4 || !integrate_motion) {
+            x = value(0xa0);y = value(0xa1);
+        }
         const auto attachment=value(0x39);
         if(native_point_attachments&&(attachment==7||attachment==8||attachment==11)) {
             // FUN_0049c4c0 uses FUN_004971f0 for named sprite-point
@@ -560,20 +811,44 @@ struct FoitEffectPlayback {
         if(!integrate_motion)return;
         const int mode = int(value(0x3b));
         if (mode != 4) {
-            x += value(0x9e) * (facing_right ? 1 : -1);
-            y += value(0x9f);
+            const float dx = pending_x+value(0x9e) * (facing_right ? 1.f : -1.f);
+            const float dy = pending_y+value(0x9f);
             if (mode == 1 || mode == 2) state.variables[0x9f] = value(0x9f) - value(0x36);
-            // Landing links test the incoming downward velocity on the next
-            // update. Clipping to the floor must not erase that evidence.
-            if (floor_collision && (mode == 1 || mode == 2 || hit) && y <= 0 && value(0x9f) < 0) y = 0;
+            // The stage collision is one step along both axes. Ground-set
+            // projectiles keep the point of impact until the next record.
+            const bool combat_child = combat_entity && !authored_timeline && table != root;
+            const bool reaction = authored_timeline && table == root;
+            if (floor_collision && (combat_child || reaction) && value(0xa2) != 0) {
+                // 004984b0 adds the record's displacement before 0049c840
+                // resolves velocity and ground contact in world coordinates.
+                const auto step = reaction
+                    ? foit_floor_step(origin_y, dx, (y - origin_y) + dy, value(0x8e), on_floor, floor)
+                    : foit_floor_step(y, dx, dy, value(0x8e), on_floor, floor);
+                x += step.horizontal;
+                y = step.height;
+                if (step.contact) contact_height = y;
+                else contact_height.reset();
+            } else {
+                contact_height.reset();
+                x += dx;
+                y += dy;
+                if (floor_collision && !combat_child &&
+                    (mode == 1 || mode == 2 || hit) && value(0x9f) < 0)
+                    y = std::max(y, -value(0x8e));
+            }
             if (mode == 1 || mode == 3) state.variables[0x9e] = foit_horizontal_drag(value(0x9e),value(0x37));
         }
     }
 
-    void advance(const FoitScriptState& parent, bool owner_active, bool frozen = false) {
+    void advance(const FoitScriptState& parent, bool owner_active, bool frozen = false, float floor = 0.f) {
         if (!alive || (frozen && !(unsigned(value(0x8f)) & 8u))) return;
-        if (hit_stop) { --hit_stop; return; }
-        if (authored_timeline) { advance_authored(parent); return; }
+        if (hit_stop) {
+            // A parry can write 34 through the last-contact relation.
+            // Resume the projectile with the elapsed pause cleared.
+            state.variables[0x34]=float(--hit_stop);
+            return;
+        }
+        if (authored_timeline) { advance_authored(parent, true, floor); return; }
         const auto& script = table->scripts[move];
         const bool positioned_by_owner = std::any_of(script.begin(), script.end(), [](const auto& expression) {
             return expression.destination.flags == 1 &&
@@ -590,7 +865,7 @@ struct FoitEffectPlayback {
             const auto target = unsigned(end - table->names.begin());
             if (move != target) start(target);
         }
-        if (combat_entity) { advance_authored(parent); return; }
+        if (combat_entity) { advance_authored(parent, true, floor); return; }
         if (value(0x39) == 1) {
             x = parent.variables[0xa0].value_or(x) + offset_x;
             y = parent.variables[0xa1].value_or(y) + offset_y;
@@ -617,6 +892,7 @@ struct FoitEffectPlayback {
             }
             const auto& frame = clip[record++];
             state.variables[0x3a] = 0.0f;
+            draw_layer=frame.draw_layer.value_or(table->draw_layer);
             apply(frame.script, parent);
             descriptor(frame);
             ticks = frame.ticks;
@@ -624,6 +900,7 @@ struct FoitEffectPlayback {
             alive = !frame.destroys_entity;
             for (const auto& variant : frame.variants) {
                 if (!matches(variant.condition, parent)) continue;
+                if (variant.draw_layer) draw_layer=*variant.draw_layer;
                 apply(variant.script, parent);
                 if (variant.clear_hit) hit = nullptr;
                 if (variant.hit) { hit = &*variant.hit; hit_resolved = false; }
@@ -639,6 +916,7 @@ struct FoitEffectPlayback {
         if (const auto& tick_override = table->tick_overrides[move]; tick_override) {
             const bool base_matches=matches(tick_override->condition,parent);
             const auto execute = [&](const auto& data) {
+                if (data.draw_layer) draw_layer=*data.draw_layer;
                 FoitAnimationFrame events{};
                 events.script=data.script; events.sounds=data.sounds;
                 visual.enter(events,state,inputs,input_facing.value_or(facing_right));

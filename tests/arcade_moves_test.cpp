@@ -11,7 +11,7 @@ void finish_load(Menu& m) {
     if(m.practice_load.valid())m.practice_load.get();
     else m.load_practice();
     m.training=Menu::TrainingView::practice;m.practice_paused=false;
-    m.reset_practice();m.arcade_apply_health();m.start_practice_intro();m.finish_practice_intro();
+    m.reset_practice();m.start_practice_intro();m.finish_practice_intro();
 }
 void results(Menu& m,bool win) {
     m.practice_presentation.phase=Menu::PracticePresentation::Phase::results;

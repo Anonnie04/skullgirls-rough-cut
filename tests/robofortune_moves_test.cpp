@@ -140,6 +140,22 @@ void circuit_recharge(Menu& menu,bool facing) {
     }
 }
 
+void beam_targets(Menu& menu) {
+    menu.reset_practice();
+    menu.load_blackdahlia();
+    auto& target=menu.practice_players[1];
+    const auto& owner=menu.practice_players[0];
+    const auto& barrel=menu.blackdahlia_assets.children.at(30);
+    const auto rolling=Menu::named_record(barrel,"Barrel_Rolling");
+    for(unsigned level=0;level<3;++level) {
+        const auto& hit=menu.robofortune_assets.children.at(53).animations.at(level).at(0).hit.value();
+        target.script_state.move_categories.reset();
+        check(menu.descriptor_eligible(hit,target,owner),"Super Laser accepts standing Filia");
+        target.script_state.move_categories=barrel.categories.at(rolling);
+        check(!menu.descriptor_eligible(hit,target,owner),"Super Laser excludes the rolling barrel category");
+    }
+    target.script_state.move_categories.reset();
+}
 void beam_range(Menu& menu,bool facing) {
     menu.practice_width=3750;menu.practice_starts=facing?std::array<float,2>{150,3600}:std::array<float,2>{3600,150};
     for(unsigned move:{162u,163u,164u,180u})for(unsigned level:{1u,3u,5u}) {
@@ -157,7 +173,10 @@ void beam_range(Menu& menu,bool facing) {
                 for(const auto& effect:effects)if(menu.robo_beam_part(effect,{33,36,49,50}))menu.practice_effects.push_back(effect);
                 Gdiplus::Bitmap canvas(1280,720,PixelFormat32bppPARGB);
                 {Gdiplus::Graphics dc(&canvas);dc.Clear(Gdiplus::Color::Transparent);
-                 dc.ScaleTransform(1280.0f/3750,0.36f);menu.paint_practice_effects(dc,0,1800,true);menu.paint_practice_effects(dc,0,1800,false);}
+                 dc.ScaleTransform(1280.0f/3750,0.36f);
+                 const auto order=menu.practice_effect_draw_order();
+                 menu.paint_practice_effects(dc,0,1800,order.behind);
+                 menu.paint_practice_effects(dc,0,1800,order.front);}
                 for(int y=0;y<720;++y){Gdiplus::Color pixel;canvas.GetPixel(facing?1270:10,y,&pixel);painted|=pixel.GetAlpha()>20;}
                 menu.practice_effects=std::move(effects);
             }
@@ -181,7 +200,7 @@ int main(int argc,char** argv)
     try {
         auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage;menu.game_data=argv[1];menu.load_robofortune();
         check(menu.robofortune_assets.animations.size()==545,"Robo-Fortune move table loads");
-        commands(menu,true);commands(menu,false);setup(menu);
+        commands(menu,true);commands(menu,false);setup(menu);beam_targets(menu);
         combat(menu,true);combat(menu,false);headrones(menu,true);headrones(menu,false);circuit_recharge(menu,true);circuit_recharge(menu,false);beam_range(menu,true);beam_range(menu,false);
         std::cout<<"Robo-Fortune specials, 1/3/5-bar beams, magnetic catch/slam, Circuit Breaker, three headrones and both facings passed\n";
     } catch(const std::exception& error){std::cerr<<error.what()<<'\n';result=1;}

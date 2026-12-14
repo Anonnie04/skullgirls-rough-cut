@@ -22,7 +22,7 @@ game. The preview is unsigned; Windows may show an unknown-publisher prompt.
 ## Building
 
 Run the `Windows release installer` workflow manually with a version such as
-`0.1.0-preview.5`. It uses the existing Inno Setup compiler on `windows-2022`,
+`0.1.0-preview.8`. It uses the existing Inno Setup compiler on `windows-2022`,
 builds x64 Release from that commit, runs asset-independent CTest cases, and
 uploads a versioned installer artifact with `SHA256SUMS.txt`. Version tags
 trigger the workflow with the tag’s version.
@@ -33,7 +33,7 @@ For a local build, use Visual Studio 2022, CMake and Inno Setup 6:
 cmake -S . -B build-release -A x64 -DBUILD_TESTING=ON
 cmake --build build-release --config Release --parallel 4
 ctest --test-dir build-release -C Release --output-on-failure
-./scripts/package-windows.ps1 -Version 0.1.0-preview.5
+./scripts/package-windows.ps1 -Version 0.1.0-preview.8
 ```
 
 The package script uses a fresh payload directory, copies only the selected

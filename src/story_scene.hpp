@@ -1,5 +1,6 @@
 #pragma once
 #include "combat_scene.hpp"
+#include "encounter.hpp"
 #include "stage_select.hpp"
 #include <sstream>
 #include <functional>
@@ -154,20 +155,17 @@ inline std::optional<SpriteBytes> read_story_art(SpriteArchive& archive,const st
     throw std::runtime_error("Missing story art: "+path);
 }
 struct StoryRouteNode { std::string type,file; };
-// Narrative preview: follows each native route, without touching original saves/unlocks.
+// Follow each native route without touching original saves or unlocks.
 class StoryPlayback {
 public:
     enum class Phase { scene, fight, credits, complete };
     StoryScene scene;
     std::string character_id="filia", character_name="Filia";
-    std::array<std::vector<std::string>,2> encounter_teams;
-    std::array<std::vector<unsigned>,2> encounter_colors;
-    bool encounter_modified=false;
+    FightDefinition encounter;
     std::vector<StoryRouteNode> route;
     std::size_t route_index=0, command_index=0;
     Phase phase=Phase::complete;
-    std::string view, text_key, text, speaker, world;
-    std::vector<std::string> enemies;
+    std::string view, text_key, text, speaker;
     std::array<std::string,2> portraits{};
     std::array<bool,2> portrait_xl{};
     std::map<std::string,std::string> shots;
@@ -233,17 +231,9 @@ public:
         const auto& node=route[route_index];
         if(node.type=="Credits"){phase=Phase::credits;credit_page=0;audio_cues.push_back({"MUSIC_CREDITS",1,true});return;}
         if(node.type=="Fight") {
-            phase=Phase::fight;enemies.clear();world.clear();encounter_teams={};encounter_colors={};encounter_modified=false;
-            unsigned side=0;
-            for(const auto& c:read_story_commands(story_text(core_read(node.file)),false)) {
-                if(c.type=="Player")side=c.value=="2"?1:0;
-                else if(c.type=="Fighter"){encounter_teams[side].push_back(story_fold(c.value));encounter_colors[side].push_back(1);}
-                else if(c.type=="Color"&&!encounter_colors[side].empty())encounter_colors[side].back()=std::stoul(c.value);
-                else if(c.type=="World")world=c.value;
-                else if(c.type=="StartingHealthByPercent"||c.type=="StartingSuper"||c.type=="AIDifficulty"||c.type=="MatchLength")encounter_modified=true;
-            }
-            if(encounter_teams[0].empty()){encounter_teams[0]={character_id};encounter_colors[0]={1};}
-            enemies=encounter_teams[1];return;
+            phase=Phase::fight;
+            encounter=FightDefinition::read(read_story_commands(story_text(core_read(node.file)),false),character_id);
+            return;
         }
         phase=Phase::scene;commands=read_story_commands(story_text(core_read(node.file)));view.clear();
         for(const auto& c:commands)if(c.type=="View")view=c.value;

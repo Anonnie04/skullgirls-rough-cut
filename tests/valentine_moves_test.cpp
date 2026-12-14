@@ -88,6 +88,181 @@ void vials(Menu& m){
   check(a.move==176,"Loaded vial changes Dead Cross into syringe toss: got="+std::to_string(a.move));m.practice_keys_held[0]=0;
  }
 }
+void counter_dummy(Menu& m) {
+ const auto saved_options=m.training_options;
+ m.local_versus=true;
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+ enum Source { point, reserve, tear, miss };
+ for(bool right:{true,false})for(const auto kind:{point,reserve,tear,miss})for(int type=-1;type<=2;++type) {
+  if(type>=0 && kind!=point)continue;
+  m.fighters[0]={character("valentine")};m.fighters[1]={character("parasoul")};
+  m.locked_colors[0]=m.locked_colors[1]={0};
+  if(kind==reserve){m.fighters[1]={character("filia"),character("parasoul")};m.locked_colors[1]={0,0};}
+  m.practice_starts={1875.5f,1875.5f+(right?130:-130)};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};m.reset_practice();m.practice_presentation={};
+  auto& f=m.practice_players[0];auto& a=*f.valentine;auto& d=m.practice_players[1];
+  f.tension=5;d.tension=0;a.facing_right=right;
+  for(int i=0;i<6;++i)m.practice_tick();
+  if(type>=0){a.state.bits[23+type]=true;a.state.variables[0x63]=3;}
+  if(kind==reserve)d.practice_x=right?2500:1250;
+  const unsigned back=right?1u:2u;
+  int caught=-1,dummy=-1,visible=0,hidden=0;float origin=0;
+  bool sealed=false,poisoned=false;
+  for(int t=-2;t<410;++t) {
+   m.practice_keys_held[0]=t==-2?back:t==-1?4:t==0?(4|back|(24u<<4)):0;
+   m.practice_keys_held[1]=kind==point&&t==0?16:0;
+   if(t==0&&kind==reserve) {
+    auto& assist=m.practice_teams[1].assist.emplace();
+    assist.actor.slot=1;assist.actor.home_on_left=!right;
+    assist.phase=Menu::PracticeAssist::Phase::acting;
+    auto& body=assist.fighter;body.practice_x=1875.f+(right?120:-120);
+    body.palette_slot=1;body.active_normal=112;
+    auto& p=body.parasoul.emplace();p.facing_right=!right;p.start(112);
+   }
+   if(t==0&&kind==tear){d.parasoul->start(210);++d.attack_instance;}
+   m.practice_tick();
+   if(t==0)check(a.move==227,"Reverse motion and two kicks enter Countervenom");
+   if(a.move==231) {
+    if(caught<0)caught=t;
+    origin=std::trunc(f.practice_x);
+   }
+   if(m.fighter_scale(f)[0]==0)++hidden;
+   for(const auto& e:m.practice_effects)if(e.root==&m.valentine_assets && e.alive) {
+    if(e.table==&m.valentine_assets.children[44])sealed=true;
+    if(e.table==&m.valentine_assets.children[36])poisoned=true;
+    if(e.table!=&m.valentine_assets.children[43] || !e.value(0xa4))continue;
+    if(dummy<0)dummy=t;
+    const auto pose=1474+std::min(7,visible/4)+std::max(0,visible-28)/5;
+    check(e.pose==unsigned(pose) && e.x==origin && e.facing_right==right &&
+          t==dummy+visible,"Counter dummy must play at the original attachment");
+    ++visible;
+   }
+  }
+  if(kind==point || kind==reserve) {
+   check(caught>=0 && dummy==caught+24 && visible==43 && hidden==20 &&
+         m.hud_stats[1].damage==0 && f.exact_meter()==300,"Counter and dummy timing");
+   check(sealed==(type<0) && poisoned==(type>=0),"Counter must select the correct vial branch");
+   if(kind==point && type<0)check(!d.hit_stop,"Seal releases the attacker");
+  } else {
+   check(caught<0 && !visible && !sealed && !poisoned && !a.attacking() &&
+         (m.hud_stats[1].damage>0)==(kind==tear),"Ordinary projectiles and whiffs do not create a dummy");
+  }
+ }
+ m.local_versus=false;m.training_options=saved_options;
+ m.practice_width=1700;m.practice_starts={700,1000};
+ m.reset_practice();
+}
+void revival_flow(Menu& m) {
+ const auto saved_options=m.training_options;
+ m.local_versus=true;
+ m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"},{L"Death",{},1,"OPT_STR_DEATHALLOWED"}};
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ for(bool right:{true,false})for(unsigned chord:{18u,36u}) {
+  m.fighters[0]={character("filia"),character("valentine"),character("parasoul")};
+  m.locked_colors[0]={0,0,0};m.fighters[1]={character("filia")};m.locked_colors[1]={0};
+  m.practice_starts={1875.f,right?2600.f:1150.f};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  m.reset_practice();m.practice_presentation={};
+  auto& team=m.practice_teams[0];auto& f=m.practice_players[0];
+  for(int i=0;i<6;++i)m.practice_tick();
+  // A point KO must keep its location through the incoming tag.
+  m.hud_stats[0].reset_life(0);
+  for(int i=0;i<400 && team.active_slot==0;++i)m.practice_tick();
+  check(team.active_slot==1 && f.valentine && team.fallen[0] && !team.health[0].life,
+        "Valentine enters while the defeated point stays on stage");
+  f.tension=5;
+  for(int i=0;i<60;++i)m.practice_tick();
+  const unsigned back=right?1:2;
+  for(unsigned key:{4u,4u|back,back|(chord<<4)}) {
+   m.practice_keys_held[0]=key;m.practice_tick();
+  }
+  check(f.valentine && f.valentine->move==250 && !team.tag,"Revival takes priority over tagging a healthy reserve");
+  m.practice_keys_held[0]=0;
+  for(int n=1;n<75;++n)m.practice_tick();
+  check(!team.health[0].life,"No healing before the active frame");
+  const auto saved=m.capture_netplay_state();
+  const auto run=[&] {
+   std::ostringstream events;
+   for(int n=75;n<330;++n) {
+    m.practice_tick();
+    const auto& p=m.practice_teams[0];const auto& owner=m.practice_players[0];
+    events<<p.health[0].life<<' '<<p.health[2].life<<' '<<owner.exact_meter()<<' ';
+    if(p.fallen[0]) {
+     const auto& a=p.fallen[0]->playback;
+     events<<a.move<<' '<<a.record<<' '<<a.hit_stop<<' '<<a.pose<<' '<<a.x<<' '<<a.y;
+    }
+    for(const auto& e:m.practice_effects)if(e.root==&m.valentine_assets && e.table==&m.valentine_assets.children[69])
+     events<<' '<<e.entity_id<<' '<<e.record<<' '<<e.ticks;
+    events<<'\n';
+   }
+   return events.str();
+  };
+  const auto expected=run();
+  check(!team.fallen[0] && team.health[0].life==4766 && team.health[2].life==15500 &&
+        f.exact_meter()==0 && !team.tag,"Revived teammate exits and the healthy teammate is unchanged");
+  m.load_netplay_state(saved);
+  check(run()==expected,"Rollback across the revival must preserve resources, effect IDs and poses");
+  m.practice_keys_held[0]=18u<<4;m.practice_tick();m.practice_keys_held[0]=0;
+  for(int n=0;n<300&&team.tag;++n)m.practice_tick();
+  check(team.active_slot==0 && m.hud_stats[0].life==4766,"Revived fighter can tag in with restored life");
+ }
+ m.local_versus=false;m.training_options=saved_options;
+ m.practice_width=1700;m.practice_starts={700,1000};
+ m.fighters[0]={character("valentine")};m.fighters[1]={character("parasoul")};m.locked_colors[0]=m.locked_colors[1]={0};
+ m.reset_practice();
+}
+void revival_edges(Menu& m) {
+ const auto saved_options=m.training_options;
+ m.local_versus=true;
+ m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"},{L"Death",{},1,"OPT_STR_DEATHALLOWED"}};
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ for(bool right:{true,false})for(unsigned chord:{18u,36u})for(int mode=0;mode<3;++mode) {
+  const float sign=right?1.f:-1.f;
+  m.fighters[0]={character("valentine")};m.locked_colors[0]={0};
+  if(mode==2){m.fighters[0].push_back(character("filia"));m.locked_colors[0].push_back(0);}
+  m.fighters[1]={character("parasoul")};m.locked_colors[1]={0};
+  m.practice_starts={1875.f,1875.f+sign*(mode==2?850.f:300.f)};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  m.reset_practice();m.practice_presentation={};
+  auto& team=m.practice_teams[0];auto& f=m.practice_players[0];
+  for(int i=0;i<6;++i)m.practice_tick();
+  if(mode==2) {
+   m.practice_keys_held[0]=17u<<4;m.practice_tick();m.practice_keys_held[0]=0;
+   for(int i=0;i<220 && team.assist && team.assist->phase!=Menu::PracticeAssist::Phase::acting;++i)
+    m.practice_tick();
+   check(bool(team.assist) && team.assist->phase==Menu::PracticeAssist::Phase::acting,"Assist setup");
+   team.health[1].reset_life(0);
+   for(int i=0;i<240 && team.assist;++i)m.practice_tick();
+   check(!team.assist && team.fallen[1],"An eliminated assist remains on the floor");
+   f.practice_x=team.fallen[1]->playback.x-sign*100.f;
+  }
+  f.set_meter(mode==0?499.75f:500.f);
+  const unsigned back=right?1:2;
+  for(unsigned key:{4u,4u|back,back|(chord<<4)}) {m.practice_keys_held[0]=key;m.practice_tick();}
+  m.practice_keys_held[0]=0;
+  if(!mode) {
+   // Below five bars the same punch loads a vial and earns 2.5 meter.
+   check(f.valentine->move==(chord==18?184u:185u) && f.exact_meter()==500.f,
+         "Just below five bars, the appropriate vial load wins");
+   continue;
+  }
+  check(f.valentine->move==250,"Five-bar AED entry");
+  int contact=-1;bool callback=false;
+  for(int t=1;t<365;++t) {
+   m.practice_tick();
+   for(const auto& e:m.practice_effects)
+    if(e.root==&m.valentine_assets && e.table==&m.valentine_assets.children[69] && e.alive)callback=true;
+   if(contact<0 && (mode==2?team.health[1].life:m.hud_stats[0].damage))contact=t;
+  }
+  if(mode==1)check(contact==79 && m.hud_stats[0].damage==4500,"AED offensive hit after the two reserve checks");
+  else check(contact==(chord==18?76:75) && team.health[1].life==4766 && !team.fallen[1] &&
+             callback,"Revive a defeated assist on the preferred or fallback contact");
+ }
+ m.local_versus=false;m.training_options=saved_options;
+ m.practice_width=1700;m.practice_starts={700,1000};
+ m.fighters[0]={character("valentine")};m.locked_colors[0]={0};m.reset_practice();
+}
 void counters(Menu& m){
  for(bool facing:{true,false})for(int type:{-1,0,1,2}) {
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
@@ -244,5 +419,6 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);surgical_grabs(*m);vials(*m);poison(*m);counters(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Valentine movement, normals, specials, super meter/presentation, combat, throws, vials, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);surgical_grabs(*m);vials(*m);poison(*m);counters(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);
+ counter_dummy(*m);revival_flow(*m);revival_edges(*m);std::cout<<"Valentine movement, normals, specials, super meter/presentation, combat, throws, vials, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

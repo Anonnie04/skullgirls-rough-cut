@@ -4,6 +4,63 @@
 #include "../src/main_menu.cpp"
 #include <iostream>
 void check(bool v,const std::string& s){if(!v)throw std::runtime_error(s);}
+void check_encounter(Menu& m,bool live) {
+ const auto& fight=m.story->encounter;
+ const auto& file=m.story->route.at(m.story->route_index).file;
+ m.configure_story_fight();
+ check(m.rounds_to_win()==1&&m.current_stage().id==fight.world,"Story stage and round count: "+file);
+ for(unsigned side=0;side<2;++side){
+  check(m.fighters[side].size()==fight.teams[side].size()&&!m.fighters[side].empty(),"Story team sizes: "+file);
+  for(unsigned slot=0;slot<m.fighters[side].size();++slot){
+   const auto id=m.fighters[side][slot];
+   const auto& member=fight.teams[side][slot];
+   check(roster[id]==skullgirls::story_fold(member.name)&&m.palettes[id][m.locked_colors[side][slot]].number==member.color,
+         "Story fighter and palette: "+file);
+  }
+ }
+ if(!live)return;
+ std::cout<<"Loading "<<file<<std::endl;
+ m.story_tick();
+ check(m.story_error.empty()&&m.practice_load.valid(),"Loading "+file+" "+m.story_error);
+ m.finish_practice(nullptr);
+ m.finish_practice_intro();
+ // The native comparison tool reads only these numeric startup rows.
+ std::ostringstream row;
+ row<<"START "<<m.story->character_id<<' '<<m.story->route_index<<' '<<file<<' '<<m.versus_match.remaining_ticks;
+ for(unsigned side=0;side<2;++side){
+  check(m.practice_players[side].exact_meter()==fight.meter[side],"Starting super: "+file);
+  row<<' '<<m.practice_players[side].exact_meter()<<' '<<m.fighters[side].size();
+  for(unsigned slot=0;slot<m.fighters[side].size();++slot){
+   const auto& member=fight.teams[side][slot];
+   if(!member.assist.empty())check(m.configured_assist(side,slot)!=nullptr,"Unresolved assist: "+member.assist);
+   const auto base=skullgirls::story_fold(member.name)=="bossmarie"?25000u:14300u;
+   const auto expected=unsigned(std::lround(base*member.health));
+   check(m.practice_teams[side].health[slot].life==expected&&m.match_maximum_life(side,slot)==std::max(expected,base),
+         "Starting and maximum health: "+file);
+   if(!slot)check(m.hud_stats[side].life==expected,"Point health: "+file);
+   const auto& life=m.practice_teams[side].health[slot];
+   row<<' '<<base<<' '<<life.life<<' '<<life.recoverable_life<<' '<<m.match_maximum_life(side,slot);
+  }
+ }
+ std::cout<<row.str()<<std::endl;
+ for(int frame=0;frame<60;++frame)m.practice_tick();
+ check(m.original_cpu&&m.original_cpu->error().empty(),"Story AI: "+file+" "+(m.original_cpu?m.original_cpu->error():"not running"));
+}
+void audit_fights(Menu& m) {
+ unsigned count=0;
+ for(const auto& c:skullgirls::story_characters) {
+  m.begin_story(c.id);
+  for(std::size_t i=0;i<m.story->route.size();++i) {
+   if(m.story->route[i].type!="Fight")continue;
+   m.story->route_index=i;m.story->enter();
+   check_encounter(m,true);++count;
+   m.story_continue();
+  }
+  m.leave_story();
+ }
+ check(count==129,"Number of installed Story fights");
+ std::cout<<count<<" fights loaded and ran for 60 ticks each"<<std::endl;
+}
 #ifdef _WIN32
 void snapshot(Menu& m,const std::string& name){
  const auto dir=std::filesystem::path("build/story-all/preview");std::filesystem::create_directories(dir);
@@ -19,6 +76,8 @@ int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
  try{auto m=std::make_unique<Menu>();m->load(argv[1]);m->title_visible=m->entering_menu=false;
+ if(argc>2&&std::filesystem::path(argv[2])=="--all-fights")audit_fights(*m);
+ else {
  {
   skullgirls::SpriteArchive art(m->game_data/"story_art.gfs");auto wide=art.read("story_art/Cinematics/Annie/04_bg.dds");
   bool rejected=false;try{Texture::dds_layout(wide);}catch(const std::exception&){rejected=true;}
@@ -33,7 +92,7 @@ int main(int argc,char** argv)
   for(;m->story->phase!=skullgirls::StoryPlayback::Phase::complete&&tick<1000000;++tick){
    auto& s=*m->story;
    if(s.phase==skullgirls::StoryPlayback::Phase::fight){
-    check(!s.encounter_teams[0].empty()&&!s.encounter_teams[1].empty(),"Both native encounter teams parsed");
+    check_encounter(*m,false);
     m->story_continue();continue;
    }
    if(s.phase==skullgirls::StoryPlayback::Phase::credits)sawcredits=true;
@@ -53,13 +112,38 @@ int main(int argc,char** argv)
 #ifdef _WIN32
  check(hungern&&multiple&&postcredit,"Hungern, parallel layers and post-credits rendered");
 #endif
- // Native protagonist and opponent colors; special variants remain checkpoints.
- m->begin_story("parasoul");for(std::size_t i=0;i<m->story->route.size();++i)if(m->story->route[i].type=="Fight"){m->story->route_index=i;break;}
- m->story->enter();m->story_fight_started=false;m->story_tick();check(m->practice_load.valid(),"Parasoul's regular encounter loads");m->finish_practice(nullptr);
- check(std::string_view(roster[m->fighters[0][0]])=="parasoul","Selected protagonist reaches combat");m->story_continue();m->leave_story();
- m->begin_story("marie");m->story->route_index=2;m->story->enter();m->story_fight_started=false;m->story_tick();
- check(m->story_boss_checkpoint&&!m->practice_load.valid(),"Marie opening preserves original BossMarie protagonist as checkpoint");m->leave_story();
- m->begin_story("fukua");for(std::size_t i=0;i<m->story->route.size();++i)if(m->story->route[i].file.find("FinalFilia")!=std::string::npos){m->story->route_index=i;break;}
- m->story->enter();m->story_fight_started=false;m->story_tick();check(m->story_boss_checkpoint,"Scripted health/meter variant is preserved as checkpoint");m->leave_story();
+ // Check a protagonist replacement, a scripted solo and a mixed-health team.
+ const auto load_fight=[&](const char* id,const std::string& file){
+  m->begin_story(id);
+  const auto& route=m->story->route;
+  const auto node=std::find_if(route.begin(),route.end(),[&](const auto& n){return n.type=="Fight"&&n.file.find(file)!=std::string::npos;});
+  check(node!=route.end(),"Missing Story fight "+file);
+  m->story->route_index=std::size_t(node-route.begin());m->story->enter();check_encounter(*m,true);
+ };
+ load_fight("parasoul","ParasoulVsMsFortune");
+ check(std::string_view(roster[m->fighters[0][0]])=="parasoul","Selected protagonist reaches combat");
+ m->leave_story();
+ load_fight("marie","MarieFight1.ini");
+ check(m->practice_players[0].bossmarie&&m->fighters[1].size()==3,"Marie opens as BossMarie against three opponents");
+ m->practice_input('A',false);m->practice_tick();m->practice_key('A',false);
+ check(m->practice_keys_previous[0]&16,"P1 controls the original boss");
+ m->leave_story();
+ load_fight("fukua","FinalFilia");
+ check(m->hud_stats[1].life==42900&&m->practice_players[1].tension==5&&m->story_cpu_difficulty()==5,
+       "Final Filia has triple health, five stocks and Nightmare AI");
+ check(!m->original_time_limit()&&!m->versus_match.remaining_ticks&&!m->versus_match.timeout,"Final Filia has unlimited time");
+ m->leave_story();
+ load_fight("annie","AnnieFight5.ini");
+ check(m->practice_teams[0].health[1].life==7150&&m->practice_teams[0].health[2].life==7150&&
+       m->hud_stats[0].life==21450&&m->hud_stats[1].life==21450,"Annie's team uses per-slot overrides");
+ check(m->practice_assist_move(0,1).move==179&&m->configured_assist(0,1)->offset==-180,"Heavy Brass Knuckles command and signed placement");
+ const auto hud=m->practice_hud_state();
+ check(hud.second[0].life_bars[1][0]==143&&hud.second[0].life_bars[0][0]==375,"Half-health reserve and boosted point bars");
+ m->leave_story();
+ load_fight("annie","AnnieFight9.ini");
+ check(m->story->encounter.meter[0]==500&&m->story->encounter.meter[1]==0&&m->hud_stats[1].life==28600,
+       "Annie's final fight sets opposite starting meters and doubles the opponent's life");
+ m->leave_story();
  std::cout<<"All 18 selectable stories and native encounter handoffs passed\n";
+ }
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

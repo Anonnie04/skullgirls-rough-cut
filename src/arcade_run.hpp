@@ -1,6 +1,8 @@
 #pragma once
 
 #include "sprite_asset.hpp"
+#include "encounter.hpp"
+#include "move_categories.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -23,14 +25,29 @@ struct ArcadeRandom {
     unsigned weighted_team() { const auto roll=index(99)+1;return roll<31?1:roll>70?3:2; }
 };
 
+enum class ResourceRule { normal, regen, drain, hold };
+struct ChallengeSide {
+    std::vector<std::string> team, assists;
+    std::vector<unsigned> colors;
+    ResourceRule health=ResourceRule::normal, meter=ResourceRule::normal;
+    MoveCategories locked, damage;
+    unsigned minimum_hits=0;
+
+    bool allows_damage(unsigned hit,const std::vector<std::uint32_t>& tags,bool super=false) const {
+        return hit>=minimum_hits && (damage.tags.empty()||damage.matches(tags)||(super&&damage.contains("Super")));
+    }
+};
+
 struct ArcadeEncounter {
     unsigned position=0, rounds=0, palette=1;
     float health=1;
     unsigned meter=1;
     bool random_team=false;
     std::string file, fighter, world="Random", ai;
-    std::string challenge,player;
-    std::vector<std::string> enemies,assists;
+    std::string challenge;
+    std::array<ChallengeSide,2> sides;
+    enum class Goal { health, knockout, survive };
+    Goal goal=Goal::health;
     unsigned seconds=0,player_meter=1;
     float player_health=1;
     int difficulty=-1;
@@ -60,59 +77,82 @@ public:
         return result;
     }
     static ArcadeEncounter marie_extra(const SpriteBytes& data) {
-        ArcadeEncounter e;e.challenge="Marie300%";unsigned side=0;
-        for(const auto& [key,value]:commands(data)) {
-            if(key=="Player")side=std::stoul(value);
-            else if(key=="Fighter")(side==1?e.player:e.fighter)=value;
-            else if(key=="World")e.world=value;
-            else if(key=="LuaFile")e.ai=value;
-            else if(key=="NumRounds")e.rounds=std::stoul(value);
-            else if(key=="Color"&&side==2)e.palette=std::stoul(value);
-            else if(key=="MatchLength")e.seconds=unsigned(std::max(0,std::stoi(value)));
-            else if(key=="StartingHealthByPercent"&&side==2) {
-                const auto slash=value.find('/');
-                e.health=std::stof(value)/(slash==value.npos?100.0f:std::stof(value.substr(slash+1)));
-            }
+        const auto fight=FightDefinition::read(commands(data));
+        if(fight.teams[0].size()!=1||fight.teams[1].size()!=1||fight.teams[1][0].name!="BossMarie")
+            throw std::runtime_error("Invalid Marie challenge");
+        ArcadeEncounter e;e.challenge="Marie300%";
+        for(unsigned side=0;side<2;++side) {
+            const auto& member=fight.teams[side][0];
+            e.sides[side].team={member.name};
+            e.sides[side].colors={member.color};
+            e.sides[side].assists={member.assist};
         }
-        if(e.player.empty()||e.fighter!="BossMarie")throw std::runtime_error("Invalid Marie challenge");
+        e.fighter=fight.teams[1][0].name;
+        e.world=fight.world;e.ai=fight.ai;e.rounds=fight.rounds;e.difficulty=fight.difficulty;
+        e.palette=fight.teams[1][0].color;e.health=fight.teams[1][0].health;
+        e.seconds=fight.seconds.value_or(99);
         return e;
     }
     static std::vector<ArcadeEncounter> challenges(const SpriteBytes& data) {
-        // Only offer the KO encounters with ordinary combat and static resources.
         std::vector<ArcadeEncounter> entries;
-        ArcadeEncounter* entry=nullptr;
+        const auto rule=[](const std::string& name) {
+            if(name=="_NONE_")return ResourceRule::normal;
+            if(name=="_REGEN_")return ResourceRule::regen;
+            if(name=="_DRAIN_")return ResourceRule::drain;
+            if(name=="_HOLD_")return ResourceRule::hold;
+            throw std::runtime_error("Unknown challenge resource rule: "+name);
+        };
         for(auto [key,value]:commands(data,true)) {
             if(key=="ChalName") {
-                entry=nullptr;
-                if(value=="Challenge2"||value=="Challenge3"||value=="Challenge12"||
-                   value=="Challenge14"||value=="Challenge26") {
-                    entry=&entries.emplace_back();entry->challenge=value;entry->rounds=1;
-                }
+                auto& e=entries.emplace_back();e.challenge=value;e.rounds=1;
                 continue;
             }
-            if(!entry)continue;
-            auto& e=*entry;
+            if(entries.empty())continue;
+            auto& e=entries.back();
             std::replace(value.begin(),value.end(),',',' ');
             std::istringstream in(value);
-            if(key=="PlayerTeam"&&value!="Any")e.player=value;
-            if(key=="EnemyTeam")for(std::string name;in>>name;)e.enemies.push_back(name);
-            if(key=="EnemyAssist")for(std::string name;in>>name;)e.assists.push_back(name);
-            if(key=="EnemyColor")in>>e.palette;
-            if(key=="World")e.world=value;
-            if(key=="AIFile")e.ai=value;
-            if(key=="AILevel")in>>e.difficulty;
-            if(key=="TimeLimit")in>>e.seconds;
-            if(key=="Health"||key=="Meter") {
+            auto& side=e.sides[key.rfind("Enemy",0)==0?1:0];
+            if(key=="PlayerTeam"||key=="EnemyTeam") {
+                if(value!="Any")for(std::string name;in>>name;)side.team.push_back(name);
+            } else if(key=="PlayerAssist"||key=="EnemyAssist") {
+                for(std::string name;in>>name;)side.assists.push_back(name);
+            } else if(key=="PlayerColor"||key=="EnemyColor") {
+                for(unsigned number;in>>number;)side.colors.push_back(number);
+            } else if(key=="PlayerLocked"||key=="EnemyLocked") {
+                for(std::string name;in>>name;)if(name!="None")side.locked.add(name);
+            } else if(key=="PlayerAllowDamage"||key=="EnemyAllowDamage") {
+                for(std::string name;in>>name;) {
+                    if(name.rfind("ComboOver",0)==0)side.minimum_hits=std::stoul(name.substr(9));
+                    else if(name!="All")side.damage.add(name);
+                }
+            } else if(key=="WinCond") {
+                if(value!="_TIME_"&&value!="_KO_")throw std::runtime_error("Unknown challenge win condition");
+                e.goal=value=="_TIME_"?ArcadeEncounter::Goal::survive:ArcadeEncounter::Goal::knockout;
+            } else if(key=="World")in>>e.world;
+            else if(key=="AIFile")e.ai=value;
+            else if(key=="AILevel")e.difficulty=std::clamp(std::stoi(value),1,6)-1;
+            else if(key=="TimeLimit")in>>e.seconds;
+            else if(key=="Health"||key=="Meter") {
                 unsigned p1=0,p2=0;std::string a,b;
-                if(!(in>>p1>>a>>p2>>b)||a!="_NONE_"||b!="_NONE_")
-                    throw std::runtime_error("Unsupported challenge modifiers");
-                if(key=="Health"){e.player_health=p1/100.f;e.health=p2/100.f;}
-                else {e.player_meter=p1;e.meter=p2;}
+                if(!(in>>p1>>a>>p2>>b))throw std::runtime_error("Invalid challenge resources");
+                if(key=="Health") {
+                    e.player_health=p1/100.f;e.health=p2/100.f;
+                    e.sides[0].health=rule(a);e.sides[1].health=rule(b);
+                } else {
+                    e.player_meter=p1;e.meter=p2;
+                    e.sides[0].meter=rule(a);e.sides[1].meter=rule(b);
+                }
             }
         }
         for(auto& e:entries) {
-            if(e.enemies.empty()||e.enemies.size()>3)throw std::runtime_error("Invalid challenge team");
-            e.fighter=e.enemies.front();
+            for(const auto& side:e.sides) {
+                if(side.team.size()>3||side.colors.size()>side.team.size()||side.assists.size()>side.team.size())
+                    throw std::runtime_error("Invalid challenge team: "+e.challenge);
+            }
+            if(e.sides[1].team.empty()||!e.seconds||e.world=="Random"||e.goal==ArcadeEncounter::Goal::health||
+               (e.ai!="AI/ArcadeMode/Random.lua"&&e.ai!="AI/ArcadeMode/BossMarie.lua"))
+                throw std::runtime_error("Incomplete challenge: "+e.challenge);
+            e.fighter=e.sides[1].team.front();
         }
         return entries;
     }
@@ -134,10 +174,7 @@ public:
                 else if(key=="LuaFile")e.ai=value;
                 else if(key=="NumRounds")e.rounds=std::stoul(value);
                 else if(key=="StartingMeter")e.meter=std::stoul(value);
-                else if(key=="StartingHealthByPercent") {
-                    const auto slash=value.find('/');
-                    e.health=std::stof(value)/(slash==value.npos?100.0f:std::stof(value.substr(slash+1)));
-                }
+                else if(key=="StartingHealthByPercent")e.health=FightDefinition::health_ratio(value);
             }
             if(!e.random_team&&e.fighter.empty())throw std::runtime_error("Arcade encounter has no opponent");
             route.push_back(std::move(e));

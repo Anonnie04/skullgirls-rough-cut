@@ -1,6 +1,6 @@
-# Training and single-player development build
+# Training and single-player modes in Preview 8
 
-These features are local changes after Preview 7. The published Preview 7 installers do not include them.
+Preview 8 adds lesson progress, CPU Quick Match, challenge selection and the Marie 300% encounter. These features use your installed game data.
 
 ## Playing a lesson
 
@@ -13,8 +13,8 @@ The game appends completed script paths to rough-cut-lessons.txt beside the audi
 ## Other modes
 
 - In Single Player, CPU Quick Match lets player one pick both teams and the stage. It uses the Versus rules, original AI and Single Player difficulty. Rematch retains the matchup. Changing Difficulty updates the separate Rough Cut preferences.
-- Training → Challenges offers 2, 3, 12, 14 and 26 from the installed challenges.ini. These use fixed resources and knockout conditions. The encounter supplies team composition, stage, life multipliers, meter, AI level and time limit.
-- Extras → Marie 300% loads Squigly versus Boss Marie on Class Notes. The fight reads the separate SquiglyvsTrollMarie.ini. The negative match length is treated as unlimited. This interpretation still needs retail timing comparison. Challenge 26 is a separate 310% fight.
+- Training → Challenges offers [all 26 installed entries](encounter-comparison.md#challenges). Each specifies teams, stage, starting resources, opponent AI and rules.
+- Extras → Marie 300% uses the separate Extras version of SquiglyvsTrollMarie.ini. Squigly faces Boss Marie on Class Notes. MatchLength -2 selects the standard 99 count with ordinary offline settings. The encounter keeps the selected difficulty. Challenge 26 is a separate 310% fight.
 - Extras → Credits opens the existing credits playback.
 
 ## Test boundaries
@@ -25,4 +25,4 @@ The lesson-moves test checks that every configured fighter and stage resolves. I
 
 ## Remaining work
 
-Full objective completion across all scripts remains unverified. Individual move restrictions beyond the Attack, Movement and Jump input locks, team assists, projectile and hit metadata, checkpoint timing and special character behavior need further comparisons. The objective panel uses text for button glyphs. Original fades, slow motion, input-display overrides and full lesson presentation remain incomplete. No unlock gating is applied. Assist names without a matching move use the existing fallback. Remaining challenge rules, result screens, challenge records and the Marie story scenes are outstanding. Linux asset-backed checks remain open.
+Full objective completion across all scripts remains unverified. Individual lesson restrictions beyond the Attack, Movement and Jump input locks, team assists, projectile and hit metadata, checkpoint timing and special character behavior need further comparisons. The objective panel uses text for button glyphs. Original fades, slow motion, input-display overrides and full lesson presentation remain incomplete. No unlock gating is applied. Assist names without a matching command or move use the existing fallback. The [challenge audit](encounter-comparison.md#challenges) covers rule checks and local completion records. Full playthroughs, retail results and unlock behavior, the Marie Extras scenes and Linux asset-backed checks remain open.

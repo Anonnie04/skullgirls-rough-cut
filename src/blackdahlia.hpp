@@ -94,7 +94,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
     template<class Accept>
     unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
         for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&matches(link.condition,oldest))return link.target;
+            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest))return link.target;
         return source;
     }
     void apply(const std::vector<FoitExpression>& script) {
@@ -133,7 +133,8 @@ struct BlackDahliaPlayback : CerebellaPlayback {
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
-        state.variables[0x3a]=0.0f;apply(frame.script);descriptor(frame);ticks=frame.ticks;
+        state.variables[0x3a]=state.variables[0x3d]=0.0f;
+        apply(frame.script);descriptor(frame);ticks=frame.ticks;
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
@@ -144,6 +145,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         }
         flush_capture_damage();
         record_duration=ticks;
+        record_protection=value(0x3d);
         if(value(0x3a)!=0)ticks=0;
     }
 

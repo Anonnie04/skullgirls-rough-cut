@@ -33,11 +33,11 @@ void reactions(Menu& m,std::string_view name){
         state.variables[0x35]=60.0f;state.variables[0x38]=facing?1.0f:-1.0f;
         state.variables[0x9e]=-3.0f;state.variables[0x9f]=17.5f;
         m.release_scripted_victim(victim,state);
-        check(bool(victim.throw_reaction),"Release must create the victim's original dispatcher");
+        check(bool(victim.reaction_playback),"Release must create the victim's original dispatcher");
         bool selected=false;std::string trace;
-        for(unsigned tick=0;tick<8&&victim.throw_reaction;++tick){
-            m.advance_throw_reaction(victim,1,0,1700);
-            if(victim.throw_reaction){const auto& playback=*victim.throw_reaction;
+        for(unsigned tick=0;tick<8&&victim.reaction_playback;++tick){
+            m.advance_reaction_playback(victim,1,0,1700);
+            if(victim.reaction_playback){const auto& playback=*victim.reaction_playback;
                 const auto related=m.effect_parent_state(victim,true);
                 check(related.move_categories==playback.state.move_categories && related.variables[0x35]==playback.state.variables[0x35],
                     "Related-entity queries must observe active throw-exit categories and stun, not suspended idle state");
@@ -47,18 +47,18 @@ void reactions(Menu& m,std::string_view name){
         check(selected,std::string(name)+": authored release did not select "+test.expected+"; got "+trace);
         const auto saved=victim;
         const auto observe=[&](){std::ostringstream out;out<<victim.practice_x<<','<<victim.jump_height<<','<<victim.jump_velocity<<','<<victim.hurt_group;
-            if(victim.throw_reaction){const auto& r=*victim.throw_reaction;out<<','<<r.move<<','<<r.record<<','<<r.ticks<<','<<r.value(0x35);}
+            if(victim.reaction_playback){const auto& r=*victim.reaction_playback;out<<','<<r.move<<','<<r.record<<','<<r.ticks<<','<<r.value(0x35);}
             return out.str();};
-        for(unsigned n=0;n<90;++n)m.advance_throw_reaction(victim,1,0,1700);
+        for(unsigned n=0;n<90;++n)m.advance_reaction_playback(victim,1,0,1700);
         const auto expected=observe();victim=saved;
-        for(unsigned n=0;n<90;++n)m.advance_throw_reaction(victim,1,0,1700);
+        for(unsigned n=0;n<90;++n)m.advance_reaction_playback(victim,1,0,1700);
         check(observe()==expected,"Save state must restore the release clock and victim physics");
-        for(unsigned n=0;n<1200&&victim.throw_reaction;++n)m.advance_throw_reaction(victim,1,0,1700);
-        check(!victim.throw_reaction,std::string(name)+": throw release must return control after "+test.expected+
-            (victim.throw_reaction?"; stuck in "+victim.throw_reaction->table->names[victim.throw_reaction->move]:""));
+        for(unsigned n=0;n<1200&&victim.reaction_playback;++n)m.advance_reaction_playback(victim,1,0,1700);
+        check(!victim.reaction_playback,std::string(name)+": throw release must return control after "+test.expected+
+            (victim.reaction_playback?"; stuck in "+victim.reaction_playback->table->names[victim.reaction_playback->move]:""));
         m.release_scripted_victim(victim,state);
         victim.take_hit({0,20,0,3},true,-1);
-        check(!victim.throw_reaction,"A new hit must interrupt the old throw release");
+        check(!victim.reaction_playback,"A new hit must interrupt the old throw release");
     }
 }
 }

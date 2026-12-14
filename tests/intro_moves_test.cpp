@@ -67,7 +67,74 @@ void variants_and_skips(Menu& menu, std::initializer_list<const char*> names = {
         }
     }
 }
+void umbrella_entrances(Menu& menu) {
+    const auto& pieces=menu.umbrella_assets.children;
+    // The two sides cycle through Snack, Wave Hi and Float Down one entry apart.
+    for (unsigned cycle=0;cycle<3;++cycle) {
+        select(menu,"umbrella",cycle);
+        unsigned idle_frames[2]{};
+        for (unsigned t=0;t<=184;++t) {
+            menu.practice_tick();
+            check(menu.practice_presentation.phase==Phase::intro,"Umbrella entrance still playing");
+            for (unsigned side=0;side<2;++side) {
+                const auto& actor=menu.practice_presentation.actors[side];
+                const auto* held=child(menu,side,pieces.at(1));
+                check(held!=nullptr,"The intro creates the persistent Hungern attachment");
+                if (actor.variant==0) {
+                    // Conditional durations differ between players. Each pair
+                    // of body poses must still select the same prop frame.
+                    if (t>=139) {
+                        const auto& order=menu.practice_effect_draw_order();
+                        check(actor.intro->move==600 && actor.pose>=2 && actor.pose<=13,
+                              "Snack reaches its first extra idle loop");
+                        const unsigned frame=(actor.pose-2)/2;
+                        check(held->pose==1159+frame && held->value(0xa6)>0 &&
+                              std::find(order.behind.begin(),order.behind.end(),held)!=order.behind.end(),
+                              "Hungern follows the extra idle frame behind Umbrella after Snack");
+                        idle_frames[side]|=1u<<frame;
+                    }
+                } else if (actor.variant==1) {
+                    const auto* walk=child(menu,side,pieces.at(22));
+                    const auto* canopy=child(menu,side,pieces.at(23));
+                    if (t<153) {
+                        check(walk && canopy && walk->entity_id==canopy->spawner_id &&
+                              actor.intro->value(0xa4)==0 && held->value(0xa6)==0,
+                              "Only the walking pair is visible during the entrance");
+                        const auto order=menu.practice_effect_draw_order();
+                        const auto a=std::find(order.front.begin(),order.front.end(),canopy);
+                        const auto b=std::find(order.front.begin(),order.front.end(),walk);
+                        check(canopy->draw_layer==15 && a<b && b!=order.front.end() &&
+                              canopy->x==walk->x && canopy->y==walk->y,
+                              "The canopy draws behind its walking spawner at the same position");
+                    } else {
+                        check(!walk && !canopy && actor.intro->value(0xa4)==1,
+                              "The temporary canopy exits on the same tick as its walking spawner");
+                        if (t<160)
+                            check(held->pose==(t<157?1243u:1244u),"Closing frames use the body's authored cursor");
+                        else
+                            check(held->value(0xa6)==0 && held->pose==1,"The wave has no second umbrella");
+                    }
+                } else if (t==0 || t==174) {
+                    const auto* floating=child(menu,side,pieces.at(21));
+                    check(floating && actor.intro->value(0xa4)==0,"Float Down replaces the hidden actor");
+                    const float offset=(floating->x-menu.practice_players[side].practice_x)*(side?-1.f:1.f);
+                    const auto view=menu.practice_viewport();
+                    if (t==0)
+                        check(offset < -840 && offset > -850 &&
+                              floating->value(0x11)==view.bottom+view.height-menu.practice_floor,
+                              "Float Down enters from the outside of each side of the camera");
+                    else
+                        check(std::abs(offset)<4 && std::abs(floating->y)<8,
+                              "Float Down lands at the fighter's start position");
+                }
+            }
+        }
+        for (unsigned side=0;side<2;++side)
+            if ((cycle+side)%3==0) check(idle_frames[side]==0x3f,"All six idle prop frames appeared");
+    }
+}
 void authored_events(Menu& menu, std::string_view name) {
+    if (name == "umbrella") umbrella_entrances(menu);
     if (name == "filia") {
         // Filia's falling/tripping intro uses an invisible body and child 10.
         // A flat sprite timeline cannot reproduce this overlap.
@@ -164,7 +231,7 @@ int main(int argc, char** argv)
             authored_events(menu, name);
             variants_and_skips(menu, {name});
         }
-        std::cout << "All sixteen characters' intro variants, child events, visibility, head restoration, skips, and saves passed\n";
+        std::cout << "All 18 characters' intro variants, child events, visibility, head restoration, skips, and saves passed\n";
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

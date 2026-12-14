@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 
 namespace skullgirls {
@@ -42,6 +43,9 @@ struct CerebellaPlayback {
     FoitVisualState visual;
     FoitPlaybackState<FoitEffectPlayback> movement;
     unsigned record_duration = 0;
+    float record_protection = 0;
+    float contact_height = 0;
+    std::optional<unsigned> frozen_command;
     float meter_remainder = 0;
 
     void publish_meter(unsigned& meter) {
@@ -111,7 +115,11 @@ struct CerebellaPlayback {
     float value(unsigned slot) const { return state.variables[slot].value_or(0.0f); }
 
     void start(unsigned target) {
+        frozen_command.reset();
         movement.reset();record_duration=0;
+        state.variables[0x3d]=record_protection=0.f;
+        // 0049cdf0 clears the extra ground offset even on self links.
+        state.variables[0x8e]=0.f;
         move = target;
         record = ticks = age = 0;
         // FUN_0049cdf0 resets contact counters, but the active descriptor
@@ -127,8 +135,8 @@ struct CerebellaPlayback {
         state.variables[0x85] = 1.0f;
     }
 
-    void report_contact(bool blocked) {
-        hit_resolved = true;
+    void report_contact(bool blocked,bool point=true) {
+        if(point)hit_resolved = true;
         auto& counter = state.variables[blocked ? 0x02 : 0x01];
         *counter += 1.0f;
         state.variables[0x03] = value(0x03) + 1.0f;
@@ -137,6 +145,7 @@ struct CerebellaPlayback {
     void sample(unsigned direction, unsigned pressed, unsigned buttons, bool grounded, unsigned meter) {
         std::move_backward(inputs.begin(), inputs.end() - 1, inputs.end());
         inputs.front() = foit_input_sample(direction, pressed, buttons, held & ~buttons);
+        sample_rotation(inputs.front().direction);
         held = buttons | pressed;
         state.variables[0x05] = grounded ? 1.0f : 0.0f;
         state.variables[0x3e] = grounded ? 2.0f : 1.0f;
@@ -145,36 +154,67 @@ struct CerebellaPlayback {
         state.variables[0x3a] = 0.0f;
     }
 
-    bool showstopper_motion() const {
-        int previous = -1, turn = 0;
-        for (std::size_t i = 0; i < 30; ++i) {
-            const int direction = inputs[i].direction;
-            if (direction >= 8 || direction == previous) continue;
-            if (previous >= 0) {
-                const int step = (previous - direction + 12) % 8 - 4;
-                if (std::abs(step) > 2 || (turn && (turn > 0) != (step > 0))) return false;
-                turn += step;
-                if (std::abs(turn) >= 6) return true;
+    // FUN_004a3810, called once per new input. The same-tick command
+    // rescans read slot 23 without adding another direction sample.
+    // The counter bytes at +341..343 survive move changes and rollback.
+    int rotation_time = 0, rotation_steps = 0, rotation_direction = -1;
+
+    void sample_rotation(int direction) {
+        auto& turn = state.variables[0x23];
+        if (direction == 8) {
+            if (rotation_time > 0) {
+                rotation_time = 0;
+                return;
             }
-            previous = direction;
+            rotation_time = std::max(-9, rotation_time - 1);
+            if (rotation_time < -5) {
+                rotation_steps = 0;
+                rotation_direction = -1;
+            }
+            // Neutral discards the partial circle before the last command
+            // expires. A completed rotation can still trigger in this gap.
+            if (rotation_time < -8) turn = 0.0f;
+            return;
         }
-        return false;
+
+        int delta = rotation_direction < 0 ? 0 : rotation_direction - direction;
+        if (delta > 4) delta -= 8;
+        if (delta < -4) delta += 8;
+        rotation_direction = direction;
+        if (!delta) {
+            rotation_time = std::min(6, std::max(0, rotation_time) + 1);
+            if (rotation_time == 6) {
+                rotation_steps = 0;
+                turn = 0.0f;
+            }
+            return;
+        }
+        rotation_time = 0;
+        if (std::abs(delta) > 2 || rotation_steps * delta < 0) {
+            rotation_steps = 0;
+            rotation_direction = -1;
+            turn = 0.0f;
+            return;
+        }
+        rotation_steps = std::clamp(rotation_steps + delta, -48, 48);
+        turn = float(rotation_steps) * (facing_right ? 1.0f : -1.0f);
     }
 
     template<class Accept>
     unsigned transition(const FoitMoveTable& moves, unsigned source, Accept accept,
                         unsigned oldest = FoitInputHistory{}.size() - 1) const {
         for (const auto& link : moves.transitions[source]) {
-            if (link.target != source && accept(link.target) &&
+            if (link.target != source && accept(link.target) && state.permits(moves,link.target) &&
                 match_foit_condition(link.condition, inputs, facing_right, state, oldest)) return link.target;
         }
         return source;
     }
 
-    void load_frame(const FoitAnimationFrame& frame) {
+    void load_frame(const FoitAnimationFrame& frame, bool evaluate_ticks=false) {
+        const bool entering=!evaluate_ticks || !ticks;
         const auto descriptor = [&](const auto& data) {
             if (data.clear_hit) hit = nullptr;
-            if (data.hit) {
+            if (data.hit && (entering || hit!=&*data.hit)) {
                 hit = &*data.hit;
                 hit_resolved = false;
             }
@@ -182,25 +222,29 @@ struct CerebellaPlayback {
         const auto present = [&](const auto& data) {
             // Capture the chosen record before its writes can invalidate the
             // condition. Rechecking a hurt record after it clears bit 0 loses VO.
-            FoitAnimationFrame events{};events.script=data.script;events.sounds=data.sounds;
+            FoitAnimationFrame events{};events.script=data.script;
+            if (entering) events.sounds=data.sounds;
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
         state.variables[0x3a] = 0.0f;
-        apply(frame.script);
+        if(!evaluate_ticks)state.variables[0x3d]=0.f;
+        if (entering || !(frame.script_flags&1)) apply(frame.script);
         descriptor(frame);
-        ticks = frame.ticks;
+        unsigned duration = frame.ticks;
         if (frame.sprites[1] > 1) pose = frame.sprites[1];
         present(frame);
         for (const auto& variant : frame.variants) {
             if (!match_foit_condition(variant.condition, inputs, facing_right, state)) continue;
-            apply(variant.script);
+            if (entering || !(variant.script_flags&1)) apply(variant.script);
             descriptor(variant);
-            if (variant.duration) ticks = *variant.duration;
+            if (variant.duration) duration = *variant.duration;
             present(variant);
         }
-        record_duration=ticks;
-        if (value(0x3a) != 0) ticks = 0;
+        ticks=entering ? duration : unsigned(std::max(0,int(ticks)+int(duration)-int(record_duration)));
+        record_duration=duration;
+        record_protection=value(0x3d);
+        if (!evaluate_ticks && value(0x3a) != 0) ticks = 0;
     }
 
     void apply(const std::vector<FoitExpression>& script) {
@@ -239,13 +283,41 @@ struct CerebellaPlayback {
         if(value(0x6f)<0) {release_target=true;release_pose=value(0x6f);}
     }
 
+    static std::int32_t native_integer(float number) {
+        // CVTTSS2SI, including the x86 indefinite result.
+        if(!std::isfinite(number)||double(number)<-2147483648.0||double(number)>=2147483648.0)
+            return std::numeric_limits<std::int32_t>::min();
+        return std::int32_t(number);
+    }
+    void flush_capture_damage() {
+        if(!captured_target)return;
+        const auto hits=std::max(0,native_integer(value(0x73)));
+        const auto damage=native_integer(value(0x74));
+        if(hits||damage) {
+            FoitDamageRequest request{};
+            request.move=move;request.source=state;request.victim=target_state;request.descriptor=hit;
+            request.native_capture=true;request.capture_hits=unsigned(hits);request.capture_damage=damage;
+            throw_damage_requests.push_back(std::move(request));
+            // The host drains hit-only and negative-damage callbacks too.
+            throw_damage=1;
+        }
+        // FUN_004978c0 leaves these values intact. The next evaluator pass
+        // clears them before any record scripts are evaluated.
+        if(value(0x6f)<0){release_target=true;release_pose=value(0x6f);}
+    }
+
     void queue_capture_damage(unsigned damage) {
         throw_damage_requests.push_back({damage,move,state,target_state,hit,nullptr});
         throw_damage+=damage;
     }
 
     bool animate_movement(const FoitMoveTable& table,unsigned first,unsigned end) {
-        if(move<first || move>=end)return false;
+        if(move<first || move>=end) {
+            // Attack adapters retaining a frame over several ticks must
+            // reapply its mask before evaluating this tick's overrides.
+            state.variables[0x3d]=record_protection;
+            return false;
+        }
         if(!movement) {
             auto& playback=movement.emplace();playback.root=&table;playback.initialize(table);
             playback.authored_timeline=true;playback.initialize_before_links=true;
@@ -274,32 +346,7 @@ struct CerebellaPlayback {
         return true;
     }
 
-    // Finish loaded records before reading their successor. The bound also keeps
-    // asset-authored immediate cycles from stalling a Training tick.
-    void animate(const FoitMoveTable& moves, bool follow_successors = true) {
-        bind_defaults(moves);
-        if(follow_successors && animate_movement(moves,stand,normals))return;
-        if (move == 558 && value(0xa9) <= 0) start(559);
-        unsigned passes = 0;
-        while (!ticks && passes++ < 32) {
-            const auto& clip = moves.animations[move];
-            if (record < clip.size()) {
-                load_frame(clip[record++]);
-            } else if (follow_successors) {
-                // The jump dispatch records are immediate. Select their directional link
-                // before following the neutral successor in the same update.
-                const auto target = transition(moves, move, [&](unsigned id) {
-                    return (move == 55 || move == 57 || move == 60 || move == 94 || move == 95) &&
-                        id >= 61 && id <= 93;
-                });
-                const auto successor = move == 127 && (held & 4u) ? 128u : moves.successors[move];
-                start(target != move ? target : successor);
-            } else {
-                return;
-            }
-        }
-        if (ticks) --ticks;
-        apply(moves.scripts[move]);
+    void apply_tick_override(const FoitMoveTable& moves) {
         if (const auto& tick = moves.tick_overrides.at(move); tick) {
             const auto execute = [&](const auto& data) {
                 const auto saved=state;
@@ -323,16 +370,57 @@ struct CerebellaPlayback {
             for(const auto& variant:tick->frame.variants)
                 if(match_foit_condition(variant.condition,inputs,facing_right,state))execute(variant);
         }
+    }
+
+    // Finish loaded records before reading their successor. The bound also keeps
+    // asset-authored immediate cycles from stalling a Training tick.
+    void animate(const FoitMoveTable& moves, bool follow_successors = true) {
+        bind_defaults(moves);
+        if(follow_successors && animate_movement(moves,stand,normals))return;
+        if (move == 558 && value(0xa9) <= 0) start(559);
+        unsigned passes = 0;
+        while (!ticks && passes++ < 32) {
+            const auto& clip = moves.animations[move];
+            if (record < clip.size()) {
+                load_frame(clip[record++]);
+                // The velocity override on j.HP also runs on its
+                // immediate startup and recovery records.
+                if (value(0x3a) != 0 && move < moves.names.size() &&
+                    moves.names[move].compare(0, 2, "j.") == 0)
+                    apply_tick_override(moves);
+            } else if (follow_successors) {
+                // The jump dispatch records are immediate. Select their directional link
+                // before following the neutral successor in the same update.
+                const auto target = transition(moves, move, [&](unsigned id) {
+                    return (move == 55 || move == 57 || move == 60 || move == 94 || move == 95) &&
+                        id >= 61 && id <= 93;
+                });
+                const auto successor = move == 127 && (held & 4u) ? 128u : moves.successors[move];
+                start(target != move ? target : successor);
+            } else {
+                return;
+            }
+        }
+        if (ticks) --ticks;
+        apply(moves.scripts[move]);
+        apply_tick_override(moves);
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }
 
-    void integrate(float& x, float& height, float& velocity, float left, float right) {
+    void integrate(float& x, float& height, float& velocity, float left, float right, float floor = 0.f,
+                   bool collide_with_floor = true, std::array<float,2> pending = {}) {
         const int mode = int(value(0x3b));
-        if (mode == 4) return;
         const float horizontal = value(0x9e);
-        x = std::clamp(x + (facing_right ? horizontal : -horizontal), left, right);
-        height = std::max(0.0f, height + value(0x9f));
+        const float dx = pending[0] + (mode == 4 ? 0.f : facing_right ? horizontal : -horizontal);
+        const float dy = pending[1] + (mode == 4 ? 0.f : value(0x9f));
+        const auto step = collide_with_floor ? foit_floor_step(height, dx, dy, value(0x8e), value(5) != 0, floor)
+                                             : FoitFloorStep{dx, (height + floor + dy) - floor, false};
+        x = std::clamp(x + step.horizontal, left, right);
+        height = step.height;
+        state.variables[5] = step.contact ? 1.f : 0.f;
+        contact_height = step.contact ? height : 0.f;
+        if (mode == 4) return;
         velocity = value(0x9f);
         if (mode == 1 || mode == 2) velocity -= value(0x36);
         // Landing links in the original tables test grounded AND 9f < 0.

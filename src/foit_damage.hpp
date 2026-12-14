@@ -26,12 +26,25 @@ enum FoitDamageCategory : std::uint32_t {
     damage_level3 = 2,
     damage_level3_flag25 = 4,
     damage_level5 = 8,
-    damage_level5_flag25 = 16
+    damage_level5_flag25 = 16,
+    damage_no_combo_hit = 32
 };
 
 std::uint32_t foit_damage_categories(const FoitScriptState& state);
 struct FoitDamageResult { std::int32_t damage = 0; float scaling = 1; };
 FoitDamageResult foit_scale_damage(std::int32_t damage,const FoitDamageContext& context);
+
+// FUN_0044e300 maps bit 2 of the third flag byte to frame+1c bit 4.
+// The current hit's damage was calculated at contact. FUN_0049a7f0 advances the
+// defender's counter before executing this frame's incoming script.
+inline void foit_combo_record(unsigned& hits,FoitScriptState& victim,std::uint32_t flags,
+                              std::uint32_t source_categories) {
+    if(!(flags&0x40000u) || (source_categories&damage_no_combo_hit))return;
+    if(++hits>2) {
+        auto& scale=victim.variables[0x53];
+        scale=std::max(.2f,scale.value_or(1.f)*.875f);
+    }
+}
 
 // FUN_0049a7f0 settles capture damage between immediate record passes. The
 // host may drain later, so retain the inputs before a subsequent record writes

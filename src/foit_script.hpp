@@ -1,7 +1,9 @@
 #pragma once
 
 #include "foit.hpp"
+#include "move_categories.hpp"
 
+#include <algorithm>
 #include <memory>
 
 namespace skullgirls {
@@ -44,6 +46,11 @@ struct FoitScriptState {
     // layer-offset minus origin: the combined point offset is -origin.
     std::array<std::int32_t,2> point_offset{};
     std::optional<std::vector<std::uint32_t>> move_categories;
+    // Locked actions belong to an actor, even when the opponent uses the same table.
+    MoveCategories locked;
+    bool permits(const FoitMoveTable& table,unsigned target) const {
+        return locked.tags.empty() || target>=table.categories.size() || !locked.matches(table.categories[target]);
+    }
     std::array<std::optional<float>, 0xb1> variables{};
     std::array<std::optional<bool>, 128> bits{};
     std::array<std::optional<float>, 0xb1> team_variables{};
@@ -53,6 +60,27 @@ FoitInputSample foit_input_sample(unsigned direction, unsigned pressed, unsigned
 std::optional<unsigned> match_foit_condition(const FoitCondition& condition, const FoitInputHistory& history,
                                              bool facing_right, const FoitScriptState& state,
                                              unsigned oldest_trigger = FoitInputHistory{}.size() - 1);
+
+// FUN_0044e300 moves serialized bit 1 to record +0x1b bit 7.
+// FUN_0049a7f0 copies the base bit and ANDs in enabled conditional records.
+// This governs physical separation, independently of attack and hurt boxes.
+template<class Matches>
+bool foit_frame_pushes(const FoitMoveTable& table, unsigned move, unsigned record, Matches matches) {
+    if (move>=table.animations.size() || !record || record>table.animations[move].size()) return true;
+    const auto& frame=table.animations[move][record-1];
+    constexpr unsigned push=2u;
+    if (!(frame.serialized_flags & push)) return false;
+    const auto disables=[&](const FoitFrameVariant& v) {
+        return !(v.serialized_flags & push) && matches(v.condition);
+    };
+    if (std::any_of(frame.variants.begin(),frame.variants.end(),disables)) return false;
+    if (move<table.tick_overrides.size()) {
+        const auto& tick=table.tick_overrides[move];
+        if (tick && !(tick->frame.serialized_flags & push) && matches(tick->condition)) return false;
+        if (tick && std::any_of(tick->frame.variants.begin(),tick->frame.variants.end(),disables)) return false;
+    }
+    return true;
+}
 // Named sprite coordinates; transformed points are offsets, not absolute positions.
 float foit_named_point(const FoitScriptState& state, std::uint32_t name, bool y, bool transformed);
 // FUN_0049a7f0, including the native positive-zero stop result.
@@ -80,6 +108,17 @@ void apply_foit_contact_expression(const FoitExpression& expression,FoitScriptSt
     const FoitScriptState& defaults);
 void apply_foit_opponent_expression(const FoitExpression& expression,FoitScriptState& state,
     const FoitScriptState& defaults);
+// Capture pose selection and the camera use the same sprite-space point.
+// The pose rotates this offset. Camera tracking only scales and mirrors it.
+inline std::array<float,2> foit_capture_offset(const SpriteFrame* frame, int selector) {
+    constexpr std::string_view names[]{"","Head","Shoulder","Hips","Knees","Feet","Victim"};
+    if(!frame || selector<1 || selector>6)return {};
+    const auto name=category_hash(names[selector]);
+    for(const auto& point:frame->points)if(point.name==name)
+        return {float(point.position[0]-frame->origin[0]),float(point.position[1]-frame->origin[1])};
+    return {};
+}
+
 std::array<float,2> foit_capture_position(const FoitScriptState& controller,
     const FoitScriptState& victim,const SpriteFrame* attacker_frame,const SpriteFrame* victim_frame,
     float x,float y);

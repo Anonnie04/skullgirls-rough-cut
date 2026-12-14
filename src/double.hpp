@@ -68,7 +68,8 @@ struct DoublePlayback : CerebellaPlayback {
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
-        state.variables[0x3a]=0.0f;apply(frame.script);descriptor(frame);ticks=frame.ticks;
+        state.variables[0x3a]=state.variables[0x3d]=0.0f;
+        apply(frame.script);descriptor(frame);ticks=frame.ticks;
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
@@ -79,12 +80,72 @@ struct DoublePlayback : CerebellaPlayback {
             present(variant);
         }
         record_duration=ticks;
+        record_protection=value(0x3d);
         if(value(0x3a)!=0)ticks=0;
     }
 
     bool attacking() const { return (move >= first_attack && move <= last_attack) || (move>=483&&move<=487); }
     unsigned grab_successor() const { return move==136?137u:move==144?146u:0; }
-    static bool supported_entry(unsigned id) { return !(id>=189&&id<=229); }
+    bool moai() const { return move>=218 && move<=229; }
+    bool morphing() const { return move>=189 && move<=217; }
+
+    // 0049a7f0 rescans links on immediate records. A teleport can
+    // run its 500-tick variant repeatedly and shrink it to one tick
+    // as soon as the countdown expires. Never rearm a held descriptor.
+    std::array<float,2> animate_super(const FoitMoveTable& moves,float floor) {
+        // Only the teleport records and final morph use absolute target Y.
+        if(!morphing())floor=0.f;
+        const float x=value(0xa0),world_y=value(0xa1)+floor;
+        const auto target=state.last_contact;
+        if(target && floor!=0.f && target->variables[0xa1]) {
+            auto world=std::make_shared<FoitScriptState>(*target);
+            *world->variables[0xa1]+=floor;
+            state.last_contact=std::move(world);
+        }
+        std::array<float,2> delta{};
+        for(unsigned pass=0;pass<64 && (morphing()||moai());++pass) {
+            const auto& clip=moves.animations.at(move);
+            if(!ticks && record>=clip.size()) {
+                start(moves.successors[move]);
+                continue;
+            }
+            state.move_categories=moves.categories[move];
+            // 004981d0 starts each script at the current body position.
+            // 004984b0 accumulates every delta before the floor test.
+            state.variables[0xa0]=x;
+            state.variables[0xa1]=world_y;
+            state.variables[0x3d]=0.f;
+            const auto first_spawn=visual.pending.size();
+            CerebellaPlayback::apply(moves.scripts[move]);
+            if(!ticks)++record;
+            CerebellaPlayback::load_frame(clip.at(record-1),true);
+            apply_tick(moves);
+            // The effect host accepts coordinates relative to the floor.
+            for(auto i=first_spawn;i<visual.pending.size() && floor!=0.f;++i)
+                if(auto& y=visual.pending[i].parent.variables[0xa1];y)*y-=floor;
+            delta[0]+=value(0xa0)-x;
+            delta[1]+=value(0xa1)-world_y;
+            const bool immediate=value(0x3a)!=0;
+            state.variables[0x3a]=0.f;
+            if(ticks)--ticks;
+            if(immediate) {
+                const auto link=transition(moves,move,[&](unsigned target){
+                    return (target>=191 && target<=217) || (move==190 && (target==21 || target==107)) ||
+                        (moai() && target>=220 && target<=228);
+                });
+                if(link!=move)start(link);
+                continue;
+            }
+            age=std::min(age+1,unsigned(inputs.size()));
+            break;
+        }
+        state.last_contact=target;
+        state.variables[0xa0]=x+delta[0];
+        state.variables[0xa1]=(world_y+delta[1])-floor;
+        if(!morphing()&&!moai())return animate(moves,floor);
+        return delta;
+    }
+
 
     void apply_tick(const FoitMoveTable& moves) {
         if (const auto& tick = moves.tick_overrides.at(move); tick) {
@@ -107,14 +168,15 @@ struct DoublePlayback : CerebellaPlayback {
         }
     }
 
-    void animate(const FoitMoveTable& moves) {
+    std::array<float,2> animate(const FoitMoveTable& moves,float floor=0.f) {
         bind_defaults(moves);
-        if(animate_movement(moves,stand,normals))return;
+        if(animate_movement(moves,stand,normals))return {};
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        if(morphing()||moai())return animate_super(moves,floor);
         bool entry_tick=false;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
@@ -130,7 +192,7 @@ struct DoublePlayback : CerebellaPlayback {
                     return (move>=53&&move<=70&&id>=61&&id<=106) ||
                         (move>=483&&move<=487&&id>=483&&id<=487) ||
                         (move>=111&&move<=131&&id>=111&&id<=131) ||
-                        (move>=152&&move<=230&&id>=152&&id<=230&&supported_entry(id));
+                        (move>=152&&move<=230&&id>=152&&id<=230);
                 });
                 start(target != move ? target : moves.successors.at(move));
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -142,6 +204,7 @@ struct DoublePlayback : CerebellaPlayback {
         if(!entry_tick)apply_tick(moves);
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
+        return {};
     }
 };
 

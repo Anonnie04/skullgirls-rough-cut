@@ -328,6 +328,31 @@ void read_condition(Reader& reader, FoitCondition* condition = nullptr)
     }
 }
 
+// Version 9 stores the command labels before the root entity. Their indices
+// address the outgoing links on the assist action, not the move names.
+void read_assists(const SpriteBytes& foit, FoitMoveTable& table)
+{
+    const auto action=std::find(table.names.begin(),table.names.end(),"Assist_Called_DoAction");
+    if(action==table.names.end())return;
+    const auto& links=table.transitions.at(action-table.names.begin());
+    Reader header(foit);
+    const auto root=header.number(4);
+    if(root<15)throw std::runtime_error("Truncated FOIT assist header");
+    Reader reader(foit,13);
+    const auto count=reader.number(2);
+    if(count!=links.size())throw std::runtime_error("FOIT assist command and action counts differ");
+    for(unsigned i=0;i<count;++i) {
+        auto name=reader.string();
+        read_condition(reader);
+        reader.take(1); // preset slot
+        const auto raw=reader.number(2);
+        const int offset=raw<0x8000?int(raw):int(raw)-0x10000;
+        reader.take(2*reader.number(2)); // sprite list
+        if(reader.position()>root)throw std::runtime_error("FOIT assist command crosses root metadata");
+        table.assists.push_back({std::move(name),links[i].target,offset});
+    }
+}
+
 // Decode a frame's duration, script, hit data, spawns, and conditional variants.
 std::uint16_t read_animation_ticks(Reader& reader, FoitAnimationFrame* frame = nullptr)
 {
@@ -348,7 +373,12 @@ std::uint16_t read_animation_ticks(Reader& reader, FoitAnimationFrame* frame = n
         const auto duration = static_cast<std::uint16_t>((first_flags & 1) ? reader.number(2) : 1);
         if (!ticks) ticks = duration;
         if (variant && (first_flags & 1)) variant->duration = duration;
-        if (third_flags & 64) reader.take(1);
+        // FUN_0044e300 reads the optional draw layer at record offset 0x1a.
+        if (third_flags & 64) {
+            const auto layer = static_cast<std::uint8_t>(reader.number(1));
+            if (variant) variant->draw_layer = layer;
+            else if (frame) frame->draw_layer = layer;
+        }
 
         // FUN_0044e300 maps serialized bit 3 to the active-descriptor clear flag.
         if (variant) variant->clear_hit = bool(first_flags & 8);
@@ -477,7 +507,9 @@ void read_move_table(Reader& reader, std::size_t file_size, std::size_t sprite_c
     // one length-prefixed debug name per local move. Children share the sprites.
     reader.take(4);
     if (reader.number(1)) reader.take(2);
-    reader.take(18);
+    reader.take(1);
+    table.draw_layer = static_cast<std::uint8_t>(reader.number(1));
+    for (auto& edge : table.camera_bounds) edge = reader.signed_word();
     const auto children = reader.number(4);
     if (children > (file_size - reader.position()) / 12 || (children && depth == 16))
         throw std::runtime_error("Invalid FOIT child table");
@@ -529,6 +561,7 @@ FoitAnimationAsset read_foit_animation_asset(const SpriteBytes& foit, std::size_
         throw std::runtime_error("FOIT root metadata does not end at the sprite table");
     Reader reader(foit, table_end);
     read_move_table(reader, foit.size(), asset.sprites.size(), asset, read_children);
+    if(read_children)read_assists(foit,asset);
     return asset;
 }
 

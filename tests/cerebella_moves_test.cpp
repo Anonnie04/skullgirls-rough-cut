@@ -187,8 +187,15 @@ void verify_air_landings(Menu& menu)
         tick(direction,false,1u<<button);
         bool landed=false;
         for(unsigned t=0;t<180;++t) {
-            const bool airborne=f.jump_height>0;tick(0,false);
-            if(airborne&&f.jump_height==0){landed=true;tick(0,false);break;}
+            const bool airborne=f.ground_clearance()>0;
+            tick(0,false);
+            if(airborne && f.ground_clearance()<=0) {
+                check(a.value(5)==1 && std::abs(f.jump_height+f.ground_offset())<.0001f,
+                      "Air normal touches the stage at its signed offset");
+                landed=true;
+                tick(0,false);
+                break;
+            }
         }
         const auto detail=" button="+std::to_string(button)+" relative="+std::to_string(relative)+" facing="+std::to_string(facing)+" move="+std::to_string(a.move);
         check(landed,"Every air normal reaches the floor"+detail);
@@ -455,10 +462,10 @@ void verify_public_air_landings(Menu& menu)
             menu.practice_key(facing?VK_RIGHT:VK_LEFT,t<8);
             menu.practice_key(VK_UP,t<8);
             menu.practice_key(std::array<WPARAM,6>{'A','S','D','Z','X','C'}[button],t==15);
-            const bool airborne=f.jump_height>0;
+            const bool airborne=f.ground_clearance()>0;
             menu.practice_tick();
-            attacked|=f.cerebella->attacking()&&f.jump_height>0;
-            landed|=airborne&&f.jump_height==0;
+            attacked|=f.cerebella->attacking() && f.ground_clearance()>0;
+            landed|=airborne && f.ground_clearance()<=0 && f.cerebella->value(5)==1;
             if(t==150)settled=f.practice_x;
         }
         const auto detail=" button="+std::to_string(button)+" versus="+std::to_string(versus)+" facing="+std::to_string(facing);
@@ -527,9 +534,14 @@ void verify_defense(Menu& menu)
         defender.jump_height = stance == 2 ? 450.0f : 0.0f;
         defender.pressed_punches = defender.held_attack_buttons = 3;
         menu.advance_training_pushblock(0, 1700);
-        check(defender.cerebella->move == (stance == 2 ? 437u : stance == 1 ? 431u : 422u),
-            "Pushblock uses Cerebella's stance-specific animation");
-        for (unsigned i = 0; i < 80; ++i) menu.tick_cerebella(defender, 1500, 0, 1700, true);
+        const auto setup = stance == 2 ? 436u : stance == 1 ? 430u : 421u;
+        check(defender.cerebella->move == setup, "Cerebella starts with the immediate pushblock record");
+        menu.tick_cerebella(defender, 1500, 0, 1700, true);
+        const auto body = stance == 2 ? 437u : stance == 1 ? 431u : 422u;
+        check(defender.cerebella->move == body && defender.blockstun == 24 &&
+              defender.cerebella->pose == menu.cerebella_assets.animations[body][1].sprites[1],
+              "Cerebella shows the stance-specific pushblock on the first active tick");
+        for (unsigned i = 1; i < 25; ++i) menu.tick_cerebella(defender, 1500, 0, 1700, true);
         check(!defender.blockstun && defender.guard_phase == Fighter::GuardPhase::none,
             "Pushblock releases guard stun");
     }
@@ -607,6 +619,133 @@ void verify_throw_tech(Menu& menu)
     menu.training_options.pop_back();
 }
 
+void deflector_links(Menu& menu)
+{
+    // The response links are ordered. An earlier s.Hit link can exclude
+    // a projectile even while the timer is positive.
+    const auto& table=menu.cerebella_assets;
+    for(int incoming:{0,1})for(int timer:{-1,0,1,18})for(int projectile:{-1,0,1})
+    for(unsigned tags=0;tags<4;++tags)for(int counter:{0,1}) {
+        skullgirls::CerebellaPlayback actor;
+        actor.start(182);
+        auto source=std::make_shared<skullgirls::FoitScriptState>();
+        source->variables[0x90]=float(projectile);
+        source->move_categories.emplace();
+        if(tags&1)source->move_categories->push_back(0x4e96594du);
+        if(tags&2)source->move_categories->push_back(0x466c0cc7u);
+        actor.state.last_contact=source;
+        actor.state.variables[6]=float(incoming);
+        actor.state.variables[0xa8]=float(timer);
+        actor.state.variables[0x5e]=float(counter);
+        const auto next=actor.transition(table,182,[](unsigned id){return id==245 || id==183;});
+        std::cout<<"link "<<incoming<<' '<<timer<<' '<<projectile<<' '<<tags<<' '<<counter<<' '<<next<<'\n';
+    }
+    const auto& condition=table.children.at(2).tick_overrides.at(1).value().frame.hit.value().scripts[2];
+    for(unsigned code=0;code<32;++code) {
+        skullgirls::FoitScriptState victim;
+        victim.variables[0x5d]=float(code);
+        std::cout<<"repeat "<<code<<' '<<skullgirls::test_foit_expressions(condition,victim)<<'\n';
+    }
+}
+
+void verify_deflector(Menu& menu,bool emit=false)
+{
+    // Begin the attacker's move directly. The defending player enters
+    // forward, down, down-forward + LP through the Versus input path.
+    struct Trial {unsigned move,damage; int first,last; unsigned stage_tick=0,item=0;};
+    // The stage clock contributes to the child RNG. Cover the seven
+    // small items separately, including the different tick 38 outcomes.
+    constexpr Trial shots[]={{210,375,10,29},{211,375,10,29},{212,400,9,24},
+        {167,350,9,20},{193,650,38,55},{197,550,50,60},
+        {171,850,20,38,2,4},{171,850,20,38,4,6},{171,850,20,38,0,8},
+        {171,850,20,31,3,10},{171,850,20,38,7,12},{171,850,20,31,23,14},{171,850,20,31,1,16}};
+    const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
+    menu.load_peacock();menu.load_parasoul();
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.training_options.clear();menu.local_versus=true;
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    unsigned accepted=0,countered=0,returned_counters=0;
+    for(auto trial:shots)for(bool right:{false,true})
+    for(int delay:{0,9,10,16,19,20,24,27,29,31,38,41,45,50,55,60}) {
+        const auto label="Reflect "+std::to_string(trial.move)+" item="+std::to_string(trial.item)+
+            " at "+std::to_string(delay)+" right="+std::to_string(right);
+        menu.fighters[0]={id(trial.move>=210?"parasoul":"peacock")};
+        menu.fighters[1]={id("cerebella")};
+        menu.practice_starts={right?1615.f:2135.f,right?2135.f:1615.f};
+        menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
+        menu.practice_stage_tick=trial.stage_tick;
+        menu.next_effect_id=1;
+        menu.reset_practice();menu.practice_presentation={};
+        auto& point=menu.practice_players[0];auto& bella=menu.practice_players[1];
+        point.scripted()->facing_right=right;bella.cerebella->facing_right=!right;
+        for(int i=0;i<6;++i)menu.practice_tick();
+        point.set_meter(0);bella.set_meter(0);
+        point.scripted()->start(trial.move);++point.attack_instance;
+        int entered=-1,reflected=-1,returned=-1;
+        unsigned item=0;
+        std::uint64_t diamond=0;
+        for(int t=0;t<130;++t) {
+            const unsigned forward=right?1u:2u;
+            menu.practice_keys_held[1]=t==delay-2?forward:t==delay-1?4u:t==delay?(4u|16u|forward):0u;
+            if(t==delay)menu.practice_attack_edges[1]=16u;
+            menu.practice_tick();
+            if(trial.move==211 && delay==9 && t>=20 && t<=22) {
+                const auto shot=std::find_if(menu.practice_effects.begin(),menu.practice_effects.end(),
+                    [&](const auto& e){return e.table==&menu.parasoul_assets.children[32];});
+                // The diagonal travels 4 of its 24 vertical units before
+                // hitting the floor. Its first upward step is a full tick.
+                const float before=right?1775.f:1975.f;
+                const float contact=before+(right?1.f:-1.f)*(29.f/6.f);
+                check(shot!=menu.practice_effects.end() && shot->move==6 &&
+                      shot->x==(t==20?before:t==21?contact:contact+(right?29:-29)) &&
+                      shot->y==(t==20?34:t==21?30:54) && shot->value(0x9f)==(t==22?24:-24),
+                      label+" medium shot bounce");
+            }
+            if(entered<0 && bella.cerebella->move==182)entered=t;
+            if(reflected<0 && bella.cerebella->move==183) {
+                reflected=t;
+                check(bella.cerebella->value(0x3d)==32 && bella.hurt_group<0,label+" success protection");
+            }
+            for(const auto& e:menu.practice_effects) {
+                if(!item && e.table==&menu.peacock_assets.children[33] && e.hit)item=e.move;
+                if(e.table!=&menu.cerebella_assets.children[2])continue;
+                if(!diamond)diamond=e.entity_id;
+                check(e.entity_id==diamond && e.side==1 && e.facing_right!=right && e.value(0x9e)==30,
+                      label+" return projectile identity, facing or velocity");
+            }
+            if(returned<0 && menu.hud_stats[1].hits)returned=t;
+        }
+        check(item==trial.item,label+" selected item "+std::to_string(item));
+        const bool success=delay>=trial.first && delay<=trial.last;
+        // Bang and all three tear shots leave the shooter in a
+        // vulnerable record when the diamond returns. The kart, plane
+        // and falling items arrive later, after their owner has recovered.
+        const bool counter=success ? trial.move==167 || trial.move>=210 :
+            delay<trial.first && (((trial.move==210 || trial.move==211) && delay==9) ||
+                (trial.move==193 && delay>=16) || (trial.move==197 && delay>=24) ||
+                (trial.move==171 && delay>=9));
+        const auto& victim=menu.hud_stats[success?0:1];
+        const auto& attacker=menu.hud_stats[success?1:0];
+        const auto marker=(success?point:bella).scripted()->value(0x46);
+        const float amount=(success?300.f:float(trial.damage))*(counter?1.5f:1.f);
+        check(marker==float(counter) && victim.exact_life()==std::floor(15500.f-amount) &&
+              attacker.damage==unsigned(std::ceil(amount)),label+" counter flag or life loss");
+        if(emit)std::cout<<"outcome "<<trial.move<<' '<<item<<' '<<right<<' '<<delay<<' '
+                         <<success<<' '<<int(marker)<<' '<<victim.life<<'\n';
+        if(success) {
+            ++accepted;returned_counters+=counter;
+            check(entered==delay && reflected>=entered && diamond && returned>reflected,label+" response order");
+            check(!menu.hud_stats[0].damage && menu.hud_stats[1].hits==1,
+                  label+" an overlapping diamond can only stagger once");
+        } else {
+            countered+=counter;
+            check(reflected<0 && !diamond && menu.hud_stats[0].hits==1 && !menu.hud_stats[1].hits,
+                  label+" outside window");
+        }
+    }
+    check(accepted==144 && returned_counters==50 && countered==88,"Deflector trial coverage");
+}
+
 void verify_visual_effects(Menu& menu)
 {
     const int bella = int(std::find(roster.begin(), roster.end(), std::string_view("cerebella")) - roster.begin());
@@ -666,8 +805,9 @@ void verify_visual_effects(Menu& menu)
                 Gdiplus::Bitmap canvas(1280, 720, PixelFormat32bppARGB);
                 Gdiplus::Graphics image(&canvas);
                 image.Clear(Gdiplus::Color::Transparent);
-                menu.paint_practice_effects(image, 0, 620, true);
-                menu.paint_practice_effects(image, 0, 620, false);
+                const auto order=menu.practice_effect_draw_order();
+                menu.paint_practice_effects(image, 0, 620, order.behind);
+                menu.paint_practice_effects(image, 0, 620, order.front);
                 for (int y = 0; y < 720 && !painted; y += 8) for (int x = 0; x < 1280 && !painted; x += 8) {
                     Gdiplus::Color pixel;
                     painted = canvas.GetPixel(x, y, &pixel) == Gdiplus::Ok && pixel.GetAlpha() != 0;
@@ -743,7 +883,8 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if (argc != 2) return 2;
+    const bool links=argc==3 && std::filesystem::path(argv[2])=="--deflector-links";
+    if (argc != 2 && !links) return 2;
     Gdiplus::GdiplusStartupInput input;
     ULONG_PTR graphics = 0;
     if (Gdiplus::GdiplusStartup(&graphics, &input, nullptr) != Gdiplus::Ok) return 2;
@@ -752,6 +893,14 @@ int main(int argc, char** argv)
         auto& menu = *fixture;
         menu.game_data = argv[1];
         menu.load_cerebella();
+        if(links) {
+            deflector_links(menu);
+            menu.load_movement_frames();
+            verify_deflector(menu,true);
+            fixture.reset();
+            Gdiplus::GdiplusShutdown(graphics);
+            return 0;
+        }
         verify_air_landings(menu);
         verify_alternating_jumps(menu);
         check(menu.cerebella_assets.animations.size() == 564 && menu.cerebella_frames[2].width,
@@ -766,6 +915,7 @@ int main(int argc, char** argv)
         verify_defense(menu);
         verify_throw_tech(menu);
         verify_visual_effects(menu);
+        verify_deflector(menu);
         std::cout << "Cerebella move data and Training commands passed in both facings\n";
     } catch (const std::exception& e) {
         Gdiplus::GdiplusShutdown(graphics);

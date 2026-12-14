@@ -110,12 +110,53 @@ struct StageUvClip {
     }
 };
 
+struct StageJointPose {
+    std::array<float, 3> scale, translation;
+    std::array<float, 4> rotation;
+    void apply(StageVertex& vertex) const {
+        const float x = vertex.x * scale[0], y = vertex.y * scale[1], z = vertex.z * scale[2];
+        const auto [w, qx, qy, qz] = rotation;
+        const float tx = 2 * (qy * z - qz * y);
+        const float ty = 2 * (qz * x - qx * z);
+        const float tz = 2 * (qx * y - qy * x);
+        vertex.x = x + w * tx + qy * tz - qz * ty + translation[0];
+        vertex.y = y + w * ty + qz * tx - qx * tz + translation[1];
+        vertex.z = z + w * tz + qx * ty - qy * tx + translation[2];
+    }
+};
+
 struct StageMesh {
     std::string material;
     std::vector<StageVertex> vertices;
     std::vector<unsigned> indices;
     StageUvClip idle_uv, intro_uv;
     bool wrap_u = false, wrap_v = false;
+    // Sampled vertex positions share the mesh's immutable UVs and colors.
+    using Position = std::array<float,3>;
+    std::vector<std::vector<Position>> idle_positions;
+    float motion_seconds = 0;
+    unsigned motion_steps = 0;
+    double last_frame = -1;
+
+    bool update_positions(double seconds) {
+        if (idle_positions.empty()) return false;
+        double phase = std::fmod(seconds,motion_seconds)/motion_seconds;
+        if (motion_steps>1) phase=std::floor(phase*motion_steps)/(motion_steps-1);
+        const double frame = std::clamp(phase,0.0,1.0)*(idle_positions.size()-1);
+        if (last_frame==frame) return false;
+        last_frame=frame;
+        const auto i=std::size_t(frame);
+        const auto& a=idle_positions[i];
+        const auto& b=idle_positions[std::min(i+1,idle_positions.size()-1)];
+        const float fraction=float(frame-i);
+        for (unsigned j=0;j<vertices.size();++j) {
+            auto& v=vertices[j];
+            v.x=a[j][0]+(b[j][0]-a[j][0])*fraction;
+            v.y=a[j][1]+(b[j][1]-a[j][1])*fraction;
+            v.z=a[j][2]+(b[j][2]-a[j][2])*fraction;
+        }
+        return true;
+    }
 
     bool animates_uv() const { return !idle_uv.samples.empty() || !intro_uv.samples.empty(); }
     StageUv uv_at(double seconds) const {
@@ -166,7 +207,121 @@ inline StageUvClip read_stage_uv_clip(const SpriteBytes& bytes) {
     return {};
 }
 
-inline StageMesh read_stage_mesh(const SpriteBytes& bytes, const std::array<float, 16>& transform) {
+// Place the Ferris wheel using its two shared parent joints in the first idle pose.
+inline void place_boardwalk_wheel(StageMesh& mesh, const SpriteBytes& bytes) {
+    StageReader reader(bytes);
+    if (reader.string() != "3.0") throw std::runtime_error("Unsupported stage clip version");
+    reader.skip(4);
+    const auto joints = reader.word(8);
+    reader.skip(12);
+    if (joints < 2) throw std::runtime_error("Missing Ferris wheel placement tracks");
+    const auto first_sample = [&](auto& values) {
+        const auto stride = sizeof(float) * values.size();
+        const auto count = reader.count(static_cast<unsigned>(stride));
+        if (!count) throw std::runtime_error("Missing Ferris wheel placement sample");
+        for (auto& value : values) value = reader.real();
+        reader.skip((count - 1) * stride);
+    };
+    const auto read_pose = [&](const char* joint) {
+        if (reader.string() != joint) throw std::runtime_error("Missing Ferris wheel placement track");
+        StageJointPose pose;
+        first_sample(pose.scale);
+        first_sample(pose.rotation);
+        first_sample(pose.translation);
+        return pose;
+    };
+    const auto root = read_pose("FerrisWheel_root_jnt");
+    const auto wheel = read_pose("FerrisWheel_scale_jnt");
+    for (auto& vertex : mesh.vertices) {
+        wheel.apply(vertex);
+        root.apply(vertex);
+    }
+}
+
+using StageMatrix = std::array<float,16>;
+
+inline StageVertex stage_transform(StageVertex v, const StageMatrix& m) {
+    return {v.x*m[0]+v.y*m[4]+v.z*m[8]+m[12], v.x*m[1]+v.y*m[5]+v.z*m[9]+m[13],
+            v.x*m[2]+v.y*m[6]+v.z*m[10]+m[14],v.u,v.v,v.rgba};
+}
+
+// SGM stores an inverse bind matrix per joint. SGS supplies the parent
+// indices (not necessarily in traversal order), SGA the local animation.
+inline void read_stage_motion(StageMesh& mesh, StageReader& geometry, const StageMatrix& world,
+                              const std::vector<std::array<unsigned char,8>>& skin,
+                              std::size_t count, const SpriteBytes& skeleton, const SpriteBytes& clip) {
+    StageReader rig(skeleton), animation(clip);
+    if (rig.string()!="2.0" || rig.word(8)!=count || !count || count>256 || animation.string()!="3.0")
+        throw std::runtime_error("Invalid stage skeleton");
+    mesh.motion_steps=unsigned(animation.word(4));
+    if (animation.word(8)!=count) throw std::runtime_error("Stage animation joint count differs");
+    animation.skip(8);
+    mesh.motion_seconds=animation.real();
+    if (!std::isfinite(mesh.motion_seconds) || mesh.motion_seconds<=0)
+        throw std::runtime_error("Invalid stage motion duration");
+    struct Joint {
+        unsigned parent;
+        StageMatrix inverse;
+        std::vector<StageJointPose> poses;
+    };
+    std::vector<Joint> joints(count);
+    geometry.skip(24); // axis-aligned mesh bounds
+    std::size_t frames=0;
+    for (auto& joint : joints) {
+        const auto name=geometry.string();
+        if (rig.string()!=name || animation.string()!=name)
+            throw std::runtime_error("Stage joint order differs");
+        joint.parent=unsigned(rig.word(4));
+        rig.skip(64);
+        const auto samples=animation.count(12);
+        if (!samples || (frames && frames!=samples) || samples>8000000/std::max<std::size_t>(1,mesh.vertices.size()))
+            throw std::runtime_error("Invalid stage motion samples");
+        frames=samples;
+        joint.poses.resize(frames);
+        const auto track=[&](auto field) {
+            for (auto& pose : joint.poses) for (auto& v : pose.*field) {
+                v=animation.real();
+                if (!std::isfinite(v)) throw std::runtime_error("Invalid stage joint sample");
+            }
+        };
+        track(&StageJointPose::scale);
+        if (animation.count(16)!=frames) throw std::runtime_error("Invalid joint rotations");
+        track(&StageJointPose::rotation);
+        if (animation.count(12)!=frames) throw std::runtime_error("Invalid joint positions");
+        track(&StageJointPose::translation);
+    }
+    for (auto& joint : joints) for (auto& v : joint.inverse) v=geometry.real();
+    mesh.idle_positions.resize(frames);
+    for (std::size_t t=0;t<frames;++t) {
+        auto& positions=mesh.idle_positions[t];
+        positions.reserve(mesh.vertices.size());
+        for (std::size_t i=0;i<mesh.vertices.size();++i) {
+            StageVertex blended{};
+            unsigned total=0;
+            for (unsigned n=0;n<4;++n) {
+                const unsigned weight=skin[i][4+n];
+                if (!weight) continue;
+                unsigned index=skin[i][n];
+                if (index>=count) throw std::runtime_error("Invalid stage vertex joint");
+                auto point=stage_transform(mesh.vertices[i],joints[index].inverse);
+                for (std::size_t depth=0; index!=0xffffffffu; ++depth) {
+                    if (depth>=count || index>=count) throw std::runtime_error("Invalid stage joint hierarchy");
+                    joints[index].poses[t].apply(point);
+                    index=joints[index].parent;
+                }
+                blended.x+=weight*point.x; blended.y+=weight*point.y; blended.z+=weight*point.z;
+                total+=weight;
+            }
+            if (!total) throw std::runtime_error("Unweighted stage vertex");
+            blended.x/=total; blended.y/=total; blended.z/=total;
+            const auto p=stage_transform(blended,world);
+            positions.push_back({p.x,p.y,p.z});
+        }
+    }
+}
+
+inline StageMesh read_stage_mesh(const SpriteBytes& bytes, const StageMatrix& transform,
+                                 const SpriteBytes& skeleton={}, const SpriteBytes& clip={}) {
     StageReader reader(bytes);
     if (reader.string() != "2.0") throw std::runtime_error("Unsupported stage mesh version");
     StageMesh mesh;
@@ -180,24 +335,26 @@ inline StageMesh read_stage_mesh(const SpriteBytes& bytes, const std::array<floa
         throw std::runtime_error("Unsupported stage vertex layout");
     const auto vertices = reader.word(8);
     const auto triangles = reader.word(8);
-    reader.skip(8);
+    const auto joint_count = reader.word(8);
+    const bool animated = skinned && !skeleton.empty() && !clip.empty();
+    std::vector<std::array<unsigned char,8>> skin;
     if (vertices > bytes.size() / stride || triangles > bytes.size() / 6)
         throw std::runtime_error("Invalid stage mesh size");
     for (std::uint64_t i = 0; i < vertices; ++i) {
         const float x = reader.real(), y = reader.real(), z = reader.real();
         reader.skip(12);
-        mesh.vertices.push_back({
-            x * transform[0] + y * transform[4] + z * transform[8] + transform[12],
-            x * transform[1] + y * transform[5] + z * transform[9] + transform[13],
-            x * transform[2] + y * transform[6] + z * transform[10] + transform[14],
-            reader.real(), reader.real(), static_cast<unsigned>(reader.word(4))});
-        if (skinned) reader.skip(8); // Draw skinned scenery in the bind pose.
+        const StageVertex v{x,y,z,reader.real(),reader.real(),static_cast<unsigned>(reader.word(4))};
+        mesh.vertices.push_back(animated ? v : stage_transform(v,transform));
+        if (animated) {
+            for (auto& byte : skin.emplace_back()) byte=static_cast<unsigned char>(reader.word(1));
+        } else if (skinned) reader.skip(8);
     }
     for (std::uint64_t i = 0; i < triangles * 3; ++i) {
         const auto index = reader.word(2);
         if (index >= vertices) throw std::runtime_error("Invalid stage mesh index");
         mesh.indices.push_back(static_cast<unsigned>(index));
     }
+    if (animated) read_stage_motion(mesh,reader,transform,skin,joint_count,skeleton,clip);
     return mesh;
 }
 
@@ -224,12 +381,23 @@ inline std::vector<StageMesh> read_stage_scene(SpriteArchive& assets,
             if (event == "idle" || event == "Idle") idle = clip;
             if (event == "intro") intro = clip;
         }
-        auto mesh = read_stage_mesh(assets.read(prefix + shape + ".sgm.msb"), transform);
+        SpriteBytes skeleton, clip;
+        if (!idle.empty()) {
+            clip=assets.read(prefix+idle+".sga.msb");
+            const auto name=prefix+shape+".sgs.msb";
+            const auto& entries=assets.entries();
+            if (level=="innsmouth_night_3d" && std::any_of(entries.begin(),entries.end(),
+                    [&](const auto& entry){return entry.name==name;})) skeleton=assets.read(name);
+        }
+        auto mesh = read_stage_mesh(assets.read(prefix + shape + ".sgm.msb"), transform,skeleton,clip);
         if (node == "FightPlane") {
             plane = std::move(mesh);
         } else if (!mesh.indices.empty()) {
-            if (!idle.empty())
-                mesh.idle_uv = read_stage_uv_clip(assets.read(prefix + idle + ".sga.msb"));
+            if (!idle.empty()) {
+                if (level == "boardwalk_3d" && idle == "ferrisWheel_idle")
+                    place_boardwalk_wheel(mesh, clip);
+                mesh.idle_uv = read_stage_uv_clip(clip);
+            }
             if (!intro.empty())
                 mesh.intro_uv = read_stage_uv_clip(assets.read(prefix + intro + ".sga.msb"));
             // Texture wrapping can come from scrolling or from a UV track that repeats part of the
@@ -256,11 +424,20 @@ inline std::vector<StageMesh> read_stage_scene(SpriteArchive& assets,
     }
     if (hi.x <= lo.x || hi.y <= lo.y) throw std::runtime_error("Invalid FightPlane bounds");
     const float sx = width / (hi.x - lo.x), sy = height / (hi.y - lo.y);
+    // Boardwalk is authored with the opposite horizontal axis.
+    const bool mirror_x = level == "boardwalk_3d";
     for (auto& mesh : meshes) {
-        for (auto& v : mesh.vertices) {
-            v.x = (v.x - lo.x) * sx;
-            v.y = (v.y - lo.y) * sy + floor;
-            v.z = (v.z - (lo.z + hi.z) * 0.5f) * sx;
+        const auto align=[&](float& x,float& y,float& z) {
+            x=(x-lo.x)*sx;
+            y=(y-lo.y)*sy+floor;
+            z=(z-(lo.z+hi.z)*0.5f)*sx;
+            if (mirror_x) x=width-x;
+        };
+        if (mesh.idle_positions.empty()) {
+            for (auto& v : mesh.vertices) align(v.x,v.y,v.z);
+        } else {
+            for (auto& sample : mesh.idle_positions) for (auto& v : sample) align(v[0],v[1],v[2]);
+            mesh.update_positions(0);
         }
     }
     return meshes;

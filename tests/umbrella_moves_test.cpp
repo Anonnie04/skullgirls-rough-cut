@@ -3,6 +3,7 @@
 #endif
 #include "../src/main_menu.cpp"
 #include <iostream>
+#include <iomanip>
 namespace {
 void check(bool ok,const std::string& m){if(!ok)throw std::runtime_error(m);}
 int character(std::string_view n){return int(std::find(roster.begin(),roster.end(),n)-roster.begin());}
@@ -68,6 +69,60 @@ void jump_hp_startup(Menu& m){
   check(fighter.jump_height==0&&!actor.attacking(),"j.HP returns to ground control after either hit or startup whiff");
  }
 }
+void heavy_kick_gate(Menu& m){
+ // Record 142 sets a four-tick countdown. The loop should not install
+ // its capture descriptor until Umbrella passes the opponent.
+ for(bool right:{true,false})for(bool crossed:{false,true}) {
+  m.reset_practice();m.practice_presentation={};
+  auto& owner=m.practice_players[0];auto& a=*owner.umbrella;
+  owner.practice_x=right?450:1250;a.facing_right=right;
+  a.start(141);
+  const float ahead=right?1600.f:100.f;
+  for(int i=0;i<50&&a.move!=143;++i)m.tick_umbrella(owner,ahead,0,1700,true);
+  check(a.move==143&&!a.hit&&a.value(0xaa)==4,"Heavy kick enters its unarmed loop");
+  for(int i=0;i<4;++i) {
+   const float behind=owner.practice_x+(right?-60.f:60.f);
+   m.tick_umbrella(owner,crossed?behind:ahead,0,1700,true);
+   check(bool(a.hit)==(crossed&&i==3),"Heavy kick activation requires crossing and four ticks");
+  }
+  if(crossed)check(a.hit->responses[0]==3&&a.hit->responses[2]==3&&a.grab_successor()==144,
+      "Heavy kick uses the authored capture response");
+ }
+ m.reset_practice();
+}
+void heavy_kick_contact(Menu& m) {
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ m.fighters[0]={character("umbrella")};m.locked_colors[0]=m.locked_colors[1]={0};
+ for(auto name:{"parasoul","filia","umbrella"})for(bool right:{true,false})for(int distance:{180,440,600}) {
+  m.fighters[1]={character(name)};
+  const float x=right?1500.f:2250.f;
+  m.practice_starts={x,x+(right?distance:-distance)};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  m.reset_practice();m.practice_presentation={};
+  auto& owner=m.practice_players[0];auto& victim=m.practice_players[1];
+  auto& actor=*owner.umbrella;actor.facing_right=right;
+  if(victim.scripted())victim.scripted()->facing_right=!right;
+  for(int i=0;i<6;++i)m.practice_tick();
+  bool crossed=false,grabbed=false,landed=false;
+  for(int t=0;t<120;++t) {
+   m.practice_keys_held[0]=t==0?512u:0u;
+   m.practice_tick();
+   crossed|=right?owner.practice_x>victim.practice_x:owner.practice_x<victim.practice_x;
+   if(actor.captured_target) {
+    check(crossed && !m.hud_stats[0].damage,"Standing HK crosses before capture and deals no midair damage");
+    grabbed=true;
+   }
+   if(!landed && m.hud_stats[0].damage) {
+    check(grabbed && victim.jump_height==0 && m.hud_stats[0].damage==1200,
+          "FloorSplat_Hit follows the captured fighter to the ground");
+    landed=true;
+   }
+  }
+  check(!actor.captured_target && grabbed==(distance<600) && landed==grabbed,
+        std::string("Standing HK capture, release and whiff against ")+name+" at "+std::to_string(distance));
+  if(landed)check(m.hud_stats[0].damage==1200 && m.hud_stats[0].hits==1,"One landing hit per grab");
+ }
+}
 void grabs(Menu& m){
  for(unsigned move:{186u,196u,249u,226u,209u,233u}) {
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};auto& f=m.practice_players[0];auto& a=*f.umbrella;
@@ -116,6 +171,131 @@ void teams(Menu& m){
  check(acted && !team.assist,"Umbrella assist acts and exits");
  m.fighters[0]={character("umbrella")};m.locked_colors[0]={0};m.reset_practice();
 }
+// Use the actual quarter circle and kick to create the bubble. A hit
+// changes the child's next link without consuming the normal.
+void bubble_contacts(Menu& m) {
+    const int id=character("umbrella");
+    m.fighters[0]=m.fighters[1]={id};
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+    const auto start=[&](unsigned side,bool right,float distance) {
+        m.practice_starts[side]=1750;
+        m.practice_starts[1-side]=1750+(right?distance:-distance);
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        const auto back=right?1u:2u;
+        for(int t=-6;t<47;++t) {
+            m.practice_keys_held[side]=t==0?4:t==1?4|back:t==2?back|256:0;
+            m.practice_tick();
+        }
+        check(m.practice_players[side].umbrella->state.bits[16].value_or(false),"Missing Bobblin' Bubble");
+    };
+    const auto& bubble=m.umbrella_assets.children.at(66);
+    unsigned trial=0,pops=0,landed=0;
+    std::cout<<std::setprecision(9)<<std::noboolalpha;
+    for(bool right:{true,false})for(unsigned delay:{0u,8u,16u,24u,32u})
+    for(unsigned button:{16u,32u,64u,128u,256u,20u,36u,68u}) {
+        const unsigned side=right?0u:1u;
+        start(side,right,750);
+        auto& point=m.practice_players[side];
+        const auto press=47+delay;
+        int contact=-1,pop=-1;
+        std::unique_ptr<Menu::NetplayState> pending;
+        const auto sample=[&](unsigned tick,const skullgirls::FoitEffectPlayback& child) {
+            const auto& actor=*point.umbrella;
+            if(!actor.hit || point.sprite()<=1 || child.pose<=1)return;
+            const auto& attack=m.practice_metadata(point).at(point.sprite()-1).box_groups[0];
+            const auto& hurt=m.umbrella_assets.sprites.at(child.pose-1).box_groups[1];
+            if(attack.empty() || hurt.empty())return;
+            const auto [sx,sy]=m.fighter_scale(point);
+            const auto impact=m.practice_box_contact(attack,point.practice_x,point.jump_height,actor.facing_right,
+                hurt,child.x,child.y,child.facing_right,sx,sy,child.value(0xa4),child.value(0xa5));
+            const auto& hit=*actor.hit;
+            const bool accepted=child.value(6)!=0;
+            if(accepted) {
+                check(impact && !point.hit_stop && !actor.value(3) && !actor.hit_resolved &&
+                      child.state.last_contact_id==Menu::point_entity_id(side),"Bubble consumed the attack");
+                contact=int(tick);
+            }
+            // Emit misses as well as hits for the independent x86 overlap test.
+            std::cout<<trial<<' '<<tick<<' '<<side<<' '<<accepted
+                     <<' '<<(accepted&&impact?int(impact->X):0)<<' '<<(accepted&&impact?int(impact->Y):0)
+                     <<' '<<child.value(0x54)<<' '<<child.value(0x34)<<' '<<child.value(0x35)
+                     <<' '<<point.hit_stop<<' '<<actor.value(1)<<' '<<actor.value(2)<<' '<<actor.value(3)
+                     <<' '<<int(child.x)<<' '<<int(child.y)<<' '<<child.facing_right
+                     <<' '<<child.value(0xa4)<<' '<<child.value(0xa5)<<' '<<child.value(0x8f)
+                     <<' '<<child.value(0x90)<<' '<<child.value(0x3d)<<' '<<child.value(0x45)
+                     <<' '<<child.value(0x53)<<' '<<hurt.size();
+            for(const auto& box:hurt)for(auto edge:box)std::cout<<' '<<edge;
+            std::cout<<' '<<int(point.practice_x)<<' '<<int(point.jump_height)<<' '<<actor.facing_right
+                     <<' '<<sx<<' '<<sy<<' '<<actor.value(0x8f)<<' '<<actor.value(0x90)<<' '<<actor.value(0x3d)
+                     <<' '<<hit.stun<<' '<<hit.damage<<' '<<hit.chip<<' '<<hit.stop<<' '<<int(hit.reaction)
+                     <<' '<<int(hit.height)<<' '<<int(hit.strength)<<' '<<int(hit.flags)<<' '<<int(hit.extra_flags)
+                     <<' '<<hit.meter;
+            for(auto r:hit.responses)std::cout<<' '<<int(r);
+            std::cout<<' '<<attack.size();
+            for(const auto& box:attack)for(auto edge:box)std::cout<<' '<<edge;
+            std::cout<<'\n';
+        };
+        for(unsigned t=47;t<160;++t) {
+            m.practice_keys_held[side]=t<press?(right?2:1):t==press?button:0;
+            m.practice_tick();
+            for(const auto& child:m.practice_effects)if(child.table==&bubble) {
+                if(child.move>=2 && child.move<=5 && contact<0)sample(t,child);
+                if(child.move==7 && pop<0) {
+                    check(contact>=0 && int(t)==contact+1 && child.hit && child.hit->damage==550 &&
+                          !child.hit_stop && !child.value(6),"Bubble explosion entry or timing");
+                    pop=int(t);
+                }
+            }
+            if(int(t)==contact)pending.reset(new Menu::NetplayState(m.capture_netplay_state()));
+        }
+        check((contact>=0)==(pop>=0),"Missing bubble pop");
+        pops+=pop>=0;
+        if(m.hud_stats[side].damage) {
+            check(pop>=0 && m.hud_stats[side].damage==550,"Wrong explosion damage");
+            ++landed;
+        }
+        if(pending) {
+            const auto hash=Menu::online_state_checksum(m.capture_netplay_state());
+            m.load_netplay_state(*pending);
+            for(int t=contact+1;t<160;++t) {
+                m.practice_keys_held[side]=0;
+                m.practice_tick();
+            }
+            check(Menu::online_state_checksum(m.capture_netplay_state())==hash,"Bubble rollback");
+        }
+        ++trial;
+    }
+    check(pops==72 && landed==10,"Bobblin' Bubble contacts "+std::to_string(pops)+" landed "+std::to_string(landed));
+
+    // Jump toward the live bubble and press Up when its distance test
+    // opens. Waiting longer misses it and leaves the ordinary jump intact.
+    for(unsigned side:{0u,1u})for(bool right:{false,true})for(int jump:{48,60,72}) {
+        start(side,right,900);
+        auto& point=m.practice_players[side];
+        bool enabled=false,rose=false,consumed=false;
+        for(int t=47;t<200;++t) {
+            const bool jumpable=point.umbrella->state.bits[27].value_or(false);
+            m.practice_keys_held[side]=t==jump?8u|(right?2u:1u):jumpable?8u:0;
+            m.practice_tick();
+            enabled|=jumpable;
+            if(jumpable)check(t==86 && point.umbrella->move==60,"Bubble Jump startup");
+            if(point.umbrella->move==62 && !rose) {
+                check(t==96 && point.jump_velocity==38.75f,"Bubble Jump launch");
+                rose=true;
+            }
+            for(const auto& e:m.practice_effects)if(e.table==&bubble && e.move==8) {
+                check(!e.hit,"Jump pop must not attack");
+                consumed=true;
+            }
+        }
+        check(enabled==(jump==48) && rose==enabled && consumed==enabled && !point.jump_height,
+              "Bubble Jump eligibility or landing");
+    }
+}
+
 void bubbles(Menu& m){
  for(auto entry:{206u,208u}) {
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
@@ -127,6 +307,27 @@ void bubbles(Menu& m){
   }}
   check(bubble&&!a.attacking(),"Native bubble entity spawns and owner recovers");
  }
+}
+void hunger_options(Menu& m){
+ const auto saved=m.training_options;
+ m.training_options={{L"Mode",{},1,"OPT_STR_TRAINING_UMBRELLA_HUNGER_MODE"},
+                    {L"Level",{},6,"OPT_STR_TRAINING_UMBRELLA_HUNGER_LEVEL"}};
+ for(unsigned index=0;index<=10;++index) {
+  m.training_options[1].choice=index;m.reset_practice();
+  auto& actor=*m.practice_players[0].umbrella;
+  const float expected=index==0?1000.f:float(111*(10-index));
+  check(actor.value(0x6a)==expected,"Training Hunger initial level");
+ }
+ m.training_options[0].choice=2;m.training_options[1].choice=9;
+ m.reset_practice();m.practice_presentation={};
+ for(int i=0;i<12;++i)m.practice_tick();
+ auto& actor=*m.practice_players[0].umbrella;
+ check(actor.value(0x6a)==111&&actor.value(0x68)==4,"Hold preserves Ravenous gauge");
+ m.training_options[0].choice=0;actor.state.variables[0x6a]=600;m.hud_stats[1].combo=true;
+ m.practice_tick();check(actor.value(0x6a)<120,"Refill restores gauge after a combo");
+ m.local_versus=true;m.reset_practice();
+ check(m.practice_players[0].umbrella->value(0x6a)==444,"Versus ignores training Hunger overrides");
+ m.local_versus=false;m.training_options=saved;m.reset_practice();
 }
 void hunger(Menu& m){
  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
@@ -186,12 +387,13 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc==3 && std::filesystem::path(argv[2])=="--bubbles")bubble_contacts(*m);
+else if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/umbrella-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);std::cout<<"Umbrella tests passed\n";}}
+}else{heavy_kick_gate(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);hunger_options(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);heavy_kick_contact(*m);std::cout<<"Umbrella tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

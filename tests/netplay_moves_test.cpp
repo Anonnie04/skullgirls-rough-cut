@@ -81,10 +81,11 @@ void run(const std::filesystem::path& data){
     const auto tick=[&](unsigned p1,unsigned p2=0){inputs.push_back({p1,p2});baseline->advance_netplay_frame(decode({fixture(p1),fixture(p2)}),false);};
     tick(4);tick(5);tick(1|128|256);
     require(baseline->practice_players[0].active_normal==skullgirls::gregor_start,"Netplay fixture starts Gregor");
-    bool second=false;unsigned max_hits=0;
+    // Same 850-unit rebound link as the reference test. Record the wait as neutral input.
+    bool second=false;unsigned max_hits=0,recovery=0;
     while(inputs.size()<700){
         auto& f=baseline->practice_players[0];
-        if(!second && f.active_normal<0 && baseline->hud_stats[0].hits){
+        if(!second && f.active_normal<0 && baseline->hud_stats[0].hits && recovery++==19){
             const auto forward=f.practice_x<baseline->practice_players[1].practice_x?2u:1u;
             tick(forward);tick(4);tick(4|forward|16|32);second=true;
         }

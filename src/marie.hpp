@@ -11,7 +11,7 @@ struct MariePlayback : CerebellaPlayback {
 
     // This adapter follows the installed 555-move Marie table. Mortuary
     // Charge has palette metadata but no separately named move entry.
-    // TODO(MARIE): recover Mortuary Charge and Dust Bunny callbacks; validate
+    // TODO(MARIE): check Mortuary Charge, bunny relaunch and reflection,
     // armor, summon interruption and team/DHC parity.
     FoitScriptState opponent;
     bool native_hit_pending=false;
@@ -95,7 +95,7 @@ struct MariePlayback : CerebellaPlayback {
     template<class Accept>
     unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
         for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&matches(link.condition,oldest))return link.target;
+            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest))return link.target;
         return source;
     }
     void apply(const std::vector<FoitExpression>& script) {
@@ -125,7 +125,8 @@ struct MariePlayback : CerebellaPlayback {
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
-        state.variables[0x3a]=0.0f;apply(frame.script);descriptor(frame);ticks=frame.ticks;
+        state.variables[0x3a]=state.variables[0x3d]=0.0f;
+        apply(frame.script);descriptor(frame);ticks=frame.ticks;
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
@@ -136,6 +137,7 @@ struct MariePlayback : CerebellaPlayback {
         }
         flush_capture_damage();
         record_duration=ticks;
+        record_protection=value(0x3d);
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -163,7 +165,10 @@ struct MariePlayback : CerebellaPlayback {
         }
     }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -177,7 +182,10 @@ struct MariePlayback : CerebellaPlayback {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 load_frame(clip[record++]);
-
+                if(value(0x3a)) {
+                    recheck();
+                    if(move<moves.categories.size())state.move_categories=moves.categories[move];
+                }
             }
             else {
                 const auto target = transition(moves, move, [&](unsigned id) {

@@ -6,11 +6,6 @@
 
 namespace skullgirls {
 namespace {
-constexpr std::uint32_t hash(const char* name) {
-    std::uint32_t result=0x1505;
-    while(*name) { unsigned ch=unsigned(*name++);if(ch>='a'&&ch<='z')ch-=32;result=result*33u^ch; }
-    return result;
-}
 std::int32_t signed_bits(std::uint32_t value) {
     std::int32_t result;std::memcpy(&result,&value,4);return result;
 }
@@ -26,9 +21,10 @@ std::uint32_t foit_damage_categories(const FoitScriptState& state) {
     if(!state.move_categories)return 0;
     std::uint32_t result=0;
     // Names recovered from the executable's static hash initializers.
-    for(const auto& entry:{std::pair{hash("RespectMinScalingAtMaxUndizzy"),damage_respect_capture_minimum},
-        std::pair{hash("Lv3"),damage_level3},std::pair{hash("Lv3IfFlag25"),damage_level3_flag25},
-        std::pair{hash("Lv5"),damage_level5},std::pair{hash("Lv5IfFlag25"),damage_level5_flag25}})
+    for(const auto& entry:{std::pair{category_hash("RespectMinScalingAtMaxUndizzy"),damage_respect_capture_minimum},
+        std::pair{category_hash("Lv3"),damage_level3},std::pair{category_hash("Lv3IfFlag25"),damage_level3_flag25},
+        std::pair{category_hash("Lv5"),damage_level5},std::pair{category_hash("Lv5IfFlag25"),damage_level5_flag25},
+        std::pair{category_hash("NoComboHit"),damage_no_combo_hit}})
         if(std::find(state.move_categories->begin(),state.move_categories->end(),entry.first)!=state.move_categories->end())result|=entry.second;
     return result;
 }

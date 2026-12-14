@@ -85,6 +85,140 @@ void teams(Menu& m){
  check(acted && !team.assist,"Marie assist acts and exits");
  m.fighters[0]={character("marie")};m.locked_colors[0]={0};m.reset_practice();
 }
+void bunny_actions(Menu& m) {
+    m.load_movement_frames();m.load_marie();
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+    std::cout.precision(9);
+    // Crouching LK at different heights and ranges, a jab during
+    // startup or flight, and an attempt to toss a second bunny.
+    constexpr std::pair<int,int> actions[]={{0,56},{0,58},{0,61},{0,67},{0,95},{0,132},{0,150},
+                                            {1,3},{1,67},{1,150},{2,95},{3,95}};
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(auto [mode,at]:actions) {
+        const unsigned forward=right?2u:1u;
+        m.fighters[side]={character("marie")};m.fighters[1-side]={character("filia")};
+        const float start=right?1250.f:2500.f;
+        m.practice_floor=side?145.f:64.f;
+        m.practice_starts[side]=start;
+        m.practice_starts[1-side]=start+(right?1.f:-1.f)*(mode==1?180.f:900.f);
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& f=m.practice_players[side];auto& q=m.practice_players[1-side];
+        f.marie->facing_right=right;
+        for(int t=0;t<6;++t)m.practice_tick();
+        std::cout<<"K "<<side<<' '<<right<<' '<<mode<<' '<<at<<'\n';
+        int first=-1,end=-1,jump=-1,hit=-1,signal=-1,vanish=-1,active=-1;
+        std::uint64_t id=0;
+        const auto toss=[&](int u){return u==-2?4u:u==-1?4|forward:u==0?forward|(16u<<(mode==3?2:0)):0u;};
+        for(int t=-2;t<390;++t) {
+            auto keys=toss(t);
+            if((mode==0||mode==3) && at==t)keys=4u|(8u<<4);
+            if(mode==2 && t>0)keys=toss(t-at);
+            m.practice_keys_held[side]=keys;
+            m.practice_keys_held[1-side]=mode==1 && t==at?16u:0u;
+            m.practice_tick();
+            if(t<0)continue;
+            auto& a=*f.marie;
+            if(f.hurt_group>=0 && hit<0)hit=t;
+            bool present=false;
+            for(auto& e:m.practice_effects)if(e.root==&m.marie_assets && e.table==&m.marie_assets.children[33]) {
+                check(!id||id==e.entity_id,"A second summon replaced the first");
+                id=e.entity_id;
+                if(first<0)first=t;
+                present=true;
+                const bool kick=a.move==123 && a.value(0xae)!=0;
+                if(kick && active<0)active=t;
+                if(e.state.bits[14].value_or(false) && signal<0)signal=t;
+                if(e.value(0x9f)>11 && jump<0)jump=t;
+                if(e.move==14 && vanish<0)vanish=t;
+                {
+                    std::cout<<"B "<<t<<' '<<a.move<<' '<<kick<<' '<<a.facing_right<<' '<<(f.hurt_group>=0)<<' '
+                             <<f.practice_x<<' '<<q.practice_x<<' '<<e.value(0x68)<<' '<<e.state.bits[14].value_or(false)<<' '<<e.value(1)<<' '<<e.value(3)
+                             <<' '<<e.move<<' '<<e.record<<' '<<e.ticks<<' '<<e.pose<<' '<<e.x<<' '<<e.y;
+                    for(unsigned slot:{0x9e,0x9f,0x38,0x17,0x80,0x81,0x7c,0x8e,0xa8,0xab})
+                        std::cout<<' '<<e.value(slot);
+                    std::cout<<'\n';
+                }
+            }
+            if(!present && first>=0){end=t;break;}
+            if(t>50 && first<0)break;
+        }
+        std::cout<<"Y "<<active<<' '<<signal<<' '<<jump<<' '<<hit<<' '<<first<<' '<<vanish<<' '<<end<<' '
+                 <<m.hud_stats[side].hits<<' '<<f.marie->state.bits[15].value_or(false)<<'\n';
+        check(!f.marie->state.bits[15].value_or(false),"Bunny callback kept the summoning lock");
+        if(mode==1) {
+            check(hit==at+5 && !m.hud_stats[side].hits,"Jab failed to interrupt Marie");
+            if(at==3)check(first<0,"Interrupted startup created a bunny");
+            else check(vanish==hit && end==hit+42,"Interrupted summon used a delayed exit");
+        } else {
+            check(first==19 && end>first && m.hud_stats[side].hits==7,"Bunny follow-up or recovery failed");
+            const bool relaunch=mode==0 && side==0 && at!=56;
+            if(relaunch)check(signal==active+(at==58) && jump==signal+1,"Wrong c.LK relaunch timing");
+            else check(signal<0 && jump<0,"A missed kick relaunched the bunny");
+        }
+    }
+}
+
+void dust_bunny(Menu& m) {
+    m.load_movement_frames();m.load_marie();
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+    const auto snapshot=[&] {
+        return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));
+    };
+    // Adjacent gaps straddle the integer X of the landing. A tie
+    // keeps the current facing even when the fractional positions differ.
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(int strength=0;strength<3;++strength)
+    for(int gap:{300,543,544,600,833,834,900,1300}) {
+        const unsigned forward=right?2u:1u;
+        m.fighters[side]={character("marie")};m.fighters[1-side]={character("filia")};
+        const float start=right?1150.f:2600.f;
+        m.practice_floor=side?145.f:64.f;
+        m.practice_starts[side]=start;
+        m.practice_starts[1-side]=start+(right?gap:-gap);
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& f=m.practice_players[side];auto& q=m.practice_players[1-side];
+        f.marie->facing_right=right;
+        for(int t=0;t<6;++t)m.practice_tick();
+        std::cout.precision(9);
+        std::cout<<"S "<<side<<' '<<right<<' '<<strength<<' '<<gap<<'\n';
+        int first=-1,end=-1;
+        std::unique_ptr<Menu::NetplayState> saved;
+        for(int t=-2;t<420;++t) {
+            if(t==150 && (gap==300||gap==1300))saved=snapshot();
+            m.practice_keys_held[side]=t==-2?4:t==-1?4|forward:t==0?forward|(16u<<strength):0;
+            m.practice_tick();
+            if(t<0)continue;
+            auto& a=*f.marie;
+            bool present=false;
+            for(auto& e:m.practice_effects)if(e.root==&m.marie_assets && e.table==&m.marie_assets.children[33]) {
+                if(first<0)first=t;
+                present=true;
+                std::cout<<"A "<<t<<' '<<a.move<<' '<<a.state.bits[15].value_or(false)<<' '<<f.practice_x<<' '<<q.practice_x
+                    <<' '<<e.move<<' '<<e.record<<' '<<e.ticks<<' '<<e.pose<<' '<<e.x<<' '<<e.y;
+                for(unsigned slot:{0x9e,0x9f,0x38,0x17,0x80,0x81,0x7c,0x8e,1,3,0xa8,0xab,0x68})
+                    std::cout<<' '<<e.value(slot);
+                std::cout<<' '<<(e.hit?e.hit->damage:-1)<<' '<<e.hit_stop<<' '<<m.hud_stats[side].hits<<' '<<m.hud_stats[1-side].life<<'\n';
+            }
+            if(!present && first>=0){end=t;break;}
+        }
+        std::cout<<"Z "<<right<<' '<<strength<<' '<<gap<<' '<<first<<' '<<end<<' '<<m.hud_stats[side].hits<<' '<<m.hud_stats[1-side].life<<' '<<f.marie->state.bits[15].value_or(false)<<'\n';
+        check(first==19 && end>first && !f.marie->attacking(),"Dust Bunny lifecycle");
+        check(!f.marie->state.bits[15].value_or(false),"Bunny did not release the owner's summon flag");
+        const bool connects=gap!=1300 || strength==2;
+        check(m.hud_stats[side].hits==(connects?7u:0u),"Dust Bunny attack count");
+        if(saved) {
+            const auto result=Menu::online_state_checksum(*snapshot());
+            m.load_netplay_state(*saved);
+            for(int t=150;t<=end;++t)m.practice_tick();
+            check(Menu::online_state_checksum(*snapshot())==result,"Dust Bunny replay after landing");
+        }
+    }
+}
+
 void bunnies(Menu& m){
  for(bool facing:{true,false})for(unsigned entry:{160u,161u,162u}) {
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
@@ -152,7 +286,13 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+ const bool bunny=argc>2 && std::filesystem::path(argv[2])=="--dust-bunny";
+ const bool actions=argc>2 && std::filesystem::path(argv[2])=="--bunny-actions";
+ if(!bunny && !actions)setup(*m);
+ if(actions)bunny_actions(*m);
+ else if(bunny)dust_bunny(*m);
+ else if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/marie-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif

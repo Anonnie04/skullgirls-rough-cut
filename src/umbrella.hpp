@@ -9,8 +9,8 @@ struct UmbrellaPlayback : CerebellaPlayback {
     static constexpr float gravity=1.5f;
     static constexpr unsigned first_attack = 124, last_attack = 262;
 
-    // TODO(UMBRELLA): finish bubble pop/capture and Bubble Jump callbacks,
-    // s.HK catch eligibility, projectile reflection and Hunger HUD presentation.
+    // TODO(UMBRELLA): check simultaneous bubbles, assist and reflected
+    // contacts, s.HK catch eligibility and Hunger HUD presentation.
     FoitScriptState opponent;
     bool native_hit_pending=false;
 
@@ -97,7 +97,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
     template<class Accept>
     unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
         for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&matches(link.condition,oldest))return link.target;
+            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest))return link.target;
         return source;
     }
     void apply(const std::vector<FoitExpression>& script) {
@@ -127,7 +127,8 @@ struct UmbrellaPlayback : CerebellaPlayback {
             visual.enter(events,state,inputs,facing_right);
             for(const auto& spawn:data.spawns)visual.pending.push_back({0,&spawn,0,0,1,false,state});
         };
-        state.variables[0x3a]=0.0f;apply(frame.script);descriptor(frame);ticks=frame.ticks;
+        state.variables[0x3a]=state.variables[0x3d]=0.0f;
+        apply(frame.script);descriptor(frame);ticks=frame.ticks;
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
@@ -138,6 +139,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
         }
         flush_capture_damage();
         record_duration=ticks;
+        record_protection=value(0x3d);
         if(value(0x3a)!=0)ticks=0;
     }
 
@@ -165,7 +167,10 @@ struct UmbrellaPlayback : CerebellaPlayback {
         }
     }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -174,12 +179,24 @@ struct UmbrellaPlayback : CerebellaPlayback {
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
         const bool continuing=ticks!=0&&record!=0;
+        float pending_x=0.f;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
+                const float x=value(0xa0);
                 load_frame(clip[record++]);
-
+                if(value(0x3a)) {
+                    // The final s.HK_Jump record requests a horizontal
+                    // step. Its immediate s.HK_Loop check still reads
+                    // the pre-step position from 004981d0.
+                    if(move==142) {
+                        pending_x+=value(0xa0)-x;
+                        state.variables[0xa0]=x;
+                    }
+                    recheck();
+                    if(move<moves.categories.size())state.move_categories=moves.categories[move];
+                }
             }
             else {
                 const auto target = transition(moves, move, [&](unsigned id) {
@@ -217,6 +234,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
         state.variables[0x3a] = 0.0f;
         apply(moves.scripts.at(move));
         apply_tick(moves);
+        if(pending_x!=0)state.variables[0xa0]=value(0xa0)+pending_x;
         flush_capture_damage();
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));

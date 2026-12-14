@@ -21,7 +21,32 @@ void evaluate(){
         const auto out=foit_scale_damage(damage,c);std::cout<<out.damage<<' '<<bits(out.scaling)<<'\n';
     }
 }
+void combo_records() {
+    unsigned hits,scale,flags,excluded;
+    while(std::cin>>hits>>scale>>flags>>excluded) {
+        FoitScriptState victim,source;
+        victim.variables[0x53]=number(scale);
+        if(excluded)source.move_categories=std::vector<std::uint32_t>{category_hash("NoComboHit")};
+        foit_combo_record(hits,victim,flags,foit_damage_categories(source));
+        std::cout<<hits<<' '<<bits(*victim.variables[0x53])<<'\n';
+    }
+}
 void verify(){
+    FoitScriptState victim,source;
+    victim.variables[0x53]=1.f;
+    unsigned hits=0;
+    foit_combo_record(hits,victim,0xa0001a,foit_damage_categories(source));
+    check(!hits,"BlockStunStart must not count a hit");
+    for(unsigned i=0;i<2;++i)foit_combo_record(hits,victim,0x84001a,foit_damage_categories(source));
+    check(hits==2 && victim.variables[0x53]==1.f,"First two reactions preserve the starting scale");
+    foit_combo_record(hits,victim,0x84001a,foit_damage_categories(source));
+    check(hits==3 && victim.variables[0x53]==.875f,"Third hit changes the following damage scale");
+    source.move_categories=std::vector<std::uint32_t>{category_hash("NoComboHit")};
+    foit_combo_record(hits,victim,0x84001a,foit_damage_categories(source));
+    check(hits==3 && victim.variables[0x53]==.875f,"NoComboHit leaves count and scale unchanged");
+    source.move_categories.reset();
+    for(unsigned i=0;i<40;++i)foit_combo_record(hits,victim,0x84001a,foit_damage_categories(source));
+    check(victim.variables[0x53]==.2f,"Long combo clamps the carried scale");
     FoitDamageContext c;c.scaling=0;
     check(foit_scale_damage(999,c).damage==199,"Sub-1000 damage has 20 percent minimum");
     check(foit_scale_damage(1000,c).damage==275,"1000 damage has 27.5 percent minimum");
@@ -47,5 +72,6 @@ void verify(){
 }
 int main(int argc,char** argv){try{
     if(argc==2&&std::string(argv[1])=="--evaluate")evaluate();
+    else if(argc==2&&std::string(argv[1])=="--combo")combo_records();
     else {verify();std::cout<<"Original damage minima, capture, signed and undizzy branches passed\n";}
 }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

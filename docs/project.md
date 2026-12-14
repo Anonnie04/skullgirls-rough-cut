@@ -10,6 +10,83 @@ character and palette selection, stage selection, local Versus, and a playable T
 Room for Filia, Cerebella, Peacock, Parasoul, Ms. Fortune, Painwheel, Robo-Fortune, Valentine, Squigly, Fukua, Double, Big Band, Eliza, Beowulf, Annie, Umbrella, Marie, and Black Dahlia.
 The command-line tools inspect GFS archives and export sprite layers and frames.
 
+## Combat and Training update (2026-12-14)
+
+The [combat report](combat-runtime-2026-12-14.md) covers the shared hit
+reactions, buffered cancels, projectile contacts, camera and Innsmouth Night
+changes. It separates checks against the installed game from Training
+replays in both directions across the 18 playable fighters.
+The [rendering and combat follow-up](projectiles-and-menu-2026-12-14.md)
+includes [character and stage selection](projectiles-and-menu-2026-12-14.md#character-and-stage-select),
+offscreen GPU timings, Parasoul and Peacock projectile fixes,
+Umbrella's standing HK, wall bounces and the collision comparisons.
+The [projectile motion checks](projectiles-and-menu-2026-12-14.md#projectile-motion-and-defender-state)
+cover 56 paths and 864 George launches across all 18 defenders.
+The [follow-up tests](projectiles-and-menu-2026-12-14.md#buffered-follow-ups)
+compare 5,314 repeated inputs, including Peacock's second and third shots
+and all eleven Training Hunger levels for Umbrella.
+The [grounded reactions](projectiles-and-menu-2026-12-14.md#grounded-projectile-reactions)
+include hit and block checks for 32 Peacock and 12 Parasoul contacts.
+The [contact and meter comparisons](projectiles-and-menu-2026-12-14.md#meter-on-hit-and-block)
+cover all 18 defenders and distinguish shots that collide from those that
+pass above or below one another.
+The follow-up also covers [protection](projectiles-and-menu-2026-12-14.md#contact-protection),
+[Diamond Deflector](projectiles-and-menu-2026-12-14.md#diamond-deflector)
+and [beam targets](projectiles-and-menu-2026-12-14.md#reaction-codes-and-beam-targets).
+The [combo damage comparison](projectiles-and-menu-2026-12-14.md#combo-damage)
+checks how counted reactions affect the next hit and the current meter gain.
+The [assist regression](projectiles-and-menu-2026-12-14.md#projectiles-against-assists)
+checks delayed projectiles against all 18 reserves.
+The [counter and trade checks](projectiles-and-menu-2026-12-14.md#counter-hits-and-trades)
+cover simultaneous strikes, one-tick offsets, Training overrides and
+fractional damage from incoming and reflected shots. They also cover
+both players' cancel inputs after jab trades. The [reserve attack checks](projectiles-and-menu-2026-12-14.md#attacks-from-an-assist)
+cover all 18 fighters. The [comparison command](projectiles-and-menu-2026-12-14.md#repeating-the-comparisons)
+collects fresh traces and verifies them against the installed executable.
+The [Big Band checks](projectiles-and-menu-2026-12-14.md#big-band-parries)
+cover parry chip, meter, movement and pauses on 124 contacts.
+The [interception tests](projectiles-and-menu-2026-12-14.md#projectile-interception)
+cover which shots hit a helper and which can also reach its owner.
+The [air guard tests](projectiles-and-menu-2026-12-14.md#air-guard)
+compare manual and automatic defenses across all 18 fighters.
+The [follow-up checks](projectiles-and-menu-2026-12-14.md#follow-up-blocks)
+compare changes in guard coverage during hitstop and blockstun.
+The [pushblock checks](projectiles-and-menu-2026-12-14.md#pushblock)
+track each step of the shove, including an assist shot whose owner exits.
+The [corner tests](projectiles-and-menu-2026-12-14.md#corner-recoil)
+compare LP and MP recoil at five distances across the roster.
+The [cancel priority checks](projectiles-and-menu-2026-12-14.md#competing-follow-ups)
+compare eight grounded follow-ups and every ordered pair across 18 fighters.
+The [Lenny tests](projectiles-and-menu-2026-12-14.md#lenny-and-his-own-team)
+check self-damage, blocking, protection and pushblock in 288 scenarios.
+The [bubble tests](projectiles-and-menu-2026-12-14.md#bobblin-bubble-and-bubble-jump)
+check when a friendly strike pops a bubble, when Umbrella can jump
+from it and how each fighter responds to Wish Maker.
+The [charge tests](projectiles-and-menu-2026-12-14.md#charge-timing)
+compare 40,824 input decisions and replay 504 commands on Parasoul,
+Cerebella, Big Band and Umbrella.
+The [team super checks](projectiles-and-menu-2026-12-14.md#team-supers)
+cover each reserve's input links, leap and landing. A separate three-member
+sequence verifies chain order and fractional meter.
+The [landing input test](projectiles-and-menu-2026-12-14.md#landing-inputs)
+checks attack timing after neutral, forward and backward jumps and covers
+Robo-Fortune's ground and air throw commands.
+The [air attack comparison](projectiles-and-menu-2026-12-14.md#air-attacks-at-the-floor)
+checks the approach to the floor with each fighter's six jumping normals,
+including signed offsets and the last step of horizontal travel.
+World-height integration keeps Double grounded during Hornet Bomber
+recovery. [Umbrella's final catch](projectiles-and-menu-2026-12-14.md#landing-frame-capture)
+and [Parasoul's tear trajectory](projectiles-and-menu-2026-12-14.md#napalm-toss-flight)
+now have separate checks against the installed executable.
+
+## Encounter and results update (2026-12-14)
+
+The [development build audit](encounter-comparison.md) supersedes the historical
+preview controls and checkpoints below. Story now loads all 129 encounters.
+Enter pauses during combat. A victory advances the route and a loss or draw
+offers a retry. All 26 challenges have menu entries. Local Versus results
+allow a stage change without reselecting the teams.
+
 ## Original Settings and Video Settings (2026-12-10)
 
 Help & Options now reads the original game, voice and video settings configs.
@@ -883,10 +960,12 @@ available through manual selection. The selected map stays fixed for the match
 and its resets.
 All 32 entries in the installed stage roster are playable. The three Arena
 tournament variants use the shared 3D Arena scene with their original texture
-sets. Medici Tower, Training Stage, Boardwalk, and both Rooftops variants use
-the original 2D backdrops.
+sets. Medici Tower, Training Stage, and both Rooftops variants use the original
+2D backdrops. Boardwalk uses its 3D scene with background spectators and falls
+back to the 2D backdrop when Flat Backgrounds is enabled.
 3D stages use the original clip durations for supported intro and idle texture
-animations. Skinned scenery uses its bind pose.
+animations. Skinned scenery uses its bind pose. Boardwalk's Ferris wheel uses
+the placement of its parent joints from the idle clip's first pose.
 Player 1 uses the arrow keys to move, A/S/D for punches, and Z/X/C for kicks.
 Player 2 uses J/L to walk, K to crouch, I to jump, V/B/N for punches, and F/G/H
 for kicks. Double-tap a direction to dash. R resets both fighters. Press
@@ -1108,8 +1187,9 @@ from the fighter, and spawn before that source's physics step. This keeps trails
 item drops, and attached effects in the correct coordinate and script context.
 The projectile regressions render each family in both facings and check Napalm
 Shot speed/bounce, George kart speed, recovery independence, tear expiry,
-charged drops, and owner presence-flag cleanup. Forward exits use Training's
-outer playfield bounds; exact original camera-edge clipping is still approximate.
+charged drops, and owner presence-flag cleanup. Spawned combat entities
+use the gameplay camera and the entity bounds for partial and complete
+screen exits. See the [projectile comparisons](projectiles-and-menu-2026-12-14.md).
 
 Spawned combat entities retain their authored hit descriptors and hitboxes,
 independent movement, contact flags, conditional transitions, and per-tick scripts.
@@ -1119,9 +1199,10 @@ retain their combat state in practice saves. Ground and air throws capture,
 damage, release, and allow throw techs against the playable characters.
 
 Peacock shares the preview's reconstructed movement and hit-reaction physics.
-Complete original-engine parity, including projectile clashes/reflection,
-Lenny being struck by other attacks or damaging his owner, and DHC behavior,
-remains outside the shared engine's current support. Random child operands use
+Lenny reacts to direct strikes and scripted projectiles from either side.
+His explosion can also hit Peacock. Projectile clashes, reflection,
+remaining helper interactions and DHC behavior still need comparison.
+Random child operands use
 a reproducible local generator so practice saves restore their sequence.
 
 The `peacock-moves` asset-backed test covers command entry and recovery in both
@@ -1745,8 +1826,10 @@ group 0. The four signed comparisons at `0049e9ed` through
 `0049ea2f` reject separated rectangles. Equal edges pass the
 geometry check. On the rectangle path, the engine intersects each
 overlapping pair, computes its integer midpoint, and accumulates those
-midpoints as floats weighted by the overlap area clamped to at least
-one (`0049ea39` through `0049ebc0`).
+midpoints as floats. The weight is the width times lower Y minus upper
+Y, clamped to at least one (`0049ea39` through `0049ebc0`). In the
+ordinary upward-positive world coordinates that signed product is
+nonpositive, so intersecting pairs receive equal weight.
 
 The caller `FUN_005899f0` rejects self-pairs. For modes other than 2,
 it also rejects ordered pairs already in the list passed to it. It
@@ -1847,8 +1930,10 @@ can switch out of a burst or its airborne fall and starts the selected
 teammate's assist. The original alpha-counter tutorial demonstrates this
 command, and Filia's burst phases link to `DHC_Out`.
 
-Remaining parity work includes Ringlet's impact modifiers, special-move
-physics, and the original Stunt Double entrance and follow-up cancel timing.
+The [Ringlet follow-up](projectiles-and-menu-2026-12-14.md#filia-projectile-reactions)
+checks hitstop, damage scaling and the spin on first and repeated contacts.
+Remaining parity work includes special-move physics and the original
+Stunt Double entrance and follow-up cancel timing.
 
 Run the input-condition regression test from the repository root. Set
 `SKULLGIRLS_TEST_DATA_DIR` to include the asset-backed move test.

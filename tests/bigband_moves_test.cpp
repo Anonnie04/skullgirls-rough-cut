@@ -35,6 +35,313 @@ void parries(Menu& m){
  }
  m.training_options.clear();m.fighters[0]={character("bigband")};m.fighters[1]={character("parasoul")};m.reset_practice();
 }
+void manual_parries(Menu& m){
+ for(unsigned side:{0u,1u})for(bool right:{false,true})for(unsigned input:{0u,1u,2u,3u,4u,5u}) {
+  m.fighters[side]={character("bigband")};m.fighters[1-side]={character("parasoul")};
+  m.local_versus=true;m.reset_practice();m.practice_presentation={};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  auto& target=m.practice_players[side];auto& source=m.practice_players[1-side];
+  target.practice_x=right?700:800;source.practice_x=right?800:700;
+  source.parasoul->facing_right=!right;target.bigband->facing_right=right;
+  for(int i=0;i<5;++i)m.practice_tick();
+  const unsigned forward=right?2u:1u;
+  m.practice_keys_held[side]=input==1||input==4?forward:input==2||input==5?4:input==3?forward|4:0;
+  m.practice_tick();
+  const auto high=target.bigband->state.bits[20].value_or(false);
+  const auto low=target.bigband->state.bits[21].value_or(false);
+  check(high==(input==1||input==4)&&low==(input==2||input==5),"Directional parry flags");
+  if(input==4){
+   for(int i=0;i<21;++i)m.practice_tick();
+   check(!target.bigband->state.bits[20].value_or(false),"Holding forward cannot extend the parry window");
+  }
+  source.parasoul->start(input==5?127:112);++source.attack_instance;
+  bool caught=false;unsigned damage=0;
+  for(int i=0;i<70;++i){
+   m.practice_tick();caught|=target.bigband->move>=228&&target.bigband->move<=239;
+   damage=std::max(damage,m.hud_stats[1-side].damage);
+  }
+  check(caught==(input==1||input==5)&&caught==(damage==0),
+      "Manual parry contact side="+std::to_string(side)+" input="+std::to_string(input));
+ }
+ m.local_versus=false;
+ m.fighters[0]={character("bigband")};m.fighters[1]={character("parasoul")};m.reset_practice();
+}
+void contact_parries(Menu& m) {
+    m.load_movement_frames();m.load_peacock();m.load_parasoul();m.load_bigband();
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.training_options.clear();m.training_options.push_back({L"Parry",{},2,"OPT_STR_PARRYING"});
+    m.training_options.push_back({L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"});
+    std::cout<<std::setprecision(9)<<std::noboolalpha;
+    const auto snapshot=[&] {
+        return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));
+    };
+    struct Attack { unsigned move; int contact; };
+    for(const auto [move,contact]:{Attack{112,7}, {117,10}, {122,19}, {127,8}, {167,20}, {189,20}, {193,52}, {197,59},
+                                  {210,26}, {211,25}, {212,24}, {171,32}})
+    for(bool right:{true,false})for(unsigned mode:{0u,1u,2u,3u,4u}) {
+        const bool air=mode>=3;
+        if(air && move!=167 && move!=171 && move!=210 && move!=212)continue;
+        // The automatic dummy occupies player two. Repeat with human inputs
+        // on either side of the screen and in either player slot.
+        const unsigned side=mode==2 || mode==4 ? 1 : 0;
+        m.local_versus=mode!=0;
+        m.fighters[side]={character(move<167||move>=210?"parasoul":"peacock")};
+        m.fighters[1-side]={character("bigband")};
+        const float offset=(right?1.f:-1.f)*(move<167?100.f:260.f);
+        m.practice_starts[side]=1875-offset;m.practice_starts[1-side]=1875+offset;
+        m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        auto& source=m.practice_players[side];auto& victim=m.practice_players[1-side];
+        auto& health=m.hud_stats[1-side];
+        for(int t=0;t<6;++t)m.practice_tick();
+        source.set_meter(130.5f);victim.set_meter(110.25f);
+        source.scripted()->start(move);++source.attack_instance;
+        const auto label=std::to_string(move)+" right="+std::to_string(right)+" mode="+std::to_string(mode);
+        bool caught=false;
+        for(int t=0;t<contact+12;++t) {
+            // Enter the fall state before overlap. Air hurtboxes can
+            // touch the projectile earlier than the standing hurtboxes.
+            if(air && t==contact-5) {
+                victim.jump_height=65;victim.jump_velocity=3;
+                victim.bigband->start(98);victim.bigband->state.variables[0x9f]=3.f;
+                victim.bigband->state.variables[0x3b]=2.f;
+            }
+            m.practice_keys_held[1-side]=mode&&t==contact-(air?5:2)?(move==127?4u:right?1u:2u):0;
+            const float sm=source.exact_meter(),dm=victim.exact_meter(),life=health.exact_life(),red=health.recoverable_life;
+            m.practice_tick();
+            const auto& actor=*victim.bigband;
+            if(actor.move!=229 && actor.move!=233 && actor.move!=237)continue;
+            caught=true;
+            const auto entry=actor.move-1;
+            check(entry==(air?236u:move==127?232u:228u),label+" wrong parry stance");
+            const auto relation=actor.state.last_contact_id;
+            const auto projectile=move>=167;
+            const auto pause=[&] {
+                if(!projectile)return source.hit_stop;
+                const auto it=std::find_if(m.practice_effects.begin(),m.practice_effects.end(),
+                    [&](const auto& e){return e.entity_id==relation;});
+                check(it!=m.practice_effects.end(),label+" missing projectile");
+                check(it->value(0x34)==float(it->hit_stop),label+" stale projectile pause");
+                return it->hit_stop;
+            };
+            const unsigned stop=pause();
+            const float gain=actor.value(0x59),chip=actor.value(0x56),strength=actor.value(0x58);
+            const float gap=actor.value(0x14),facing=actor.value(0x38);
+            const float dx=victim.practice_x-(source.practice_x-gap*facing),speed=actor.value(0x9e);
+            const auto hp=health.exact_life(),recover=health.recoverable_life;
+            const auto attack_meter=source.exact_meter(),parry_meter=victim.exact_meter();
+            const auto saved=snapshot();
+            const auto recover_parry=[&] {
+                unsigned delay=0;
+                for(unsigned i=1;i<=16;++i) {
+                    m.practice_tick();
+                    if(i==5)delay=victim.hit_stop;
+                    if(i<=stop)check(pause()==stop-i,label+" source pause "+std::to_string(i));
+                    check(victim.hit_stop==((i>=5&&i<5+delay)?delay+5-i:0),label+" defender pause");
+                    check(victim.bigband->value(0x34)==float(victim.hit_stop),label+" stale defender pause");
+                    const auto phase=i<5?1u:i<=5+delay?2u:3u;
+                    check(victim.bigband->move==entry+phase,label+" recovery "+std::to_string(i));
+                    check(health.exact_life()==hp && health.recoverable_life==recover &&
+                          victim.exact_meter()==parry_meter && !m.hud_stats[side].hits,label+" repeated cost or gain");
+                }
+                return std::make_pair(delay,Menu::online_state_checksum(*snapshot()));
+            };
+            const auto result=recover_parry();
+            std::cout<<"parry "<<move<<' '<<right<<' '<<mode<<' '<<t<<' '<<entry<<' '<<chip<<' '<<strength<<' '
+                     <<gain<<' '<<life<<' '<<red<<' '<<sm<<' '<<dm<<' '<<facing<<' '<<gap<<' '<<hp<<' '<<recover<<' '
+                     <<attack_meter<<' '<<parry_meter<<' '<<stop<<' '<<result.first<<' '<<dx<<' '<<speed<<'\n';
+            check(stop==(move==117?16u:move==122?17u:15u) && result.first==(projectile?8u:6u),label+" hitstop");
+            check(hp==std::floor(life-chip*.75f) && red==recover && attack_meter==sm+gain &&
+                  parry_meter==dm+std::max(1.f,.75f*gain),label+" chip or meter");
+            m.load_netplay_state(*saved);
+            check(result==recover_parry(),label+" changed on replay");
+            break;
+        }
+        check(caught,label+" missed parry, damage="+std::to_string(m.hud_stats[side].damage));
+    }
+
+    // Argus can re-enter parry while Big Band is frozen. The main beam
+    // retains the attacking entity and has six independent descriptors.
+    m.local_versus=false;
+    m.fighters[0]={character("peacock")};m.fighters[1]={character("bigband")};
+    for(bool right:{true,false})for(unsigned mode:{0u,1u,2u}) {
+        m.practice_starts=right?std::array<float,2>{1615,2135}:std::array<float,2>{2135,1615};
+        m.training_options.back().choice=mode==2?2:1;
+        m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        for(int t=0;t<6;++t)m.practice_tick();
+        auto& source=m.practice_players[0];auto& victim=m.practice_players[1];auto& hp=m.hud_stats[1];
+        source.set_meter(130.5f);victim.set_meter(mode==1?498.75f:110.25f);
+        if(mode==1)hp.reset_life(100);
+        source.peacock->start(201);++source.attack_instance;
+        for(int t=0;t<88;++t)m.practice_tick();
+        const auto saved=snapshot();
+        const auto run=[&](bool trace) {
+            for(unsigned n=0;n<6;++n) {
+                const auto life=hp.exact_life(),red=hp.recoverable_life,sm=source.exact_meter(),dm=victim.exact_meter();
+                m.practice_tick();
+                const auto& actor=*victim.bigband;
+                check(actor.move==229 && actor.record==2 && !victim.hit_stop && !m.hud_stats[0].hits,
+                      "Argus did not restart parry at hit "+std::to_string(n+1));
+                const auto it=std::find_if(m.practice_effects.begin(),m.practice_effects.end(),
+                    [&](const auto& e){return e.entity_id==actor.state.last_contact_id;});
+                check(it!=m.practice_effects.end() && it->table==&m.peacock_assets.children[49] &&
+                      it->hit_stop==0 && it->hit_resolved,"Argus beam must stay active through parry");
+                const float gap=actor.value(0x14),facing=actor.value(0x38);
+                const float dx=victim.practice_x-(source.practice_x-gap*facing),speed=actor.value(0x9e);
+                const auto chip=actor.value(0x56),strength=actor.value(0x58),gain=actor.value(0x59);
+                const auto stop=it->hit_stop;
+                for(unsigned i=1;i<=5;++i)m.practice_tick();
+                check(victim.hit_stop==8 && victim.bigband->move==230 && hp.exact_life()==
+                      (mode==2?life:std::max(1.f,life-75.f)) && hp.recoverable_life==red &&
+                      source.exact_meter()==sm && victim.exact_meter()==std::min(500.f,dm+1.f),"Argus parry cost");
+                if(trace)std::cout<<"parry 201 "<<right<<' '<<mode<<' '<<n<<" 228 "<<chip<<' '<<strength<<' '
+                     <<gain<<' '<<life<<' '<<red<<' '<<sm<<' '<<dm<<' '<<facing<<' '<<gap<<' '<<hp.exact_life()<<' '
+                     <<hp.recoverable_life<<' '<<source.exact_meter()<<' '<<victim.exact_meter()<<' '<<stop<<' '
+                     <<victim.hit_stop<<' '<<dx<<' '<<speed<<'\n';
+            }
+            return Menu::online_state_checksum(*snapshot());
+        };
+        const auto result=run(true);
+        m.load_netplay_state(*saved);
+        check(run(false)==result,"Argus parries changed on replay");
+    }
+
+    m.training_options.back().choice=1;
+    m.fighters[0]={character("filia")};
+    for(bool right:{true,false})for(bool used:{false,true}) {
+        m.practice_starts=right?std::array<float,2>{1615,2135}:std::array<float,2>{2135,1615};
+        m.reset_practice();m.practice_presentation={};
+        for(int t=0;t<6;++t)m.practice_tick();
+        auto& source=m.practice_players[0];auto& victim=m.practice_players[1];
+        source.script_state.bits[65]=used;
+        source.ringlet_spikes.push_back({victim.practice_x,right,1,0,skullgirls::ringlet_spike_arm_frame+1});
+        m.resolve_filia_projectiles(0);
+        const auto& spike=source.ringlet_spikes.front();
+        check(spike.hit && spike.clashes.stop==15 && victim.bigband->move==229 &&
+              m.hud_stats[1].life==15425 && !m.hud_stats[0].hits,"Ringlet parry");
+        const auto frame=spike.frame,tick=spike.tick;
+        for(unsigned t=1;t<=15;++t) {
+            m.practice_tick();
+            check(!source.ringlet_spikes.empty() && source.ringlet_spikes.front().clashes.stop==15-t &&
+                  source.ringlet_spikes.front().frame==frame && source.ringlet_spikes.front().tick==tick,
+                  "Parried spike advanced during its pause");
+        }
+    }
+}
+
+void level_five(Menu& m) {
+    m.load_movement_frames();m.load_bigband();
+    m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    std::cout.precision(9);
+    m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
+    const auto snapshot=[&] {
+        return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));
+    };
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(int trial=0;trial<11;++trial) {
+        // No follow-up, close, distant, insufficient meter, miss, one
+        // button, cancel from a button, guard, final tick and two MP entries.
+        const bool low=trial==3,miss=trial==4||trial==10,guard=trial==7,timeout=trial==0||trial==5;
+        const unsigned forward=right?2u:1u;
+        m.fighters[side]={character("bigband")};m.fighters[1-side]={character("filia")};
+        const float start=right?1500.f:2250.f;
+        m.practice_starts[side]=start;
+        m.practice_starts[1-side]=start+(right?1.f:-1.f)*(miss?1650.f:trial==2?900.f:240.f);
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& f=m.practice_players[side];auto& q=m.practice_players[1-side];
+        f.bigband->facing_right=right;
+        f.set_meter(low?499.f:500.f);
+        for(int t=0;t<8;++t)m.practice_tick();
+        if(trial>=9) {
+            // Reach the alternate entry through a held standing MP.
+            for(unsigned t=0;t<100 && f.bigband->move!=115;++t) {
+                m.practice_keys_held[side]=2u<<4;
+                m.practice_tick();
+            }
+            check(f.bigband->move==115,"Standing MP did not enter its second stage");
+        }
+        const auto input=[&](int t) {
+            // The long route attempts the follow-up with one unit left.
+            const int first=trial==8?514:42;
+            if(t==0||t==2)return 1u<<4;
+            if(t==1)return 4u|(8u<<4);
+            if(t==3)return 2u<<4;
+            if(trial==5&&t==first)return 1u<<4;
+            if(!low&&!timeout) {
+                if(t==first)return 4u;
+                if(t==first+1)return 4u|forward|(trial==6?1u<<4:0u);
+                if(t==first+2)return forward|(3u<<4);
+            }
+            return 0u;
+        };
+        const auto step=[&](int t) {
+            m.practice_keys_held[side]=input(t);
+            m.practice_keys_held[1-side]=guard&&t>=92?forward:0u;
+            m.practice_tick();
+        };
+        const auto label="Big Band five bars side="+std::to_string(side)+" facing="+
+                         std::to_string(right)+" trial="+std::to_string(trial);
+        std::cout<<"S "<<side<<' '<<right<<' '<<trial<<'\n';
+        for(int t=0;t<3;++t)step(t);
+        const auto& entry=*f.bigband;
+        std::cout<<"P "<<entry.move<<' '<<f.exact_meter();
+        for(unsigned slot:{0x86,0xa8,0xa9,0xaa,0xab,0xad,0x9e})std::cout<<' '<<entry.value(slot);
+        std::cout<<'\n';
+        const auto hp=m.hud_stats[1-side].life;
+        bool finish=false,released=false,blocked=false,contact_on_release=false;
+        int last=-1,freeze=0,active=0,release_stop=-1,enemy_step=0;
+        std::unique_ptr<Menu::NetplayState> saved;
+        for(int t=3;t<1000;++t) {
+            if(t==38 && trial==1)saved=snapshot();
+            const bool stop=f.hit_stop!=0,was_frozen=m.practice_super_frozen();
+            const unsigned prior=unsigned(f.bigband->value(3));
+            const auto before=q.practice_x;
+            step(t);
+            const auto& a=*f.bigband;
+            if(low){check(!a.level_five(),label+" accepted 499");if(t==4)break;continue;}
+            if(t==3)check(a.move==(trial>=9?221u:219u),label+" command rejected, got "+std::to_string(a.move));
+            if(was_frozen && m.practice_super_frozen() && before!=q.practice_x)++enemy_step;
+            if(was_frozen && !m.practice_super_frozen()) {
+                released=true;
+                release_stop=int(q.hit_stop);
+                contact_on_release=a.move==226 && a.value(3)!=0;
+            }
+            if(m.practice_super_frozen())++freeze;
+            blocked|=q.blockstun!=0;
+            if(!stop && a.level_five()) {
+                active+=a.move==226;
+                finish|=a.move==227;
+                std::cout<<"A "<<t<<' '<<input(t)<<' '<<prior<<' '<<a.move<<' '<<a.record<<' '<<a.ticks<<' '
+                         <<a.pose<<' '<<f.exact_meter()<<' '<<a.visual.freeze<<' '<<a.value(0xa8)<<' '
+                         <<a.value(0xa9)<<' '<<a.value(0xaa)<<' '<<a.value(0xab)<<' '<<(a.hit?a.hit->damage:0)<<' '<<a.value(0x9e)<<' '<<a.value(0x3d)<<'\n';
+            }
+            if(!a.level_five() && last<0)last=t;
+            if(!a.attacking())break;
+        }
+        std::cout<<"Z "<<last<<' '<<release_stop<<' '<<freeze<<' '<<active<<' '<<m.hud_stats[side].hits<<' '
+                 <<blocked<<' '<<enemy_step<<' '<<m.hud_stats[1-side].life<<' '<<f.exact_meter()<<' '<<contact_on_release<<'\n';
+        if(low)continue;
+        // A hit on the release tick also supplies the descriptor's two
+        // ticks of hitstop. The distant MP entry isolates the zero delay.
+        const int delay=timeout?6:trial>=9?0:7;
+        check(enemy_step==0 && release_stop==std::max(delay,contact_on_release?2:0),label+" wrong opponent release");
+        if(guard)check(blocked && m.hud_stats[side].hits==0,label+" failed guard");
+        if(!guard&&!miss&&!timeout)
+            check(m.hud_stats[side].hits==(trial==2?3:trial==9?22:21),label+" lost hits");
+        check(last>0 && released && freeze>0 && !f.bigband->attacking(),label+" did not recover");
+        check(!m.practice_super_frozen() && f.exact_meter()==0,label+" left a freeze or meter");
+        check(finish!=timeout && active==(timeout?0:80),label+" invalid rush duration");
+        if(timeout||miss)check(m.hud_stats[1-side].life==hp,label+" damaged opponent on miss");
+        if(saved) {
+            const auto final=Menu::online_state_checksum(*snapshot());
+            m.load_netplay_state(*saved);
+            for(int t=38;t<1000 && f.bigband->attacking();++t)step(t);
+            check(Menu::online_state_checksum(*snapshot())==final,label+" replay diverged");
+        }
+    }
+}
+
 void commands(Menu& m,bool facing){
  struct Command{unsigned motion,buttons,first,last,cost;bool air=false;};
  for(const auto c:{Command{2,1,160,160,0},{2,2,161,161,0},{2,4,162,165,0},
@@ -215,12 +522,18 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+ const bool contacts=argc>2 && std::filesystem::path(argv[2])=="--parry-contacts";
+ const bool five=argc>2 && std::filesystem::path(argv[2])=="--level-five";
+ if(!contacts && !five)setup(*m);
+ if(five)level_five(*m);
+ else if(contacts)contact_parries(*m);
+ else if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--parries")parries(*m);else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/bigband-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--parries"){parries(*m);manual_parries(*m);}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/bigband-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{parries(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{parries(*m);manual_parries(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}
