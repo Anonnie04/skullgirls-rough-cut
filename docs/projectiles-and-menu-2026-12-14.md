@@ -866,6 +866,12 @@ All 3,366 decisions and coordinates matched. The remaining 28 setups
 had no simultaneously active pair. The check does not validate the
 original launch time or the complete lifetime after the clash.
 
+The December 15 rerun checks the original Tricobezoar path through its
+last on-screen sample. The corrected lifetime leaves 1,395 simultaneous
+pairs in the same 140 setups, with 752 Ringlet and 643 Tricobezoar pairs.
+All 70 clashes are preserved. The [lifetime check](../tests/filia_original.py)
+also checks expiry on the next tick in both directions.
+
 ```powershell
 build/parity-release/peacock-moves-test.exe runtime/data02 --filia-clashes | Set-Content -Encoding utf8 build/filia-pair-registered.trace
 python -B scripts/compare-projectile-clashes.py --exe ../steamapps/common/Skullgirls/SkullGirls.exe --runner build/parity-release/peacock-moves-test.exe --data runtime/data02 --module-dir output/native-compare-deps --filia-clash-trace build/filia-pair-registered.trace --report build/parity-filia-pair.json

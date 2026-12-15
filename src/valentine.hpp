@@ -57,7 +57,9 @@ struct ValentinePlayback : CerebellaPlayback {
                         (move >= 186 && move <= 250 && id >= 186 && id <= 250) ||
                         (move==174 && (id==175 || id==176)) || (move==180 && (id==181 || id==182));
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

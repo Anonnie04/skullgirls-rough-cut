@@ -100,6 +100,52 @@ void preview(Menu& m,const std::filesystem::path& output){
  }
 }
 #endif
+void normal_dispatch(Menu& m) {
+    for (bool facing : {false,true}) {
+        Menu::PracticeFighter fighter;
+        fighter.practice_x=800;
+        auto& actor=fighter.blackdahlia.emplace();
+        actor.facing_right=facing;
+        for(unsigned i=0;i<4;++i)tick(m,fighter,facing);
+        tick(m,fighter,facing,2,8);
+        check(actor.move==116 && actor.value(0x28)==104.f && actor.record==2 &&
+              actor.pose==474 && actor.hit && actor.hit->damage==175,
+              "c.LK installs its descriptor on startup after the Normals dispatcher");
+    }
+}
+
+void reserve_startup(Menu& m) {
+    normal_dispatch(m);
+    for (bool facing : {false,true}) {
+        for (auto move : {190u,191u,192u}) for (bool loaded : {false,true}) {
+            Menu::PracticeFighter fighter;
+            fighter.practice_x=800;
+            auto& actor=fighter.blackdahlia.emplace();
+            actor.facing_right=facing;
+            actor.state.variables[0x1b]=0.f;
+            actor.start(516); // Assist_Called_DoAction
+            actor.start(move);
+            if(!loaded)actor.state.variables[0x63]=0.f;
+            tick(m,fighter,facing);
+            check(actor.move==(loaded?move:187u) && actor.record==2 && actor.ticks==1 &&
+                  actor.pose==(loaded?1096u:1066u),"Named shot checks ammunition on its opening record");
+        }
+        for (bool after_throw : {false,true}) {
+            Menu::PracticeFighter fighter;
+            fighter.practice_x=800;
+            auto& actor=fighter.blackdahlia.emplace();
+            actor.facing_right=facing;
+            actor.state.variables[0x1b]=0.f;
+            actor.start(after_throw?141u:516u);
+            actor.start(205);
+            tick(m,fighter,facing);
+            check(actor.move==205 && actor.record==(after_throw?2u:5u) &&
+                  actor.ticks==(after_throw?3u:2u) && actor.pose==(after_throw?808u:764u),
+                  "Empower checks the previous move's throw recovery category");
+        }
+    }
+}
+
 void commands(Menu& m,bool facing){
  for(unsigned button:{1u,2u,4u}){
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.blackdahlia;f.practice_x=800;a.facing_right=facing;
@@ -136,9 +182,19 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(argc==3 && std::filesystem::path(argv[2])=="--reserve-startup") {
+    m->blackdahlia_assets=skullgirls::CharacterAssets(m->game_data,"blackdahlia").read_animations(true);
+    m->fighters[0]=m->fighters[1]={character("blackdahlia")};
+    m->locked_colors[0]=m->locked_colors[1]={0};
+    m->practice_width=1700;m->practice_height=900;m->practice_floor=64;m->practice_starts={700,1000};
+    m->reset_practice();
+    reserve_startup(*m);
+    std::cout<<"16 Black Dahlia reserve and 2 normal startup checks passed\n";
+}else{
+setup(*m);
 #ifdef _WIN32
 if(argc>2){preview(*m,"build/blackdahlia-check/preview");}else
 #endif
-{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);grabs(*m);actions(*m);snapshot(*m);teams(*m);std::cout<<"Black Dahlia tests passed\n";}}
+{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);reserve_startup(*m);grabs(*m);actions(*m);snapshot(*m);teams(*m);std::cout<<"Black Dahlia tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

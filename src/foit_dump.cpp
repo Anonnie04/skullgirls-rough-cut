@@ -2,6 +2,7 @@
 #include "sprite_asset.hpp"
 #include <iomanip>
 #include <iostream>
+#include <string_view>
 
 namespace {
 using namespace skullgirls;
@@ -58,6 +59,27 @@ void frame(const FoitAnimationFrame& value) {
         payload(variant);std::cout<<'}';
     });std::cout<<'}';
 }
+void boxes(const std::vector<SpriteFrame>& sprites) {
+    // The game's one-based pose n indexes element n-1. Keep local coordinates
+    // in engine order so an external test can apply the native world transform.
+    array(sprites, [](const SpriteFrame& sprite) {
+        array(sprite.box_groups, [](const auto& group) {
+            array(group, [](const FoitBox& box) {
+                array(box, [](auto edge) { std::cout << edge; });
+            });
+        });
+    });
+}
+void points(const std::vector<SpriteFrame>& sprites) {
+    array(sprites, [](const SpriteFrame& sprite) {
+        std::cout << '[' << sprite.origin[0] << ',' << sprite.origin[1] << ','
+                  << sprite.primary_layer_offset[0] << ',' << sprite.primary_layer_offset[1] << ',';
+        array(sprite.points, [](const FoitNamedPoint& point) {
+            std::cout << '[' << point.name << ',' << point.position[0] << ',' << point.position[1] << ']';
+        });
+        std::cout << ']';
+    });
+}
 void table(const FoitMoveTable& value) {
     std::cout<<"{\"entity_name\":"<<std::quoted(value.entity_name)<<",\"initial\":";array(value.initial_variables,[](auto n){std::cout<<n;});
     std::cout<<",\"draw_layer\":"<<unsigned(value.draw_layer);
@@ -82,10 +104,16 @@ void table(const FoitMoveTable& value) {
 }
 }
 int main(int argc,char** argv) {
-    if(argc!=3){std::cerr<<"Usage: skullgirls-foit-dump <data-directory> <character>\n";return 2;}
+    const bool dump_boxes = argc == 4 && std::string_view(argv[3]) == "--boxes";
+    const bool dump_points = argc == 4 && std::string_view(argv[3]) == "--points";
+    if(argc!=3 && !dump_boxes && !dump_points){std::cerr<<"Usage: skullgirls-foit-dump <data-directory> <character> [--boxes|--points]\n";return 2;}
     try {
         std::cout<<std::setprecision(9);
-        table(skullgirls::CharacterAssets(argv[1],argv[2]).read_animations(true));std::cout<<'\n';
+        const skullgirls::CharacterAssets assets(argv[1],argv[2]);
+        if (dump_boxes) boxes(assets.read_frames());
+        else if (dump_points) points(assets.read_frames());
+        else table(assets.read_animations(true));
+        std::cout<<'\n';
         return std::cout?0:1;
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

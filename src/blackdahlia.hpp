@@ -44,6 +44,9 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         state.variables[0x1b]=1.0f;throw_damage_slot=0x73;defer_throw_damage=true;
     }
     void start(unsigned target) {
+        // The native selector copies the preceding move ID into slot 28
+        // before the new move evaluates any of its conditional records.
+        state.variables[0x28]=float(move);
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         const bool carry=(move==118&&target==119)||(move==119&&target==120)||(move==120&&target==121)||
             (move==121&&target==121)||(move==501&&target==502)||(move==502&&target==503);
@@ -87,14 +90,27 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         }
         return e;
     }
-    bool matches(FoitCondition condition,unsigned oldest=63) const {
-        for(auto& step:condition.steps)for(auto& test:step.tests)test=bind_opponent(test);
+    bool matches(FoitCondition condition,unsigned oldest=63,const FoitMoveTable* table=nullptr) const {
+        for(auto& step:condition.steps)for(auto& test:step.tests) {
+            test=bind_opponent(test);
+            if(table && (test.opcode==0x20 || test.opcode==0x21) &&
+               test.left.flags==1 && test.left.value==0x28 && test.destination.flags==0x24) {
+                const auto previous=native_integer(value(0x28));
+                if(previous<0 || std::size_t(previous)>=table->categories.size())return false;
+                const auto& tags=table->categories[previous];
+                const bool found=std::find(tags.begin(),tags.end(),test.destination.value)!=tags.end();
+                test={0x12,true,{0,found?0x3f800000u:0u},{0,0},{0,test.opcode==0x20?0x3f800000u:0u}};
+            }
+        }
         return match_foit_condition(condition,inputs,facing_right,state,oldest).has_value();
     }
     template<class Accept>
     unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
+        // A reserve arrives with a selected move. Its opening marker sets
+        // ammunition availability before the first scan for a reload.
+        if(source==move && !record && !age && !value(0x1b) && attacking())return source;
         for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest))return link.target;
+            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest,&moves))return link.target;
         return source;
     }
     void apply(const std::vector<FoitExpression>& script) {
@@ -122,7 +138,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
             queue_capture_damage(unsigned(value(0x74)));state.variables[0x73]=0.0f;
         }
     }
-    void load_frame(const FoitAnimationFrame& frame) {
+    void load_frame(const FoitAnimationFrame& frame,const FoitMoveTable* table=nullptr) {
         const auto descriptor=[&](const auto& data) {
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
@@ -138,7 +154,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         if(frame.sprites[1]>1)pose=frame.sprites[1];
         present(frame);
         for(const auto& variant:frame.variants) {
-            if(!matches(variant.condition))continue;
+            if(!matches(variant.condition,63,table))continue;
             apply(variant.script);descriptor(variant);if(variant.duration)ticks=*variant.duration;
             // Evaluate each conditional record once before its own state writes.
             present(variant);
@@ -165,12 +181,22 @@ struct BlackDahliaPlayback : CerebellaPlayback {
                 if (data.clear_hit) hit = nullptr;
                 if (data.hit) { hit = &*data.hit; hit_resolved = false; }
             };
-            if (matches(tick->condition)) execute(frame);
+            if (matches(tick->condition,63,&moves)) execute(frame);
             for (const auto& variant : frame.variants) {
-                if (!matches(variant.condition)) continue;
+                if (!matches(variant.condition,63,&moves)) continue;
                 execute(variant);
             }
         }
+    }
+
+    void enter_normal_dispatch(const FoitMoveTable& moves) {
+        // The Normals selector has an immediate marker. Its grounded
+        // variant saves facing in a8 before the incoming attack runs.
+        start(normals);
+        state.move_categories=moves.categories.at(normals);
+        apply(moves.scripts.at(normals));
+        load_frame(moves.animations.at(normals).at(record++), &moves);
+        apply_tick(moves);
     }
 
     void animate(const FoitMoveTable& moves) {
@@ -186,8 +212,16 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
-                load_frame(clip[record++]);
-
+                load_frame(clip[record++],&moves);
+                if(!ticks && value(0x3a)!=0 && !value(0x1b) && attacking()) {
+                    const auto next=transition(moves,move,[](unsigned id) {
+                        return id>=first_attack && id<=last_attack;
+                    });
+                    if(next!=move) {
+                        start(next);
+                        state.move_categories=moves.categories.at(move);
+                    }
+                }
             }
             else {
                 const auto target = transition(moves, move, [&](unsigned id) {
@@ -195,7 +229,9 @@ struct BlackDahliaPlayback : CerebellaPlayback {
                         (move>=106&&move<=250&&id>=106&&id<=250)||
                         (move>=501&&move<=505&&id>=501&&id<=505);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }
@@ -219,7 +255,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
             // FUN_0049a7f0 evaluates unflagged records and their conditions
             // every tick; entry-only scripts keep their authored flag.
             live(frame);
-            for(const auto& variant:frame.variants)if(matches(variant.condition))live(variant);
+            for(const auto& variant:frame.variants)if(matches(variant.condition,63,&moves))live(variant);
         }
         if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;

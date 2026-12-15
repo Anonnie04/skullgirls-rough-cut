@@ -29,10 +29,14 @@ struct ParasoulPlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
+        // The move script runs before each entering record, including
+        // j.MK_Float's immediate velocity clamp on the way to the dive.
+        if (ticks) apply(moves.scripts.at(move));
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
+                apply(moves.scripts.at(move));
                 load_frame(clip[record++]);
                 if(value(0x3a))recheck();
             } else {
@@ -45,7 +49,6 @@ struct ParasoulPlayback : CerebellaPlayback {
         }
         if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;
-        apply(moves.scripts.at(move));
         if (const auto& tick = moves.tick_overrides.at(move); tick) {
             const auto& frame = tick->frame;
             const auto execute = [&](const auto& data) {

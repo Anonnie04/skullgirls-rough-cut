@@ -9,6 +9,9 @@ struct PainwheelPlayback : CerebellaPlayback {
     static constexpr unsigned first_attack = 112, last_attack = 247;
 
     PainwheelPlayback() {
+        // Attack offsets are local to the facing at the time of the
+        // write. An immediate Crouch or Stand can take over this tick.
+        mirror_script_positions = true;
         for (auto& bit : state.bits) bit = false;
         for (auto slot : {0x09, 0x1b, 0x1e, 0x40, 0x43, 0x6a, 0x58, 0x59, 0x5a, 0x5e, 0x62, 0x63,
                           0x64, 0x65, 0x68, 0x69, 0x7b, 0x80, 0x81, 0x82, 0x89, 0x8a,
@@ -72,7 +75,9 @@ struct PainwheelPlayback : CerebellaPlayback {
                         (move==149 && id==150) || (move==234 && id==235);
 
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
             }
         }
         if (ticks) --ticks;

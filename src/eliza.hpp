@@ -190,7 +190,9 @@ struct ElizaPlayback : CerebellaPlayback {
                         (move>=164&&move<=167&&id>=164&&id<=167) ||
                         (move>=568&&move<=570&&id>=568&&id<=570);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

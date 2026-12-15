@@ -66,7 +66,9 @@ struct FukuaPlayback : CerebellaPlayback {
                         (move>=91&&move<=119&&id>=91&&id<=119) ||
                         (move>=144&&move<=195&&id>=144&&id<=195);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

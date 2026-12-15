@@ -168,7 +168,9 @@ struct BigBandPlayback : CerebellaPlayback {
                         (move>=111&&move<=138&&id>=111&&id<=138) ||
                         (move>=160&&move<=218&&id>=160&&id<=218&&supported_entry(id));
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

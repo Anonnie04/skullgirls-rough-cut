@@ -49,7 +49,9 @@ struct RoboFortunePlayback : CerebellaPlayback {
                     return (move >= 55 && move <= 72 && id >= 63 && id <= 96) ||
                         (move >= 180 && move <= 209 && id >= 180 && id <= 209);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

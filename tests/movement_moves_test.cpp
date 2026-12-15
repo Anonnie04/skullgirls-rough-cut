@@ -7,36 +7,7 @@
 #include <map>
 namespace {
 void check(bool ok,const std::string& message){if(!ok)throw std::runtime_error(message);}
-int character(std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());}
-// Simulation-only traces need sprite metadata (including all boxes), the
-// move tables and every child. The regular movement and rendering tests
-// still exercise the full pixel loader.
-void load_combat_data(Menu& m,const std::string& name) {
-    if(name=="filia") {
-        auto data=skullgirls::CharacterAssets(m.game_data,name).read_animations(true);
-        m.combat_metadata=std::move(data.sprites);
-        m.filia_move_table=std::move(data);
-        return;
-    }
-    using Asset=skullgirls::FoitAnimationAsset Menu::*;
-    static constexpr std::pair<std::string_view,Asset> tables[]={
-        {"cerebella",&Menu::cerebella_assets}, {"peacock",&Menu::peacock_assets},
-        {"parasoul",&Menu::parasoul_assets}, {"msfortune",&Menu::msfortune_assets},
-        {"painwheel",&Menu::painwheel_assets}, {"valentine",&Menu::valentine_assets},
-        {"squigly",&Menu::squigly_assets}, {"fukua",&Menu::fukua_assets},
-        {"double",&Menu::double_assets}, {"bigband",&Menu::bigband_assets},
-        {"eliza",&Menu::eliza_assets}, {"beowulf",&Menu::beowulf_assets},
-        {"annie",&Menu::annie_assets}, {"umbrella",&Menu::umbrella_assets},
-        {"marie",&Menu::marie_assets}, {"blackdahlia",&Menu::blackdahlia_assets},
-        {"robofortune",&Menu::robofortune_assets},
-    };
-    for(const auto& [key,member]:tables)if(key==name) {
-        auto& data=m.*member;
-        if(data.animations.empty())data=skullgirls::CharacterAssets(m.game_data,name).read_animations(true);
-        return;
-    }
-    throw std::runtime_error("Missing combat table for "+name);
-}
+#include "combat_fixture.inc"
 
 void load(Menu& m,const std::string& name,bool simulation) {
     if(simulation) {
@@ -1227,8 +1198,8 @@ void sequel_teams(Menu& m) {
             check(point.exact_meter()==0.5f,"Level three should deduct two bars during a handoff");
         }
     }
-    // Tricobezoar is already live when Filia hands off to Silent Scope.
-    // It stays still in the freeze, then completes the original flight.
+    // Tricobezoar's first two records run during Filia's own flash.
+    // Silent Scope then freezes the existing projectile until release.
     m.fighters[0]={character("filia"),character("parasoul")};
     m.locked_colors[0]={0,0};
     for(bool right:{false,true}) {
@@ -1236,18 +1207,19 @@ void sequel_teams(Menu& m) {
         m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
         point.set_meter(400.5f);step();motion(false,3);
-        check(ready() && point.tricobezoar && !point.tricobezoar->age,"Tricobezoar before handoff");
+        check(ready() && point.tricobezoar && point.tricobezoar->age==2 &&
+              point.tricobezoar->y==495.5f,"Tricobezoar before handoff");
         motion(true,3);
         check(point.parasoul && point.sequel_entry && point.tricobezoar &&
-            point.tricobezoar->age==2 && !point.tricobezoar->palette_slot,"Preserve the outgoing projectile");
+            point.tricobezoar->age==4 && !point.tricobezoar->palette_slot,"Preserve the outgoing projectile");
         const auto shot=*point.tricobezoar;
         for(unsigned t=0;t<180 && m.practice_super_frozen();++t)step();
-        check(!m.practice_super_frozen() && point.tricobezoar && point.tricobezoar->age==2,
+        check(!m.practice_super_frozen() && point.tricobezoar && point.tricobezoar->age==shot.age,
             "Projectile must wait through both the leap and super flash");
         step();step();
-        check(point.tricobezoar && point.tricobezoar->age==4 &&
-              std::abs(point.tricobezoar->x-shot.x-(right?1:-1)*100.f/3)<0.001f &&
-              point.tricobezoar->y==shot.y+25 && point.tricobezoar->attack_instance==shot.attack_instance,
+        check(point.tricobezoar && point.tricobezoar->age==shot.age+2 &&
+              std::abs(point.tricobezoar->x-shot.x-(right?1:-1)*200.f/3)<0.001f &&
+              point.tricobezoar->y==shot.y+50 && point.tricobezoar->attack_instance==shot.attack_instance,
               "Outgoing projectile must resume flight under the new point");
         for(unsigned t=0;t<48 && point.tricobezoar;++t)step();
         check(!point.tricobezoar,"Outgoing projectile stuck after a team super");
@@ -1902,8 +1874,19 @@ void pushblock(Menu& m,const std::string& name) {
                      <<(elapsed==25?a[0x8a].value_or(0):0)<<'\n';
             if(elapsed==8)saved=snapshot_on_heap(m);
         }
-        check(v.guard_phase==Menu::PracticeFighter::GuardPhase::none,label+" recovery");
+        using GuardPhase = Menu::PracticeFighter::GuardPhase;
+        check(!v.guard_locked() && v.guard_phase == (v.scripted() ? GuardPhase::none : GuardPhase::stun),
+              label+" recovery");
         const auto recovered=Menu::online_state_checksum(*snapshot_on_heap(m));
+        if (!v.scripted()) {
+            const unsigned first = stance == 2 ? 887 : stance == 1 ? 879 : 871;
+            for (unsigned t = 0; t < (stance == 1 ? 6u : 4u); ++t) {
+                m.practice_tick();
+                check(v.sprite() == first + t / 2, label+" post-guard pose at "+std::to_string(t));
+            }
+            check(v.guard_phase == (stance == 2 ? GuardPhase::air_recovery : GuardPhase::none),
+                  label+" post-guard recovery");
+        }
         m.load_netplay_state(*saved);
         for(int t=8;t<25;++t)m.practice_tick();
         check(Menu::online_state_checksum(*snapshot_on_heap(m))==recovered,label+" replay");
@@ -2246,7 +2229,7 @@ void super_trades(Menu& m,const std::string& name) {
     // its first active hit. Reverse both slots and the physical facing.
     struct Trial {const char* fighter;unsigned keys;int press,contact;unsigned damage;float gap=850;};
     constexpr Trial trials[]={
-        {"filia",64,109,121,1500},{"cerebella",128,113,122,600,800},
+        {"filia",64,109,121,1500},{"cerebella",128,113,122,600,750},
         {"peacock",32,105,119,788},{"parasoul",68,105,121,1425,840},
         {"msfortune",16,112,118,338},{"painwheel",16,113,121,300},
         {"robofortune",64,105,122,270},{"valentine",32,106,119,210},
@@ -2260,11 +2243,17 @@ void super_trades(Menu& m,const std::string& name) {
     check(trial!=std::end(trials),name+" missing Gregor trade");
     m.local_versus=true;m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
     std::array<float,12> expected{};
+    // At 800 units Cerebella's s.LK interrupts Gregor, whose box
+    // ends 41 units short. Keep that spacing as a one-sided control
+    // alongside the simultaneous contact observed at 750 units.
+    for(unsigned pass=0;pass<(name=="cerebella"?2u:1u);++pass)
     for(unsigned side:{0u,1u})for(bool right:{true,false}) {
+        const bool interrupted = pass==1;
+        const float gap = interrupted ? 800.f : trial->gap;
         const unsigned back=right?1u:2u;
         const auto sign=right?1.f:-1.f;
         m.fighters[side]={character("filia")};m.fighters[1-side]={character(name)};
-        m.practice_starts[side]=1875.f-sign*trial->gap*0.5f;
+        m.practice_starts[side]=1875.f-sign*gap*0.5f;
         m.practice_starts[1-side]=3750.f-m.practice_starts[side];
         m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
@@ -2279,9 +2268,21 @@ void super_trades(Menu& m,const std::string& name) {
         const auto& s=m.hud_stats[side];const auto& d=m.hud_stats[1-side];
         for(int t=-2;t<trial->contact;++t)step(t);
         check(f.blockbuster_playback && !s.hits && !d.hits,name+" premature super contact");
+        check(f.blockbuster_playback->value(0x26)==0.f,name+" Gregor started at the undizzy limit");
         const auto saved=snapshot_on_heap(m);
         const auto finish=[&](bool emit) {
             step(trial->contact);
+            if(interrupted) {
+                check(!s.hits && d.hits==1 && d.last_hit==600 && s.life==14900 && d.life==15500 &&
+                      f.hurt_group>=0 && g.hurt_group<0 && !f.blockbuster_playback &&
+                      f.recoil_x==-11.f*sign && f.hurt_hold==20 && !g.hurt_hold,
+                      name+" Gregor should fall short at 800 units");
+                const auto impact=Menu::online_state_checksum(*snapshot_on_heap(m));
+                for(int t=0;t<120;++t){m.practice_keys_held={};m.practice_tick();}
+                check(!f.blockbuster_playback && f.hurt_group<0 && g.hurt_group<0 &&
+                      s.life==14900 && d.life==15500,name+" interrupted Gregor caused late damage");
+                return std::pair{impact,Menu::online_state_checksum(*snapshot_on_heap(m))};
+            }
             check(s.hits==1 && d.hits==1 && f.hurt_group>=0 && g.hurt_group>=0 && !f.blockbuster_playback,
                   name+" lost simultaneous super contact");
             check(s.last_hit==450 && d.last_hit==trial->damage && s.life==15500-d.last_hit && d.life==15050,
@@ -2477,7 +2478,11 @@ void filia_assists(Menu& m,const std::string& name) {
                           (spike.spin==Menu::RingletSpike::Spin::standard)==(struck && kind==0),
                           label+" spike spin or owner marker");
                     check(state.variables[0x53].value_or(1)==(exposed?.5f:1.f),label+" reserve scale");
-                } else check(bool(owner.tricobezoar)!=struck,label+" projectile lifetime");
+                } else {
+                    check(bool(owner.tricobezoar)!=exposed,label+" projectile lifetime");
+                    check(bool(owner.tricobezoar && owner.tricobezoar->can_hit())!=struck,
+                          label+" spent projectile descriptor");
+                }
                 const auto result=std::tuple{loss,m.hud_stats[0].damage,assist.hit_stop,assist.hurt_hold,
                                              Menu::online_state_checksum(*snapshot_on_heap(m))};
                 m.resolve_filia_projectiles(0);
@@ -2793,6 +2798,7 @@ void wall_bounce(Menu& m,const std::string& name) {
         }
         const auto run=[&] {
             int impact=-1,release=-1,landing=-1,recovery=-1;
+            bool departed=false;
             float impact_x=0;
             for(int t=1;t<200;++t) {
                 m.practice_tick();
@@ -2805,9 +2811,17 @@ void wall_bounce(Menu& m,const std::string& name) {
                     check(std::abs(r->value(0x9e)-24.f)<0.001f && v.jump_velocity>=8.f,
                           label+" immediate impact records must reverse recoil");
                 }
-                if(move=="Wallbounce_To_FrontFall" && release<0) {
-                    release=t;
-                    check(sign*(v.practice_x-impact_x)<0,label+" wall exit went in the wrong direction");
+                if(move=="Wallbounce_To_FrontFall") {
+                    if(release<0)release=t;
+                    const float travel=sign*(impact_x-v.practice_x);
+                    if(name=="bigband" && t-release<=2) {
+                        // His wide pose 707 meets the advancing s.HK. Native
+                        // 0049d2b0 pushes him back into the wall for two
+                        // updates. Pose 708 moves 40, less a 23/25 correction.
+                        check(travel==(t-release<2?0.f:right?17.f:15.f),
+                              label+" wrong Big Band wall separation");
+                    } else if(t==release)check(travel>0,label+" wall exit went in the wrong direction");
+                    departed|=travel>0;
                 }
                 if(move.find("OnFloor_")==0 && landing<0)landing=t;
             }
@@ -2815,7 +2829,7 @@ void wall_bounce(Menu& m,const std::string& name) {
                   label+" landing and wakeup must return control without another hit");
             if(corner) {
                 const auto hold=Menu::named_record(table,"Wallbounce_ForReal");
-                check(impact>0 && impact<release && release<landing && hold<table.animations.size(),
+                check(impact>0 && impact<release && departed && release<landing && hold<table.animations.size(),
                       label+" missing wall contact or exit");
                 const auto& records=table.animations[hold];
                 check(!records.empty() && release-impact==int(records.back().ticks),
@@ -2868,7 +2882,11 @@ void special_priority(Menu& m,const std::string& name,bool jumping) {
             for(int t=0;t<15 && p.jump_height<=0;++t)tick(8);
             // Start the jab low enough to reach Filia as she walks back.
             const bool late=name=="blackdahlia" || (mode && (name=="cerebella" || name=="double" || name=="robofortune"));
-            for(int t=0;t<110 && (p.jump_velocity>0 || p.jump_height>(late?265.f:310.f));++t)tick(0);
+            // Filia stays in WalkBack against an airborne attacker. Native
+            // 0049e470 misses pose 73 for all three active ticks of Ms.
+            // Fortune's high jab. Starting at 207 reaches it on tick six.
+            const float height=mode && name=="msfortune" ? 207.f : late ? 265.f : 310.f;
+            for(int t=0;t<110 && (p.jump_velocity>0 || p.jump_height>height);++t)tick(0);
         }
         guarding=mode!=0;
         tick(16);
@@ -2879,6 +2897,9 @@ void special_priority(Menu& m,const std::string& name,bool jumping) {
         check((hold>4 || (jumping && name=="marie" && hold==3)) && jumping==(p.jump_height>0) &&
                m.hud_stats[0].hits==1-mode && m.hud_stats[0].blocked_hits==mode,
               label+" missing jab contact");
+        if(jumping && mode && name=="msfortune")
+            check(at==6 && hold==7 && p.jump_height==21.5f && m.practice_players[1].sprite()==889,
+                  label+" airborne jab block differs from original timing or pose");
         check(p.scripted() || (p.active_normal>=0 && p.active_normal<=skullgirls::rapid_crouch_lp),label+" jab ended");
         const auto src=p.scripted()?p.scripted()->move:skullgirls::filia_foit_normals[p.active_normal];
         const auto saved=snapshot_on_heap(m);
@@ -3198,7 +3219,10 @@ void verify_combat(Menu& m, const std::string& name) {
             [&](const auto& frame){return impact>1&&frame.sprites[1]==impact;}),name+" victim's own impact pose");
         for(int t=0;t<11;++t) {
             m.practice_tick();
-            check(!target.jump_height && target.hurt_hold==31 && (t==10 || target.sprite()==impact),
+            // 00499a61 clears the last stop tick before 00498eff tests
+            // whether to advance stun. Filia uses this clock on impact.
+            const unsigned expected_stun = name == "filia" && t == 10 ? 30u : 31u;
+            check(!target.jump_height && target.hurt_hold==expected_stun && (t==10 || target.sprite()==impact),
                 name+" hitstop holds pose and physics");
         }
         m.practice_tick();
@@ -3234,7 +3258,7 @@ void verify_combat(Menu& m, const std::string& name) {
         press(VK_UP);
         m.practice_key(right?VK_RIGHT:VK_LEFT,false);
         for(int t=0;t<22 && f.jump_velocity==0;++t)m.practice_tick();
-        check(f.super_jump && f.jump_velocity==39 && f.jump_horizontal==10*sign,
+        check(f.super_jump && f.jump_height==39 && f.jump_velocity==37.5f && f.jump_horizontal==10*sign,
             name+" a one-frame directional launcher cancel survives hitstop");
         setup(right,540);
         press('D');
@@ -3284,7 +3308,7 @@ void verify_combat(Menu& m, const std::string& name) {
             m.practice_key(VK_DOWN,false);
             press(VK_UP);
             for(int t=0;t<20 && f.jump_velocity==0;++t)m.practice_tick();
-            check(f.super_jump && f.jump_velocity==39 && !f.jump_horizontal,
+            check(f.super_jump && f.jump_height==39 && f.jump_velocity==37.5f && !f.jump_horizontal,
                 name+" crouching medium punch can cancel into a neutral super jump");
         }
     }

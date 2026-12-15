@@ -193,7 +193,9 @@ struct MariePlayback : CerebellaPlayback {
                         (move>=112&&move<=223&&id>=112&&id<=223)||
                         (move>=471&&move<=473&&id>=471&&id<=473);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

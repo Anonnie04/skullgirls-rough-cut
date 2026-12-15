@@ -54,14 +54,26 @@ struct SquiglyPlayback : CerebellaPlayback {
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
-            else {
+            if (record < clip.size()) {
+                load_frame(clip[record++]);
+                // Both stances' first loop markers check for a release
+                // before the visible record, with no further input sample.
+                if (!ticks && value(0x3a) && record < clip.size() && (move == 170 || move == 222)) {
+                    const auto next = transition(moves, move, [](unsigned id) { return id >= 161 && id <= 279; });
+                    if (next != move) {
+                        start(next);
+                        if (move < moves.categories.size()) state.move_categories = moves.categories[move];
+                    }
+                }
+            } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move>=57&&move<=74&&id>=65&&id<=101) ||
                         (move>=115&&move<=139&&id>=115&&id<=139) ||
                         (move>=161&&move<=279&&id>=161&&id<=279);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

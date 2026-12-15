@@ -194,7 +194,9 @@ struct DoublePlayback : CerebellaPlayback {
                         (move>=111&&move<=131&&id>=111&&id<=131) ||
                         (move>=152&&move<=230&&id>=152&&id<=230);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return {};
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

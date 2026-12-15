@@ -383,9 +383,13 @@ static void assign_with_bits(const FoitExpression& expression, FoitScriptState& 
     const auto* category_state=expression.left.flags==1?&state:
         expression.left.flags==0x81?state.last_contact.get():nullptr;
     if((expression.opcode==0x26 || expression.opcode==0x27) &&
-       category_state && expression.left.value==0x27 && expression.right.flags==0x24 && category_state->move_categories) {
+       category_state && expression.left.value==0x27 && category_state->move_categories) {
+        // FUN_00491b40 takes the category word by value. Motor Brigade
+        // reads the hash from the same slot that receives the boolean.
+        const auto category=operand_word(expression.right,state);
+        if(!category)return;
         const auto& tags=*category_state->move_categories;
-        const bool found=std::find(tags.begin(),tags.end(),expression.right.value)!=tags.end();
+        const bool found=std::find(tags.begin(),tags.end(),*category)!=tags.end();
         const bool result=expression.opcode==0x26?found:!found;
         store(float(result));
         return;

@@ -7,6 +7,22 @@ only the situations it exercises.
 
 ## Current work
 
+**15 December roster checks.** See [Character parity](CHARACTER_PARITY.md)
+for measured coverage, [deferred matchups](DEFERRED_MATCHUPS.md) for
+opponent eligibility and [roster comparisons](docs/roster-comparison.md)
+for reproduction steps. Filia has the first bounded pass. Keep the
+full-system acceptance criteria in the completion checklist separate.
+
+**First pass (E02–E07).** Use mirrors, isolated character checks and opponents
+whose passes are complete. Keep other matchups on the backlog until both
+characters are ready. The [Filia replay harness](docs/filia-comparison.md)
+matched all 572 neutral starts and 50 prepared recovery starts over 99,792
+ticks of the pinned original. The [team checks](docs/filia-inventory.md)
+also cover 32 commands, six reserve supers, 54 named actions, 12 reserve
+throw contacts and 48 first strike contacts. Check incoming assists,
+contact during team switches, simultaneous attacks and complete match
+sequences before accepting the character as a whole.
+
 **Black Dahlia’s follow-up commands (E04–E07).** Check detonation,
 friendly fire and Bell Ring after a tag. Compare resource use, damage
 and the full child timelines with the original. Confirm a second summon
@@ -278,7 +294,7 @@ measure how much of a character is finished.
 
 | Fighter | Charge | Repeat | Next check |
 | --- | ---: | ---: | --- |
-| Filia | — | — | Compare the air Gregor arc and team follow-ups |
+| Filia | — | — | Compare incoming assist trajectories and contact during team switches |
 | Cerebella | 5,832 | — | Test Showstopper against assists and corner jumps |
 | Peacock | — | 2,544 | Verify Lenny and Argus contacts on assist exit |
 | Parasoul | 17,496 | 208 | Check reflected projectiles against set tears |

@@ -26,18 +26,20 @@ static std::wstring online_wide(const std::string& s){return std::wstring(s.begi
 
 static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFighter& f){
     h.fields(f.practice_x,f.palette_slot,f.attack_instance,f.last_head_hit_instance,f.practice_left,f.practice_right,f.practice_down,f.practice_up,
-        f.dash_direction,f.forward_dash,f.dash_frame,f.dash_tick,f.movement_sprite,f.walk_tick,f.dash_velocity,f.idle_tick,
+        f.dash_direction,f.dash_facing_right,f.forward_dash,f.dash_frame,f.dash_tick,f.movement_sprite,f.walk_tick,f.dash_velocity,f.idle_tick,
         f.walk_direction,f.ground_transition,f.ground_transition_tick,f.ground_facing,f.stance_tick,f.crouching,f.rising,
         f.jump_start,f.air_ticks,f.landing,f.landing_lockout,f.attack_landing,f.jump_height,f.jump_velocity,f.jump_horizontal,f.jump_direction,f.jump_facing_right,
-        f.air_dash_used,f.super_jump,f.air_dash_tick,f.air_dash_lockout,f.fall_tick,f.air_dash_fall,f.air_hurt_fall,
+        f.air_dash_used,f.super_jump,f.dash_jump,f.air_dash_tick,f.air_dash_lockout,f.fall_tick,f.air_dash_fall,f.air_hurt_fall,
         f.air_dash_direction,f.pending_air_dash,f.normal_input,f.active_normal,f.pressed_punches,f.pressed_kicks,
         f.held_attack_buttons,f.script_inputs,f.script_held_buttons,f.next_script_record,f.script_move_age,
         f.hairball_speed,f.airball_lift,f.hairball_roll_ticks,f.updo_flight_ticks,f.airball_dash_cancelled,f.airball_used,
         f.airball_hits,f.airball_blocks,f.taunt_step,f.taunt_ticks,f.blockbuster_ticks,f.fenrir_connected,f.fenrir_captured,
         f.ringlet_strength,f.ringlet_entry_ticks,f.tension,f.meter_remainder,f.queued_followup,f.queued_jump,f.normal_frame,f.normal_tick,f.normal_pose,
-        f.normal_contact,f.normal_hit_landed,f.guard_phase,f.guard_stance,f.guard_special_height,f.guard_tick,
+        f.normal_contact,f.normal_hit_landed,f.trailing_threat,f.guard_phase,f.guard_stance,f.guard_special_height,f.guard_tick,
         f.recoil_source_slot,f.recoil_same_team,f.pushblock_stun,f.pushblock_pending,
-        f.hurt_group,f.scaling_hits,f.armor_before_hit,f.hit_stop,f.blockstun,f.hurt_hold,f.throw_phase,f.heavy_reaction,f.recoil_x,f.recoil_ticks,
+        f.burst_available,f.burst_ticks,f.burst_fall_tick,f.burst_connected,
+        f.throw_phase,f.throw_source,f.throw_tick,f.throw_input,f.aerial_throw,f.forward_ground_throw,f.throw_facing_right,
+        f.hurt_group,f.scaling_hits,f.armor_before_hit,f.hit_stop,f.blockstun,f.hurt_hold,f.heavy_reaction,f.reaction_code,f.recoil_x,f.recoil_ticks,
         f.reaction_phase,f.hurt_height,f.hurt_facing_right,f.hurt_phase,f.hurt_frame,f.hurt_tick,f.dash_input_history);
     for(const auto& input:f.normal_inputs)h.fields(input.buttons,input.down);
     h.script(f.script_state);h.visual(f.visual);
@@ -52,6 +54,8 @@ static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFigh
         h.add(bool(actor->movement));if(actor->movement)h.effect(*actor->movement);
     }
     h.add(bool(f.blockbuster_playback));if(f.blockbuster_playback)h.effect(*f.blockbuster_playback);
+    h.add(bool(f.special_playback));if(f.special_playback)h.effect(*f.special_playback);
+    h.add(bool(f.throw_playback));if(f.throw_playback)h.effect(*f.throw_playback);
     h.add(bool(f.sequel_entry));if(f.sequel_entry)h.effect(*f.sequel_entry);
     h.fields(f.wall_bounce_tick,f.recoil_landed,f.waking_up,f.ground_tech_direction);
     h.add(bool(f.reaction_playback));if(f.reaction_playback)h.effect(*f.reaction_playback);
@@ -64,7 +68,7 @@ static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFigh
     h.add(bool(f.tricobezoar));
     if(f.tricobezoar) {
         const auto& p=*f.tricobezoar;
-        h.fields(p.x,p.y,p.facing_right,p.attack_instance,p.palette_slot,p.age,
+        h.fields(p.x,p.y,p.facing_right,p.attack_instance,p.palette_slot,p.age,p.outside,p.connected,
                  p.clashes.id,p.clashes.targets,p.clashes.stop);
     }
 }
@@ -82,14 +86,16 @@ static std::uint32_t online_state_checksum(const NetplayState& state){
         h.add(bool(box));if(box)h.fields(box->x,box->y,box->edges);
         hash_online_fighter(h,s.fighters[side]);const auto& team=s.teams[side];const auto& stats=s.stats[side];
         h.fields(team.active_slot,team.assist_cooldown,stats.life,stats.life_remainder,stats.recoverable_life,stats.last_hit,stats.damage,stats.maximum,
-            stats.hits,stats.blocked_hits,stats.combo,stats.combo_attacks,s.inputs[side].entries,s.inputs[side].count,s.inputs[side].last);
+            stats.hits,stats.blocked_hits,stats.total_hits,stats.total_blocks,stats.combo,stats.combo_attacks,
+            s.inputs[side].entries,s.inputs[side].count,s.inputs[side].last);
         for(const auto& health:team.health)h.fields(health.life,health.life_remainder,health.recoverable_life);
         for(const auto& owner:team.effect_owners) {
             h.add(bool(owner));
             if(owner)h.script(*owner);
         }
         h.add(bool(team.assist));if(team.assist){hash_online_fighter(h,team.assist->fighter);h.fields(team.assist->phase,team.assist->actor.slot,
-            team.assist->command.move,team.assist->command.strength);
+            team.assist->command.move,team.assist->command.strength,team.assist->command.half_circle,
+            team.assist->command.assist_source);
             const auto& strike=team.assist->point_contact;
             h.fields(strike.instance,strike.slot,bool(strike.descriptor));
             if(strike.descriptor)h.fields(strike.descriptor->damage,strike.descriptor->height,

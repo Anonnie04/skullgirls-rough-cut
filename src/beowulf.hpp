@@ -183,6 +183,7 @@ struct BeowulfPlayback : CerebellaPlayback {
         for(unsigned pass=0;pass<=500;++pass) {
             if(cached_link!=std::numeric_limits<unsigned>::max()) {
                 start(cached_link);
+                if(animate_movement(moves,stand,normals,MotionEntry::successor))return;
             }
             if(move<moves.categories.size())state.move_categories=moves.categories[move];
             bool enter=record==0;
@@ -193,6 +194,9 @@ struct BeowulfPlayback : CerebellaPlayback {
             if(enter) {
                 if(record>=moves.animations.at(move).size()) {
                     start(moves.successors.at(move));
+                    // Consume the movement record on its own clock from
+                    // the first display tick, including attack recovery.
+                    if(animate_movement(moves,stand,normals,MotionEntry::successor))return;
                     if(move<moves.categories.size())state.move_categories=moves.categories[move];
                 }
                 const auto& clip=moves.animations.at(move);

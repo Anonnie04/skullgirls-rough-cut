@@ -24,6 +24,31 @@ from original_crossing import compare_kicks
 VERIFIED = "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509"
 
 
+def tricobezoar_flights(exe, dump, data):
+    """Replay child 3 from the paired fixture's stage center in both directions."""
+    from filia_reference import FiliaReference, _Projectile, _Trial
+
+    game = FiliaReference(exe, dump, data)
+    game.native.set_floor(64)
+    spawn, = (s for frame in game.fighter["moves"][191]["frames"] for s in frame["spawns"]
+              if s["child"] == 3)
+    samples = {}
+    for right in (True, False):
+        owner = _Trial(game.native, game.tables, game.fighter, right, 1375 if right else 2375, 1000)
+        # At age 2 the startup impulse places the shot at (1875, 125).
+        # paired_filia creates it there and steps once before sampling.
+        shot = _Projectile(owner, dict(spawn, x=312, y=-37.5))
+        for age in range(27):
+            if not shot.tick():
+                raise RuntimeError(f"Tricobezoar expired at age {age}")
+            if age >= 3:
+                boxes = game.tables.boxes[shot.pose - 1][0]
+                samples[right, age - 3] = (int(shot.x), int(shot.y), int(right), shot.hit["damage"], boxes)
+        if shot.tick():
+            raise RuntimeError("Tricobezoar survived its original viewport exit")
+    return samples
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("exe", "runner", "data", "module-dir", "report"):
@@ -121,8 +146,10 @@ def main():
         put(frame + 4, "I", sprite)
         end = rect + 16 * count
         put(sprite + 0x68, "III", rect, end, end)
-        for i in range(count):
-            put(rect + 16 * i, "4i", *(int(next(row)) for _ in range(4)))
+        boxes = [[int(next(row)) for _ in range(4)] for _ in range(count)]
+        for i, box in enumerate(boxes):
+            put(rect + 16 * i, "4i", *box)
+        return x, y, facing, damage, boxes
 
     def contact(source, target, blocked=False, capture=False):
         # Enter at the original function prologue, stopping at the common
@@ -438,6 +465,9 @@ def main():
         hits = [spike["variants"][i]["hit"] for i in (1, 0)]
         hits.extend(next(v["hit"] for v in ball[i]["variants"] if v["hit"]) for i in (3, 4))
     if args.filia_clash_trace:
+        flights = tricobezoar_flights(args.exe, dump, args.data)
+        ball_ages = set()
+        ball_rows = 0
         for line in args.filia_clash_trace.read_text(encoding="utf-8-sig").splitlines():
             row = iter(line.split())
             trial, tick, actual, x, y, kind = (int(next(row)) for _ in range(6))
@@ -445,7 +475,18 @@ def main():
                 raise ValueError("Invalid Filia pair")
             child_pairs.add((trial, tick))
             child_trials.add(trial)
-            entity(a, 1, row, kind != 0)
+            # paired_filia loops over seven moves, both directions, both
+            # children and six delays. The trace stores pose boxes, not IDs.
+            right = trial // 12 % 2 == 0
+            age = tick - (16 + 8 * (trial % 6))
+            if not 0 <= trial < 168 or age < 0 or trial // 6 % 2 != bool(kind):
+                raise ValueError(f"Invalid Filia projectile setup at {trial}, tick {tick}")
+            sample = entity(a, 1, row, kind != 0)
+            if kind:
+                if kind != (1 if age == 0 else 2) or sample != flights.get((right, age)):
+                    raise ValueError(f"Unexpected Tricobezoar state at {trial}, tick {tick}, age {age}")
+                ball_ages.add((right, age))
+                ball_rows += 1
             entity(b, 2, row)
             if next(row, None) is not None:
                 raise ValueError("Extra Filia pair fields")
@@ -458,7 +499,10 @@ def main():
                 failures.append(dict(filia=trial, tick=tick, original=[first, second], runtime=[actual, x, y]))
         # In 28 further setups one shot had expired before the other
         # activated. Those trials have no pair to submit to the original.
-        if len(child_pairs) != 1683 or len(child_trials) != 140:
+        balls = {t for t in child_trials if t // 6 % 2}
+        if (len(child_pairs) - ball_rows != 752 or ball_rows != 643 or ball_ages != flights.keys()
+                or len(child_trials - balls) != 70 or len(balls) != 70
+                or len(child_clashes - balls) != 30 or len(child_clashes & balls) != 40):
             raise RuntimeError("Incomplete Filia projectile pairs")
     if args.filia_assist_trace:
         targets = {}

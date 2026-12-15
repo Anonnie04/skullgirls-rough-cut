@@ -47,10 +47,11 @@ constexpr std::array walk_backward_loop{
     MovementFrame{88, 3, -4.5f}, MovementFrame{89, 3, -4.5f}, MovementFrame{90, 3, -4.5f},
     MovementFrame{91, 3, -4.5f}, MovementFrame{92, 3, -4.5f}};
 constexpr std::array dash_forward{
-    MovementFrame{93, 2, 12}, MovementFrame{94, 2, 15}, MovementFrame{95, 2, 15},
-    MovementFrame{96, 2, 15}, MovementFrame{97, 2, 15}, MovementFrame{95, 2, 15},
-    MovementFrame{96, 2, 15}, MovementFrame{97, 2, 15}, MovementFrame{95, 2, 15},
-    MovementFrame{96, 2, 15}, MovementFrame{94, 4, 14}};
+    // Move 36 reapplies its +18 entry velocity on records 4 through 11.
+    MovementFrame{93, 2, 12}, MovementFrame{94, 2, 15}, MovementFrame{95, 2, 18},
+    MovementFrame{96, 2, 18}, MovementFrame{97, 2, 18}, MovementFrame{95, 2, 18},
+    MovementFrame{96, 2, 18}, MovementFrame{97, 2, 18}, MovementFrame{95, 2, 18},
+    MovementFrame{96, 2, 18}, MovementFrame{94, 4, 14}};
 constexpr std::array dash_backward{
     MovementFrame{107, 2, -12}, MovementFrame{108, 2, -12}, MovementFrame{109, 2, -17},
     MovementFrame{110, 2, -17}, MovementFrame{111, 2, -17}, MovementFrame{109, 2, -10},
@@ -90,8 +91,10 @@ constexpr std::array<unsigned, 18> crouch_idle_duration{4,5,5,5,4,5,4,5,4,5,5,5,
 
 // Super jump 55 uses ascent 65-70 and descent 74-76/83-85.
 constexpr std::array<unsigned, 10> jump_descent{0, 0, 1, 1, 1, 2, 2, 3, 3, 3};
-constexpr std::array<unsigned, 11> fall_entry{0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3};
-constexpr std::array<unsigned, 9> high_jump_fall_entry{0, 0, 0, 1, 1, 1, 2, 2, 2};
+// The first record of 77/79/81 and 83/84/85 writes slot 0x3a.
+// Enter the next record on the same tick.
+constexpr std::array<unsigned, 10> fall_entry{0, 0, 1, 1, 1, 2, 2, 3, 3, 3};
+constexpr std::array<unsigned, 8> high_jump_fall_entry{0, 0, 1, 1, 1, 2, 2, 2};
 
 // FUN_0046c3a0 direction codes, indexed by horizontal and vertical axes.
 constexpr unsigned filia_input_direction(int horizontal, int vertical) {
@@ -102,14 +105,18 @@ constexpr unsigned filia_input_direction(int horizontal, int vertical) {
 using FiliaDashHistory = std::array<unsigned, 28>;
 constexpr unsigned filia_neutral = 8;
 
-// Ground jump dispatchers 44/45 check for the corresponding down direction
-// within 17 samples before routing to super jump 55.
+// Fallback for fixtures without the move table. Links 44/45 -> 55 require
+// a non-down sample before down, then any up. A diagonal down works only
+// when followed by the opposite diagonal up.
 constexpr bool filia_super_jump(const FiliaDashHistory& history) {
     const unsigned up = history.front();
     if (up < 5 || up > 7) return false;
-    constexpr unsigned down[] = {3, 2, 1};
-    for (std::size_t age = 1; age < 17; ++age)
-        if (history[age] == down[up - 5]) return true;
+    bool down = false;
+    for (std::size_t age = 1; age < 17; ++age) {
+        const auto sample = history[age];
+        if (down && !(sample >= 1 && sample <= 3)) return true;
+        if (sample == 2 || (up == 7 && sample == 3) || (up == 5 && sample == 1)) down = true;
+    }
     return false;
 }
 

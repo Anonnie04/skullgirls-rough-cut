@@ -342,6 +342,98 @@ void hunger(Menu& m){
   std::cout<<"HUNGER input="<<gauge<<" result="<<a.value(0x6a)<<" mode="<<a.value(0x68)<<'\n';
  }
 }
+
+void immediate_hunger_overrides(const skullgirls::FoitMoveTable& moves) {
+ skullgirls::UmbrellaPlayback actor;
+ actor.state.variables[0x17]=1.f;
+ actor.state.variables[0x68]=3.f;
+ actor.state.variables[0x65]=.52f;
+ actor.start(124);
+ actor.animate(moves);
+ check(actor.record==2 && actor.value(0xac)==.52f,
+       "s.WP applies the 3a-gated increment only on the visible record");
+ actor.start(253);
+ for(unsigned i=0;i<35;++i)actor.animate(moves);
+ check(actor.move==253,"Taunt reaches the last startup tick");
+ const auto before=actor.value(0x6a);
+ actor.animate(moves);
+ check(actor.move==255 && actor.value(0x6a)==before+6.f && actor.value(0x80)==14.f,
+       "Taunt_Loop applies the marker and visible increments, then decrements its timer once");
+}
+
+// Batched, metadata-only Umbrella mirrors for the offline x86 probes.
+// Keep presentation and child scheduling on the normal practice tick.
+void umbrella_trace(Menu& m,bool intro,bool commands) {
+ m.umbrella_assets=skullgirls::CharacterAssets(m.game_data,"umbrella").read_animations(true);
+ if(commands)immediate_hunger_overrides(m.umbrella_assets);
+ m.fighters[0]=m.fighters[1]={character("umbrella")};
+ m.locked_colors[0]=m.locked_colors[1]={0};
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ m.local_versus=true;m.training_options.clear();
+ std::cout<<std::setprecision(std::numeric_limits<float>::max_digits10);
+ const auto& pieces=m.umbrella_assets.children;
+ std::string id;
+ unsigned side,right,gauge,teeth,count;
+ while(std::cin>>id) {
+  check(bool(std::cin>>side>>right>>gauge>>teeth>>count) && side<2 && right<2 &&
+        gauge<=(intro?2u:1000u) && teeth<=3 && count>0 && count<=2000,"Invalid Umbrella probe");
+  const float x=right?1500.f:2250.f;
+  m.practice_starts[side]=x;m.practice_starts[1-side]=x+(right?780.f:-780.f);
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  m.practice_stage_tick=0;m.next_effect_id=1;
+  m.reset_practice();m.practice_presentation={};
+  auto& owner=*m.practice_players[side].umbrella;
+  if(intro) {
+   m.practice_intro_cycle=(gauge+3-side)%3;
+   m.start_practice_intro();
+  } else {
+   owner.state.variables[0x6a]=float(gauge);
+   owner.state.variables[0x64]=float(teeth);
+  }
+  for(unsigned tick=0;tick<count;++tick) {
+   if(commands) {
+    unsigned mask;
+    check(bool(std::cin>>mask) && mask<=1023,"Missing or invalid Umbrella input mask");
+    m.practice_keys_held[side]=mask;
+   }
+   m.practice_tick();
+   std::cout<<id<<' '<<tick;
+   if(intro) {
+    const auto& actor=m.practice_presentation.actors[side];
+    check(actor.intro && actor.variant==gauge,"Missing requested entrance");
+    const auto& p=*actor.intro;
+    std::cout<<' '<<p.move<<' '<<int(p.record)-1<<' '<<p.ticks<<' '<<p.pose<<' '<<p.x<<' '<<p.y
+             <<' '<<p.facing_right<<' '<<p.value(0xa4)<<' '<<p.value(0x63)<<' '<<p.value(0x8b);
+    const auto order=m.practice_effect_draw_order();
+    const auto index=[&](const auto& list,const auto* e) {
+     auto i=std::find(list.begin(),list.end(),e);
+     return i==list.end()?-1:int(i-list.begin());
+    };
+    for(const auto& e:m.practice_effects) if(e.side==side && e.alive && e.root==&m.umbrella_assets) {
+     for(unsigned child:{1u,17u,18u,19u,20u,21u,22u,23u}) if(e.table==&pieces.at(child))
+      std::cout<<' '<<child<<' '<<e.move<<' '<<int(e.record)-1<<' '<<e.ticks<<' '<<e.pose
+               <<' '<<e.x<<' '<<e.y<<' '<<e.facing_right<<' '<<e.value(0xa4)<<' '<<e.value(0xa6)
+               <<' '<<int(e.draw_layer)<<' '<<index(order.front,&e)<<' '<<index(order.behind,&e)
+               <<' '<<e.entity_id<<' '<<e.spawner_id;
+    }
+   } else {
+    unsigned managers=0;
+    for(const auto& e:m.practice_effects) if(e.side==side && e.alive && e.table==&pieces.at(0)) {
+     ++managers;
+     std::cout<<' '<<owner.move<<' '<<owner.facing_right<<' '<<owner.value(0x6a)<<' '<<owner.value(0x68)
+              <<' '<<owner.value(0x64)<<' '<<owner.value(0x65)<<' '<<e.move<<' '<<int(e.record)-1
+              <<' '<<e.ticks<<' '<<e.value(0x80)<<' '<<e.value(0x81);
+    }
+    check(managers==1,"Expected exactly one live Hunger manager");
+    if(commands) {
+     const auto& stats=m.hud_stats[side];
+     check(!stats.total_hits && !stats.total_blocks,"Unexpected contact in isolated Hunger probe");
+    }
+   }
+   std::cout<<'\n';
+  }
+ }
+}
 void movement(Menu& m,bool facing){
  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.umbrella.emplace();a.facing_right=facing;
  for(unsigned n=0;n<10;++n)tick(m,f,facing,0);
@@ -387,7 +479,11 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc==3 && std::filesystem::path(argv[2])=="--bubbles")bubble_contacts(*m);
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+const auto mode=argc==3?std::filesystem::path(argv[2]):std::filesystem::path{};
+if(mode=="--hunger-trace" || mode=="--prop-trace" || mode=="--active-hunger-trace")
+ umbrella_trace(*m,mode=="--prop-trace",mode=="--active-hunger-trace");
+else { setup(*m);if(argc==3 && std::filesystem::path(argv[2])=="--bubbles")bubble_contacts(*m);
 else if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/umbrella-check/preview");else throw std::invalid_argument("Unknown preview option");
@@ -395,5 +491,5 @@ else if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{heavy_kick_gate(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);hunger_options(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);heavy_kick_contact(*m);std::cout<<"Umbrella tests passed\n";}}
+}else{immediate_hunger_overrides(m->umbrella_assets);heavy_kick_gate(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);hunger_options(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);heavy_kick_contact(*m);std::cout<<"Umbrella tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

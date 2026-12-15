@@ -182,7 +182,9 @@ struct AnniePlayback : CerebellaPlayback {
                         (move>=118&&move<=250&&id>=118&&id<=250)||
                         (move>=498&&move<=499&&id>=498&&id<=499);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

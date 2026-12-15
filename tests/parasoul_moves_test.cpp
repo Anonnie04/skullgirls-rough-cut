@@ -5,6 +5,7 @@
 #include <iostream>
 
 namespace {
+#include "combat_fixture.inc"
 void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
 void commands(Menu& menu, bool facing) {
     constexpr unsigned normals[][6] = {{112,117,122,115,119,125}, {126,128,130,127,129,131}, {132,135,159,133,136,160}};
@@ -564,6 +565,76 @@ void toss_and_charge(Menu& menu) {
     }
 }
 
+// Each line describes a new pair. Release is the first tick without
+// the kick held. Move 224 uses a forward motion and two kicks.
+void projectile_trace(Menu& m) {
+    load_combat_data(m,"filia");
+    load_combat_data(m,"parasoul");
+    const auto& children=m.parasoul_assets.children;
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.local_versus=true;
+    std::cout.precision(9);
+    std::string id, foe;
+    unsigned side, right, move;
+    float x, gap, vx, vy;
+    int release, count;
+    while(std::cin>>id) {
+        check(bool(std::cin>>foe>>side>>right>>x>>gap>>move>>vx>>vy>>release>>count) &&
+              (foe=="filia" || foe=="parasoul") && side<2 && right<2 &&
+              ((move>=186 && move<=188) || (move>=198 && move<=200) || move==224) &&
+              count>0 && count<=500,"Invalid projectile trial "+id);
+        m.fighters[side]={character("parasoul")};
+        m.fighters[1-side]={character(foe)};
+        m.practice_starts[side]=x;
+        m.practice_starts[1-side]=x+(right?gap:-gap);
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.practice_stage_tick=0;m.next_effect_id=1;
+        m.reset_practice();m.practice_presentation={};
+        auto& p=m.practice_players[side];
+        auto& a=*p.parasoul;
+        const auto& victim=m.practice_players[1-side];
+        const auto& stats=m.hud_stats[side];
+        for(int t=0;t<6;++t)m.practice_tick();
+        const bool brigade=move==224, air=!brigade && move>=198;
+        const unsigned direction=brigade==bool(right)?2u:1u;
+        const unsigned buttons=brigade?384u:128u<<(move-(air?198:186));
+        for(int t=-2;t<count;++t) {
+            if(!t) {
+                // Seed a fixed airborne state immediately before the
+                // button edge. Both directions still use the input buffer.
+                if(air) {
+                    a.start(97);a.state.variables[0x3b]=2;
+                    p.jump_height=450.5f;
+                }
+                a.state.variables[0x9e]=vx;
+                a.state.variables[0x9f]=p.jump_velocity=vy;
+            }
+            m.practice_keys_held[side]=t==-2?4u:t==-1?4u|direction:t==0?direction|buttons:t<release?buttons:0u;
+            m.practice_tick();
+            if(t<0)continue;
+            const auto view=m.practice_viewport(false);
+            const auto& rx=victim.reaction_playback;
+            std::cout<<"P "<<id<<' '<<t<<' '<<a.move<<' '<<a.record<<' '<<a.pose<<' '
+                     <<p.practice_x<<' '<<p.jump_height<<' '<<a.value(0x9e)<<' '<<a.value(0x9f)<<' '
+                     <<victim.practice_x<<' '<<victim.jump_height<<' '<<!victim.mirror(m.practice_facing_right(1-side))
+                     <<' '<<m.practice_camera_center<<' '<<m.practice_boundary_center<<' '<<m.practice_camera_zoom
+                     <<' '<<m.practice_camera_bottom<<' '<<view.left<<' '<<view.right
+                     <<' '<<stats.total_hits<<' '<<stats.total_blocks<<' '<<victim.hit_stop
+                     <<' '<<(rx?int(rx->move):-1)<<' '<<(rx?rx->value(0x9e):victim.recoil_x)
+                     <<' '<<victim.jump_velocity<<' '<<p.exact_meter()<<'\n';
+            for(const auto& e:m.practice_effects) {
+                if(e.side!=side || e.root!=&m.parasoul_assets)continue;
+                const int child=e.table==&children[33]?33:e.table==&children[34]?34:e.table==&children[60]?60:0;
+                if(!child)continue;
+                std::cout<<"E "<<id<<' '<<t<<' '<<child<<' '<<e.move<<' '<<e.record<<' '
+                         <<e.x<<' '<<e.y<<' '<<e.value(0x9e)<<' '<<e.value(0x9f)<<' '<<e.value(0x8e)
+                         <<' '<<e.value(0x36)<<' '<<e.value(0xaf)<<' '<<e.value(0x0d)
+                         <<' '<<e.entity_id<<' '<<(e.hit?e.hit->damage:0)<<' '<<e.hit_resolved<<'\n';
+            }
+        }
+    }
+}
 }
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv)
@@ -571,17 +642,22 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if(argc!=2 && (argc!=3 || std::filesystem::path(argv[2])!="--ignition"))return 2;
+    const bool trace=argc==3 && std::filesystem::path(argv[2])=="--projectiles";
+    if(!trace && argc!=2 && (argc!=3 || std::filesystem::path(argv[2])!="--ignition"))return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
-    try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; menu.load_parasoul();
+    try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
+        if(trace)projectile_trace(menu);
+        else {
+        menu.load_parasoul();
         check(menu.parasoul_assets.animations.size()==568 && menu.parasoul_frames[2].width,"Parasoul assets load");
         if(argc==3)ignition(menu);
         else {
             commands(menu,true); commands(menu,false); specials(menu,true);specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);combat(menu);projectile_regressions(menu);napalm_clashes(menu);egret_camera(menu);portrait_transparency(menu);
             toss_and_charge(menu);
             std::cout<<"Parasoul moves, projectiles, throws, and Training integration passed\n";
+        }
         }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;

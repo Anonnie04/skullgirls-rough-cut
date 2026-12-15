@@ -12,6 +12,24 @@ constexpr NormalFrame tag_out_taunt[] = { // FOIT move 439
     {1010, 2}, {1011, 2}, {0, 1},
 };
 
+// Filia's TagOut1/2_ForReal opens with one tick of pose 1000.
+// The remaining poses come from 439 after skipping its immediate records.
+constexpr NormalFrame filia_tag_out[] = {
+    {1000, 3}, {1001, 3}, {1002, 3}, {1003, 3}, {1004, 3}, {1005, 2},
+    {1006, 3}, {1007, 6}, {1008, 2}, {1009, 2}, {1010, 2}, {1011, 2},
+};
+
+constexpr float filia_tag_out_offset(unsigned tick) {
+    // 439 records 3, 5, 7, and 14 update 0xa0 before the next visible pose.
+    switch (tick) {
+    case 3: return 68.5f;
+    case 6: return 31.5f;
+    case 9: return 20.5f;
+    case 28: return -58.f;
+    default: return 0;
+    }
+}
+
 constexpr NormalFrame tag_out_fall[] = { // FOIT move 442
     {1013, 2}, {1014, 3},
 };

@@ -14,16 +14,120 @@ void check(bool ok, const std::string& message) {
 int character(std::string_view name) {
     return int(std::find(roster.begin(), roster.end(), name) - roster.begin());
 }
-// Keep the immediate follow-up and both neighboring misses in the
-// wide-spacing fixture. The closer starting positions link immediately.
-void gregor_wall(Menu& m) {
+
+void super_momentum(const Menu& menu) {
+    using namespace skullgirls;
+    for(bool right:{false,true})for(int move:{gregor_start,gregor_air_start,fenrir_start}) {
+        const auto entry_x=[&](float incoming) {
+            Menu::PracticeFighter fighter;
+            fighter.practice_x=800.f;
+            fighter.jump_height=move==gregor_air_start?200.f:0.f;
+            fighter.active_normal=move;
+            fighter.normal_facing_right=right;
+            fighter.script_state.variables[0x9e]=incoming;
+            fighter.tick_blockbuster(menu.filia_move_table,95,1505,right?1200.f:400.f,menu.practice_floor);
+            return fighter.practice_x;
+        };
+        const auto stationary=entry_x(0);
+        for(float speed:{-8.f,6.f})
+            check(entry_x(speed)-stationary==(right?1.f:-1.f)*speed*.25f,
+                  "Filia quarters her incoming speed on super entry");
+    }
+}
+
+// Mirror matches from the paired original replay, including the first
+// input accepted during hitstop and the one-tick release pose.
+void filia_super_contacts(Menu& m) {
+    m.practice_width=3750;
+    m.local_versus=true;
+    m.training_options.clear();
+    m.fighters[0]=m.fighters[1]={character("filia")};
+    for(bool right:{true,false}) {
+        const unsigned forward=right?2u:1u, back=right?1u:2u;
+        const float sign=right?1.f:-1.f;
+        const auto reset=[&](float gap) {
+            const float x=right?1500.f:2250.f;
+            m.practice_starts={x,x+sign*gap};
+            m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+            m.practice_stage_tick=0;m.next_effect_id=1;
+            m.reset_practice();
+            for(auto& p:m.practice_players)p.set_meter(500.f);
+        };
+        const auto step=[&](unsigned mask){m.practice_keys_held[0]=mask;m.practice_tick();};
+        auto& attacker=m.practice_players[0];
+        auto& victim=m.practice_players[1];
+        reset(95.f);
+        for(int t=0;t<=239;++t) {
+            step(t==4?forward:t==5?4:t==6?forward|4|16|32:0);
+            if(t==82)check(m.hud_stats[0].hits==3 && victim.recoil_x==20*sign &&
+                victim.hurt_facing_right!=right,"Fenrir turns the impulse independently of the impact pose");
+            if(t==189)check(victim.fenrir_captured && victim.sprite()==827,"Fenrir did not bind Filia");
+            if(t==238)check(!victim.fenrir_captured && victim.sprite()==827 &&
+                victim.jump_velocity==-18 && victim.recoil_x==18*sign &&
+                m.hud_stats[1].life==12219,"Fenrir released Filia before the final selector");
+            if(t==239)check(victim.sprite()==742 && victim.jump_velocity==18,
+                "Fenrir launch did not enter the landing bounce");
+        }
+        reset(95.f);
+        for(int t=0;t<=90;++t) {
+            step(t==4?4:t==5?back|4:t==6?back|16|32:0);
+            const auto& shot=attacker.tricobezoar;
+            if(t==56)check(shot && !shot->can_hit() && shot->y==495.5f && victim.recoil_x==60*sign,
+                "Tricobezoar impact discarded the projectile or missed the impulse");
+            if(t==89)check(shot && shot->y==1295.5f,"Tricobezoar stopped before leaving the viewport");
+            if(t==90)check(!shot && m.hud_stats[0].hits==1 && m.hud_stats[1].life==10750,
+                "Tricobezoar exit or duplicate contact");
+        }
+        reset(95.f);
+        for(int t=0;t<=17;++t)step(t==4?16:t==10?forward:t==11?4:t==12?forward|4|16|32:0);
+        check(attacker.blockbuster_playback && attacker.blockbuster_playback->move==182,
+            "Jab hitstop lost the buffered super command");
+        // Both cancels enter Gregor on the same kick chord. A preexisting
+        // Ringlet pauses in the flash. Airball crosses sides before landing
+        // against the camera and floor in the same step.
+        for(bool air:{false,true}) {
+            reset(95.f);
+            for(int t=0;t<=(air?122:132);++t) {
+                const unsigned jump=air && t>=4 && t<8 ? 8u : 0u;
+                m.practice_keys_held[1]=jump;
+                const unsigned special=air ? (t==12?4:t==13?4|back:t==14?back|128:0) :
+                    (t==4?4:t==5?4|forward:t==6?forward|16:0);
+                step(jump|special|(t==26?4:t==27?4|back:t==28?back|128|256:0));
+                if (!air && t == 131)
+                    check(m.hud_stats[0].hits==1 && victim.hit_stop==27 && victim.sprite()==757 &&
+                          victim.jump_height==0 && victim.jump_velocity==16 && victim.recoil_x==9*sign,
+                          "Ringlet must still have a pending launch before Gregor");
+            }
+            if(air)check(attacker.jump_height==0 &&
+                attacker.practice_x==(right?1166.66748046875f:2576.001708984375f),
+                "Air Gregor must clip the viewport before its diagonal landing");
+            // The original 0049f165 selector takes the air response
+            // before takeoff. See test_filia_ringlet_gregor_branch.
+            else check(m.hud_stats[0].hits==2 && victim.hit_stop==4 && victim.sprite()==729 &&
+                victim.jump_height==0 && victim.jump_velocity==8 && victim.recoil_x==24*sign &&
+                m.hud_stats[1].life==14750,"Gregor did not replace Ringlet's pending launch");
+        }
+        if(right) {
+            reset(300.f);
+            for(int t=0;t<=82;++t)step(t==4?forward:t==5?4:t==6?forward|4|16|32:0);
+            check(int(attacker.practice_x)==int(victim.practice_x) && victim.recoil_x==20.f,
+                "Equal integer origins must use the victim's pre-impact orientation");
+        }
+    }
+}
+
+// The wall trace keeps its original 48 cases. The Fenrir trace also
+// sweeps the two entry boundaries and later follow-ups.
+void gregor_wall(Menu& m, bool fenrir_trace=false) {
     m.load_movement_frames();m.load_robofortune();
     m.practice_height=2000;m.practice_floor=64;
+    super_momentum(m);
     m.locked_colors[0]=m.locked_colors[1]={0};
     std::cout<<std::setprecision(9);
     for(unsigned side:{0u,1u})for(bool right:{true,false})for(int width:{1700,3750})
-    for(int gap:{180,850})for(int delay:{0,18,19,20,21}) {
+    for(int gap:{180,850})for(int delay:{0,16,17,18,19,20,21,22,23,24,25}) {
         if(gap==180 && delay)continue;
+        if(!fenrir_trace && delay && (delay<18 || delay>21))continue;
         m.fighters[side]={character("filia")};m.fighters[1-side]={character("robofortune")};
         m.practice_width=float(width);
         m.practice_starts[side]=right?400.f:width-400.f;
@@ -35,7 +139,8 @@ void gregor_wall(Menu& m) {
         victim.robofortune->facing_right=!right;
         m.update_practice_camera(true);
         int fifth=-1,forward=0,second=-1,wait=0,impact=-1,sixth=-1,maximum=0,recovered=-1;
-        bool captured=false;
+        int catch_tick=-1, release_tick=-1;
+        bool captured=false, tested_miss=false;
         const unsigned back=right?1u:2u;
         std::cout<<"G "<<side<<' '<<right<<' '<<width<<' '<<gap<<' '<<delay<<'\n';
         for(int t=-2;t<600+delay;++t) {
@@ -46,33 +151,82 @@ void gregor_wall(Menu& m) {
                 second<0?0u:t==second?forward:t==second+1?4u:t==second+2?4u|forward|16u|32u:0u;
             const auto [low,high]=m.practice_horizontal_limits();
             const float x=victim.practice_x,y=victim.jump_height;
+            const auto& super=attacker.blockbuster_playback;
+            if(gap==180 && super && super->move==188 && super->record==3 && !super->ticks) {
+                // Branch immediately before the bite. The throw selector
+                // alone cannot pull in a victim that the hitbox missed.
+                m.save_or_restore_practice(false);
+                victim.practice_x=attacker.practice_x>width/2.f?float(low):float(high);
+                victim.jump_height=0.f;
+                m.practice_tick();
+                check(!victim.fenrir_captured && !super->captured_target,"Fenrir bite missed the target");
+                m.save_or_restore_practice(true);
+                tested_miss=true;
+            }
             m.practice_tick();
             if(t==0)check(attacker.active_normal==skullgirls::gregor_start,"Gregor command");
             if(second>=0 && t==second+2)check(attacker.active_normal==skullgirls::fenrir_start,"Fenrir command");
             if(fifth<0 && stats.hits==5) {
                 fifth=t;
-                std::cout<<"H "<<t<<' '<<victim.practice_x<<' '<<victim.jump_height<<' '<<victim.recoil_x<<' '
+                if(!fenrir_trace)std::cout<<"H "<<t<<' '<<victim.practice_x<<' '<<victim.jump_height<<' '<<victim.recoil_x<<' '
                     <<victim.jump_velocity<<' '<<victim.hit_stop<<' '<<victim.hurt_hold<<' '<<victim.reaction_code<<'\n';
             }
             if(fifth>=0 && stats.hits==5 && victim.reaction_playback && sixth<0) {
                 const auto& r=*victim.reaction_playback;
                 if(impact<0 && r.table->names[r.move]=="Wallbounce_ForReal")impact=t;
-                if(r.move>=305 && r.move<=310)std::cout<<"R "<<t-fifth<<' '<<low<<' '<<high<<' '<<x<<' '<<y<<' '
+                if(!fenrir_trace && r.move>=305 && r.move<=310)std::cout<<"R "<<t-fifth<<' '<<low<<' '<<high<<' '<<x<<' '<<y<<' '
                     <<r.move<<' '<<r.record<<' '<<r.ticks<<' '<<r.value(0x38)<<' '<<r.value(0x0d)<<' '
                     <<r.x<<' '<<r.y<<' '<<r.value(0x9e)<<' '<<r.value(0x9f)<<' '<<r.value(0x36)<<' '<<r.value(0x3b)<<'\n';
             }
             if(stats.hits>=6 && sixth<0)sixth=t;
             maximum=std::max(maximum,int(stats.hits));
+            if(victim.fenrir_captured) {
+                if(catch_tick<0)catch_tick=t;
+                const auto* state=m.captured_visual_state(1-side);
+                check(super && super->captured_target && state && state->variables[0xa4]==0.f &&
+                    victim.sprite()==795 && victim.jump_velocity==0 && victim.recoil_x==0,
+                    "Robo-Fortune uses her hidden Throw_Stun frame during the bite");
+                check(skullgirls::foit_capture_offset(&m.combat_metadata.at(attacker.sprite()-1),6)==
+                    std::array<float,2>{},"Unexpected Fenrir attachment anchor");
+            } else if(captured && release_tick<0) {
+                release_tick=t;
+                check(super && !super->captured_target && super->value(0x6f)==-4 &&
+                    victim.reaction_playback && victim.reaction_code==7 &&
+                    victim.jump_height==0 && victim.jump_velocity==-18 &&
+                    victim.recoil_x==(super->facing_right?18.f:-18.f),
+                    "Fenrir lands and releases through the floor-bounce dispatcher");
+            }
             captured|=victim.fenrir_captured;
+            if(fenrir_trace && captured && recovered<0) {
+                const auto& r=victim.reaction_playback;
+                const auto& v=*victim.robofortune;
+                // Compare each recovery step before point separation. The
+                // next sample starts at the corrected world position.
+                std::cout<<"F "<<t<<' '<<attacker.practice_x<<' '<<attacker.jump_height<<' '
+                    <<(super?super->value(0x38):0)<<' '<<(super?super->move:0)<<' '
+                    <<(super?super->record:0)<<' '<<(super?super->ticks:0)<<' '
+                    <<(super?super->value(0x6f):0)<<' '<<(super?super->value(0xaf):0)<<' '
+                    <<(super?super->capture_state.variables[0x53].value_or(0.f):0)<<' '
+                    <<(r?r->x:victim.practice_x)<<' '<<victim.jump_height<<' '<<victim.jump_velocity<<' '
+                    <<victim.recoil_x<<' '<<victim.sprite()<<' '<<victim.fenrir_captured<<' '
+                    <<victim.hurt_group<<' '<<victim.hurt_hold<<' '<<v.facing_right<<' '
+                    <<(r?r->move:v.move)<<' '<<(r?r->record:v.record)<<' '<<(r?r->ticks:v.ticks)<<' '
+                    <<stats.hits<<' '<<stats.damage<<' '<<low<<' '<<high<<' '<<x<<' '<<y<<'\n';
+            }
             if(stats.hits==15 && recovered<0 && !victim.fenrir_captured && victim.hurt_group<0)recovered=t;
         }
         std::cout<<"L "<<fifth<<' '<<impact<<' '<<second<<' '<<sixth<<' '<<maximum<<' '<<captured<<' '<<stats.damage<<'\n';
         check(fifth>=0 && impact>fifth && second>=0 && !victim.fenrir_captured,"Incomplete Gregor/Fenrir attempt");
-        const bool link=gap==180 || (width==1700?(delay==19 || delay==20):delay>=18);
-        if(link)check(recovered==(gap==180?581:595+delay),"Wakeup after Fenrir release");
+        // After the walk input, crouch carries the previous step's speed
+        // and Fenrir retains one quarter of the remaining velocity.
+        const bool link=gap==180 || delay>=(width==1700?19:17);
+        if(gap==180)check(tested_miss,"Missing separated bite branch");
+        if(link)check(catch_tick==(gap==180?391:405+delay) && release_tick-catch_tick==49 &&
+            recovered-release_tick==116,"Bite, release and wakeup timing");
         check(captured==link && (sixth>=0)==link && maximum==(link?15:5) &&
               stats.damage==(link?4524:2501),"Gregor into Fenrir timing, capture or damage");
     }
+    filia_super_contacts(m);
 }
 
 void setup(Menu& menu) {
@@ -361,8 +515,8 @@ int main(int argc, char** argv)
     try {
         auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage;
         menu.game_data = argv[1];
-        if(argc==3 && std::filesystem::path(argv[2])=="--rebound") {
-            gregor_wall(menu);
+        if(argc==3 && (std::filesystem::path(argv[2])=="--rebound" || std::filesystem::path(argv[2])=="--fenrir")) {
+            gregor_wall(menu,std::filesystem::path(argv[2])=="--fenrir");
         } else {
             setup(menu);
 #ifdef _WIN32

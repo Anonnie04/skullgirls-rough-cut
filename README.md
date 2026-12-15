@@ -2,7 +2,15 @@
 
 Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
-**Latest preview: [0.1.0-preview.8](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.8)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.8/Skullgirls-Rough-Cut-0.1.0-preview.8-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.8/Skullgirls-Rough-Cut-0.1.0-preview.8-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.8/SHA256SUMS.txt)
+**Latest preview: [0.1.0-preview.9](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.9)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.9/Skullgirls-Rough-Cut-0.1.0-preview.9-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.9/Skullgirls-Rough-Cut-0.1.0-preview.9-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.9/SHA256SUMS.txt)
+
+## Changes in Preview 9
+
+- Hold attack buttons during loading to select Filia’s alternate intro on keyboard or controller. This preview also adjusts her dash speed, air-dash cancels, multi-hit attacks and throws.
+- Updated projectile reactions and wakeup timing for Peacock and Parasoul, including Motor Brigade. [Projectile checks](docs/parasoul-peacock-projectiles.md)
+- The netplay checksum now covers more throw, movement, projectile and assist state. Both players should update to the same preview.
+
+Filia completed the first verification pass. The [character ledger](CHARACTER_PARITY.md) records 14,865 matches in 19,544 comparisons for the other 17 fighters. The [spawn audit](docs/roster-spawn-results.md) explains how the comparison tools now finish 2,872 previously interrupted replays. Gameplay differences remain open.
 
 ## Completion checklist
 
@@ -22,6 +30,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 - [x] Steam-free relay multiplayer: lobby browsing, quick match, chat, queues, spectators, results and rematches.
 - [x] Recovered GGPO synchronization and packet functions, with bounded rollback/convergence tests.
 - [x] [Original-code checks for movement, collision and damage](docs/combat-runtime-2026-12-14.md) and mirrored Training replays across all 18 playable fighters.
+- [x] [Filia first-pass harness](docs/filia-comparison.md) with 622 combat cases and separate checks for team commands, named assists, reserve throws, reserve supers and intros.
 
 ### Preview 7 verification (13 December 2026)
 
@@ -63,7 +72,7 @@ See the [encounter and results audit](docs/encounter-comparison.md) and [lesson 
 
 **Preview 8 passed 121 Windows x64 tests and 12 comparison groups against the installed original.** The [verification log](RECOMP_TASKS.md#verification-log) records the scope and remaining gaps. The [combat report](docs/combat-runtime-2026-12-14.md) covers the Training replays, 44,010 box transforms and 352,080 edge checks. The [encounter report](docs/encounter-comparison.md) covers 137,518 other comparison cases and 155 encounter starts. Full matches and Linux gameplay remain open. The [Preview 6 combat audit](docs/combat-failures-2026-12-13.md) records the earlier results.
 
-[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.8.md)
+[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.9.md)
 
 Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.
 
@@ -76,8 +85,8 @@ Windows Setup requires 64-bit Windows 10 or 11 and asks for the original Skullgi
 The installers and their checksums are also available from [GitHub Packages](https://github.com/users/Anonnie04/packages?repo_name=skullgirls-rough-cut) as OCI artifacts. With ORAS installed:
 
 ```sh
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.8
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.8
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.9
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.9
 ```
 
 Single Player → Story Mode follows all 18 routes

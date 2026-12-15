@@ -88,6 +88,7 @@ void verify_ringlet(const FoitAnimation& original)
 {
     using Spin = Menu::RingletSpike::Spin;
     check(original.size() == std::size(ringlet_spike_frames), "Ringlet child record count");
+    check(original.back().destroys_entity, "Ringlet ends with an immediate destroy record");
     for (std::size_t i = 0; i < original.size(); ++i) {
         check(original[i].sprites[1] == ringlet_spike_frames[i].sprite &&
             original[i].ticks == ringlet_spike_frames[i].ticks, "Ringlet child sprite and stored duration");
@@ -99,6 +100,7 @@ void verify_ringlet(const FoitAnimation& original)
         std::vector<unsigned> expected;
         for (unsigned i = 0; i < original.size(); ++i) {
             const auto& record = original[i];
+            if (record.destroys_entity) break;
             if (i == ringlet_spike_clear_frame) {
                 state.bits[1] = spin == Spin::otg;
                 state.bits[2] = spin == Spin::standard;
@@ -124,16 +126,215 @@ void verify_ringlet(const FoitAnimation& original)
     }
 }
 
+// Selected results from the independent x86 traces. Each replay starts
+// with an empty input history and includes the reset-to-idle transition.
+void verify_filia_contacts(Menu& menu, int filia)
+{
+    menu.practice_width = 3750;
+    menu.practice_height = 2000;
+    menu.practice_floor = 64;
+    menu.local_versus = true;
+    menu.training_options.clear();
+    for (auto& team : menu.fighters) team = {filia};
+    menu.locked_colors[0] = menu.locked_colors[1] = {0};
+    for (bool right : {false, true}) {
+        const float x = right ? 1500.f : 2250.f;
+        const float sign = right ? 1.f : -1.f;
+        const unsigned forward = right ? 2u : 1u;
+        const auto reset = [&](int gap) {
+            menu.practice_keys_held = {};
+            menu.practice_starts = {x, x + sign * gap};
+            menu.reset_practice();
+        };
+        const auto step = [&](unsigned attack, unsigned defender = 0) {
+            menu.practice_keys_held[0] = attack;
+            menu.practice_keys_held[1] = defender;
+            menu.practice_tick();
+        };
+        const auto& p = menu.practice_players[0];
+        const auto& q = menu.practice_players[1];
+        reset(780);
+        for (int t = 0; t <= 24; ++t) {
+            step(t == 4 ? 512 : 0);
+            if (t == 3) check(p.sprite() == 2, "First Stand record lasts four gameplay ticks");
+            if (t == 24) check(p.practice_x == x + sign * 52 && p.script_state.variables[0x9e] == 24.f,
+                               "Standing heavy kick carries its velocity into the second active tick");
+        }
+        reset(780);
+        for (int t = 0; t <= 65; ++t) {
+            step(t == 4 ? 4 : t == 5 ? 4 | forward : t == 6 ? forward | 16 : 0);
+            check(p.ringlet_spikes.size() == unsigned(t >= 24 && t < 64),
+                  "Light Ringlet spawns and expires on the installed child clock");
+            if (!p.ringlet_spikes.empty())
+                check(p.ringlet_spikes.front().x == x + sign * 170, "Light Ringlet spawn position");
+        }
+        reset(95);
+        for (int t = 0; t <= 51; ++t) {
+            step(t == 4 ? 16 : t == 9 ? forward : t == 10 ? 4 : t == 11 ? forward | 4 | 16 : 0);
+            if (t == 9) check(q.hit_stop == 7 && q.sprite() == 694 && menu.hud_stats[1].life == 15200,
+                              "Jab installs the first hurt pose on contact");
+            if (t == 18) check(q.sprite() == 695, "Standing hurt loop starts after the remaining entry tick");
+            if (t == 36) check(menu.hud_stats[0].hits == 2 && menu.hud_stats[1].life == 14400,
+                               "Light Updo does not hit twice when the later descriptor is skipped");
+        }
+        reset(95);
+        constexpr int impacts[] = {23, 29, 35, 41, 47, 53};
+        constexpr int life[] = {15350, 15200, 15050, 14919, 14805, 14638};
+        unsigned hits = 0;
+        for (int t = 0; t <= 53; ++t) {
+            const unsigned jump = t >= 4 && t < 8 ? 8 : 0;
+            step(t == 12 ? 32 : jump, jump);
+            if (hits < std::size(impacts) && t == impacts[hits]) {
+                check(menu.hud_stats[1].life == life[hits] && q.hit_stop == (hits == 5 ? 9u : 4u),
+                      "Jumping medium punch damage and hitstop");
+                ++hits;
+            }
+            check(menu.hud_stats[0].hits == hits, "Jumping medium punch re-arms on the authored records");
+        }
+        reset(95);
+        for (int t = 0; t <= 56; ++t) {
+            step(t == 4 ? 516 : t == 16 ? 4 : t == 17 ? forward | 4 : t == 18 ? forward | 16 : 0);
+            if (t == 56)
+                check(q.sprite() == 739 && q.jump_velocity == 15.f && q.recoil_x == sign * 9.f &&
+                      q.hit_stop == 55, "Ringlet after c.HK enters the face-down OTG reaction");
+        }
+        for (bool back : {false, true}) {
+            reset(95);
+            const unsigned buttons = 144u | (back ? (forward ^ 3u) : 0u);
+            const int release = back ? 79 : 83;
+            std::unique_ptr<Menu::NetplayState> capture;
+            for (int t = 0; t <= release; ++t) {
+                step(t == 4 ? buttons : 0);
+                if (t == 11 && !back) capture.reset(new Menu::NetplayState(menu.capture_netplay_state()));
+                if (t == 11)
+                    check(p.sprite() == 408 && q.sprite() == 702 && q.practice_x - p.practice_x == sign * 242 &&
+                          menu.hud_stats[0].total_hits == 1 && menu.hud_stats[1].life == 15500,
+                          "Throw capture installs both poses and counts a hit before damage");
+                if (t == 41 || t == 49 || t == 57 || t == 63) {
+                    const unsigned impacts = t == 41 ? 1 : t == 49 ? 2 : t == 57 ? 3 : 4;
+                    check(menu.hud_stats[1].life == 15500 - impacts * 212, "Ground throw damage clocks");
+                }
+            }
+            const float launch = back ? -sign : sign;
+            check(q.practice_x - p.practice_x == launch * 164 && q.jump_height == 75 &&
+                  q.recoil_x == launch * 26 && q.jump_velocity == 8, "Ground throw release direction");
+            if (capture) {
+                const auto expected = Menu::online_state_checksum(menu.capture_netplay_state());
+                menu.load_netplay_state(*capture);
+                for (int t = 12; t <= release; ++t) step(0);
+                check(Menu::online_state_checksum(menu.capture_netplay_state()) == expected,
+                      "Rollback from the grab tick preserves pending motion and all damage markers");
+            }
+        }
+        for (int tech : {24, 25}) {
+            reset(95);
+            for (int t = 0; t <= 25; ++t) step(t == 4 ? 144 : 0, t == tech ? 144 : 0);
+            check(p.throw_playback && p.throw_playback->move == (tech == 24 ? 125 : 123),
+                  "Last valid ground tech input and first late input");
+        }
+        reset(95);
+        for (int t = 0; t <= 99; ++t) {
+            const unsigned jump = t >= 4 && t < 8 ? 8 : 0;
+            step(t == 12 ? 144 : jump, jump);
+            if (t == 19)
+                check(q.practice_x - p.practice_x == sign * 218 && q.jump_height == 332,
+                      "Air throw uses the thrower's attachment point and victim's hip offset");
+            if (t == 34)
+                check(menu.hud_stats[1].life == 15200 && menu.hud_stats[0].total_hits == 1,
+                      "Air throw damage marker is separate from its hit counter");
+            if (t == 75)
+                check(q.sprite() == 831 && q.jump_height == 354 && q.jump_velocity == -25 &&
+                      q.recoil_x == sign * 15 && menu.hud_stats[1].life == 14200,
+                      "Air throw attack and release happen on the same tick");
+            if (t == 99) check(p.sprite() == 166, "Air throw returns to a normal fall");
+        }
+        reset(110);
+        auto& defender = menu.practice_players[0];
+        defender.hurt_group = skullgirls::stand_mid;
+        defender.hurt_facing_right = right;
+        defender.burst_available = true;
+        menu.start_hit_reaction(defender, 0, "s.HitHigh1");
+        defender.reaction_playback->state.variables[0x3d] = 4.f;
+        for (int t = 0; t <= 20; ++t) {
+            step(t == 0 ? 16 : 0);
+            if (!t) check(p.sprite() == 920 && p.burst_ticks, "Burst preempts hitstun on its input tick");
+            if (t == 10) check(p.sprite() == 924 && p.hit_stop == 9 && q.hit_stop == 9 &&
+                q.sprite() == 729 && q.recoil_x == sign * 27 && q.jump_velocity == 25 &&
+                p.jump_velocity == 0 && menu.hud_stats[1].life == 15500,
+                "Burst launches the opponent without damaging them or moving Filia");
+            if (t == 20) check(q.jump_height == 25 && p.jump_height == 0, "Burst motion after hitstop");
+        }
+    }
+}
+
+void verify_reserve_grabs(Menu& menu, int filia)
+{
+    using Phase = Fighter::ThrowPhase;
+    menu.fighters[0] = {filia, filia};
+    menu.locked_colors[0] = {0, 0};
+    menu.lessons.resize(1);
+    menu.lesson_cursor = 0;
+    menu.lessons[0].assists[0] = {"", "Filia_Throw_Info"};
+    for (bool right : {false, true}) {
+        const float x = right ? 1500.f : 2250.f, sign = right ? 1.f : -1.f;
+        for (bool escape : {false, true}) {
+            menu.practice_keys_held = menu.practice_keys_previous = {};
+            menu.practice_attack_edges = {};
+            menu.practice_starts = {x - sign * 215, x + sign * 95};
+            menu.reset_practice();
+            auto& team = menu.practice_teams[0];
+            auto& assist = team.assist.emplace();
+            menu.lesson_active = true;
+            assist.command = menu.practice_assist_move(0, 1);
+            menu.lesson_active = false;
+            assist.actor = {1, right, {x, 0, right, Menu::PracticeTeamTravel::Motion::assist_in}};
+            assist.actor.travel.landing_ticks = team_animation_ticks(assist_landing);
+            menu.bind_practice_palette(assist.fighter, 0, 1);
+            for (int t = 0; t <= 7; ++t) {
+                menu.practice_keys_held[1] = escape && t == 7 ? 144u : 0u;
+                menu.practice_tick();
+            }
+            const auto& point = menu.practice_players[0];
+            const auto& victim = menu.practice_players[1];
+            check(team.assist && point.throw_phase == Phase::none && !point.throw_playback,
+                  "Reserve grab leaves the friendly point in control");
+            if (escape) {
+                check(assist.fighter.throw_phase == Phase::tech && victim.throw_phase == Phase::tech,
+                      "Simultaneous escape belongs to the reserve and victim");
+                continue;
+            }
+            check(assist.fighter.throw_playback && victim.throw_phase == Phase::grabbed &&
+                  menu.captured_visual_state(1) == &assist.fighter.throw_playback->capture_state,
+                  "Reserve owns the victim's attachment and pose");
+            auto captured = std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(menu.capture_netplay_state()));
+            menu.interrupt_reserve_grab(0, assist.fighter);
+            check(!assist.fighter.throw_playback && victim.throw_phase != Phase::grabbed &&
+                  !menu.captured_visual_state(1), "Interrupted reserve unlinks the victim");
+            const auto replay = [&] {
+                menu.load_netplay_state(*captured);
+                for (int t = 8; t <= 97; ++t) menu.practice_tick();
+                check(team.assist && team.assist->phase == Menu::PracticeAssist::Phase::leaving &&
+                      menu.hud_stats[1].life == 14652 && menu.hud_stats[0].total_hits == 5 &&
+                      victim.throw_phase != Phase::grabbed, "Reserve releases and exits after four damage markers");
+                return Menu::online_state_checksum(menu.capture_netplay_state());
+            };
+            const auto expected = replay();
+            check(replay() == expected, "Reserve grab rollback preserves its contact and release timeline");
+        }
+    }
+}
+
 void verify_commands(const FoitMoveTable& asset, bool facing_right)
 {
     const char* facing = facing_right ? " facing right" : " facing left";
     const auto ready = [&](bool airborne, unsigned meter = 5) {
-        Fighter fighter;
+        auto storage = std::make_unique<Fighter>();
+        auto& fighter = *storage;
         fighter.practice_x = 640;
         fighter.jump_height = airborne ? 450.0f : 0.0f;
         fighter.jump_facing_right = facing_right;
         fighter.tension = meter;
-        return fighter;
+        return storage;
     };
     const auto tick = [&](Fighter& fighter, unsigned direction = 8, unsigned buttons = 0) {
         constexpr unsigned mirror[] = {4, 3, 2, 1, 0, 7, 6, 5, 8};
@@ -161,7 +362,8 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
 
     for (int stance = 0; stance < 3; ++stance) {
         for (int button = 0; button < 6; ++button) {
-            auto fighter = ready(stance == 2);
+            auto storage = ready(stance == 2);
+            auto& fighter = *storage;
             tick(fighter, stance == 1 ? 2 : 8, 1u << button);
             const int move = stance * 6 + button;
             const auto& name = asset.names.at(filia_foit_normals[move]);
@@ -170,7 +372,8 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
         }
     }
     for (bool crouching : {false, true}) {
-        auto fighter = ready(false);
+        auto storage = ready(false);
+        auto& fighter = *storage;
         const unsigned direction = crouching ? 2 : 8;
         tick(fighter, direction, 1);
         for (unsigned i = 0; i < 70 && !fighter.script_state.bits[0].value_or(false); ++i)
@@ -182,7 +385,8 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
     struct Throw { bool airborne; unsigned direction; bool forward; };
     const Throw throws[] = {{false, 8, true}, {false, 4, false}, {true, 8, false}};
     for (const auto& command : throws) {
-        auto fighter = ready(command.airborne);
+        auto storage = ready(command.airborne);
+        auto& fighter = *storage;
         tick(fighter, command.direction, 9);
         check(fighter.throw_phase == Fighter::ThrowPhase::start && fighter.aerial_throw == command.airborne &&
             fighter.forward_ground_throw == command.forward, std::string("Throw direction and stance") + facing);
@@ -192,7 +396,8 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
     for (unsigned strength = 0; strength < 3; ++strength) {
         const unsigned punch = 1u << strength, kick = 8u << strength;
         for (bool half_circle : {false, true}) {
-            auto fighter = ready(false);
+            auto storage = ready(false);
+            auto& fighter = *storage;
             if (half_circle) motion(fighter, {4, 3, 2, 1, 0}, punch);
             else motion(fighter, {2, 1, 0}, punch);
             enter(fighter, ringlet_spike, "Ringlet Spike");
@@ -201,63 +406,219 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
             check(!fighter.ringlet_spikes.empty(), std::string("Ringlet Spike spawns its child") + facing);
             finish(fighter, "Ringlet Spike");
         }
-        auto fighter = ready(false);
+        auto storage = ready(false);
+        auto& fighter = *storage;
         motion(fighter, {2, 1, 0}, kick);
         enter(fighter, ringlet_psych, "Ringlet Psych");
         finish(fighter, "Ringlet Psych");
-        fighter = ready(false);
+        fighter = std::move(*ready(false));
         motion(fighter, {0, 2, 1}, punch);
         enter(fighter, updo_light + strength, "Updo");
         finish(fighter, "Updo");
         for (bool airborne : {false, true}) {
-            fighter = ready(airborne);
+            fighter = std::move(*ready(airborne));
             motion(fighter, {2, 3, 4}, kick);
             enter(fighter, airborne ? air_hairball : ground_hairball, airborne ? "Airball" : "Hairball");
             finish(fighter, airborne ? "Airball" : "Hairball");
         }
     }
     const auto launch = [&](bool super) {
-        auto fighter = ready(false);
+        auto storage = ready(false);
+        auto& fighter = *storage;
         if (super) tick(fighter, 2);
         for (unsigned i = 0; i < 4; ++i) tick(fighter, 6);
-        check(fighter.jump_velocity == (super ? 39.0f : 32.0f) && fighter.super_jump == super,
-            std::string("Ground jump launch") + facing);
-        return fighter;
+        check(!fighter.jump_velocity && !fighter.jump_height && fighter.jump_start == 5 &&
+            fighter.super_jump == super, std::string("Fourth startup tick is still grounded") + facing);
+        return storage;
     };
     for (bool super : {false, true}) {
-        auto fighter = launch(super);
+        auto storage = launch(super);
+        auto& fighter = *storage;
         float height = 0, velocity = super ? 39.0f : 32.0f;
         for (unsigned i = 0; i < 80 && !fighter.landing; ++i) {
             height = std::max(0.0f, height + velocity);
-            velocity = height > 0 ? velocity - filia_gravity : 0.0f;
+            velocity -= filia_gravity;
             // A fresh Up after Down used to start a double jump during this trace.
             tick(fighter, i == 4 ? 2 : i == 5 ? 6 : 8);
             check(fighter.jump_height == height && fighter.jump_velocity == velocity,
                 std::string("Jump trajectory and air-jump allowance") + facing);
         }
-        check(fighter.landing && !fighter.jump_height, std::string("Ground jump lands") + facing);
+        check(fighter.landing && !fighter.jump_height && fighter.jump_velocity < 0,
+              std::string("Floor contact precedes the velocity reset") + facing);
+        tick(fighter);
+        check(!fighter.jump_velocity && fighter.sprite() == 113, "JumpLand resets vertical velocity");
     }
-    auto early_dash = launch(false);
+    auto early_dash_storage = launch(false);
+    auto& early_dash = *early_dash_storage;
     tick(early_dash, 8, 3);
     check(early_dash.pending_air_dash == 1 && !early_dash.air_dash_direction,
         std::string("Air dash queues during takeoff lockout") + facing);
     for (unsigned i = 1; i < filia_air_dash_lockout; ++i) tick(early_dash);
     check(!early_dash.air_dash_direction, "Queued air dash waits for the takeoff lockout");
     tick(early_dash);
-    check(early_dash.air_dash_direction == 1, "Queued air dash starts when the takeoff lockout expires");
+    check(early_dash.air_dash_direction == 1 && early_dash.jump_height == 172.f &&
+          early_dash.dash_velocity == 15.5f, "Queued air dash adds height and applies friction once");
+    tick(early_dash);
+    check(early_dash.jump_height == 172.f, "The next air dash tick keeps the initial height");
+
+    const float sign = facing_right ? 1.f : -1.f;
+    // Keep the extra full combat states off the Windows test stack.
+    const auto ground_probe = [&] { return ready(false); };
+    for (unsigned up : {5u, 6u, 7u}) {
+        const int dir = int(up) - 6;
+        const auto high_state = ground_probe();
+        auto& high = *high_state;
+        tick(high, 2);
+        tick(high, up);
+        for (int i = 0; i < 4; ++i) tick(high);
+        check(high.super_jump && high.jump_height == 39.f && high.jump_velocity == 37.5f &&
+              high.jump_horizontal == 10 * dir * sign, "Down into any upward direction super jumps");
+
+        const auto dash_state = ground_probe();
+        auto& dash = *dash_state;
+        tick(dash, 0, 3);
+        for (int i = 0; i < 6; ++i) tick(dash, 0);
+        check(dash.practice_x == 640 + 108 * sign && dash.dash_velocity == 16.5f,
+              "DashFwd restores the full speed after the opening records");
+        tick(dash, up);
+        for (int i = 0; i < 3; ++i) tick(dash);
+        check(dash.dash_jump && dash.practice_x == 640 + 165 * sign && !dash.jump_velocity,
+              "Dash jump startup carries speed with friction");
+        tick(dash);
+        check(dash.jump_horizontal == (dir > 0 ? 13.f : 7.f) * dir * sign &&
+              dash.jump_height == 32.f && dash.jump_velocity == 30.5f,
+              "Dash jump applies the authored launch velocity");
+
+        const auto late_state = ground_probe();
+        auto& late = *late_state;
+        tick(late, 6);
+        tick(late, up);
+        for (int i = 0; i < 3; ++i) tick(late);
+        check(late.jump_horizontal == 7 * dir * sign, "Startup accepts a late horizontal input");
+    }
+    for (unsigned down : {1u, 3u}) {
+        for (unsigned up : {5u, 7u}) {
+            const auto state = ground_probe();
+            auto& fighter = *state;
+            tick(fighter, down);
+            tick(fighter, up);
+            check(fighter.super_jump == (down + 4 == up), "Diagonal super jump crosses to the opposite side");
+        }
+    }
+    const auto defending = ground_probe();
+    auto& guard = *defending;
+    guard.practice_left = facing_right;
+    guard.practice_right = !facing_right;
+    const auto guard_tick = [&](bool threat) {
+        guard.tick(facing_right ? 760.f : 520.f, 0, 1700, facing_right, 650, &asset, 0.f, true, true, threat);
+    };
+    for (int i = 0; i < 2; ++i) {
+        guard_tick(true);
+        check(guard.sprite() == 862 && guard.practice_x == 640.f,
+              "Preblock suppresses walking before the incoming strike");
+    }
+    guard.begin_guard_stun(false, false, 3, facing_right, 4);
+    guard.hit_stop = 7;
+    guard.blockstun = 19;
+    guard.recoil_x = -sign * 8.f;
+    for (int i = 0; i < 7; ++i) {
+        guard_tick(true);
+        check(guard.sprite() == 889 && guard.practice_x == 640.f && guard.recoil_x == -sign * 8.f,
+              "Standing high block holds its first pose and recoil through hitstop");
+    }
+    for (int i = 0; i < 18; ++i) {
+        guard_tick(i < 8);
+        check(guard.sprite() == unsigned(889 + (i / 3) % 3), "Blockstun skips immediate loop records");
+    }
+    for (int i = 0; i < 4; ++i) {
+        guard_tick(false);
+        check(guard.sprite() == unsigned(871 + i / 2) && guard.practice_x == 640.f - sign * 25.5f,
+              "Postblock completes before walk input can resume");
+    }
+    guard_tick(false);
+    check(guard.sprite() == 71 && guard.practice_x == 640.f - sign * 30.f, "Walking resumes after PostBlock");
+
+    const auto cross_state = ground_probe();
+    auto& crossed = *cross_state;
+    crossed.jump_height = 300.f;
+    crossed.tick(640.f + sign * 40.f, 0, 1700, facing_right, 650, &asset, 0.f, true, true, true);
+    for (int i = 0; i < 4; ++i) {
+        crossed.tick(640.f - sign * 40.f, 0, 1700, facing_right, 650, &asset);
+        check(crossed.sprite() == unsigned(887 + i / 2) && crossed.jump_facing_right == facing_right,
+              "Air guard keeps its original facing through the final PostBlock pose");
+    }
+    crossed.tick(640.f - sign * 40.f, 0, 1700, facing_right, 650, &asset);
+    check(crossed.jump_facing_right != facing_right && crossed.sprite() == 166,
+          "Block_To_Air updates facing and enters the fall after a cross-up");
+    crossed.jump_height = 3.f;
+    crossed.jump_velocity = -5.f;
+    tick(crossed);
+    check(crossed.landing_lockout == 2 && crossed.jump_facing_right != facing_right,
+          "Floor contact retains airborne facing until the landing record");
+    tick(crossed);
+    check(crossed.sprite() == 113 && crossed.jump_facing_right == facing_right,
+          "JumpLand restores current facing before the recovery poses");
+
+    const auto walk_state = ground_probe();
+    auto& walk = *walk_state;
+    tick(walk, 0);
+    for (int i = 0; i < 3; ++i) tick(walk);
+    check(walk.practice_x == 640 + 15 * sign && !walk.dash_velocity, "Walk release decelerates to a stop");
+    for (bool forward : {false, true}) {
+        const auto dash_state = ground_probe();
+        auto& dash = *dash_state;
+        tick(dash, 8, 1);
+        tick(dash, forward ? 0 : 4, 6);
+        check(dash.active_normal < 0 && dash.dash_direction == (forward ? 1 : -1),
+              "An early two-punch edge cancels the jab into a dash");
+    }
 
     for (bool airborne : {false, true}) {
         for (bool forward : {false, true}) {
-            auto fighter = ready(airborne);
+            auto storage = ready(airborne);
+            auto& fighter = *storage;
             const unsigned direction = forward ? 0 : 4;
             motion(fighter, {direction, 8, direction}, 0);
             const int dash = airborne ? fighter.air_dash_direction : fighter.dash_direction;
             check(dash == (forward ? 1 : -1), std::string("Directional dash") + facing);
         }
     }
+    for (int button = 0; button < 6; ++button) {
+        for (bool back : {false, true}) {
+            auto state = ground_probe();
+            auto& fighter = *state;
+            for (int i = 0; i < 4; ++i) tick(fighter, 6);
+            for (int i = 0; i < 4; ++i) tick(fighter);
+            tick(fighter, 8, 1u << button);
+            for (int i = 0; i < 8; ++i) tick(fighter);
+            tick(fighter, back ? 4 : 0, 3);
+            check(fighter.active_normal < 0 && fighter.air_dash_direction == (back ? -1 : 1) &&
+                  fighter.air_dash_used, std::string("Air normal cancels to a dash on whiff") + facing +
+                  " button=" + std::to_string(button) + " back=" + std::to_string(back) +
+                  " active=" + std::to_string(fighter.active_normal) +
+                  " dash=" + std::to_string(fighter.air_dash_direction));
+        }
+    }
+    for (const unsigned button : {1u, 8u}) {
+        auto state = ground_probe();
+        auto& fighter = *state;
+        for (int i = 0; i < 4; ++i) tick(fighter, 6);
+        for (int i = 0; i < 4; ++i) tick(fighter);
+        tick(fighter, 8, button);
+        for (int i = 0; i < 7; ++i) tick(fighter);
+        fighter.record_contact(false);
+        fighter.hit_stop = 3;
+        tick(fighter, 8, 3);
+        check(fighter.pending_air_dash == 1 && fighter.queued_followup < 0,
+              "Two punches during hitstop buffer a dash ahead of medium punch");
+        for (unsigned i = 0; i < 3; ++i) tick(fighter);
+        check(fighter.air_dash_direction == 1 && fighter.active_normal < 0,
+              "Hitstop releases the queued air dash");
+    }
     for (bool double_tap : {false, true}) {
         for (unsigned contacts : {0u, 1u, 2u}) {
-            auto fighter = ready(true);
+            auto storage = ready(true);
+            auto& fighter = *storage;
             motion(fighter, {2, 3, 4}, 8);
             for (unsigned i = 0; i < 120 && fighter.active_normal == air_hairball &&
                  fighter.normal_frame < hairball_end_frame; ++i) tick(fighter);
@@ -270,7 +631,8 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
             check(fighter.script_state.bits[64] == (contacts != 0), "Airball cancel contact flag");
         }
     }
-    auto spent_dash = ready(true);
+    auto spent_dash_storage = ready(true);
+    auto& spent_dash = *spent_dash_storage;
     motion(spent_dash, {2, 3, 4}, 8);
     for (unsigned i = 0; i < 120 && spent_dash.active_normal == air_hairball &&
          spent_dash.normal_frame < hairball_end_frame; ++i) tick(spent_dash);
@@ -278,7 +640,8 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
     tick(spent_dash, 8, 3);
     check(!spent_dash.airball_dash_cancelled && spent_dash.active_normal == air_hairball,
         std::string("Airball cancel needs a remaining air dash") + facing);
-    auto low_airball = ready(true);
+    auto low_airball_storage = ready(true);
+    auto& low_airball = *low_airball_storage;
     low_airball.jump_height = 25.0f;
     motion(low_airball, {2, 3, 4}, 32);
     enter(low_airball, air_hairball, "Low heavy Airball");
@@ -306,11 +669,12 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
         {{2, 3, 4}, 3, 3, false, tricobezoar, "Tricobezoar"},
     };
     for (const auto& command : blockbusters) {
-        auto fighter = ready(command.airborne, command.cost - 1);
+        auto storage = ready(command.airborne, command.cost - 1);
+        auto& fighter = *storage;
         motion(fighter, command.directions, command.buttons);
         check(fighter.active_normal != command.move && fighter.tension == command.cost - 1,
             std::string(command.name) + " meter gate" + facing);
-        fighter = ready(command.airborne, command.cost);
+        fighter = std::move(*ready(command.airborne, command.cost));
         motion(fighter, command.directions, command.buttons);
         enter(fighter, command.move, command.name);
         for(unsigned i=0;i<60&&fighter.tension==command.cost;++i)tick(fighter);
@@ -336,7 +700,7 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
             std::string("Fenrir whiff plays the original landing recovery") + facing);
 
         // Starting high enough keeps the fall loop visible before ground contact.
-        fighter = ready(true, 0);
+        fighter = std::move(*ready(true, 0));
         fighter.enter_blockbuster_phase(fenrir_fall);
         std::vector<unsigned> expect_loop, descent;
         for (const auto& frame : asset.animations.at(167)) {
@@ -350,19 +714,26 @@ void verify_commands(const FoitMoveTable& asset, bool facing_right)
             std::string("Fenrir whiff plays the original fall loop") + facing);
     }
 
-    auto fighter = ready(false);
+    auto storage = ready(false);
+    auto& fighter = *storage;
     tick(fighter, 8, 1); tick(fighter, 8, 2); tick(fighter, 0);
     tick(fighter, 8, 16); tick(fighter); tick(fighter, 8, 16);
     enter(fighter, filia_taunt, "Born With It");
     finish(fighter, "Born With It");
     for (unsigned buttons : {18u, 36u}) {
-        fighter = ready(false, 1);
+        fighter = std::move(*ready(false, 1));
         motion(fighter, {2, 1, 0}, buttons);
         enter(fighter, filia_snapback, "Snapback");
         for(unsigned i=0;i<60&&fighter.tension==1;++i)tick(fighter);
         check(fighter.snapback_reserve == (buttons == 36) && fighter.tension == 0,
             std::string("Snapback reserve and meter") + facing);
         finish(fighter, "Snapback");
+        fighter = std::move(*ready(false, 1));
+        motion(fighter, {2, 1, 0}, buttons & 56u);
+        enter(fighter, ringlet_psych, "Kara snapback starts with Psych");
+        tick(fighter, 8, buttons & 7u);
+        enter(fighter, filia_snapback, "Second button cancels Psych into snapback");
+        check(fighter.snapback_reserve == (buttons == 36), "Kara snapback selects the correct reserve");
     }
 }
 
@@ -466,6 +837,8 @@ int main(int argc, char** argv)
         menu.practice_starts = {700, 850};
         verify_fenrir_contact(menu);
         verify_stunt_double(menu, menu.fighters[0].front());
+        verify_filia_contacts(menu, static_cast<int>(filia - roster.begin()));
+        verify_reserve_grabs(menu, static_cast<int>(filia - roster.begin()));
         std::cout << "Filia move data, commands, Ringlet playback, Fenrir recovery, and Stunt Double passed\n";
         return 0;
     } catch (const std::exception& error) {

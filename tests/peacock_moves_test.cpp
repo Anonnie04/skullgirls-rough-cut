@@ -8,6 +8,112 @@
 
 namespace {
 void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
+#include "combat_fixture.inc"
+
+void projectile_contact_flags() {
+    skullgirls::FoitEffectPlayback shot;
+    shot.report_contact(true);
+    check(!shot.state.bits[1].value_or(false) && shot.value(2)==1 && shot.value(3)==1,
+          "A block cannot latch a hit");
+    shot.hit_resolved=false;
+    shot.report_contact(false);
+    check(shot.state.bits[1].value_or(false) && shot.value(1)==1 && shot.value(3)==2 && shot.hit_resolved,
+          "Projectile hit counters and script flag");
+    for(bool right:{false,true}) {
+        Menu::PracticeFighter target;
+        target.hurt_group=skullgirls::stand_high;
+        target.hurt_facing_right=right;
+        target.normal_facing_right=!right;
+        for(unsigned pose=694;pose<=701;++pose) {
+            target.movement_sprite=pose;
+            check(target.mirror(!right)==!right,"Filia item reaction facing");
+        }
+    }
+}
+
+void projectile_trace(Menu& m) {
+    load_combat_data(m,"filia");
+    load_combat_data(m,"peacock");
+    const auto& children=m.peacock_assets.children;
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.local_versus=true;
+    std::cout.precision(9);
+    std::string id,foe;
+    unsigned side,right,count,seed;
+    float x,gap;
+    while(std::cin>>id) {
+        check(bool(std::cin>>foe>>side>>right>>x>>gap>>count>>seed) &&
+              (foe=="filia" || foe=="peacock") && side<2 && right<2 && count>0 && count<=1200,
+              "Invalid projectile trial "+id);
+        std::vector<std::array<unsigned,2>> keys(count);
+        for(auto& pair:keys)check(bool(std::cin>>pair[0]>>pair[1]),"Missing input "+id);
+        m.fighters[side]={character("peacock")};
+        m.fighters[1-side]={character(foe)};
+        m.practice_starts[side]=x;
+        m.practice_starts[1-side]=x+(right?gap:-gap);
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.practice_stage_tick=0;m.next_effect_id=1;
+        m.reset_practice();m.practice_presentation={};
+        m.training_rng_state=seed;
+        // Give Goodfellas its three bars without capping the meter
+        // earned by ordinary projectile hits.
+        for(auto& point:m.practice_players)point.set_meter(300);
+        const auto snapshot=[&] {return std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));};
+        std::unique_ptr<Menu::NetplayState> saved;
+        std::vector<std::uint32_t> hashes;
+        unsigned restart=0;
+        for(unsigned t=0;t<count;++t) {
+            m.practice_keys_held=keys[t];
+            m.practice_tick();
+            const auto& p=m.practice_players[side];
+            const auto& a=*p.peacock;
+            const auto& victim=m.practice_players[1-side];
+            const auto& stats=m.hud_stats[side];
+            const auto view=m.practice_viewport(false);
+            const auto& rx=victim.reaction_playback;
+            // Lenny's self-hit enters its reaction before the ordinary
+            // actor resumes. Sample that live record throughout hitstop.
+            const auto& hit=p.reaction_playback;
+            std::cout<<"P "<<id<<' '<<t<<' '<<(hit?hit->move:a.move)<<' '<<(hit?hit->record:a.record)
+                     <<' '<<a.pose<<' '<<p.practice_x<<' '<<p.jump_height<<' '
+                     <<(hit?hit->value(0x9e):a.value(0x9e))<<' '<<(hit?hit->value(0x9f):a.value(0x9f))<<' '
+                     <<victim.practice_x<<' '<<victim.jump_height<<' '<<!victim.mirror(m.practice_facing_right(1-side))
+                     <<' '<<m.practice_camera_center<<' '<<m.practice_boundary_center<<' '<<m.practice_camera_zoom
+                     <<' '<<m.practice_camera_bottom<<' '<<view.left<<' '<<view.right
+                     <<' '<<stats.total_hits<<' '<<stats.total_blocks<<' '<<victim.hit_stop
+                     <<' '<<(rx?int(rx->move):-1)<<' '<<(rx?rx->value(0x9e):victim.recoil_x)
+                     <<' '<<victim.jump_velocity<<' '<<p.exact_meter();
+            for(unsigned bit:{20u,23u,25u,26u,27u})std::cout<<' '<<a.state.bits[bit].value_or(false);
+            std::cout<<' '<<a.value(0x63)<<'\n';
+            bool live=false;
+            for(const auto& e:m.practice_effects) {
+                if(e.side!=side || e.root!=&m.peacock_assets || !e.combat_entity)continue;
+                const auto child=std::find_if(children.begin(),children.end(),[&](const auto& table){return &table==e.table;});
+                if(child==children.end())continue;
+                live=true;
+                std::cout<<"E "<<id<<' '<<t<<' '<<(child-children.begin())<<' '<<e.move<<' '<<e.record<<' '
+                         <<e.x<<' '<<e.y<<' '<<e.value(0x9e)<<' '<<e.value(0x9f)<<' '<<e.value(0x8e)
+                         <<' '<<e.value(0x36)<<' '<<e.value(0xaf)<<' '<<e.value(0x0d)
+                         <<' '<<e.entity_id<<' '<<(e.hit?e.hit->damage:0)<<' '<<e.hit_resolved
+                         <<' '<<e.pose<<' '<<e.facing_right<<' '<<e.spawner_id<<' '<<e.hit_stop<<'\n';
+            }
+            if(saved)hashes.push_back(Menu::online_state_checksum(*snapshot()));
+            else if(live){saved=snapshot();restart=t+1;}
+        }
+        if(saved) {
+            m.load_netplay_state(*saved);
+            for(unsigned t=restart;t<count;++t) {
+                m.practice_keys_held=keys[t];
+                m.practice_tick();
+                check(Menu::online_state_checksum(*snapshot())==hashes[t-restart],
+                      "Peacock rollback diverged in "+id+" at tick "+std::to_string(t));
+            }
+            std::cout<<"R "<<id<<' '<<restart<<' '<<hashes.size()<<'\n';
+        }
+    }
+}
+
 // Exercise actual commands, team handoffs, child timelines and rollback.
 // 0 = tag, 1 = assist, 2 = tag to Filia, 3 = tag back, 4 = unrelated Quake flag.
 void projectile_owners(Menu& m) {
@@ -511,7 +617,12 @@ void projectile_timelines(Menu& menu) {
             for(int t=0;t<4;++t)menu.practice_tick();
             owner.peacock->start(move);++owner.attack_instance;
         };
+        const auto prior_random=menu.training_rng_state;
         begin(201);
+        menu.training_rng_state=0;
+        constexpr std::array<float,4> first_x{-24,8,-62,51};
+        constexpr std::array<float,4> first_y{173,252,234,256};
+        unsigned emitters=0;
         std::set<std::uint64_t> shots;
         bool beam=false;
         std::vector<unsigned> primary_damage;
@@ -524,6 +635,12 @@ void projectile_timelines(Menu& menu) {
                           "Consecutive beam segments retain their owner offsets");
                     ++segments;
                 }
+                if(e.table==&children[50] && e.record==2) {
+                    if(emitters<first_x.size())
+                        check(e.value(0x9e)==first_x[emitters] && e.value(0x9f)==first_y[emitters],
+                              "Argus emitters share the scene random sequence");
+                    ++emitters;
+                }
                 if(e.table==&children[51])shots.insert(e.entity_id);
             }
             if(segments){check(segments==7,"All seven beam segments spawn together");beam=true;}
@@ -534,7 +651,8 @@ void projectile_timelines(Menu& menu) {
         // Original damage and combo routines give 1,893 at this range.
         check(beam && primary_damage==std::vector<unsigned>{300,300,300,262,229,502},
               "Argus beam applies the original scale to each hit before the barrage");
-        check(shots.size()==30,"The ninety-tick barrage produces one laser every three ticks");
+        check(emitters==30 && shots.size()==30,"The ninety-tick barrage produces one laser every three ticks");
+        menu.training_rng_state=prior_random;
         check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
             return e.table==&children[48]||e.table==&children[49]||e.table==&children[51];
         }),"Argus beam and barrage expire after recovery");
@@ -614,6 +732,11 @@ void projectile_timelines(Menu& menu) {
         menu.practice_players[1].practice_x=x+sign*118;
         menu.update_practice_camera(true);
         bool captured=false,lit=false,exploded=false;
+        bool super_loop=false,stepped=false,returned=false,landed=false;
+        std::optional<unsigned> slide;
+        std::optional<float> held_x;
+        bool frozen_prop=false,first_helper=false,second_helper=false,cleared_flash=false;
+        std::optional<std::pair<unsigned,unsigned>> prop_clock;
         for(unsigned t=0;t<600;++t) {
             const auto& actor=*menu.practice_players[0].peacock;
             const unsigned back=right?1:2;
@@ -621,11 +744,57 @@ void projectile_timelines(Menu& menu) {
             menu.practice_keys_held[0]=actor.move!=148?0u:age==0?4u:age==1?(4u|back):age==2?(back|48u):0u;
             menu.practice_tick();
             captured|=actor.captured_target;
+            const auto& held=menu.practice_players[1];
+            if(actor.move==210 && actor.record==5)held_x=held.practice_x;
+            if(actor.move==210 && actor.record==7 && held_x) {
+                if(!stepped) {
+                    check(held.practice_x==*held_x-75 && held.practice_x==menu.practice_players[0].practice_x,
+                          "Beatdown carries its victim on the immediate offset");
+                    stepped=true;
+                } else {
+                    check(held.practice_x==*held_x,"Beatdown restores the anchor on the next tick");
+                    returned=true;
+                }
+            }
+            if(held.reaction_playback && held.reaction_playback->move==295 && held.hit_stop==10)slide=t;
+            if(slide && t==*slide+14) {
+                check(held.jump_height==0,"The explosion's fourth active slide tick reaches the floor");
+                landed=true;
+            }
+            for(const auto& e:menu.practice_effects) {
+                if(e.table==&children[19] && e.move!=0 && !super_loop) {
+                    check(e.move==2,"The first active prop loop reads the caster's super mode");
+                    super_loop=true;
+                }
+                if(actor.visual.freeze && e.table==&children[19]) {
+                    const auto clock=std::make_pair(unsigned(e.record),unsigned(e.ticks));
+                    if(prop_clock) {
+                        check(*prop_clock==clock,"Goodfellas keeps the preexisting prop frozen");
+                        frozen_prop=true;
+                    } else prop_clock=clock;
+                }
+                if(e.table!=&children[54] && e.table!=&children[55])continue;
+                if(actor.visual.freeze) {
+                    if(e.table==&children[54] && !first_helper) {
+                        check(e.record==1 && e.y==285,"Goodfellas first helper moves on its spawn tick");
+                        first_helper=true;
+                    }
+                    if(e.table==&children[55] && !second_helper) {
+                        check(e.record==1 && e.y==760,"Goodfellas second helper moves on its spawn tick");
+                        second_helper=true;
+                    }
+                } else if(first_helper && second_helper) {
+                    check(!e.spawned_during_caster_flash,"Flash inheritance expires after release");
+                    cleared_flash=true;
+                }
+            }
             for(const auto& e:menu.practice_effects)if(e.table==&children[57]) {
                 lit|=e.move==2 && actor.state.bits[20].value_or(false);
                 exploded|=e.move==3;
             }
         }
+        check(frozen_prop && first_helper && second_helper && cleared_flash,"Goodfellas child clocks straddle the flash");
+        check(super_loop && stepped && returned && landed,"Goodfellas reaches its prop, stagger and slide checks");
         check(captured && lit && exploded,"Goodfellas signals the delayed bomb from the throw follow-up");
         check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
             return e.table==&children[57];
@@ -662,7 +831,11 @@ void conditional_projectiles(Menu& menu) {
         for(int t=0;t<120;++t)menu.practice_tick();
         auto& point=menu.practice_players[0];
         check(point.peacock->value(0x63)==1,"Taunt primes the special large item");
+        const auto prior_random=menu.training_rng_state;
+        menu.training_rng_state=0;
         point.peacock->start(171);++point.attack_instance;
+        constexpr std::array<float,8> offsets{187,-97,192,-47,151,-144,173,-114};
+        std::optional<float> weight_x;
         bool weight=false;
         int previous=-1;
         std::set<std::uint64_t> spikes;
@@ -670,15 +843,21 @@ void conditional_projectiles(Menu& menu) {
             menu.practice_keys_held[0]=t<239?32u:0u;
             menu.practice_tick();
             for(const auto& e:menu.practice_effects) {
-                if(e.table==&children[33] && e.move==54)weight=true;
+                if(e.table==&children[33] && e.move==54) {
+                    weight=true;
+                    weight_x=e.x;
+                }
                 if(e.table!=&children[39] || e.move!=1 || !spikes.insert(e.entity_id).second)continue;
                 check(previous<0 || t-previous==7,"Each secondary ball starts seven ticks after its predecessor");
                 check(e.hit && e.hit->damage==200,"Each falling ball carries its own hit");
+                check(weight_x && spikes.size()<=offsets.size() && (e.x-*weight_x)*sign==offsets[spikes.size()-1],
+                      "The weight uses consecutive native offsets");
                 previous=t;
             }
         }
         check(weight && spikes.size()==8 && point.peacock->value(0x63)==0,
               "A charged drop consumes the taunt and releases eight staggered balls");
+        menu.training_rng_state=prior_random;
         for(bool punch:{false,true}) {
             begin(185);bool bomb=false;
             for(int t=0;t<150;++t) {
@@ -699,6 +878,46 @@ void conditional_projectiles(Menu& menu) {
         check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
             return e.table==&children[32]||e.table==&children[33];
         }) && !point.peacock->state.bits[23].value_or(true),"Capture cancels the drop and clears the shadow");
+    }
+}
+
+void lenny_clocks(Menu& m) {
+    m.local_versus=true;
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    for(unsigned side:{0u,1u})for(bool right:{false,true}) {
+        m.fighters[side]={character("peacock")};
+        m.fighters[1-side]={character("filia")};
+        m.practice_starts[side]=right?1685.f:2065.f;
+        m.practice_starts[1-side]=3750-m.practice_starts[side];
+        m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        auto& owner=m.practice_players[side];
+        for(auto& fighter:m.practice_players)fighter.set_meter(300);
+        const auto helper=[&] {
+            return std::any_of(m.practice_effects.begin(),m.practice_effects.end(),[&](const auto& e){
+                return e.side==side && e.table==&m.peacock_assets.children[53];
+            });
+        };
+        const auto forward=right?2u:1u;
+        const auto& target=m.practice_players[1-side];
+        for(unsigned t=0;t<=678;++t) {
+            m.practice_keys_held[side]=t==6?4u:t==7?(4u|forward):t==8?(forward|384u):0u;
+            m.practice_tick();
+            if(t>=84 && t<=94)check(target.hit_stop==std::min(3u,94u-t),"Lenny's point-only freeze extension");
+            if(t==497) {
+                check(owner.hit_stop==16 && owner.reaction_playback && owner.reaction_playback->move==252 &&
+                      owner.reaction_playback->record==2 && owner.peacock->pose==789 &&
+                      owner.exact_meter()==201.5f,"Boom starts Peacock's airborne hit record on contact");
+                check(helper(),"Lenny's meter helper is present on contact");
+            }
+            if(t==498)check(!helper() && owner.hit_stop==15 && owner.exact_meter()==200,
+                            "The meter helper exits during the owner's hitstop");
+            if(t==514)check(owner.peacock->move==299 && owner.jump_height==60 && owner.exact_meter()==200,
+                            "Lenny's meter cap survives the resumed reaction");
+            if(t==677 || t==678)check(target.practice_x==(right?2533.f:1216.f),
+                                     "Wakeup keeps Filia inside the original camera boundary");
+        }
     }
 }
 
@@ -1446,6 +1665,7 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
+    const bool trace=argc==3 && std::filesystem::path(argv[2])=="--projectiles";
     const bool shots=argc==3 && std::filesystem::path(argv[2])=="--guarded-projectiles";
     const bool clashes=argc==3 && std::filesystem::path(argv[2])=="--projectile-clashes";
     const bool filia=argc==3 && std::filesystem::path(argv[2])=="--filia-clashes";
@@ -1454,15 +1674,19 @@ int main(int argc, char** argv)
     const bool counters=argc==3 && std::filesystem::path(argv[2])=="--team-counters";
     const bool owners=argc==3 && std::filesystem::path(argv[2])=="--owners";
     const bool lenny=argc==3 && std::filesystem::path(argv[2])=="--lenny";
-    if(argc!=2 && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters) return 2;
+    if(argc!=2 && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
-    try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; menu.load_peacock();
+    try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
+        if(trace)projectile_trace(menu);
+        else {
+        menu.load_peacock();
         check(menu.peacock_assets.animations.size()==548 && menu.peacock_frames[2].width,"Peacock assets load");
         if(shots || clashes || filia || shields || air || lenny || owners || counters)menu.load_movement_frames();
         else {
             commands(menu,true); commands(menu,false); specials(menu,true); specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu); combat(menu); projectile_regressions(menu);
+            projectile_contact_flags();
             projectile_timelines(menu);
             conditional_projectiles(menu);
             lenny_contacts(menu);
@@ -1479,8 +1703,10 @@ int main(int argc, char** argv)
             if(!shots && !clashes) {
                 projectile_protection(menu);
                 paired_filia(menu,false);
+                lenny_clocks(menu);
                 std::cout<<"Peacock moves, projectiles, throws, and Training integration passed\n";
             }
+        }
         }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;

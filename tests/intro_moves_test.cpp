@@ -32,7 +32,11 @@ void ready(Menu& menu, std::string_view name) {
     for (unsigned side = 0; side < 2; ++side) {
         const auto& fighter = menu.practice_players[side];
         if (const auto* actor = fighter.scripted()) {
-            check((name=="fukua" && actor->move==22) || actor->move == (name == "msfortune" || name == "painwheel" || name == "squigly" || name == "fukua" || name == "double" || name == "bigband" || name == "eliza" || name == "beowulf" || name == "annie" || name == "umbrella" || name == "marie" || name == "blackdahlia" ? 21u : 20u), "Returns to playable idle: " + std::string(name) + " side=" + std::to_string(side) + " move=" + std::to_string(actor->move));
+            const bool creates_objects = name == "msfortune" || name == "painwheel" || name == "squigly" ||
+                name == "fukua" || name == "double" || name == "bigband" || name == "eliza" || name == "beowulf" ||
+                name == "annie" || name == "umbrella" || name == "marie" || name == "blackdahlia" || name == "robofortune";
+            check((name=="fukua" && actor->move==22) || actor->move == (creates_objects ? 21u : 20u),
+                "Returns to playable idle: " + std::string(name) + " side=" + std::to_string(side) + " move=" + std::to_string(actor->move));
             check(actor->visual.freeze == 0, "Intro leaves no freeze");
         }
         if (fighter.msfortune) {
@@ -133,9 +137,57 @@ void umbrella_entrances(Menu& menu) {
             if ((cycle+side)%3==0) check(idle_frames[side]==0x3f,"All six idle prop frames appeared");
     }
 }
+void filia_choices(Menu& menu) {
+    menu.intro_loading_key('A', true);
+    menu.intro_loading_key('A', false);
+    select(menu, "filia", 0);
+    check(menu.practice_presentation.actors[0].intro->move == 524,
+          "Released loading key keeps the default cycle");
+
+    menu.intro_loading_key('A', true); // Trip on team one.
+    menu.intro_loading_key('B', true); // Bow on team two.
+    select(menu, "filia", 0);
+    auto& scene = menu.practice_presentation;
+    check(scene.actors[0].intro->move == 516 && scene.actors[1].intro->move == 516,
+          "Held buttons enter the original intro selector");
+    for (unsigned t = 0; t <= 40; ++t) {
+        menu.practice_tick();
+        check(scene.phase == Phase::intro, "A held choice does not skip the presentation");
+        const auto& first = *scene.actors[0].intro;
+        const auto& second = *scene.actors[1].intro;
+        if (t == 7) check(first.move == 525 && second.move == 527, "Both authored entry links fire");
+        if (t == 10) check(first.move == 526 && second.move == 527 &&
+                           child(menu, 0, menu.filia_move_table.children[10]), "Trip proxy on team one");
+        if (t == 40) check(second.move == 528, "Team two waits until its intro cue");
+    }
+    menu.practice_attack_edges[0] = 16;
+    menu.practice_tick();
+    check(scene.phase == Phase::none, "A new attack still skips an input-selected intro");
+    ready(menu, "filia");
+    menu.practice_tick();
+    check(!menu.practice_keys_held[0] && !menu.practice_keys_held[1] &&
+          !menu.practice_players[0].held_attack_buttons && !menu.practice_players[1].held_attack_buttons,
+          "Loading input stays out of gameplay");
+
+    skullgirls::ControllerSample pad;
+    pad.connected = true;
+    menu.intro_loading_pads[0].update(pad, true);
+    pad.buttons = 1u << 3; // MP selects Bow.
+    menu.intro_loading_pads[0].update(pad, true);
+    select(menu, "filia", 0);
+    for (unsigned t = 0; t <= 7; ++t) menu.practice_tick();
+    check(scene.actors[0].intro->move == 527, "Controller button selects the same intro as keyboard");
+    menu.intro_loading_pads[0].update(pad, true);
+    pad.buttons = 0;
+    menu.intro_loading_pads[0].update(pad, true);
+    select(menu, "filia", 0);
+    check(scene.actors[0].intro->move == 524, "Controller release clears the pending choice");
+}
+
 void authored_events(Menu& menu, std::string_view name) {
     if (name == "umbrella") umbrella_entrances(menu);
     if (name == "filia") {
+        filia_choices(menu);
         // Filia's falling/tripping intro uses an invisible body and child 10.
         // A flat sprite timeline cannot reproduce this overlap.
         select(menu, "filia", 1);
@@ -206,7 +258,7 @@ int main(int argc, char** argv)
     try {
         // Keep only one fighter's extra assets resident at a time. This also
         // lets the Linux suite run alongside a desktop on machines with 8 GB RAM.
-        for (const auto* name : {"filia", "peacock", "msfortune", "cerebella", "parasoul", "painwheel", "valentine", "squigly", "fukua", "double", "bigband", "eliza", "beowulf", "annie", "umbrella", "marie", "blackdahlia"}) {
+        for (const auto* name : {"filia", "peacock", "msfortune", "cerebella", "parasoul", "painwheel", "valentine", "squigly", "fukua", "double", "bigband", "eliza", "beowulf", "annie", "umbrella", "marie", "blackdahlia", "robofortune"}) {
             auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage;
             menu.game_data = argv[1];
             menu.load_movement_frames();
@@ -226,6 +278,7 @@ int main(int argc, char** argv)
             if (std::string_view(name) == "umbrella") menu.load_umbrella();
             if (std::string_view(name) == "marie") menu.load_marie();
             if (std::string_view(name) == "blackdahlia") menu.load_blackdahlia();
+            if (std::string_view(name) == "robofortune") menu.load_robofortune();
             menu.practice_width = 1700; menu.practice_height = 900; menu.practice_floor = 145;
             menu.practice_starts = {700, 1000};
             authored_events(menu, name);

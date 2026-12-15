@@ -9,6 +9,9 @@ struct MsFortunePlayback : CerebellaPlayback {
     static constexpr unsigned first_attack = 107, last_attack = 218;
 
     MsFortunePlayback() {
+        // Like the other FOIT actors, an additive write to position 0xa0
+        // expresses displacement relative to the fighter's current facing.
+        mirror_script_positions = true;
         for (unsigned bit = 10; bit <= 35; ++bit) state.bits[bit] = false;
         state.variables[0x44] = 1.0f;
         state.variables[0x8e] = 0.0f;
@@ -40,7 +43,9 @@ struct MsFortunePlayback : CerebellaPlayback {
                         (move == 157 && id == 164) || (move == 161 && id == 163) ||
                         (move == 206 && (id == 207 || id == 208)) || (move == 211 && id == 212);
                 });
+                const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
                 bind_categories(moves);
             }
         }

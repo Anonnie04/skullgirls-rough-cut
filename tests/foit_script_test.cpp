@@ -324,6 +324,26 @@ int main()
         state.variables[4]=0.0f;
         apply_foit_assignment({0x26,false,{1,0x27},{0x24,0x13bbb042},{1,4}},state);
         check(state.variables[4]==1.0f,"Arithmetic category test produces a boolean value");
+        // Parasoul child 60 stages the PushBlock hash in slot 5d, then
+        // overwrites it with the query result before selecting hitstop.
+        {
+            FoitScriptState victim;
+            victim.variables[0x34]=9.f;
+            victim.variables[0x5d]=0.f;
+            victim.move_categories.emplace();
+            const auto response=[&] {
+                apply_foit_script({{1,false,{0x24,28093938},{0,0},{1,0x5d}},
+                                   {0x26,false,{1,0x27},{1,0x5d},{1,0x5d}},
+                                   {0x0e,false,{0,0x40800000},{1,0x5d},{1,0x34}}},victim,defaults);
+            };
+            response();
+            check(victim.variables[0x5d]==0.f && victim.variables[0x34]==9.f,
+                  "An ordinary Brigade hit keeps its full stop");
+            victim.move_categories->push_back(28093938);
+            response();
+            check(victim.variables[0x5d]==1.f && victim.variables[0x34]==4.f,
+                  "A matching pushblock category selects the short stop");
+        }
 
         FoitExpression integer_op{0x1c, false, {1, 0}, {1, 1}, {1, 2}};
         state.variables[0] = 5.75f;

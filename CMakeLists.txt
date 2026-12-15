@@ -350,6 +350,23 @@ if(TARGET bigband-moves-test)
 endif()
 
 if(TARGET movement-moves-test)
+    # A single headless simulator for whole input batches. Keep the default
+    # test build independent of the optional local reference executable.
+    add_executable(filia-trace EXCLUDE_FROM_ALL tests/filia_trace.cpp src/menu_timings.cpp
+        src/title_scene.cpp src/fighter_select.cpp src/select_idle.cpp)
+    target_link_libraries(filia-trace PRIVATE $<TARGET_PROPERTY:movement-moves-test,LINK_LIBRARIES>)
+    add_executable(filia-intro-trace EXCLUDE_FROM_ALL tests/filia_intro_trace.cpp)
+    target_link_libraries(filia-intro-trace PRIVATE skullgirls_sprite_assets)
+    if(MSVC)
+        target_link_options(filia-trace PRIVATE /LARGEADDRESSAWARE)
+    endif()
+    if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.10)
+        add_test(NAME filia-comparison COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/tests/filia_compare_test.py")
+        add_test(NAME filia-inventory COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/scripts/filia_inventory_test.py" --dump "$<TARGET_FILE:skullgirls-foit-dump>"
+            --data "${SKULLGIRLS_TEST_DATA_DIR}")
+    endif()
     add_test(NAME movement-charges COMMAND movement-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --charges)
     add_test(NAME movement-sequels COMMAND movement-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --sequels)
     add_test(NAME movement-landings COMMAND movement-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --landings)
@@ -451,4 +468,25 @@ endif()
 
 if(TARGET arcade-preview-check AND TARGET bossmarie-data-test)
     add_dependencies(arcade-preview-check bossmarie-data-test original-ai-test)
+endif()
+
+if(TARGET filia-trace AND Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.10)
+    add_test(NAME roster-comparison COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/roster_compare_test.py")
+    add_test(NAME roster-report-validation COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_SOURCE_DIR}/tests/roster_status_test.py")
+    if(EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/characters-foits.gfs")
+        add_test(NAME roster-inventory COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_SOURCE_DIR}/scripts/roster_inventory_test.py" --dump "$<TARGET_FILE:skullgirls-foit-dump>"
+            --data "${SKULLGIRLS_TEST_DATA_DIR}")
+    endif()
+endif()
+
+if(BUILD_TESTING AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/characters-foits.gfs")
+    if(TARGET msfortune-moves-test)
+        add_test(NAME roster-msfortune-offsets COMMAND msfortune-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --offsets)
+    endif()
+    if(TARGET blackdahlia-moves-test)
+        add_test(NAME roster-dahlia-reserve COMMAND blackdahlia-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --reserve-startup)
+    endif()
 endif()

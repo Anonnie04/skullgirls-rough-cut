@@ -8,15 +8,22 @@ def install_condition(cpu, node, condition, *, buffered=False):
     def put(where, fmt, *values):
         cpu.mem_write(where, struct.pack("<" + fmt, *values))
 
-    steps, reject, tests = node + 32, node + 208, node + 256
+    steps = node + 32
     end = steps + 28 * len(condition["steps"])
-    if (condition["buffer"] and not buffered) or not steps < end <= reject:
+    # Several fighters have seven-step commands. Keep the rejection
+    # record and test chain after the complete sequence, including when
+    # the caller packs adjacent commands in a single contiguous arena.
+    reject = max(node + 208, end)
+    tests = reject + 48
+    if (condition["buffer"] and not buffered) or not steps < end:
         raise ValueError("Unexpected command layout")
-    put(node, "HH6I", condition["window"], condition["buffer"], condition["flags"], steps, end, end,
-        reject if condition["reject"] else 0, 0)
     entries = [(steps + 28 * i, s) for i, s in enumerate(condition["steps"])]
     if condition["reject"]:
         entries.append((reject, condition["reject"]))
+    if tests + 36 * sum(len(step["tests"]) for _, step in entries) > node + 1024:
+        raise ValueError("Command condition too large")
+    put(node, "HH6I", condition["window"], condition["buffer"], condition["flags"], steps, end, end,
+        reject if condition["reject"] else 0, 0)
     for address, step in entries:
         put(address, "18BHB3xI", *step["directions"], *step["buttons"], step["hold"],
             step["invert"], tests if step["tests"] else 0)
@@ -29,6 +36,4 @@ def install_condition(cpu, node, condition, *, buffered=False):
             following = tests + 36 if j + 1 < len(step["tests"]) else 0
             put(tests, "9I", *left, *other, *right, 1, following, op)
             tests += 36
-    if tests > node + 1024:
-        raise ValueError("Command condition too large")
     return node

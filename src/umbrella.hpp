@@ -174,10 +174,6 @@ struct UmbrellaPlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
         const bool continuing=ticks!=0&&record!=0;
         float pending_x=0.f;
         unsigned passes = 0;
@@ -187,6 +183,10 @@ struct UmbrellaPlayback : CerebellaPlayback {
                 const float x=value(0xa0);
                 load_frame(clip[record++]);
                 if(value(0x3a)) {
+                    // 0049a7f0 evaluates the override on each immediate
+                    // record as well as the visible one. The jab gates
+                    // its update on 3a being clear. Taunt_Loop does not.
+                    apply_tick(moves);
                     // The final s.HK_Jump record requests a horizontal
                     // step. Its immediate s.HK_Loop check still reads
                     // the pre-step position from 004981d0.
@@ -205,6 +205,7 @@ struct UmbrellaPlayback : CerebellaPlayback {
                         (move>=510&&move<=516&&id>=510&&id<=516);
                 });
                 start(target != move ? target : moves.successors.at(move));
+                if (animate_movement(moves, stand, normals, MotionEntry::successor)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }
@@ -234,6 +235,12 @@ struct UmbrellaPlayback : CerebellaPlayback {
         state.variables[0x3a] = 0.0f;
         apply(moves.scripts.at(move));
         apply_tick(moves);
+        // 0049b931 runs once after the final record, including on the
+        // tick a marker installs a new countdown or refreshes a held one.
+        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
+            const auto timer=value(slot);
+            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
+        }
         if(pending_x!=0)state.variables[0xa0]=value(0xa0)+pending_x;
         flush_capture_damage();
         state.variables[0x3a] = 0.0f;

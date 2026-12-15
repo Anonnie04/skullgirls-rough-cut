@@ -59,6 +59,10 @@ validate full fights against original assets.
 
 ## Characters
 
+The [per-character verification queue](CHARACTER_PARITY.md) tracks the
+bounded first pass and outstanding cases. Full character acceptance below
+also requires the remaining engine, presentation and team checks.
+
 - [x] **Windows x64 live collision and team regression audit** — All 18 character suites and seven shared checks passed. Verified selected live hits, whiffs, captures, tags, assists, reserve entry and rollback. [Coverage and open cases](docs/character-follow-up.md#live-collision-and-team-audit).
 - [x] **Simultaneous grounded jab trade** — Both Filias take damage on the same tick in both orientations. Lethal trades eliminate both fighters.
 - [x] **Counter damage and trade replay** — [648 standing attack sequences](docs/projectiles-and-menu-2026-12-14.md#counter-hits-and-trades) cover all 18 mirror matches in both directions. Check full match timing separately.
@@ -92,7 +96,7 @@ absence of a named TODO is not evidence that a character is finished.
 
 | Character | Status | Evidence / known remaining work |
 | --- | --- | --- |
-| Filia | Partial | [Reference combat](tests/reference_moves_test.cpp), [movement](docs/character-movement.md). Fenrir recovers after the tested launcher sequence. [Gregor trades](docs/projectiles-and-menu-2026-12-14.md#gregor-trades) matched 144 incoming responses. [Gregor’s last hit and wall response](docs/projectiles-and-menu-2026-12-14.md#gregor-and-the-wall-rebound) matched 48 launches against Robo-Fortune. Full match timing and team routes remain open. |
+| Filia | Partial | [622 first-pass combat comparisons](docs/filia-comparison.md) covering 99,792 ticks, including movement, defense, throws, cancels and supers. [Gregor trades](docs/projectiles-and-menu-2026-12-14.md#gregor-trades) matched 144 incoming responses. [Gregor’s last hit and wall response](docs/projectiles-and-menu-2026-12-14.md#gregor-and-the-wall-rebound) matched 48 launches against Robo-Fortune. [Team checks](docs/filia-inventory.md) cover selection, outgoing tags, 54 named assist cases, 12 reserve throw contacts and 48 assist strikes in mirrors. Full match timing, incoming assist travel and interruptions remain open. |
 | Cerebella | Partial | [Hitboxes](docs/cerebella-hitboxes.md), [visibility](docs/visibility-and-hud-border.md), [Diamond Deflector](docs/projectiles-and-menu-2026-12-14.md#diamond-deflector), [adapter](src/cerebella.hpp). Full callbacks and team/defensive parity remain. |
 | Peacock | Partial | [Combat checks](tests/peacock_moves_test.cpp) cover the projectile families, charged items, Argus and Lenny. Further clash, reflection, assist and team checks remain. |
 | Parasoul | Partial | [Combat checks](tests/parasoul_moves_test.cpp) cover the six kick tosses, shot clashes and Egret Charge edges. [Charge timing](docs/projectiles-and-menu-2026-12-14.md#charge-timing) covers 9 moves. [Set tear ignition](docs/projectiles-and-menu-2026-12-14.md#set-tear-ignition) matched 140 focused trials. Verify reflection, supers and teams. |

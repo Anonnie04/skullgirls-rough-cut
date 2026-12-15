@@ -45,6 +45,7 @@ struct PeacockPlayback : CerebellaPlayback {
                 });
                 if (move == 149 && target == 208) spent_meter += 3;
                 start(target != move ? target : moves.successors.at(move));
+                if (animate_movement(moves, stand, normals, MotionEntry::successor)) return;
                 continue;
             }
             if (move<moves.categories.size()) state.move_categories=moves.categories[move];

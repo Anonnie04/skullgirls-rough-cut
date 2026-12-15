@@ -1,3 +1,5 @@
 *.sh text eol=lf
+# The native replay cache and its regression tests hash source bytes.
+scripts/*.py text eol=lf
 COMPLETION_CHECKLIST.md text eol=lf
 packaging/linux/AppRun text eol=lf

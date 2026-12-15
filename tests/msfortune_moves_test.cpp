@@ -60,9 +60,11 @@ void load_with_retry(Menu& menu) {
     check(loaded_headless_frame, "Retry loads headless frames after a failed archive read");
 }
 
-void commands(Menu& menu, bool facing) {
+void commands(Menu& menu, bool facing, bool offsets_only = false) {
     constexpr unsigned normals[][6] = {{107,112,114,109,113,118}, {119,122,124,121,123,126}, {127,129,131,128,130,132}};
     for (unsigned stance=0; stance<3; ++stance) for (unsigned button=0; button<6; ++button) {
+        if (offsets_only && !((stance==0 && (button==3 || button==4)) || (stance==1 && button==5)))
+            continue;
         Menu::PracticeFighter fighter;
         auto& actor=fighter.msfortune.emplace(); actor.facing_right=facing;
         fighter.practice_x=800;
@@ -75,6 +77,13 @@ void commands(Menu& menu, bool facing) {
         };
         tick(1u<<button);
         check(actor.move==normals[stance][button], "Normal entry stance="+std::to_string(stance)+" button="+std::to_string(button)+" got="+std::to_string(actor.move));
+        // The native grounded assist dispatcher gives these first-frame
+        // offsets for the same attacks with the defender out of range.
+        if (actor.move == 109 || actor.move == 113 || actor.move == 126) {
+            const float delta = actor.move == 109 ? -63.5f : actor.move == 113 ? 52.5f : 34.f;
+            check(fighter.practice_x == 800.f + (facing ? delta : -delta),
+                  "Ms. Fortune first update must respect facing, move " + std::to_string(actor.move));
+        }
         bool hit=actor.hit!=nullptr;
         for (unsigned i=0;i<240 && actor.attacking();++i) { tick(0); hit|=actor.hit!=nullptr; }
         check(!actor.attacking(), "Normal completes recovery");
@@ -536,14 +545,22 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if(argc!=2) return 2;
+    const bool offsets_only=argc==3 && std::filesystem::path(argv[2])=="--offsets";
+    if(argc!=2 && !offsets_only) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
-    try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; load_with_retry(menu);
+    try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
+        if(offsets_only) {
+            menu.msfortune_assets=skullgirls::CharacterAssets(menu.game_data,"msfortune").read_animations(true);
+            commands(menu,true,true); commands(menu,false,true);
+            std::cout<<"Six Ms. Fortune offset checks passed\n";
+        } else {
+        load_with_retry(menu);
         check(menu.msfortune_assets.animations.size()==545 && menu.msfortune_frames[2].width,"Ms. Fortune assets load");
         category_playback(menu);commands(menu,true); commands(menu,false); recall_cancel_timing(menu);specials(menu,true);specials(menu,false);training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_bite(menu);head_and_combat(menu);
         std::cout<<"Ms. Fortune moves, projectiles, throws, and Training integration passed\n";
+        }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;
 }

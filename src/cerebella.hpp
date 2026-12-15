@@ -311,8 +311,9 @@ struct CerebellaPlayback {
         throw_damage+=damage;
     }
 
-    bool animate_movement(const FoitMoveTable& table,unsigned first,unsigned end) {
-        if(move<first || move>=end) {
+    bool animate_movement(const FoitMoveTable& table,unsigned first,unsigned end,
+                          MotionEntry entry=MotionEntry::current) {
+        if((move<first || move>=end) && !guard_motion(table, move)) {
             // Attack adapters retaining a frame over several ticks must
             // reapply its mask before evaluating this tick's overrides.
             state.variables[0x3d]=record_protection;
@@ -322,8 +323,27 @@ struct CerebellaPlayback {
             auto& playback=movement.emplace();playback.root=&table;playback.initialize(table);
             playback.authored_timeline=true;playback.initialize_before_links=true;
             playback.movement_first=first;playback.movement_end=end;
+            // Landing records can inherit the preceding aerial descriptor.
+            // The first clear_hit or replacement ends that installation.
+            playback.hit=hit;
+            playback.hit_resolved=hit_resolved;
+            playback.preserve_world_velocity_on_turn=true;
         }
         auto& playback=*movement;
+        // An expiring attack can return to Stand while down is held,
+        // or Crouch after release. The next motion scans its own links
+        // in the same update, before displaying an idle record.
+        // 0049a7f0 runs the successor's setup record before 004985c0
+        // scans the immediate links. Preserve the writes on that record
+        // even when Uncrouching or a directional fall wins the same tick.
+        const bool recovery = entry == MotionEntry::recovery || entry == MotionEntry::recovery_after_timers;
+        playback.initialize_before_links = entry != MotionEntry::successor;
+        playback.consume_immediate_ticks = recovery;
+        // Guard recovery and air-dash startup use immediate records.
+        // A zero lockout can take the dash link on this very update.
+        const auto& name = table.names.at(move);
+        playback.rescan_immediate_links = recovery || name == "TurnStanding" || guard_motion(table, move) ||
+            name == "AirDash" || name == "AirBackdash";
         playback.state=state;playback.visual=std::move(visual);playback.inputs=inputs;
         // Host presentation and native slots represent the same latched
         // controls. Preserve externally set freeze/mode until a script writes
@@ -338,7 +358,9 @@ struct CerebellaPlayback {
         if(!record&&!ticks)playback.start(move);
         // The common native evaluator reads this character's move/default
         // tables. The host integrates once after records and live variants.
-        playback.advance_authored(state,false);
+        // Some attack adapters already advanced the timers before
+        // dispatching an expired clip. Each timer ticks only once.
+        playback.advance_authored(state, false, 0.f, {}, nullptr, entry);
         state=playback.state;visual=std::move(playback.visual);move=playback.move;
         record=playback.record;ticks=playback.ticks;record_duration=playback.record_duration;
         pose=playback.pose;facing_right=playback.facing_right;hit=playback.hit;hit_resolved=playback.hit_resolved;
@@ -378,6 +400,10 @@ struct CerebellaPlayback {
         bind_defaults(moves);
         if(follow_successors && animate_movement(moves,stand,normals))return;
         if (move == 558 && value(0xa9) <= 0) start(559);
+        // Rush Punch writes speed on every tick of its sliding record.
+        // The capture controller consumes throw markers separately.
+        if (ticks && record && attacking() && !captured_target && !grab_successor())
+            load_frame(moves.animations[move].at(record-1), true);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations[move];
@@ -396,7 +422,9 @@ struct CerebellaPlayback {
                         id >= 61 && id <= 93;
                 });
                 const auto successor = move == 127 && (held & 4u) ? 128u : moves.successors[move];
+                const auto entry = attacking() ? MotionEntry::recovery : MotionEntry::successor;
                 start(target != move ? target : successor);
+                if (animate_movement(moves, stand, normals, entry)) return;
             } else {
                 return;
             }
@@ -420,8 +448,10 @@ struct CerebellaPlayback {
         height = step.height;
         state.variables[5] = step.contact ? 1.f : 0.f;
         contact_height = step.contact ? height : 0.f;
-        if (mode == 4) return;
         velocity = value(0x9f);
+        // Mode 4 suppresses displacement and gravity, but the script may
+        // still have replaced the stored velocity (e.g. double jump).
+        if (mode == 4) return;
         if (mode == 1 || mode == 2) velocity -= value(0x36);
         // Landing links in the original tables test grounded AND 9f < 0.
         // Keep the incoming downward velocity until that link enters the

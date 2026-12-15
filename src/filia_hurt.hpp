@@ -70,6 +70,8 @@ struct NormalHit {
     }
 };
 
+constexpr int filia_jump_mp = 13;
+
 // The serialized hit descriptor's first word and its +0x10 stop value.
 // Conditional descriptors are retained only when first encountered at a frame.
 // Frame numbers are one-based. The FOIT clear flag (FUN_0049a7f0) drops the
@@ -90,7 +92,10 @@ constexpr NormalHit filia_normal_hits[][6] = {
      {19, 20, 4, 3, 21, HurtHeight::low}, {23, 20, 9, 3, 25, HurtHeight::low}}, // Move 108
     {{9, 14, 11, 2, 18}}, // Move 110
     {{7, 17, 7, 1, 9}}, // Move 111
-    {{17, 17, 9, 1, 19}}, // Move 113
+    // j.Strong's tick override re-arms on each write of 1 to 0xa8.
+    // The final 250-damage descriptor requires a prior hit or block.
+    {{7, 16, 4, 1, 19}, {9, 16, 4, 1, 19}, {11, 16, 4, 1, 19},
+     {13, 16, 4, 1, 19}, {15, 16, 4, 1, 19}, {17, 17, 9, 3, 19}}, // Move 113
     {{7, 23, 11, 1, 11}}, // Move 115
     {{7, 17, 7, 1, 8}}, // Move 112
     {{7, 17, 7, 1, 9}, {14, 20, 7, 3, 16, HurtHeight::mid}}, // Move 114
@@ -121,7 +126,7 @@ constexpr NormalHit tricobezoar_hit{0, 15, 0, 3};
 constexpr unsigned filia_hit_damage[][6] = {
     {300}, {550}, {1000}, {400}, {450}, {1000},
     {200}, {600}, {900}, {200}, {150, 150, 200, 250, 400}, {1100},
-    {250}, {250}, {900}, {250}, {200, 350}, {900},
+    {250}, {150, 150, 150, 150, 150, 250}, {900}, {250}, {200, 350}, {900},
     {200}, {200}, {800, 400}, {950, 400}, {900, 900, 400},
     {300, 400}, {300, 400}, {}, {}, {5},
     {},
@@ -147,6 +152,9 @@ struct HeavyReaction {
     int script_code = -1;
     // Negative if the incoming tag removed armor before the hit.
     float armor_break = 0;
+    // A point script can request airborne recoil (3b=2) even with
+    // downward velocity and both feet initially on the floor.
+    bool airborne_bounce = false;
 };
 // Child record 6 writes target slots 0x9e = -9, 0x9f = 16 and 0x5d = 2.
 // Airborne reaction 2 dispatches to the front fall in move 272.
