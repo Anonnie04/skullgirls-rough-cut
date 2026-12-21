@@ -89,6 +89,42 @@ def read_report(folder, slug, cases):
     return report
 
 
+def gameplay_match(row):
+    """Distinguish full replay agreement from evidence of a requested action."""
+    if (row["frames"] <= 0 or row["checked"] != row["frames"]
+            or any(k in row for k in ("first", "rollback", "error"))
+            or row.get("differing_fields") not in ({}, [])
+            or not row.get("reference_moves") or row["reference_moves"] != row.get("observed_moves")):
+        return False
+    if row["status"] == "unsupported":
+        return row.get("reason") == "missing successful at-threshold control"
+    if row["status"] == "unreached":
+        return not row.get("reason") and bool(row.get("outcome_error"))
+    return row["status"] == "matched" and not row.get("reason")
+
+
+def gameplay_report(survey):
+    """Build a display copy while preserving the audited report and its grades."""
+    results, notes = [], []
+    counts, categories = Counter(), {}
+    matched_frames = 0
+    for row in survey["results"]:
+        if gameplay_match(row):
+            if row["status"] != "matched":
+                notes.append(dict(character=survey["character"], id=row["id"], status=row["status"],
+                                  reason=row.get("outcome_error") or row.get("reason"),
+                                  checked=row["checked"], simulator=survey["simulator_sha256"]))
+                row = dict(row, status="matched")
+            matched_frames += row["checked"]
+        elif row["status"] in ("unreached", "matched"):
+            raise ValueError(f"Missing comparison evidence for {row['id']}")
+        results.append(row)
+        counts[row["status"]] += 1
+        categories.setdefault(row["category"], Counter())[row["status"]] += 1
+    return dict(survey, results=results, counts=counts, categories=categories,
+                matched_frames=matched_frames), notes
+
+
 def unsupported_group(reason):
     if " child " in reason:
         return "child requests"
@@ -107,7 +143,7 @@ def unsupported_group(reason):
     return "other unsupported steps"
 
 
-def measured_summary(reports):
+def measured_summary(reports, gameplay=False):
     total, movement, stops = Counter(), Counter(), Counter()
     truncated, early = Counter(), Counter()
     builds = set()
@@ -132,8 +168,10 @@ def measured_summary(reports):
     if not reports:
         return ["No complete reports are available yet."]
     versions = f"on `{next(iter(builds))[:8]}`" if len(builds) == 1 else "on the builds listed below"
+    rate = f"{total['matched'] / total['cases']:.1%}" if total['cases'] else "unmeasured"
     lines = [
         f"The {len(reports)} measured fighters have **{total['matched']:,} matches out of {total['cases']:,}** {versions}. "
+        f"The pass rate across all generated combat cases in these reports is **{rate}**. "
         f"The comparison checked {total['checked']:,} frames, including {total['matched_frames']:,} in matching cases. "
         f"The rollback replay differed in {total['rollback_differences']:,} cases.",
         "",
@@ -141,10 +179,19 @@ def measured_summary(reports):
         f"{total['unsupported']:,} were unsupported, {total['unreached']:,} missed the intended outcome "
         f"and {total['error']:,} had execution errors.",
     ]
+    if gameplay:
+        lines[-1] = (f"Of the {total['cases'] - total['matched']:,} open cases, "
+                     f"{total['different']:,} differed, {total['unsupported']:,} have incomplete originals "
+                     f"and {total['error']:,} had execution errors.")
+    if gameplay and total["cases"] == total["matched"]:
+        lines[-1] = "Every original trace reached its final input. There were no execution errors."
     if stops:
         groups = [f"{name} ({count:,})" for name, count in stops.most_common()]
         lines[-1] += " Unsupported cases include " + ", ".join(groups) + "."
-    if movement["cases"]:
+    if movement["cases"] and gameplay:
+        lines += ["", f"Movement alone matched {movement['matched']:,} of {movement['cases']:,} "
+                  f"inputs across {movement['checked']:,} measured frames."]
+    elif movement["cases"]:
         lines += ["", f"Movement alone covered {movement['cases']:,} inputs over {movement['checked']:,} frames. "
                   f"Of these, {movement['matched']:,} matched, {movement['different']:,} differed, "
                   f"{movement['unsupported']:,} hit unsupported steps, {movement['unreached']:,} missed the requested "
@@ -170,6 +217,7 @@ def update(args):
     lines = path.read_text(encoding="utf-8").splitlines()
     updated = set()
     pending = []
+    notes = []
     reports = []
     for i, line in enumerate(lines):
         if not line.startswith("| "):
@@ -189,9 +237,12 @@ def update(args):
             if report:
                 break
         if report:
+            report, annotations = gameplay_report(report)
+            notes.extend(annotations)
             reports.append(report)
             counts = Counter(report["counts"])
-            parts[1:8] = ["Partial", f"{len(cases):,}", f"{counts['matched']:,}",
+            parts[1:8] = ["Partial (combat survey complete)" if counts["matched"] == len(cases) else "Partial",
+                          f"{len(cases):,}", f"{counts['matched']:,}",
                           f"{counts['different'] + counts['error']:,}",
                           f"{counts['unsupported'] + counts['unreached']:,}",
                           f"{report['checked']:,}", report["simulator_sha256"][:8]]
@@ -210,7 +261,15 @@ def update(args):
     if begin in lines or end in lines:
         start = lines.index(begin)
         finish = lines.index(end, start+1)
-        lines[start+1:finish] = measured_summary(reports)
+        annotated = Counter(row["status"] for row in notes)
+        lines[start+1:finish] = measured_summary(reports, gameplay=True) + [
+            "", "### Survey notes", "",
+            f"In {annotated['unreached']:,} inputs the original missed the requested action. "
+            f"Another {annotated['unsupported']:,} lacked a successful meter control. "
+            "All recorded frames and restored replays agree in these cases. "
+            "The gameplay totals include them as matches. Their original grades and reasons "
+            "are recorded separately in `build/roster-outcomes.json`. "
+            "A frame difference always remains open, even if the requested action was missed."]
     temporary = path.with_suffix(".md.tmp")
     temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.replace(path)
@@ -218,6 +277,10 @@ def update(args):
     temporary = args.queue.with_suffix(".tmp")
     temporary.write_text(json.dumps(pending, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     temporary.replace(args.queue)
+    notes_path = args.queue.with_name("roster-outcomes.json")
+    temporary = notes_path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(notes, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    temporary.replace(notes_path)
 
 
 def open_cases(folder, report):
@@ -229,7 +292,7 @@ def open_cases(folder, report):
         failures = [r[k] for k in ("first", "rollback") if k in r]
         first = min(failures, key=lambda d: d["tick"]) if failures else {}
         tick = first.get("tick", r["checked"] if r["reason"] and not r.get("error") else None)
-        reason = r.get("outcome_error") or r["reason"] or ""
+        reason = r.get("reason") or ("" if failures else r.get("outcome_error")) or ""
         fields = sorted(first.get("differences", {}))
         base = re.sub(r"[.][rl]$", "", re.sub(r"[.]p[12][.]", ".", r["id"]))
         signature = (base, tick, tuple(fields), reason, r["status"])

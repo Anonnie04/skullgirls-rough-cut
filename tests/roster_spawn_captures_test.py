@@ -32,7 +32,7 @@ GROUPS = {
 }
 
 
-def observed(slug, name, mirror):
+def observed(slug, name, mirror, release_stop=False):
     """Zero-based x86 ticks, relative Throw_Stun records, and absolute hit and HP events."""
     late = name.endswith(".release")
     shift = 90 if late else 0
@@ -45,9 +45,13 @@ def observed(slug, name, mirror):
     if slug == "umbrella":
         if name == "wishmaker-late.release":
             return Grab(69, 182, 280, ((0, 45), (98, 2)), ((181, 1, 15500), (182, 2, 15500)))
+        # The point now consumes the first freeze tick during unlink.
+        # The bubble's independent release clock retains its old deadline.
         if name == "air-grab.throw":
-            return Grab(64, 76, 198, ((0, 45), (122, 2)), ((19, 1, 15500), (35, 1, 15000)))
-        return Grab(64, 80, 178, ((0, 45), (98, 2)), ((43, 1, 14700),))
+            first = 75 if release_stop else 76
+            return Grab(64, first, 198, ((0, 45), (198-first, 2)), ((19, 1, 15500), (35, 1, 15000)))
+        first = 79 if release_stop else 80
+        return Grab(64, first, 178, ((0, 45), (178-first, 2)), ((43, 1, 14700),))
     if slug == "fukua":
         first = 54 + shift
         return Grab(10, first, first + 26, ((0, 0), (14, 20), (17, 0), (24, 11), (26, 6)),
@@ -66,6 +70,15 @@ def observed(slug, name, mirror):
 def require(ok, message):
     if not ok:
         raise AssertionError(message)
+
+
+def uses_release_stop(report, slug):
+    revision = report["reference_hashes"].get("roster_release_stop.py")
+    if revision is None:
+        return False
+    require(slug == "umbrella" and revision == runner.filia.digest(Path(runner.roster_release_stop.__file__)),
+            "unknown release clock revision")
+    return True
 
 
 def check(case, rows, grab):
@@ -90,12 +103,14 @@ def check(case, rows, grab):
     if grab.child == 64:
         # The point releases first. Its last selected record remains visible
         # while the opponent pauses, before the child selects record 45.
-        require(rows[grab.first - 5][actor + "holding"] == 1,
+        release = 72 if grab.release == 198 else 76
+        require(rows[release - 1][actor + "holding"] == 1,
                 "bubble did not follow the point throw")
-        for i in range(grab.first - 4, grab.first):
+        for i in range(release, grab.first):
             f = rows[i]
             require((f[actor + "holding"], f[victim + "move"], f[victim + "record"]) == (0, stun, 20),
                     f"incorrect point release before bubble at {i}")
+            require(f[victim + "stop"] == grab.first - i - 1, f"incorrect release stop at {i}")
     else:
         require(rows[grab.first - 1][victim + "move"] != stun, "victim already in throw stun before child contact")
     if grab.release < len(rows):
@@ -113,16 +128,16 @@ def check(case, rows, grab):
                 "incorrect recipient displacement on the Squigly carrier")
 
 
-def replay(case, grab, cached):
+def replay(case, grab, cached, oracle):
     """Optional independent x86 pass. Extend only the bubble windows that end before release."""
     from roster_spawn_scene import _read
     extra = 145 if grab.child == 64 else 0
     trial = dict(case, frames=case["frames"] + [[0, 0]] * extra)
     rows = []
-    for f in runner.oracle.run_case(trial):
+    for f in oracle.run_case(trial):
         i = len(rows)
         rows.append(f)
-        manager = next(m for m in runner.oracle.spawn_scene if m.side == case["player"] - 1)
+        manager = next(m for m in oracle.spawn_scene if m.side == case["player"] - 1)
         link = getattr(manager, "linked", None)
         if i < grab.first:
             require(link is None, f"early child capture at {i}")
@@ -150,6 +165,18 @@ def audit(args):
         report = read_report(args.reports, slug, cases)
         require(report and runner.key(report["reference_hashes"]) == report["reference_key"],
                 f"missing or inconsistent reference hashes for {slug}")
+        release_stop = uses_release_stop(report, slug)
+        if args.live:
+            oracle = runner.oracle
+            if slug == "umbrella" and not release_stop:
+                # A historical replay must use the same sample-only
+                # release code as the original spawn survey.
+                from roster_fast import FastRosterReference
+                oracle = FastRosterReference(args.exe, args.build / ("skullgirls-foit-dump" + runner.EXT),
+                                             args.data, args.modules)
+                runner.configure(oracle)
+                runner.extensions.configure(oracle)
+                runner.spawns.configure(oracle)
         required = set(product(GROUPS[slug], (slug, "filia"), (1, 2), (False, True)))
         for c, result in zip(cases, report["results"], strict=True):
             name = ".".join(c["id"].split(".")[3:-1])
@@ -158,7 +185,7 @@ def audit(args):
             key = (name, c["opponent"], c["player"], c["facing_right"])
             require(key in required, f"duplicate or unexpected configuration {c['id']}")
             required.remove(key)
-            grab = observed(slug, name, c["opponent"] == slug)
+            grab = observed(slug, name, c["opponent"] == slug, release_stop)
             try:
                 errors = []
                 rows = original(args.cache, c, result, errors)
@@ -167,7 +194,7 @@ def audit(args):
                         and not runner.outcome(c, rows), "partial original or missing intended outcome")
                 check(c, rows, grab)
                 if args.live:
-                    extra += replay(c, grab, rows)
+                    extra += replay(c, grab, rows, oracle)
             except (AssertionError, IndexError) as exc:
                 raise AssertionError(f"{c['id']} {exc}") from exc
             counts[result["status"]] += 1

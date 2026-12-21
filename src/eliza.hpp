@@ -96,9 +96,9 @@ struct ElizaPlayback : CerebellaPlayback {
         for(const auto& e:script) {
             if(e.opcode==0x2b&&e.left.flags==1){native_hit_pending=false;continue;}
             auto expression=bind_opponent(e);
-            // Vampire's success timeline addresses Eliza through the owner
-            // relation, even when the point adapter is playing both forms.
-            if(move==257)for(auto* op:{&expression.left,&expression.right,&expression.destination})
+            // Sekhmet's cost and Vampire's recovery address the owner.
+            // A point actor is its own owner (+0x2d4).
+            for(auto* op:{&expression.left,&expression.right,&expression.destination})
                 if(op->flags==9 && op->value==0x40)op->flags=1;
             bound.push_back(expression);
         }
@@ -106,7 +106,9 @@ struct ElizaPlayback : CerebellaPlayback {
     }
 
     void load_frame(const FoitAnimationFrame& frame) {
+        bool threatens = false;
         const auto descriptor=[&](const auto& data) {
+            threatens |= (data.serialized_flags & 0x100000u) != 0;
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
         };
@@ -128,7 +130,12 @@ struct ElizaPlayback : CerebellaPlayback {
         }
         record_duration=ticks;
         record_protection=value(0x3d);
-        if(value(0x3a)!=0)ticks=0;
+        if(value(0x3a)!=0) {
+            // c.HK advertises through its final immediate record
+            // even when recovery displays Crouch on the same tick.
+            marker_threat |= threatens;
+            ticks=0;
+        }
     }
 
     bool attacking() const { return (move>=119&&move<=258) || (move>=293&&move<=299) || (move>=314&&move<=318) || (move>=568&&move<=570); }
@@ -169,6 +176,12 @@ struct ElizaPlayback : CerebellaPlayback {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        // 0049a7f0 runs held records too. c.HK and Bird Dive update
+        // motion, as do Sekhmet's airborne Axe, Lunge and Cartouche.
+        // Anchor return reapplies its local speed on the held turn record.
+        if ((move == 143 || move == 195 || move == 230 || move == 235 || move == 238 ||
+             move == 248 || move == 295) && ticks && record)
+            CerebellaPlayback::load_frame(moves.animations.at(move).at(record - 1), true);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
@@ -178,6 +191,9 @@ struct ElizaPlayback : CerebellaPlayback {
                 // health to compute the drain. Commit before following it.
                 if(move==257 && throw_damage && captured_target && vampire_damage)vampire_damage();
                 if(value(0x3a)) {
+                    // Part 2's final marker arms the tick override that
+                    // consumes A8 and sets A9 before Part 3 tests its links.
+                    if (move == 249) apply_tick(moves);
                     recheck();
                     if(move<moves.categories.size())state.move_categories=moves.categories[move];
                 }

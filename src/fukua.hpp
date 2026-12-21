@@ -43,7 +43,10 @@ struct FukuaPlayback : CerebellaPlayback {
         default:return 0;
         } }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) { animate(moves, [this]{return move;}); }
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves, Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -51,6 +54,10 @@ struct FukuaPlayback : CerebellaPlayback {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        // Held records update the sweep's velocity before drag, the
+        // drill counters and the sustained fireball's descent clamp.
+        if ((move == 106 || move == 149 || move == 150 || move == 165 || move == 182) && ticks && record)
+            load_frame(moves.animations.at(move).at(record - 1), true);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
@@ -58,8 +65,18 @@ struct FukuaPlayback : CerebellaPlayback {
                 // FUN_0049a7f0 clears the capture counters per record.
                 // Some catches advance the counter before any damage.
                 state.variables[0x73] = state.variables[0x74] = state.variables[0x78] = 0.0f;
+                if (move>=162 && move<=164) apply(moves.scripts.at(move));
                 load_frame(clip[record++]);
+                // TagOut_Taunt hands the visible action to the spawned
+                // shadows. Its hidden sprite replaces the entry pose.
+                if (moves.names[move] == "TagOut_Taunt" && clip[record-1].sprites[1] == 1) pose = 1;
+                // The first Super Drill Kick marker also advances its hit ordinal.
+                if (!ticks && value(0x3a) && move == 182) apply_tick_override(moves);
                 if (value(0x3a) || value(0x6f)) flush_capture_damage();
+                if (!ticks && value(0x3a) && (move == 108 || (move >= 144 && move <= 146) || move == 148)) {
+                    const auto next=recheck();
+                    if (next!=move) {start(next);state.move_categories=moves.categories.at(move);}
+                }
             } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move>=45&&move<=59&&id>=53&&id<=86) ||

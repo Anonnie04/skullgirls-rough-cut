@@ -44,8 +44,16 @@ struct PeacockPlayback : CerebellaPlayback {
                         (move == 209 && id == 210) || (move == 149 && id == 208);
                 });
                 if (move == 149 && target == 208) spent_meter += 3;
+                const bool leaving_attack = attacking();
                 start(target != move ? target : moves.successors.at(move));
-                if (animate_movement(moves, stand, normals, MotionEntry::successor)) return;
+                // At the end of an attack the original scans Stand's
+                // links before displaying its first animation record.
+                if (leaving_attack && move == stand) recheck();
+                // On a crouching return, the recovery marker can select
+                // TurnStanding before the off-screen exit is evaluated.
+                const auto entry = leaving_attack && move == crouch && !value(0x1b) ?
+                    MotionEntry::recovery : MotionEntry::successor;
+                if (animate_movement(moves, stand, normals, entry)) return;
                 continue;
             }
             if (move<moves.categories.size()) state.move_categories=moves.categories[move];

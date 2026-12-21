@@ -62,7 +62,8 @@ For a local Ubuntu 22.04 x86_64 build:
 
 ```bash
 sudo apt-get install build-essential cmake ninja-build pkg-config libsdl2-dev \
-  libcairo2-dev libgl1-mesa-dev libfaudio0 desktop-file-utils patchelf curl shellcheck
+  libcairo2-dev libgl1-mesa-dev libfaudio0 libcurl4-openssl-dev ca-certificates \
+  openssl desktop-file-utils patchelf curl shellcheck
 cmake -S . -B build-release-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
 cmake --build build-release-linux --parallel 2
 ctest --test-dir build-release-linux --output-on-failure --parallel 2

@@ -35,7 +35,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake ninja-build pkg-config libsdl2-dev libcairo2-dev libgl1-mesa-dev libfaudio0 desktop-file-utils patchelf curl shellcheck xvfb
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config libsdl2-dev libcairo2-dev libgl1-mesa-dev libfaudio0 libcurl4-openssl-dev ca-certificates openssl desktop-file-utils patchelf curl shellcheck xvfb
       - name: Check launcher and packaging scripts
         run: |
           bash -n packaging/linux/AppRun scripts/package-linux.sh

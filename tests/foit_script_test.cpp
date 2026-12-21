@@ -324,6 +324,20 @@ int main()
         state.variables[4]=0.0f;
         apply_foit_assignment({0x26,false,{1,0x27},{0x24,0x13bbb042},{1,4}},state);
         check(state.variables[4]==1.0f,"Arithmetic category test produces a boolean value");
+        {
+            FoitScriptState actor, opponent;
+            actor.variables[0x3a] = 1.f;
+            actor.move_categories = std::vector<std::uint32_t>{0x26dcc58c};
+            opponent.move_categories.emplace();
+            actor.bind_opponent(opponent);
+            opponent.move_categories->push_back(0x26dcc58c);
+            FoitExpression test{0x26,false,{0x11,0x27},{0x24,0x26dcc58c},{1,0x3a}};
+            apply_foit_assignment(test,actor);
+            check(actor.variables[0x3a]==0.f,"Opponent query reads the sampled empty category list");
+            actor.bind_opponent(opponent);
+            apply_foit_assignment(test,actor);
+            check(actor.variables[0x3a]==1.f,"Opponent query sees the next sampled category list");
+        }
         // Parasoul child 60 stages the PushBlock hash in slot 5d, then
         // overwrites it with the query result before selecting hitstop.
         {

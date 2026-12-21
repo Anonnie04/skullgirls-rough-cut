@@ -3,3 +3,4 @@
 scripts/*.py text eol=lf
 COMPLETION_CHECKLIST.md text eol=lf
 packaging/linux/AppRun text eol=lf
+packaging/linux/*.desktop text eol=lf

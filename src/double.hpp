@@ -10,6 +10,8 @@ struct DoublePlayback : CerebellaPlayback {
     static constexpr unsigned first_attack = 111, last_attack = 235;
 
     FoitScriptState opponent;
+    std::array<int,2> rush_focus{};
+    std::optional<float> rush_opponent_x;
 
     DoublePlayback() {
         move=20; // CreatePersistentObjects precedes the playable idle.
@@ -34,6 +36,7 @@ struct DoublePlayback : CerebellaPlayback {
     }
 
     void start(unsigned target) {
+        if (target != 187) rush_opponent_x.reset();
         const bool carry=((target==484&&(move==483||move==484)) || (target==486&&(move==485||move==486))) || (target==153&&(move==152||move==153)) || (target>=165&&target<=167&&move>=164&&move<=167) ||
             (target==172&&(move==171||move==172)) || (target==175&&(move==174||move==175)) ||
             (target==178&&(move==177||move==178));
@@ -62,7 +65,9 @@ struct DoublePlayback : CerebellaPlayback {
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
         };
+        bool threatens = false;
         const auto present=[&](const auto& data) {
+            threatens |= (data.serialized_flags & 0x100000u) != 0;
             FoitAnimationFrame events{};
             events.script=data.script;events.sounds=data.sounds;
             visual.enter(events,state,inputs,facing_right);
@@ -81,7 +86,10 @@ struct DoublePlayback : CerebellaPlayback {
         }
         record_duration=ticks;
         record_protection=value(0x3d);
-        if(value(0x3a)!=0)ticks=0;
+        if (value(0x3a) != 0) {
+            marker_threat |= threatens;
+            ticks = 0;
+        }
     }
 
     bool attacking() const { return (move >= first_attack && move <= last_attack) || (move>=483&&move<=487); }
@@ -177,6 +185,12 @@ struct DoublePlayback : CerebellaPlayback {
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
         if(morphing()||moai())return animate_super(moves,floor);
+        // s.MP tests the live contact count on the held attack record.
+        // Its immediate flag skips the remaining whiff poses on a hit or block.
+        if (move == 114 && ticks && record) {
+            CerebellaPlayback::load_frame(moves.animations[move][record - 1], true);
+            if (value(0x3a)) ticks = 0;
+        }
         bool entry_tick=false;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
@@ -186,6 +200,10 @@ struct DoublePlayback : CerebellaPlayback {
                 // Its first record resets aa; evaluate the entry override first.
                 if(move==186&&record==0){apply_tick(moves);entry_tick=true;}
                 load_frame(clip[record++]);
+                if (const auto next = meter_link(moves); next != move) {
+                    start(next);
+                    state.move_categories = moves.categories[move];
+                }
             }
             else {
                 const auto target = transition(moves, move, [&](unsigned id) {

@@ -28,9 +28,11 @@ struct FoitScriptState {
     // Immutable input keeps snapshots independent of later opponent updates.
     std::shared_ptr<const std::array<std::optional<float>, 0xb1>> opponent_variables;
     std::shared_ptr<const std::array<std::optional<bool>,128>> opponent_bits;
+    std::optional<std::vector<std::uint32_t>> opponent_categories;
     void bind_opponent(const FoitScriptState& other) {
         opponent_variables=std::make_shared<const decltype(other.variables)>(other.variables);
         opponent_bits=std::make_shared<const decltype(other.bits)>(other.bits);
+        opponent_categories=other.move_categories;
     }
     // Native entity +0x2e0: last contact, which may be a projectile rather
     // than the opposing point character. Immutable for rollback snapshots.

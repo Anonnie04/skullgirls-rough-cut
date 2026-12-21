@@ -50,17 +50,22 @@ void OnlineLobby::poll(){
     const auto now=online_milliseconds();if(now-last_ping>=3000){Writer w;w.u32(now);send(15,w.data);last_ping=now;}
     NetPacket p;
     for(unsigned i=0;i<512 && confirmed.size()<720 && wire->receive_packet(p);++i){
+        last_receive=now;
         Reader r{p};const auto kind=r.u8();
         switch(kind){
         case 1:{
             lobby.epoch=r.u32();lobby.side=r.u8();lobby.role=r.u8();lobby.phase=r.u8();
             for(auto& v:lobby.ready)v=r.u8()!=0;for(auto& v:lobby.delays)v=int(r.u8());
             lobby.spectators=r.u8();lobby.queue_position=r.u8();lobby.players=r.u8();
-            for(auto& v:lobby.wins)v=r.u16();for(auto& v:lobby.names)v=r.text(24);r.done();break;
+            for(auto& v:lobby.wins)v=r.u16();for(auto& v:lobby.names)v=r.text(24);r.done();
+            if(lobby.players>2 || (lobby.side!=255 && lobby.side>=lobby.players) || lobby.phase>3)
+                throw std::runtime_error("Invalid lobby seat assignment");
+            for(unsigned side=lobby.players;side<2;++side){selection[side].reset();player_voices[side].reset();}
+            break;
         }
         case 3:{const auto side=r.u8();if(side>1)throw std::runtime_error("Invalid selection side");selection[side]=read_selection(r);r.done();break;}
         case 5:{OnlineMatch m;m.epoch=r.u32();m.seed=r.u32();for(auto& d:m.delay)d=int(r.u8());m.time=r.u16();m.rounds=r.u8();m.team_rounds=r.u8();m.stage=r.text(64);for(auto& team:m.teams)team=r.team();r.done();agreement=m;go=false;stopped=false;final.reset();packets.clear();confirmed.clear();next_confirmed=0;break;}
-        case 7:if(agreement && r.u32()==agreement->epoch){go=true;}r.done();break;
+        case 7:{const auto epoch=r.u32();r.done();if(agreement && epoch==agreement->epoch)go=true;break;}
         case 8:{const auto epoch=r.u32();if(agreement && epoch==agreement->epoch){if(packets.size()>=512)throw std::runtime_error("Peer packet queue full");packets.emplace_back(p.begin()+r.at,p.end());}break;}
         case 10:{
             const auto epoch=r.u32(),first=r.u32(),count=r.u16();
@@ -72,12 +77,18 @@ void OnlineLobby::poll(){
         case 14:chat_lines.emplace_back(p.begin()+1,p.end());while(chat_lines.size()>8)chat_lines.pop_front();break;
         case 15:ping=now-r.u32();r.done();break;
         case 16:message.assign(p.begin()+1,p.end());break;
-        case 17:message.assign(p.begin()+1,p.end());go=false;stopped=true;agreement.reset();packets.clear();confirmed.clear();final.reset();break;
+        case 17:
+            message.assign(p.begin()+1,p.end());go=false;stopped=true;agreement.reset();
+            packets.clear();confirmed.clear();final.reset();
+            selection={};player_voices={};
+            break;
         case 19:{room_list.clear();const auto count=r.u8();for(unsigned j=0;j<count;++j){OnlineRoom room;room.key=r.text(32);room.players=r.u8();room.spectators=r.u8();room.phase=r.u8();room_list.push_back(room);}r.done();break;}
         case 21:{const auto side=r.u8();if(side>1||p.size()!=44)throw std::runtime_error("Invalid peer voice preferences");player_voices[side]=NetPacket(p.begin()+2,p.end());break;}
         default:throw std::runtime_error("Unknown server lobby message");
         }
     }
+    if(confirmed.size()<720 && now-last_receive>30000)
+        throw std::runtime_error("Host stopped responding. Check your connection and reconnect.");
 }
 NetInput online_input(unsigned held,unsigned edges,unsigned commands){
     NetInput n;n.leading={std::uint8_t(held&15),std::uint8_t((held>>4)&63),std::uint8_t((edges>>4)&63)};

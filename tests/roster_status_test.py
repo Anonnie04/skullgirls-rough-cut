@@ -6,12 +6,42 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from roster_status import measured_summary, read_report
+import roster_open
+from roster_status import gameplay_match, gameplay_report, measured_summary, open_cases, read_report
 
 
 class RosterStatus(unittest.TestCase):
+    def test_survey_notes_never_change_saved_grades(self):
+        a, b = self.results
+        a.update(status="unreached", outcome_error="did not enter 224", reference_moves=[20],
+                 reference_reached=False, observed_moves=[20], differing_fields={})
+        b.update(status="unsupported", reason="missing successful at-threshold control",
+                 differing_fields={})
+        self.doc.update(simulator_sha256="2" * 64, counts={"unreached": 1, "unsupported": 1},
+                        matched_frames=0, categories={"meter-path": {"unreached": 1, "unsupported": 1}})
+        survey = self.read()
+        display, notes = gameplay_report(survey)
+        self.assertEqual(display["counts"], {"matched": 2})
+        self.assertEqual(display["matched_frames"], 4)
+        self.assertEqual([r["id"] for r in notes], ["higher", "lower"])
+        self.assertEqual(open_cases(self.root, display), [])
+        self.assertEqual(survey["counts"], {"unreached": 1, "unsupported": 1})
+        self.assertEqual(survey["results"][0]["status"], "unreached")
+
+    def test_gameplay_requires_every_frame_and_rollback(self):
+        row = dict(self.results[0], status="unreached", differing_fields={}, outcome_error="no block")
+        self.assertTrue(gameplay_match(row))
+        for change in (dict(checked=1), dict(first={"tick": 1}), dict(rollback={"tick": 1}),
+                       dict(differing_fields={"x": 1}), dict(observed_moves=[21]),
+                       dict(status="different"), dict(status="error"),
+                       dict(status="unsupported", reason="tick 1, character callback"),
+                       dict(status="unsupported", reason="missing successful at-threshold control", checked=1)):
+            with self.subTest(change=change):
+                self.assertFalse(gameplay_match(dict(row, **change)))
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -87,10 +117,31 @@ class RosterStatus(unittest.TestCase):
                                    dict(status="different", category="movement", checked=6),
                                    dict(status="unreached", category="movement", checked=2)])
         summary = " ".join(measured_summary([matched, open_cases]))
-        for expected in ("2 matches out of 5", "16 frames", "3 open cases", "child requests (1)",
+        for expected in ("2 matches out of 5", "40.0%", "16 frames", "3 open cases", "child requests (1)",
                          "2 inputs over 8 frames", "on the builds listed below"):
             self.assertIn(expected, summary)
         self.assertNotIn("11111111", summary)
+
+    def test_index_with_no_differences(self):
+        observer = self.root / ("filia-trace.exe" if sys.platform == "win32" else "filia-trace")
+        observer.write_bytes(b"trace")
+        for row in self.results:
+            row["differing_fields"] = {}
+        self.doc["simulator_sha256"] = hashlib.sha256(observer.read_bytes()).hexdigest()
+        report = self.read()
+        (self.root / "parasoul.jsonl").write_bytes((self.folder / "inputs.jsonl").read_bytes())
+        self.assertIn("Every original trace", " ".join(measured_summary([report], gameplay=True)))
+        with patch.object(roster_open, "CHARACTERS", ["parasoul"]):
+            closed = roster_open.render(self.root, self.root, self.root)
+            self.assertIn("queue is empty", closed)
+            self.assertNotIn("$id =", closed)
+            self.results[1].update(status="unsupported", checked=1, reason="tick 1, character callback")
+            counts = dict(matched=1, unsupported=1)
+            self.doc.update(checked=3, matched_frames=2, counts=counts, categories={"meter-path": counts})
+            self.read()
+            pending = roster_open.render(self.root, self.root, self.root)
+            self.assertNotIn("queue is empty", pending)
+            self.assertIn("$id = 'lower'", pending)
 
     def test_empty_and_single_version_ledger(self):
         self.assertIn("No complete reports", measured_summary([])[0])

@@ -1,4 +1,7 @@
 import asyncio
+import os
+import tempfile
+from netplay_cert import certificate
 import importlib.util
 from pathlib import Path
 import struct
@@ -9,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
 spec = importlib.util.spec_from_file_location('netplay_host', Path(__file__).parents[1] / 'scripts/netplay_host.py')
 host_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host_module)
+from netplay_listener import tls_context
 PEER = sys.argv.pop() if len(sys.argv) > 1 and sys.argv[-1].endswith(('.exe', 'netplay-tcp-peer')) else None
 
 
@@ -67,6 +71,20 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.read(c, 16))[:4], b'SGOK')
         await self.read(d, 16)
 
+    async def test_abandoned_waiting_room_released(self):
+        self.host.timeout = 30
+        _, writer = await self.connect()
+        # A rejected second hello proves the first room has been registered.
+        wrong, _ = await self.connect(build=b'wrong-build')
+        self.assertEqual(await asyncio.wait_for(wrong.read(), 2), b'')
+        self.assertEqual(len(self.host.rooms), 1)
+        writer.close()
+        await writer.wait_closed()
+        async def released():
+            while self.host.rooms:
+                await asyncio.sleep(.02)
+        await asyncio.wait_for(released(), 2)
+
     async def test_invalid_and_wait_timeout(self):
         for token, delay in [(b'short', 0), (b'1234567890123456', 36)]:
             reader, _ = await self.connect(token=token, delay=delay)
@@ -98,13 +116,32 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         bw.write(struct.pack('<I', 4136)); await bw.drain()
         self.assertEqual(await asyncio.wait_for(a.read(), 3), b'')
 
-    async def live_peers(self, original):
+    @unittest.skipUnless(PEER, 'C++ peer executable not supplied')
+    async def test_tls_pair_and_reject_wrong_name_or_untrusted_cert(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cert, key = certificate(directory)
+            self.server.close()
+            await self.server.wait_closed()
+            self.server = await asyncio.start_server(self.host.handle, '127.0.0.1', 0, ssl=tls_context(cert, key))
+            self.port = self.server.sockets[0].getsockname()[1]
+            env = dict(os.environ, ROUGH_CUT_TEST_TLS='localhost', ROUGH_CUT_CA_FILE=cert)
+            for host, trust in [('127.0.0.1', cert), ('localhost', '')]:
+                p = await asyncio.create_subprocess_exec(PEER, str(self.port), 'untrusted_test_room', '0',
+                    env=dict(env, ROUGH_CUT_TEST_TLS=host, ROUGH_CUT_CA_FILE=trust),
+                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                _, error = await asyncio.wait_for(p.communicate(), 12)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertRegex(error.decode(), 'certificate|TLS')
+                self.assertFalse(self.host.rooms)
+            await self.live_peers(True, env)
+
+    async def live_peers(self, original, env=None):
         self.host.timeout = 15
         peers = []
         try:
             for delay in (0, 3):
                 peers.append(await asyncio.create_subprocess_exec(PEER, str(self.port), 'live_test_room_123456', str(delay), *(['original'] if original else []),
-                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE))
+                    env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE))
             lines = await asyncio.wait_for(asyncio.gather(*(p.stdout.readline() for p in peers)), 20)
             for p, line in zip(peers, lines):
                 if not line.startswith(b'PASS '):

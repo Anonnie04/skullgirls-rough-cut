@@ -2,9 +2,11 @@
 """Temporary Rough Cut frame relay; deliberately not the retail Steam protocol."""
 import argparse
 import asyncio
+import math
 import secrets
 import struct
 from netplay_lobby import LobbyHost
+from netplay_listener import add_listener_options, listen
 
 HELLO = struct.Struct('<4sBB2x32s16s8x')
 WELCOME = struct.Struct('<4sBBBBII')
@@ -17,6 +19,21 @@ class Host:
         self.timeout = timeout
         self.max_rooms = max_rooms
         self.lobby = LobbyHost(max_rooms)
+
+    async def wait_for_partner(self, ready, reader, writer):
+        # No frame may be consumed before pairing. Check for a closed connection
+        # while waiting so an abandoned room does not occupy a slot for 30s.
+        loop = asyncio.get_running_loop()
+        deadline = loop.time()+self.timeout
+        while not ready.is_set():
+            remaining = deadline-loop.time()
+            if remaining <= 0 or reader.at_eof() or writer.is_closing():
+                return False
+            try:
+                await asyncio.wait_for(ready.wait(), min(.25, remaining))
+            except asyncio.TimeoutError:
+                continue
+        return True
 
     async def handle(self, reader, writer):
         room = None
@@ -49,10 +66,9 @@ class Host:
                 for i, (_, target, own_delay) in enumerate(room['peers']):
                     target.write(WELCOME.pack(b'SGOK', i, own_delay,
                                              room['peers'][1-i][2], 0, room['seed'], version))
-                await asyncio.gather(*(p[1].drain() for p in room['peers']))
+                await asyncio.wait_for(asyncio.gather(*(p[1].drain() for p in room['peers'])), 5)
                 room['ready'].set()
-            await asyncio.wait_for(room['ready'].wait(), self.timeout)
-            if room['closed']:
+            if not await self.wait_for_partner(room['ready'], reader, writer) or room['closed']:
                 return
             other = room['peers'][1-side][1]
             expected = delay
@@ -92,22 +108,26 @@ class Host:
 
 async def main(args):
     host = Host(args.timeout, args.max_rooms)
-    server = await asyncio.start_server(host.handle, args.bind, args.port, limit=4096)
+    server = await listen(args, host.handle)
     print(f'Rough Cut temporary relay listening on {server.sockets[0].getsockname()}', flush=True)
+    print('TLS enabled.' if args.cert else 'Unencrypted local connections only.', flush=True)
     async with server:
         await server.serve_forever()
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    add_listener_options(parser)
     parser.add_argument('--bind', default='127.0.0.1')
     parser.add_argument('--port', type=int, default=24517)
     parser.add_argument('--timeout', type=float, default=30)
     parser.add_argument('--max-rooms', type=int, default=32)
     options = parser.parse_args()
-    if options.timeout <= 0 or options.max_rooms <= 0 or not 0 <= options.port <= 65535:
+    if not math.isfinite(options.timeout) or options.timeout <= 0 or options.max_rooms <= 0 or not 0 <= options.port <= 65535:
         parser.error('timeout and max-rooms must be positive; port must be 0..65535')
     try:
         asyncio.run(main(options))
     except KeyboardInterrupt:
         pass
+    except (ValueError, OSError) as error:
+        parser.exit(1, f'Cannot start host on {options.bind}:{options.port}. {error}\n')

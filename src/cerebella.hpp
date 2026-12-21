@@ -20,6 +20,9 @@ struct CerebellaPlayback {
 
     unsigned move = stand, record = 0, ticks = 0, age = 0, pose = 2, held = 0;
     bool facing_right = true, hit_resolved = false, reacting = false;
+    // An immediate attack marker and the first idle record can run
+    // on one tick. The opposing guard reads their combined threat.
+    bool marker_threat = false;
     bool captured_target = false, release_target = false;
     float release_pose = 0;
     bool capture_attached = false;
@@ -122,10 +125,9 @@ struct CerebellaPlayback {
         state.variables[0x8e]=0.f;
         move = target;
         record = ticks = age = 0;
-        // FUN_0049cdf0 resets contact counters, but the active descriptor
-        // survives until a record explicitly clears or replaces it. Rush
-        // Punch installs its descriptor before entering the active lunge.
-        hit_resolved = false;
+        // FUN_0049cdf0 resets the move's contact counters. An inherited
+        // descriptor stays consumed until a record clears or replaces it.
+        if (!hit) hit_resolved = false;
         // FUN_0049cdf0 runs for conditional links and default successors,
         // including a move's link back to itself.
         state.variables[0x01] = state.variables[0x02] = state.variables[0x03] = 0.0f;
@@ -210,16 +212,40 @@ struct CerebellaPlayback {
         return source;
     }
 
-    void load_frame(const FoitAnimationFrame& frame, bool evaluate_ticks=false) {
+    // A marker can award team meter before 0049876d scans the same input
+    // again. Only take a newly enabled link. Other immediate transitions
+    // remain with the character's normal record dispatcher.
+    unsigned meter_link(const FoitMoveTable& moves) {
+        const float prior = value(0x42);
+        const float now = state.team_variables[0x42].value_or(prior);
+        if (!value(0x3a) || now <= prior) return move;
+        state.variables[0x42] = now;
+        for (const auto& link : moves.transitions.at(move)) {
+            if (link.target == move || !state.permits(moves,link.target) ||
+                !match_foit_condition(link.condition,inputs,facing_right,state)) continue;
+            state.variables[0x42] = prior;
+            const bool enabled = bool(match_foit_condition(link.condition,inputs,facing_right,state));
+            state.variables[0x42] = now;
+            return enabled ? move : link.target;
+        }
+        return move;
+    }
+
+    void load_frame(const FoitAnimationFrame& frame, bool evaluate_ticks=false,
+                    const std::vector<std::uint32_t>* opponent_tags=nullptr) {
         const bool entering=!evaluate_ticks || !ticks;
-        const auto descriptor = [&](const auto& data) {
+        // A selected variant requests a fresh descriptor even when the
+        // same variant was active on the previous held tick.
+        const auto descriptor = [&](const auto& data, bool variant) {
             if (data.clear_hit) hit = nullptr;
-            if (data.hit && (entering || hit!=&*data.hit)) {
+            if (data.hit && (entering || variant || hit!=&*data.hit)) {
                 hit = &*data.hit;
                 hit_resolved = false;
             }
         };
+        bool threatens = false;
         const auto present = [&](const auto& data) {
+            threatens |= (data.serialized_flags & 0x100000u) != 0;
             // Capture the chosen record before its writes can invalidate the
             // condition. Rechecking a hurt record after it clears bit 0 loses VO.
             FoitAnimationFrame events{};events.script=data.script;
@@ -230,21 +256,40 @@ struct CerebellaPlayback {
         state.variables[0x3a] = 0.0f;
         if(!evaluate_ticks)state.variables[0x3d]=0.f;
         if (entering || !(frame.script_flags&1)) apply(frame.script);
-        descriptor(frame);
+        descriptor(frame, false);
         unsigned duration = frame.ticks;
         if (frame.sprites[1] > 1) pose = frame.sprites[1];
         present(frame);
+        const auto matches = [&](const FoitCondition& condition) {
+            if (!opponent_tags) return match_foit_condition(condition, inputs, facing_right, state);
+            // 00491b40 tests category membership against the selected
+            // actor's move. Relation 11 addresses the opposing point.
+            auto bound = condition;
+            for (auto& step : bound.steps) for (auto& test : step.tests) {
+                if ((test.opcode != 0x20 && test.opcode != 0x21) || test.left.flags != 0x11 ||
+                    test.left.value != 0x27 || test.destination.flags != 0x24) continue;
+                const auto end = opponent_tags->end();
+                const bool found = std::find(opponent_tags->begin(), end, test.destination.value) != end;
+                test.left = {0, found ? 0x3f800000u : 0u};
+                test.destination = {0, test.opcode == 0x20 ? 0x3f800000u : 0u};
+                test.opcode = 0x12;
+            }
+            return match_foit_condition(bound, inputs, facing_right, state);
+        };
         for (const auto& variant : frame.variants) {
-            if (!match_foit_condition(variant.condition, inputs, facing_right, state)) continue;
+            if (!matches(variant.condition)) continue;
             if (entering || !(variant.script_flags&1)) apply(variant.script);
-            descriptor(variant);
+            descriptor(variant, true);
             if (variant.duration) duration = *variant.duration;
             present(variant);
         }
         ticks=entering ? duration : unsigned(std::max(0,int(ticks)+int(duration)-int(record_duration)));
         record_duration=duration;
         record_protection=value(0x3d);
-        if (!evaluate_ticks && value(0x3a) != 0) ticks = 0;
+        if (!evaluate_ticks && value(0x3a) != 0) {
+            marker_threat |= threatens;
+            ticks = 0;
+        }
     }
 
     void apply(const std::vector<FoitExpression>& script) {
@@ -342,8 +387,13 @@ struct CerebellaPlayback {
         // Guard recovery and air-dash startup use immediate records.
         // A zero lockout can take the dash link on this very update.
         const auto& name = table.names.at(move);
-        playback.rescan_immediate_links = recovery || name == "TurnStanding" || guard_motion(table, move) ||
-            name == "AirDash" || name == "AirBackdash";
+        // A post-block cross-up can enter WalkFwd on the old facing.
+        // Its immediate marker still scans the TurnStanding link.
+        const bool walking_away = (name == "WalkFwd" || name == "WalkBack") && value(0x17) != value(0x38);
+        playback.rescan_immediate_links = recovery || walking_away || name == "TurnStanding" || guard_motion(table, move) ||
+            name == "AirDash" || name == "AirBackdash" ||
+            (table.entity_name == "Peacock" &&
+             (name == "AirDash_Strict" || name.rfind("Jump_Start", 0) == 0));
         playback.state=state;playback.visual=std::move(visual);playback.inputs=inputs;
         // Host presentation and native slots represent the same latched
         // controls. Preserve externally set freeze/mode until a script writes
@@ -402,22 +452,41 @@ struct CerebellaPlayback {
         if (move == 558 && value(0xa9) <= 0) start(559);
         // Rush Punch writes speed on every tick of its sliding record.
         // The capture controller consumes throw markers separately.
-        if (ticks && record && attacking() && !captured_target && !grab_successor())
+        if (ticks && record && attacking() && !captured_target && (!grab_successor() || move == 157)) {
+            if (move == 229) apply(moves.scripts[move]);
             load_frame(moves.animations[move].at(record-1), true);
+        }
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations[move];
             if (record < clip.size()) {
+                // The last Arm Skip marker restores horizontal speed
+                // before its immediate rescan enters the recovery move.
+                if (move == 229) apply(moves.scripts[move]);
                 load_frame(clip[record++]);
                 // The velocity override on j.HP also runs on its
                 // immediate startup and recovery records.
                 if (value(0x3a) != 0 && move < moves.names.size() &&
                     moves.names[move].compare(0, 2, "j.") == 0)
                     apply_tick_override(moves);
+                // j.WP and both repeats arm the chain on an immediate
+                // marker. Rescan the authored link before displaying the
+                // next record, with the original sample and input buffer.
+                if (follow_successors && value(0x3a) && (move == 113 || move == 115 || move == 116)) {
+                    const auto next = transition(moves, move, [](unsigned id) {
+                        return id == 115 || id == 116;
+                    }, age ? age - 1 : 63);
+                    if (next != move) start(next);
+                }
+                if (const auto next = meter_link(moves); next != move) start(next);
             } else if (follow_successors) {
                 // The jump dispatch records are immediate. Select their directional link
                 // before following the neutral successor in the same update.
                 const auto target = transition(moves, move, [&](unsigned id) {
+                    // Arm Skip decrements its loop count on the last
+                    // immediate record before selecting recovery.
+                    if (move == 229 && id == 230) return true;
+                    if (move == 309 && id == 456) return true;
                     return (move == 55 || move == 57 || move == 60 || move == 94 || move == 95) &&
                         id >= 61 && id <= 93;
                 });
@@ -430,7 +499,7 @@ struct CerebellaPlayback {
             }
         }
         if (ticks) --ticks;
-        apply(moves.scripts[move]);
+        if (move != 229) apply(moves.scripts[move]);
         apply_tick_override(moves);
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));

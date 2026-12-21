@@ -65,7 +65,18 @@ void barrel_launch(Menu& m) {
     for(const char* n:{"filia","blackdahlia"})load_combat_data(m,n);
     m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
     m.local_versus=true;m.training_options.clear();
-    for(unsigned side:{0u,1u})for(bool right:{true,false})for(unsigned keys:{384u,640u,768u,896u}) {
+    // Original child 30, from emission through tick 155. The kick and
+    // the first movement share a tick. The two slower rolls lose 0.4
+    // before that first displacement, then hold through tick 60.
+    struct Roll { unsigned keys; float initial, launch, end_right, end_left; int last; };
+    constexpr Roll rolls[]{
+        {384,11.f,10.6f,1695.79993f,2054.19995f,11},
+        {640,22.f,21.6f,2144.f,1605.99963f,5},
+        {768,29.f,29.f,2760.79980f,989.198975f,5},
+        {896,29.f,29.f,2760.79980f,989.198975f,5}
+    };
+    for(unsigned side:{0u,1u})for(bool right:{true,false})for(const auto& roll:rolls) {
+        const auto keys=roll.keys;
         m.fighters[side]={character("blackdahlia")};m.fighters[1-side]={character("filia")};
         m.locked_colors[side]=m.locked_colors[1-side]={0};
         m.practice_starts[side]=right?1400.f:2350.f;
@@ -88,18 +99,28 @@ void barrel_launch(Menu& m) {
             std::uint32_t hash=0;
             if(slot)std::memcpy(&hash,&*slot,4);
             if(hash && signaled<0) {signaled=t;signal=hash;}
+            unsigned live=0;
             for(const auto& e:m.practice_effects) {
                 if(e.side!=side || e.table!=&m.blackdahlia_assets.children.at(30) || e.spawner_id)continue;
+                ++live;
                 if(emitted<0){emitted=t;x=e.x;speed=e.value(0x9e);}
                 if(e.x!=x && rolling<0) {rolling=t;first=e.x;}
+                if(t<52)check(e.move==1 && e.x==x && e.value(0x9e)==roll.initial,"Barrel moved before the kick");
+                if(t>=52 && t<=60)check(e.move==8 && e.x==first && e.value(0x9e)==roll.launch,
+                    "Barrel kick or pause differs from the original");
+                if(t==61)check(right?e.x>first:e.x<first,"Barrel failed to resume after the pause");
+                if(t==155)check(e.value(0x9e)==0,"Barrel failed to come to rest");
                 xf=e.x;last=e.move;
             }
+            check(live==(t>=11?1u:0u),"Missing or duplicate primary barrel");
         }
-        check(entry==228 && emitted>=0 && signaled>emitted && rolling==signaled+2,
-              "Barrel failed to start after the kick");
-        check(speed>0 && first==x+(right?speed:-speed) && (right?xf>first:xf<first),
-              "Barrel launch direction or distance");
-        std::cout<<"B "<<side<<' '<<right<<' '<<keys<<' '<<entry<<' '<<emitted<<' '<<signaled<<' '<<rolling<<' '<<last<<' '
+        check(entry==228 && emitted==11 && signaled==52 && signal==0x7fdbbbfau && rolling==signaled,
+              "Barrel kick timing or signal");
+        check(x==(right?1550.f:2200.f) && speed==roll.initial && first==x+(right?roll.launch:-roll.launch),
+              "Barrel launch position or speed");
+        check(last==roll.last && xf==(right?roll.end_right:roll.end_left) && (right?xf>first:xf<first),
+              "Barrel final move or distance");
+        std::cout<<std::setprecision(9)<<"B "<<side<<' '<<right<<' '<<keys<<' '<<entry<<' '<<emitted<<' '<<signaled<<' '<<rolling<<' '<<last<<' '
                  <<signal<<' '<<x<<' '<<speed<<' '<<first<<' '<<xf<<'\n';
     }
 }

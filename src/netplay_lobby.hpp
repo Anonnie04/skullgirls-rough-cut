@@ -5,6 +5,7 @@
 #include <optional>
 
 namespace skullgirls {
+std::uint32_t online_milliseconds();
 struct OnlineTeam {
     unsigned count=1;
     std::array<unsigned,3> fighters{9,9,9},colors{};
@@ -81,7 +82,7 @@ private:
     std::string message;
     bool go=false,stopped=false;
     unsigned next_confirmed=0,ping=0;
-    std::uint32_t last_ping=0;
+    std::uint32_t last_ping=0,last_receive=online_milliseconds();
 };
 
 // Taps each real delayed input for the server's confirmed spectator stream.
@@ -101,5 +102,4 @@ NetInput online_input(unsigned held,unsigned edges,unsigned commands=0);
 struct OnlineInput {unsigned held=0,edges=0,commands=0;};
 OnlineInput online_input(const NetInput&);
 std::string online_asset_fingerprint(const std::filesystem::path&);
-std::uint32_t online_milliseconds();
 }

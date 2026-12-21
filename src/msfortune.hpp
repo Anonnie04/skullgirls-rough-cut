@@ -28,22 +28,35 @@ struct MsFortunePlayback : CerebellaPlayback {
         else state.move_categories.reset();
     }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) { animate(moves, []{}); }
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves, Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         bind_categories(moves);
+        // A held j.MK record can acquire contact during hitstop. Its
+        // variant clamps upward velocity once on the next active tick.
+        // Headsplosion samples and toggles bit 20 while the invisible
+        // start and wait records are held. The head reads it each scan.
+        if (ticks && record && (move == 130 || move == 210 || move == 211))
+            load_frame(moves.animations[move].at(record - 1), true);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
-            else {
+            if (record < clip.size()) {
+                load_frame(clip[record++]);
+                if (value(0x3a)) recheck();
+            } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move >= 55 && move <= 72 && id >= 63 && id <= 84) ||
                         (move == 110 && id == 111) || (move == 116 && id == 117) ||
                         (move == 157 && id == 164) || (move == 161 && id == 163) ||
                         (move == 206 && (id == 207 || id == 208)) || (move == 211 && id == 212);
                 });
-                const bool recover = attacking();
+                // Headsplosion reaches Burst_To_Ground through the fall
+                // loop. Its immediate successor is the normal landing.
+                const bool recover = attacking() || move == 424;
                 start(target != move ? target : moves.successors.at(move));
                 if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
                 bind_categories(moves);

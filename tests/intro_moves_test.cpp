@@ -5,6 +5,8 @@
 #include <iostream>
 #include <stdexcept>
 
+#include "roster_intro_trace.inc"
+#include "roster_intro_choice.inc"
 namespace {
 using Phase = Menu::PracticePresentation::Phase;
 void check(bool ok, const std::string& message) {
@@ -221,9 +223,21 @@ void authored_events(Menu& menu, std::string_view name) {
         menu.practice_tick();
         auto& pieces = *menu.practice_presentation.actors[0].intro;
         const auto* proxy = child(menu, 0, menu.msfortune_assets.children[40]);
-        check(proxy && proxy->value(0x81) == 104 && pieces.value(0x81) == 88, "Pieces proxy and body have distinct native timers");
+        // Both timers have already had their 0049b931 decrement at
+        // the end of the birth tick. The owner advances first.
+        check(proxy && proxy->value(0x81) == 104 && pieces.value(0x81) == 87, "Pieces proxy and body have distinct native timers");
         check(pieces.value(0x8b) == 1, "Pieces intro begins headless");
-        for (unsigned i = 1; i < 200; ++i) menu.practice_tick();
+        for (unsigned i = 1; i < 200; ++i) {
+            menu.practice_tick();
+            if (i == 86 || i == 87 || i == 88) {
+                const auto* part = child(menu, 0, menu.msfortune_assets.children[40]);
+                check(part && part->value(0x81) == 104 - i && pieces.value(0x81) == (i == 86 ? 1 : 0),
+                      "Pieces timers advance independently through the owner's expiry");
+                // Playback points one past the displayed native record.
+                check(int(pieces.record) - 1 == (i == 88 ? 2 : 1) && pieces.pose == (i == 88 ? 992 : 998),
+                      "Pieces advances one tick after its timer expires");
+            }
+        }
         check(menu.practice_presentation.phase == Phase::intro, "Pieces reassembles before the other intro finishes");
         check(pieces.value(0x8b) == 0 && pieces.value(0xa4) == 1, "The script restores the head and visibility before gameplay");
 
@@ -254,8 +268,17 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
     try {
+        if (argc == 3) {
+            if (std::filesystem::path(argv[2]) == "--roster-choice") {
+                roster_intro::choice(argv[1]);
+                return 0;
+            }
+            if (std::filesystem::path(argv[2]) != "--roster-intro") return 2;
+            roster_intro::run(argv[1]);
+            return 0;
+        }
         // Keep only one fighter's extra assets resident at a time. This also
         // lets the Linux suite run alongside a desktop on machines with 8 GB RAM.
         for (const auto* name : {"filia", "peacock", "msfortune", "cerebella", "parasoul", "painwheel", "valentine", "squigly", "fukua", "double", "bigband", "eliza", "beowulf", "annie", "umbrella", "marie", "blackdahlia", "robofortune"}) {

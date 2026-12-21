@@ -43,7 +43,10 @@ struct SquiglyPlayback : CerebellaPlayback {
     bool attacking() const { return move >= first_attack && move <= last_attack; }
     unsigned grab_successor() const { return move==144?145u:move==152?154u:move==286?287u:0; }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) { animate(moves, []{}); }
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves, Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -51,11 +54,25 @@ struct SquiglyPlayback : CerebellaPlayback {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        // j.MK can shorten a held record after contact. Rising Dragon
+        // decrements its rise counter on every visible tick of the loop.
+        if ((move == 137 || move == 242) && ticks && record)
+            CerebellaPlayback::load_frame(moves.animations.at(move).at(record - 1), true);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 load_frame(clip[record++]);
+                // Normal startup can earn the last point of meter. Rescan
+                // super links on that immediate marker with the same input.
+                if (!ticks && value(0x3a) && record < clip.size() && move >= 115 && move <= 139) {
+                    const auto old = move;
+                    recheck();
+                    if (move != old) {
+                        if (move < moves.categories.size()) state.move_categories = moves.categories[move];
+                        continue;
+                    }
+                }
                 // Both stances' first loop markers check for a release
                 // before the visible record, with no further input sample.
                 if (!ticks && value(0x3a) && record < clip.size() && (move == 170 || move == 222)) {

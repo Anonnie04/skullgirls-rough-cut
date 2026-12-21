@@ -103,6 +103,40 @@ def main():
     data = str(args.data.resolve())
     runner = args.runner.resolve()
     dump = args.dump or runner.with_name("skullgirls-foit-dump" + runner.suffix)
+    # Peacock checks Stand's links on the tick a missed jab expires.
+    # A jab-only command selector cannot tell a fresh normal on that tick
+    # from a cancelled jab. Measure the transition with the full actor.
+    recovery = {}
+    def whiff_exit(right, source, target, button, low, end, press):
+        import importlib
+        module = importlib.import_module("compare-roster")
+        if not recovery:
+            modules = args.module_dir or Path(__file__).resolve().parents[1] / "output/native-compare-deps"
+            module.init_oracle(args.exe.resolve(), dump.resolve(), args.data.resolve(), modules.resolve(), True)
+
+        def follow(tick, key):
+            tag = (right, tick, key)
+            if tag not in recovery:
+                frames = [(0, 0)] * 5 + [(16, 0)] + [(0, 0)] * end
+                if tick:
+                    frames[5 + tick] = (key, 0)
+                case = dict(character="peacock", opponent="filia", player=1, facing_right=right,
+                            id=f"peacock.jab-end.{int(right)}.{tick}.{key}", gap=575,
+                            meter=(500, 500), frames=frames)
+                rows = list(module.oracle.run_case(case))
+                if len(rows) != len(frames) or rows[5]["move"] != source:
+                    raise RuntimeError("Original missed jab control did not start")
+                if any(row["hits"] or row["blocked"] for row in rows):
+                    raise RuntimeError("Original missed jab control made contact")
+                recovery[tag] = next((i, row["move"]) for i, row in enumerate(rows[6:], 1)
+                                     if row["move"] != source)
+            return recovery[tag]
+
+        last, idle = follow(0, 0)
+        if last != end or idle == target:
+            raise RuntimeError("Original and host jab recovery times disagree")
+        return follow(press, (16 << button) | (4 if low else 0)) == (last, target)
+
     output = subprocess.run([str(runner), data, "--cancels"], text=True, capture_output=True,
                             check=True, timeout=300).stdout
     loaded = None
@@ -132,6 +166,9 @@ def main():
             loaded = (name, source, target)
         for press, flag in enumerate(values["accepted"], 1):
             expected = original(press, int(values["contact"]), direction == "right")
+            if name == "peacock" and outcome == "whiff":
+                expected = whiff_exit(direction == "right", source, target, 1, False,
+                                      len(values["accepted"]), press)
             counts[outcome] += 1
             counts["accepted"] += int(expected)
             if expected != (flag == "1"):
@@ -217,10 +254,14 @@ def main():
                 install(link["condition"])
                 offsets = sorted(t for t in {1, contact - 5, contact - 4, contact, contact + 1,
                                              contact + freeze - 1, contact + freeze + 1, end - 1} if 0 < t < end)
+                if name == "peacock" and mode == 2:
+                    offsets = sorted(set(offsets) | {end - 2})
                 if len(offsets) != len(fields[3]):
                     raise ValueError("Missing normal timings")
                 for t, flag in zip(offsets, fields[3]):
                     expected = original(t, contact, facing, *command(t, code)[1:])
+                    if name == "peacock" and mode == 2:
+                        expected = whiff_exit(bool(facing), src, target, *command(t, code)[1:], end - 1, t)
                     single_checks += 1
                     if expected != (flag == "1"):
                         mismatches += 1
@@ -291,7 +332,7 @@ def main():
                   landing_cases=landing_cases, landing_accepts=landing_accepts,
                   sequel_cases=sequel_cases, sequel_accepts=sequel_accepts, leap_frames=leap_frames,
                   trials=len(trials), cases=sum(counts[k] for k in ("hit", "block", "whiff")),
-                  normal_inputs=single_checks, competing_inputs=len(pairs), later_wins=later_wins,
+                  full_jab_replays=len(recovery), normal_inputs=single_checks, competing_inputs=len(pairs), later_wins=later_wins,
                   counts=counts, mismatches=mismatches, examples=failures)
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

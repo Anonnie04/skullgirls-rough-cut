@@ -181,6 +181,9 @@ struct UmbrellaPlayback : CerebellaPlayback {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 const float x=value(0xa0);
+                // 0049a7f0 reapplies move controls before each record,
+                // including immediate records within the same action.
+                apply(moves.scripts.at(move));
                 load_frame(clip[record++]);
                 if(value(0x3a)) {
                     // 0049a7f0 evaluates the override on each immediate
@@ -205,11 +208,14 @@ struct UmbrellaPlayback : CerebellaPlayback {
                         (move>=510&&move<=516&&id>=510&&id<=516);
                 });
                 start(target != move ? target : moves.successors.at(move));
-                if (animate_movement(moves, stand, normals, MotionEntry::successor)) return;
+                // The end-branch and initial fall markers can route straight
+                // into a buffered air normal before the first visible frame.
+                if (move != 120 && animate_movement(moves, stand, normals, MotionEntry::successor)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }
         if(continuing) {
+            apply(moves.scripts.at(move));
             const auto& frame=moves.animations.at(move).at(record-1);
             const auto live=[&](const auto& data) {
                 if(data.script_flags&1)return;
@@ -233,7 +239,6 @@ struct UmbrellaPlayback : CerebellaPlayback {
         }
         if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;
-        apply(moves.scripts.at(move));
         apply_tick(moves);
         // 0049b931 runs once after the final record, including on the
         // tick a marker installs a new countdown or refreshes a held one.

@@ -32,6 +32,43 @@ two additional fixtures. It writes one row per input ID in
 all three replays and that the source, image and data hashes still match.
 Use `--reports-only` for that check and merge without another replay.
 
+## Wider roster recheck
+
+The W42 Parasoul probe (`6aa6d6c458deb73a25197956252c1b851ca8abb6684086f01718ac5fc776f980`)
+matched all 464 cases, 25,408 ticks and 18,856 child samples, including
+the reverse-order replay. The W43 Peacock probe
+(`98c10181dee3ac1b1ffe6400807316fde60354313b3a3937e158e74221948d16`)
+matched all 232 distinct cases, 67,704 ticks and 70,718 child samples.
+The deduplicated result also checked 60,184 restored ticks. The three
+Peacock families contribute 200, 8 and 24 cases respectively.
+
+Two older reference assumptions affected these checks. The native
+taunted weight emits the ball from the current record before a later
+override changes the aim and delay (0049ADBA before 0049AE9A).
+The eight delays are 0 through 49 in steps of seven. At the factory
+branch 0049A60D, zero in slot 3A defers the child's first animation.
+The caster can still advance the unmasked Lenny during the flash.
+His first vertical velocity is about −2.3333333. The native velocity
+range 0049B8EF–0049BB7D and factory branch are exercised by the
+dedicated test below. After measuring those corrections the W42 host
+still differed on the 16 Argus and Goodfellas streams. Deferring the
+first marker of children 48 and 19 resolved those differences on W43.
+
+The W46 optimized builds repeated both runs using the same independent
+reference samples, including reverse-order checks. Parasoul
+(`fe8d63c3a9f410781e3c359e6e76d6c69a9b101946e76904e5362c30ae824832`)
+and Peacock
+(`0a0028f27cd789c78f3efafbdd1747f7b7f5ba719c0395200aa28565ec029a63`)
+retained all 464 and 232 matches and the same sample counts. The W46
+reports are `parasoul-projectiles/report.json` and `peacock-combined.json`
+under `build/agent-character/p14/release/final46`.
+
+```powershell
+python -B tests/roster_peacock_emission_test.py --dump build/roster-w42/skullgirls-foit-dump.exe
+python -B scripts/parasoul_projectiles.py --build build/roster-w42 --out build/agent-character/p14/release/parasoul-projectiles --check-order
+python -B scripts/verify-peacock-projectiles.py --build build/roster-p10-dev/pc43 --out build/agent-character/p14/release
+```
+
 ## Parasoul
 
 Use `--group toss` or `--group brigade` to rerun one family. Group results
@@ -359,21 +396,29 @@ cases passed with the intended outcomes.
   in 17. Keeping that distinction lets TurnStanding 24 play its authored
   marker, beginning on tick 32 for a tap and 122 on the release probe.
 
-### Unresolved airborne guard order
+### Airborne guard order
 
-All eight j.LK block probes entered move 135, but none produced a
-blocked contact. Four P1 attacks have matching observations with an
-unreached block. Four P2 attacks also differ at tick 52. Against P2,
-the original fixture's P1 defender enters JumpLand_N 42 for Peacock
-or JumpLand 41 for Filia. The host enters standing preblock 383 or 360.
+The first eight j.LK attempts reached move 135 without blocking. The
+earlier host disagreed on the first player's record at tick 52 when
+Peacock attacked as P2. Both fighters had landed on tick 51. The
+original reads physical support at actor offset 346h and copies it
+to script slot 05 at 00498208–0049821A. The floor routine at
+0049C840 updates physical support separately.
 
-Both points landed on tick 51. The original reads physical support at
-actor offset 346h and copies it to script slot 05 at 00498208–0049821A.
-The floor routine at 0049C840 updates physical support separately. In
-the paired fixture, the first actor's landing records see opponent
-slot 05 still zero. The second actor sees one, which permits preblock.
-Verify the actual scene's actor traversal and operand refresh order
-across landing before changing the shared guard logic. A player-slot
-exception would merely reproduce one fixture's scheduling. A new block
-setup must also demonstrate contact before these probes can count as
-successful block tests.
+A W51 replay against the original now follows both paths. When P2
+attacks, the P1 defender enters JumpLand_N 42 for Peacock or
+JumpLand 41 for Filia. In the opposing order the defender displays
+standing preblock 383 or 360. All 136 ticks agree in each trial.
+These are matching original misses.
+
+The eight descent controls start at a gap of 80 and use the kick at
+tick 22 against a grounded defender. All enter move 135, block three
+contacts beginning at tick 32, and agree through 118 ticks. The
+[guard regression](../tests/roster_peacock_guard_test.py) compares
+all 2,032 original ticks with fresh uninterrupted and restored
+playback, across both player assignments, both facings and both
+eligible opponents.
+
+```powershell
+python -B tests/roster_peacock_guard_test.py --reports build/roster-full51 --build build/roster-w51
+```

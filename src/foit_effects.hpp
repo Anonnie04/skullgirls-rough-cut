@@ -44,6 +44,8 @@ struct FoitVisualRequest {
     // requests and rollback copies never keep a pointer to a stack record.
     std::shared_ptr<const FoitSpawn> owned_spawn;
     std::optional<std::array<float,2>> spawn_position;
+    // Table-owned script that runs after this immediate birth.
+    const std::vector<FoitExpression>* after_birth = nullptr;
 };
 
 // Presentation commands execute even in records skipped by the animation's
@@ -283,9 +285,9 @@ struct FoitEffectPlayback {
 
     void report_contact(bool blocked,bool point=true) {
         if(point)hit_resolved = true;
-        // 0049e470 also sets an independent flag on a successful
-        // strike. Peacock's j.HK consumes it once per hit after stop.
-        if (point && !blocked) state.bits[1] = true;
+        // The strike increments the contact counters. Only an incoming
+        // script writing through 0xA0 sets local flags such as Peacock's
+        // j.HK flag 1. Other multi-hit children keep their existing flags.
         const unsigned slot = blocked ? 2 : 1;
         state.variables[slot] = value(slot) + 1;
         state.variables[3] = value(3) + 1;
@@ -395,7 +397,11 @@ struct FoitEffectPlayback {
         }
         // Read the owner's default before binding its current value. Blood
         // collection uses this cap after each incremental health write.
-        if(!expression.comparison && expression.opcode==8 && expression.left.flags==9 &&
+        // KitePoseImposter restores its spawner's default gravity.
+        // A direct entrance prop has the root fighter as its spawner.
+        if(!expression.comparison && expression.opcode==8 &&
+           (expression.left.flags==9 || (authored_timeline && table!=root && !spawner &&
+            expression.left.flags==0x91)) &&
            root && expression.left.value<root->initial_variables.size()) {
             expression.opcode=1;
             const float value=root->initial_variables[expression.left.value];
@@ -553,6 +559,12 @@ struct FoitEffectPlayback {
                 parent_writes.push_back(expression);apply_foit_assignment(expression,parent);
                 parent.variables[0x42]=parent.team_variables[0x42];continue;
             }
+            // At JumpLand_Recovery_F the rider signals the active
+            // point through the opponent's target (0048BEC0).
+            if (!expression.comparison && authored_timeline && table &&
+                table->entity_name == "BLACKDAHLIA_INTRO_CAR_IMPOSTOR" &&
+                expression.destination.flags == 0x38)
+                expression.destination.flags = 0x28;
             if (!expression.comparison && (expression.destination.flags == 9 || expression.destination.flags == 0x91 || expression.destination.flags == 0x28 ||
                 expression.destination.flags == 0x2a || expression.destination.flags == 0xb0 || expression.destination.flags == 0xb2)) {
                 // Resolve child operands now; the caller commits these owner handshakes
@@ -654,9 +666,16 @@ struct FoitEffectPlayback {
         return match_foit_condition(condition, inputs, input_facing.value_or(facing_right), state).has_value();
     }
 
+    static bool returns_intro_timer(const FoitSpawn& spawn) {
+        return std::any_of(spawn.script.begin(), spawn.script.end(), [](const auto& op) {
+            return !op.comparison && op.destination.flags == 0x91 && op.destination.value == 0x81;
+        });
+    }
+
     void advance_authored(FoitScriptState parent, bool integrate_motion = true, float floor = 0.f,
                           std::optional<std::array<float,2>> horizontal_limits = {},
-                          std::uint32_t* match_random=nullptr, MotionEntry entry=MotionEntry::current) {
+                          std::uint32_t* match_random=nullptr, MotionEntry entry=MotionEntry::current,
+                          std::array<float,2>* linked_step=nullptr) {
         const auto permitted=[&](unsigned target){return !movement_end ||
             (target>=movement_first && target<movement_end) || guard_motion(*table, target);};
         const auto initial_move = move;
@@ -707,15 +726,59 @@ struct FoitEffectPlayback {
         // Beatdown_End writes A0 on an immediate record. 004984b0
         // stages its delta in CA, then the next pass rereads the
         // uncommitted origin before calculating the victim offset.
+        // A linked aerial grab reads the owner's world-space A1 before
+        // each immediate record. Keep CA/CB separate until motion commits.
         const bool staged_grab = independent_capture_damage && authored_timeline && table == root &&
-            move < table->names.size() && table->names[move] == "Beatdown_End";
-        const bool world_record=staged_grab || (combat_entity && !authored_timeline && table!=root &&
-            (table->entity_name.rfind("DOUBLE_GRADIUS_",0)==0 || table->entity_name=="SPECIAL_BUNNY"));
+            (linked_step || (move < table->names.size() && table->names[move] == "Beatdown_End"));
+        // The flame's immediate launch and steering records read the
+        // uncommitted origin. Convert both related Y values only after
+        // applying the carrier's ordinary attachment displacement.
+        const bool flame = combat_entity && !authored_timeline && table != root &&
+            !table->names.empty() && table->names.front() == "Lv3_Flame_StartState";
+        const auto old_target_y = opponent.variables[0xa1];
+        if (flame) {
+            parent.variables[0xa1] = parent.variables[0xa1].value_or(0.f) + floor;
+            opponent.variables[0xa1] = old_target_y.value_or(0.f) + floor;
+        }
+        // Gigan moves toward absolute Y 64+50. Its laser reads absolute
+        // height before positioning the explosion relative to the floor.
+        const bool gigan = combat_entity && !authored_timeline && table != root &&
+            (table->entity_name == "SPECIAL_GIGAN" || table->entity_name == "SPECIAL_GIGAN_LASER_LASER");
+        const bool hoop = authored_timeline && table == root && table->entity_name == "Cerebella" &&
+            move < table->names.size() && table->names[move] == "Intro_Hoop_ForReal";
+        const bool parts = authored_timeline && table != root && root && root->entity_name == "RoboFortune" &&
+            move < table->names.size() && table->names[move] == "Intro_Parts";
+        const bool landing = authored_timeline && table != root && root && root->entity_name == "BigBand" &&
+            move < table->names.size() && table->names[move] == "LandingPoseImposter";
+        // Landing sets its apex relative to the owner's absolute A1,
+        // then reads its own world height during the descent.
+        const bool rider = authored_timeline && table != root && table->entity_name == "BLACKDAHLIA_INTRO_CAR_IMPOSTOR";
+        if (landing || rider) parent.variables[0xa1] = parent.variables[0xa1].value_or(0.f) + floor;
+        if (rider && spawner) spawner->variables[0xa1] = spawner->variables[0xa1].value_or(0.f) + floor;
+        const bool wave = authored_timeline && table != root && table->entity_name == "INTRO_WaveToAudience_VFX";
+        // Flame particles can reverse 38 between two offsets in
+        // one marker. Commit the entire delta in the final facing.
+        const bool spark = authored_timeline && table != root && table->entity_name == "SKULLGIRL_BACK_FLAME";
+        // The dash's end marker reads the previous absolute A0
+        // before its immediate approach offset is committed.
+        const bool dash = authored_timeline && table != root && table->entity_name == "MARIE_INTRO_CMK_IMPOSTOR";
+        // A rolling fighter can adjust A1 on every held record. The
+        // script reads stage Y before motion is clipped to the floor.
+        const bool roll = authored_timeline && floor_collision && table == root &&
+            move < table->names.size() && table->names[move].rfind("Tech_Face", 0) == 0;
+        const bool world_record=hoop || parts || landing || rider || wave || spark || dash || roll || staged_grab || flame || gigan || (combat_entity && !authored_timeline && table!=root &&
+            (table->entity_name.rfind("DOUBLE_GRADIUS_",0)==0 || table->entity_name=="SPECIAL_BUNNY" ||
+             table->entity_name=="LeiLeiSpikeBall_NoUndizzy" || table->entity_name=="HUNGERN_TONGUEGRAB_TONGUE"));
         float pending_x=0, pending_y=0;
         if(world_record) {
             state.variables[0x11]=value(0x11)+floor;
             state.variables[0x12]=value(0x12)+floor;
         }
+        // 00498e82..00498ed1 allows the first scan and 500 repeats.
+        // Operation's cinematic helper can consume over 190 records in
+        // one tick when its hold ends. Other clocks retain their guard.
+        const bool timed_prop = combat_entity && consume_immediate_ticks && table != root;
+        const unsigned immediate_limit = timed_prop ? 501u : 64u;
         unsigned immediate = 0;
         do {
             const bool entering = ticks == 0;
@@ -724,8 +787,13 @@ struct FoitEffectPlayback {
                     auto successor = table->successors[move];
                     for (const auto& link : table->transitions[move])
                         if (link.target != move && permitted(link.target) && matches(link.condition, parent)) { successor = link.target; break; }
+                    // 00499980 selects the next record of a looping
+                    // entrance prop in this pass. Wrapping itself does
+                    // not consume another of 00498EB2's 500 rescans.
+                    const bool wrap = authored_timeline && timed_prop && successor == move &&
+                        !table->animations[move].empty();
                     start(successor);
-                    continue;
+                    if (!wrap) continue;
                 }
                 const auto& frame = table->animations[move][record++];
                 ticks = record_duration = frame.ticks;
@@ -763,7 +831,13 @@ struct FoitEffectPlayback {
             const auto execute = [&](const auto& data, bool fresh) {
                 if (data.draw_layer) draw_layer = *data.draw_layer;
                 const auto saved = state;
-                if (!(data.script_flags & 1) || fresh) run(data.script);
+                // 0049ADBA emits the flash before 0049AE9A rolls the
+                // owner's next delay. Preserve the order of scene draws.
+                const bool after_birth = authored_timeline && table == root &&
+                    table->entity_name == "Beowulf" && move < table->names.size() &&
+                    table->names[move] == "Intro_FingerPoint_ForReal" &&
+                    data.spawns.size() == 1 && data.spawns.front().child == 28;
+                if (!after_birth && (!(data.script_flags & 1) || fresh)) run(data.script);
                 if (data.clear_hit) hit = nullptr;
                 if (data.hit && (fresh || hit != &*data.hit)) {
                     hit = &*data.hit;hit_resolved=hit_owner=false;helper_contacts.clear();
@@ -777,13 +851,38 @@ struct FoitEffectPlayback {
                     for (auto i : {0xa0, 0xa1, 0x9e, 0x9f}) state.variables[i] = saved.variables[i];
                 }
                 if (fresh) visual.sound(data.sounds, state);
-                if (fresh || combat_entity) {
+                // A held FingerPoint frame checks B0 every tick. The
+                // variant that resets it emits its flash on that pass.
+                const bool flash = authored_timeline && table == root &&
+                    table->entity_name == "Beowulf" && move < table->names.size() &&
+                    table->names[move] == "Intro_FingerPoint_ForReal";
+                if (fresh || combat_entity || flash) {
                     for (const auto& spawn : data.spawns) {
-                        FoitVisualRequest request{0, &spawn, 0, 0, 1, false, state};
+                        // The weight alternates its aim after each emission.
+                        // The ball reads the sign at the start of the marker.
+                        const bool weight = spawn.child==39 && move<table->names.size() &&
+                            table->names[move]=="LeiLeiWeight_Land";
+                        FoitVisualRequest request{0, &spawn, 0, 0, 1, false, weight ? saved : state};
                         request.owner = parent;
+                        if (after_birth) request.after_birth = &data.script;
+                        // 0049A260 executes the proxy's initial assignments
+                        // before the owner's next immediate record and timer
+                        // pass. From Pieces and Messatsu both read this timer.
+                        if (authored_timeline && table == root && move < table->names.size() &&
+                            table->names[move].rfind("Intro_", 0) == 0 && returns_intro_timer(spawn)) {
+                            FoitEffectPlayback child;
+                            child.state.variables[0x81] = 0.f;
+                            child.apply(spawn.script, state);
+                            for (const auto& write : child.parent_writes)
+                                if (write.destination.flags == 1 && write.destination.value == 0x81)
+                                    apply_foit_assignment(write, state);
+                        }
                         // A staged point evaluates A1 in world coordinates.
                         // The host spawn queue expects height above the floor.
-                        if (staged_grab) request.parent.variables[0xa1] = value(0xa1) - floor;
+                        if (hoop || staged_grab || gigan || wave || spark || dash) request.parent.variables[0xa1] = value(0xa1) - floor;
+                        // Landing emits its nested prop before the scripted
+                        // A0/A1 correction is committed to the spawner.
+                        if (landing) request.spawn_position = std::array<float, 2>{x,y};
                         visual.pending.push_back(std::move(request));
                     }
                 }
@@ -852,8 +951,14 @@ struct FoitEffectPlayback {
                 // opponent is already on the opposite side.
                 const bool turn = movement_end && move != initial_move && move == movement_first &&
                                   value(0x17) != value(0x38);
-                if((rescan_immediate_links || fall_link || turn) && record<table->animations[move].size()) {
+                // Jump_Start can enter JumpRise and take an air guard
+                // link before the first visible rise record on the same tick.
+                const bool takeoff = movement_end && move != initial_move && move < table->names.size() &&
+                                     table->names[move].rfind("JumpRise", 0) == 0;
+                const bool rescan = rescan_immediate_links || fall_link || turn;
+                if((rescan || takeoff) && record<table->animations[move].size()) {
                     for(const auto& link:table->transitions[move]) {
+                        if (!rescan && !guard_motion(*table, link.target)) continue;
                         if(link.target!=move && permitted(link.target) && matches(link.condition,parent)) {
                             start(link.target);
                             break;
@@ -868,7 +973,7 @@ struct FoitEffectPlayback {
                 } else ticks=0;
             }
             if (ticks || !alive) break;
-        } while (++immediate < 64);
+        } while (++immediate < immediate_limit);
         // FUN_0049a7f0 / FUN_0044df20 select a one-based frame after the
         // scripts run. Only tagged moves use slot 0x8b as a frame cursor.
         const auto cursor=value(0x8b);
@@ -883,12 +988,15 @@ struct FoitEffectPlayback {
                 if (selected.sprites[1]) pose=selected.sprites[1];
             }
         }
-        if (ticks) --ticks;
+        // The capped immediate record already paid its timer tick.
+        if (ticks && !(authored_timeline && timed_prop && immediate == immediate_limit)) --ticks;
         if (entry != MotionEntry::recovery_after_timers) for (auto i : {0x80, 0x81, 0x82, 0x89, 0x8a}) {
             const int timer = int(value(i));
             state.variables[i] = float(timer > 0 ? timer - 1 : timer < 0 ? timer + 1 : 0);
         }
         if(world_record) {
+            if (flame) opponent.variables[0xa1] = old_target_y;
+            if (rider && spawner) spawner->variables[0xa1] = spawner->variables[0xa1].value_or(0.f) - floor;
             state.variables[0x11]=value(0x11)-floor;
             state.variables[0x12]=value(0x12)-floor;
             state.variables[0xa0]=x+pending_x;
@@ -904,7 +1012,13 @@ struct FoitEffectPlayback {
             const auto& source=attachment==11?opponent:attachment==8&&spawner?*spawner:parent;
             const float key=value(0x2d);std::uint32_t hash;std::memcpy(&hash,&key,4);
             const auto point=std::find_if(source.points.begin(),source.points.end(),[&](const auto& p){return p.name==hash;});
-            if(point!=source.points.end()) {
+            if (attachment==8 && spawner) {
+                // 0049c536 stores an integer delta, preserving the
+                // child's fractional position at a spawner attachment.
+                x+=std::trunc(source.variables[0xa0].value_or(x))-std::trunc(x)+foit_named_point(source,hash,false,true);
+                y+=std::trunc(source.variables[0xa1].value_or(y)+floor)-std::trunc(y+floor)+foit_named_point(source,hash,true,true);
+                state.variables[0xa0]=x;state.variables[0xa1]=y;
+            } else if(point!=source.points.end()) {
                 x=source.variables[0xa0].value_or(x)+foit_named_point(source,hash,false,true);
                 y=source.variables[0xa1].value_or(y)+foit_named_point(source,hash,true,true);
                 state.variables[0xa0]=x;state.variables[0xa1]=y;
@@ -916,9 +1030,22 @@ struct FoitEffectPlayback {
         facing_right = value(0x38) > 0;
         if(!integrate_motion)return;
         const int mode = int(value(0x3b));
+        if (mode == 4 && authored_timeline && table == root && y != origin_y) {
+            // Even without velocity integration, 0049c7b0 commits record
+            // offsets in stage coordinates. Keep the rounding of each sum.
+            y = ((origin_y + floor) + (y - origin_y)) - floor;
+            state.variables[0xa1] = y;
+        }
         if (mode != 4) {
+            // 0049c7b0 commits the same CA/CB displacement to a linked
+            // victim. Subtracting rounded world positions loses precision.
+            if (linked_step) {
+                pending_x += (*linked_step)[0];
+                pending_y += (*linked_step)[1];
+            }
             const float dx = pending_x+value(0x9e) * (facing_right ? 1.f : -1.f);
             const float dy = pending_y+value(0x9f);
+            if (linked_step) *linked_step = {dx, dy};
             if (mode == 1 || mode == 2) state.variables[0x9f] = value(0x9f) - value(0x36);
             // The stage collision is one step along both axes. Ground-set
             // projectiles keep the point of impact until the next record.
@@ -951,8 +1078,16 @@ struct FoitEffectPlayback {
             } else {
                 contact_height.reset();
                 x += dx;
-                y += dy;
-                if (floor_collision && (!combat_child || authored_timeline) &&
+                // 0049c7b0 commits movement in stage coordinates even
+                // for entrance props that have no active floor collision.
+                const bool entrance_prop = authored_timeline && table != root && root &&
+                    root->entity_name != "Filia" && !value(0xa2);
+                // Gigan's approach reads its absolute A1 again on the
+                // next tick. Round the step in world space at 0049c7b0.
+                if (entrance_prop || (gigan && table->entity_name == "SPECIAL_GIGAN"))
+                    y = ((y + floor) + dy) - floor;
+                else y += dy;
+                if (!entrance_prop && floor_collision && (!combat_child || authored_timeline) &&
                     (mode == 1 || mode == 2 || hit) && value(0x9f) < 0)
                     y = std::max(y, -value(0x8e));
             }
@@ -961,7 +1096,7 @@ struct FoitEffectPlayback {
     }
 
     void advance(const FoitScriptState& parent, bool owner_active, bool frozen = false, float floor = 0.f,
-                 std::uint32_t* match_random=nullptr) {
+                 std::uint32_t* match_random=nullptr, std::array<float,2>* linked_step=nullptr) {
         if (!alive || (frozen && !(unsigned(value(0x8f)) & 8u))) return;
         if (hit_stop) {
             // A parry can write 34 through the last-contact relation.
@@ -986,7 +1121,10 @@ struct FoitEffectPlayback {
             const auto target = unsigned(end - table->names.begin());
             if (move != target) start(target);
         }
-        if (combat_entity) { advance_authored(parent, true, floor, {}, match_random); return; }
+        if (combat_entity) {
+            advance_authored(parent, true, floor, {}, match_random, MotionEntry::current, linked_step);
+            return;
+        }
         if (value(0x39) == 1) {
             x = parent.variables[0xa0].value_or(x) + offset_x;
             y = parent.variables[0xa1].value_or(y) + offset_y;

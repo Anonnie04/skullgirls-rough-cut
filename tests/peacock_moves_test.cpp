@@ -10,15 +10,33 @@ namespace {
 void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
 #include "combat_fixture.inc"
 
-void projectile_contact_flags() {
+void projectile_contact_flags(const std::filesystem::path& data) {
     skullgirls::FoitEffectPlayback shot;
     shot.report_contact(true);
     check(!shot.state.bits[1].value_or(false) && shot.value(2)==1 && shot.value(3)==1,
           "A block cannot latch a hit");
     shot.hit_resolved=false;
     shot.report_contact(false);
-    check(shot.state.bits[1].value_or(false) && shot.value(1)==1 && shot.value(3)==2 && shot.hit_resolved,
-          "Projectile hit counters and script flag");
+    check(!shot.state.bits[1].value_or(false) && shot.value(1)==1 && shot.value(3)==2 && shot.hit_resolved,
+          "A raw projectile hit increments counters without setting local flag 1");
+    auto scene = std::make_unique<Menu>();
+    scene->game_data = data;
+    load_combat_data(*scene, "peacock");
+    scene->fighters[0] = scene->fighters[1] = {character("peacock")};
+    scene->locked_colors[0] = scene->locked_colors[1] = {0};
+    scene->practice_width = 3750;
+    scene->practice_height = 2000;
+    scene->practice_floor = 64;
+    scene->reset_practice();
+    const auto& loop = scene->peacock_assets.children.at(17).tick_overrides.at(1);
+    check(loop && loop->frame.hit && loop->frame.hit->damage == 250, "Peacock j.HK Loop descriptor");
+    std::array<bool,3> flags{};
+    shot.initialize(scene->peacock_assets.children.at(17));
+    const auto source = shot.state;
+    scene->cerebella_hit_reaction(*loop->frame.hit, scene->practice_players[1], false,
+                                  &source, &flags, nullptr, nullptr, &shot);
+    check(flags[1] && shot.state.bits[1].value_or(false),
+          "Peacock j.HK sets flag 1 through the unblocked incoming script");
     for(bool right:{false,true}) {
         Menu::PracticeFighter target;
         target.hurt_group=skullgirls::stand_high;
@@ -625,14 +643,19 @@ void projectile_timelines(Menu& menu) {
         unsigned emitters=0;
         std::set<std::uint64_t> shots;
         bool beam=false;
+        int beam_birth=-1;
         std::vector<unsigned> primary_damage;
         for(int t=0;t<400;++t) {
             menu.practice_tick();
             unsigned segments=0;
             for(const auto& e:menu.practice_effects) {
                 if(e.table==&children[48] && !beam) {
-                    check(e.value(0xb0)==segments+1 && (e.x-x)*sign==173+315*segments,
-                          "Consecutive beam segments retain their owner offsets");
+                    // 0049a60d leaves all seven children on the spawn
+                    // origin until their first marker runs on the next tick.
+                    const bool birth=beam_birth<0;
+                    check(e.record==(birth?0u:1u) && e.value(0xb0)==segments+1 &&
+                          (e.x-x)*sign==173+(birth?0:315*segments),
+                          "Argus segment marker, index or owner offset");
                     ++segments;
                 }
                 if(e.table==&children[50] && e.record==2) {
@@ -643,7 +666,14 @@ void projectile_timelines(Menu& menu) {
                 }
                 if(e.table==&children[51])shots.insert(e.entity_id);
             }
-            if(segments){check(segments==7,"All seven beam segments spawn together");beam=true;}
+            if(segments || (beam_birth>=0 && !beam)) {
+                check(segments==7,"All seven beam segments spawn together");
+                if(beam_birth<0)beam_birth=t;
+                else {
+                    check(t==beam_birth+1,"Argus segments separate on their first update");
+                    beam=true;
+                }
+            }
             const auto& stats=menu.hud_stats[0];
             if(shots.empty() && stats.hits>primary_damage.size())primary_damage.push_back(stats.last_hit);
         }
@@ -735,7 +765,10 @@ void projectile_timelines(Menu& menu) {
         bool super_loop=false,stepped=false,returned=false,landed=false;
         std::optional<unsigned> slide;
         std::optional<float> held_x;
-        bool frozen_prop=false,first_helper=false,second_helper=false,cleared_flash=false;
+        bool frozen_prop=false,cleared_flash=false;
+        std::optional<unsigned> helper_birth;
+        std::array<std::uint64_t,2> helper_ids{};
+        std::array<unsigned,2> helper_samples{};
         std::optional<std::pair<unsigned,unsigned>> prop_clock;
         for(unsigned t=0;t<600;++t) {
             const auto& actor=*menu.practice_players[0].peacock;
@@ -774,16 +807,25 @@ void projectile_timelines(Menu& menu) {
                     } else prop_clock=clock;
                 }
                 if(e.table!=&children[54] && e.table!=&children[55])continue;
-                if(actor.visual.freeze) {
-                    if(e.table==&children[54] && !first_helper) {
-                        check(e.record==1 && e.y==285,"Goodfellas first helper moves on its spawn tick");
-                        first_helper=true;
-                    }
-                    if(e.table==&children[55] && !second_helper) {
-                        check(e.record==1 && e.y==760,"Goodfellas second helper moves on its spawn tick");
-                        second_helper=true;
-                    }
-                } else if(first_helper && second_helper) {
+                // 0049A60D skips the birth marker for slot 3A == 0.
+                // Both helpers enter FlyIn on the next masked update.
+                const unsigned index=e.table==&children[54]?0u:1u;
+                if(!helper_birth)helper_birth=t;
+                const auto helper_age=t-*helper_birth;
+                if(helper_age<=2) {
+                    check(actor.visual.freeze && e.spawned_during_caster_flash && helper_samples[index]==helper_age,
+                          "Goodfellas updates both helpers together during the flash");
+                    ++helper_samples[index];
+                    if(!helper_age)helper_ids[index]=e.entity_id;
+                    const float y=index?800.f:300.f;
+                    const float vy=index?-40.f:-15.f;
+                    check(e.entity_id==helper_ids[index] && e.move==0 && e.value(0x9f)==vy && e.y==y+vy*helper_age,
+                          "Goodfellas helpers retain their spawn heights until the following tick");
+                    if(!helper_age)check(e.record==0 && e.ticks==0 && e.value(0x3a)==0,
+                                         "Goodfellas defers both FlyIn clocks at birth");
+                    else check(e.record==1 && e.ticks==300-helper_age && e.pose==(index?1727u:1717u),
+                               "Goodfellas advances both first records during the flash");
+                } else if(!actor.visual.freeze) {
                     check(!e.spawned_during_caster_flash,"Flash inheritance expires after release");
                     cleared_flash=true;
                 }
@@ -793,7 +835,8 @@ void projectile_timelines(Menu& menu) {
                 exploded|=e.move==3;
             }
         }
-        check(frozen_prop && first_helper && second_helper && cleared_flash,"Goodfellas child clocks straddle the flash");
+        check(frozen_prop && helper_samples[0]==3 && helper_samples[1]==3 && helper_ids[0]!=helper_ids[1] &&
+              cleared_flash,"Goodfellas child clocks straddle the flash");
         check(super_loop && stepped && returned && landed,"Goodfellas reaches its prop, stagger and slide checks");
         check(captured && lit && exploded,"Goodfellas signals the delayed bomb from the throw follow-up");
         check(std::none_of(menu.practice_effects.begin(),menu.practice_effects.end(),[&](const auto& e){
@@ -837,7 +880,8 @@ void conditional_projectiles(Menu& menu) {
         constexpr std::array<float,8> offsets{187,-97,192,-47,151,-144,173,-114};
         std::optional<float> weight_x;
         bool weight=false;
-        int previous=-1;
+        std::optional<int> emitted;
+        std::optional<bool> weight_facing;
         std::set<std::uint64_t> spikes;
         for(int t=0;t<600;++t) {
             menu.practice_keys_held[0]=t<239?32u:0u;
@@ -847,12 +891,19 @@ void conditional_projectiles(Menu& menu) {
                     weight=true;
                     weight_x=e.x;
                 }
-                if(e.table!=&children[39] || e.move!=1 || !spikes.insert(e.entity_id).second)continue;
-                check(previous<0 || t-previous==7,"Each secondary ball starts seven ticks after its predecessor");
+                if(e.table==&children[33] && e.move==55 && !emitted)weight_facing=e.facing_right;
+                if(e.table!=&children[39])continue;
+                if(!emitted)emitted=t;
+                if(e.move!=1 || !spikes.insert(e.entity_id).second)continue;
+                const auto index=spikes.size()-1;
+                // The zero-delay ball enters Fall immediately. The other
+                // seven consume their first delay tick during that update.
+                check(t-*emitted==(index?int(index)*7-1:0),"The weight preserves each ball's spawn delay");
                 check(e.hit && e.hit->damage==200,"Each falling ball carries its own hit");
-                check(weight_x && spikes.size()<=offsets.size() && (e.x-*weight_x)*sign==offsets[spikes.size()-1],
+                check(weight_facing && *weight_facing!=right && e.facing_right==*weight_facing,
+                      "Each ball inherits the weight's live facing after it turns");
+                check(weight_x && index<offsets.size() && (e.x-*weight_x)*(e.facing_right?1.f:-1.f)==offsets[index],
                       "The weight uses consecutive native offsets");
-                previous=t;
             }
         }
         check(weight && spikes.size()==8 && point.peacock->value(0x63)==0,
@@ -936,7 +987,7 @@ void write_projectile(const Menu& menu,const skullgirls::FoitEffectPlayback& sho
     for(const auto& box:boxes)for(auto edge:box)std::cout<<' '<<edge;
 }
 
-void interceptions(Menu& m) {
+void interceptions(Menu& m, bool first_pass = false) {
     using Shot=skullgirls::FoitEffectPlayback;
     const auto character=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     m.load_parasoul();m.load_umbrella();
@@ -969,6 +1020,9 @@ void interceptions(Menu& m) {
         for(int t=0;t<6;++t)m.practice_tick();
     };
     for(bool right:{true,false})for(unsigned move:{210u,167u,189u,193u,197u}) {
+        // Retain the original trial IDs for the mirror and Filia probes.
+        // The full --interceptions mode still runs every opponent pair.
+        if (first_pass && move != 210) { ++trial; continue; }
         begin(move==210?"parasoul":"peacock","parasoul",right);
         auto& source=m.practice_players[0];auto& victim=m.practice_players[1];
         const auto child=move==210?32u:move==167?22u:move==189?28u:move==193?29u:30u;
@@ -1041,7 +1095,10 @@ void interceptions(Menu& m) {
         }
     }
 
-    check(count==748 && trial==46,"Missing projectile and helper samples");
+    if (first_pass)
+        check(count == 584 && trial == 46, "Incomplete mirror and Filia helper samples");
+    else
+        check(count==748 && trial==46,"Missing projectile and helper samples");
 
     // Filia's two shots have independent clocks. Exercise the actual
     // point resolver with the shot overlapping both Parasoul and the soldier.
@@ -1669,24 +1726,27 @@ int main(int argc, char** argv)
     const bool shots=argc==3 && std::filesystem::path(argv[2])=="--guarded-projectiles";
     const bool clashes=argc==3 && std::filesystem::path(argv[2])=="--projectile-clashes";
     const bool filia=argc==3 && std::filesystem::path(argv[2])=="--filia-clashes";
-    const bool shields=argc==3 && std::filesystem::path(argv[2])=="--interceptions";
+    const bool roster_shields=argc==3 && std::filesystem::path(argv[2])=="--roster-interceptions";
+    const bool shields=roster_shields || (argc==3 && std::filesystem::path(argv[2])=="--interceptions");
     const bool air=argc==3 && std::filesystem::path(argv[2])=="--air-shots";
     const bool counters=argc==3 && std::filesystem::path(argv[2])=="--team-counters";
     const bool owners=argc==3 && std::filesystem::path(argv[2])=="--owners";
     const bool lenny=argc==3 && std::filesystem::path(argv[2])=="--lenny";
-    if(argc!=2 && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters) return 2;
+    const bool flags=argc==3 && std::filesystem::path(argv[2])=="--contact-flags";
+    if(argc!=2 && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters && !flags) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
-        if(trace)projectile_trace(menu);
+        if(flags)projectile_contact_flags(menu.game_data);
+        else if(trace)projectile_trace(menu);
         else {
         menu.load_peacock();
         check(menu.peacock_assets.animations.size()==548 && menu.peacock_frames[2].width,"Peacock assets load");
         if(shots || clashes || filia || shields || air || lenny || owners || counters)menu.load_movement_frames();
         else {
             commands(menu,true); commands(menu,false); specials(menu,true); specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu); combat(menu); projectile_regressions(menu);
-            projectile_contact_flags();
+            projectile_contact_flags(menu.game_data);
             projectile_timelines(menu);
             conditional_projectiles(menu);
             lenny_contacts(menu);
@@ -1695,7 +1755,7 @@ int main(int argc, char** argv)
         else if(owners)projectile_owners(menu);
         else if(lenny)lenny_self(menu);
         else if(air)air_projectiles(menu);
-        else if(shields)interceptions(menu);
+        else if(shields)interceptions(menu, roster_shields);
         else if(filia)paired_filia(menu,true);
         else {
             if(!clashes)guarded_projectiles(menu,shots);

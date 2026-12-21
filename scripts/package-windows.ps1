@@ -27,6 +27,7 @@ $crt = Join-Path $redist.FullName 'x64/Microsoft.VC143.CRT'
 if (-not (Test-Path -LiteralPath $crt)) { throw 'Visual C++ x64 redistribution files not found' }
 Copy-Item -Path (Join-Path $crt '*.dll') -Destination $payload
 New-Item -ItemType Directory -Path (Join-Path $payload 'licenses') | Out-Null
+Copy-Item -LiteralPath (Join-Path $BuildDirectory 'curl-COPYING.txt') -Destination (Join-Path $payload 'licenses/curl.txt')
 Copy-Item -LiteralPath (Join-Path $root 'third_party/ggpo/LICENSE') -Destination (Join-Path $payload 'licenses/GGPO.txt')
 Copy-Item -LiteralPath (Join-Path $root 'third_party/lua/COPYRIGHT') -Destination (Join-Path $payload 'licenses/Lua.txt')
 Copy-Item -LiteralPath (Join-Path $root 'COMPLETION_CHECKLIST.md') -Destination (Join-Path $payload 'COMPLETION_CHECKLIST.md')

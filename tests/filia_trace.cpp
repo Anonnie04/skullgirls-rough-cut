@@ -38,23 +38,69 @@ int remaining_ticks(const Menu::PracticeFighter& fighter, const skullgirls::Cere
         (!fighter.reaction_playback || !fighter.reaction_playback->record) &&
         actor.move >= skullgirls::BeowulfPlayback::first_attack &&
         actor.move <= skullgirls::BeowulfPlayback::last_attack;
+    if (fighter.valentine && !actor.ticks && !actor.movement && !fighter.throw_playback && !fighter.reaction_playback)
+        return fighter.valentine->record_overrun;
     return int(actor.ticks) - int(attack_clock && actor.ticks);
 }
 
 struct Observation {
     Cursor cursor;
+    std::optional<std::uint64_t> capture_helper;
     unsigned held = 0, previous_pose = 0, dash_elapsed = 0, guard_elapsed = 0;
     float vx = 0;
     bool active = false;
     bool eligible = false;
     unsigned damage = 0;
 
+    // A projectile grab leaves the point's own action clock running.
+    // Only the helper that actually owns this victim supplies 6F. On
+    // release the signed selector still describes the last displayed
+    // record until the victim enters its first independent reaction.
+    void sample_capture(const Menu& m, unsigned side) {
+        const auto& victim = m.practice_players[side];
+        const auto& grab = m.practice_players[1 - side].throw_playback;
+        const auto* source = grab ? &*grab : nullptr;
+        const bool pending = victim.reaction_playback && !victim.reaction_playback->record;
+        const auto previous = std::exchange(capture_helper, std::nullopt);
+        if (!source && !previous && victim.throw_phase != Menu::PracticeFighter::ThrowPhase::grabbed) return;
+        if (!source || !source->captured_target) {
+            const auto* captured = m.captured_visual_state(side);
+            for (const auto& effect : m.practice_effects) {
+                if (effect.side != 1 - side) continue;
+                const bool held = effect.captured_target && captured == &effect.capture_state;
+                const bool released = !effect.captured_target && pending && previous == effect.entity_id &&
+                    effect.capture_release_pose < 0;
+                if (!held && !released) continue;
+                source = &effect;
+                if (held) capture_helper = effect.entity_id;
+                break;
+            }
+        }
+        if (!source || (!source->captured_target && !pending)) return;
+        const auto& table = m.practice_move_table(victim);
+        const auto stun = m.named_record(table, "Throw_Stun");
+        const auto selector = source->captured_target ? source->value(0x6f) : source->capture_release_pose;
+        const int record = std::abs(int(selector)) - 1;
+        if (stun < table.animations.size() && record >= 0 &&
+            unsigned(record) < table.animations[stun].size() &&
+            table.animations[stun][record].sprites[1] == victim.sprite())
+            cursor = {int(stun), record, 0};
+        vx = source->capture_state.variables[0x9e].value_or(0.f) * (victim.throw_facing_right ? 1.f : -1.f);
+    }
+
     void sample(const Menu::PracticeFighter& f, const skullgirls::FoitMoveTable& table,
                 float previous_x, bool frozen) {
-        // Contact queries are disabled during hitstop. The selected record
-        // and its descriptor remain installed until animation resumes.
+        // A second projectile can enter a new reaction while the victim's
+        // ordinary clock is frozen. Read the displayed cursor without
+        // advancing that clock or polling the attack descriptor again.
         eligible = false;
-        if (frozen) return;
+        if (frozen) {
+            if (f.reaction_playback && f.reaction_playback->record) {
+                const auto& p = *f.reaction_playback;
+                cursor = {int(p.move), int(p.record) - 1, int(p.ticks)};
+            }
+            return;
+        }
         active = f.normal_hit || f.throw_active();
         damage = f.normal_hit && f.striking_normal >= 0 && f.striking_normal <= skullgirls::filia_snapback
             ? f.strike_damage(f.normal_hit) : 0;
@@ -237,36 +283,41 @@ void write_actor(const Menu& m, unsigned side, const Observation& obs) {
 
 // Seed only the source of a recovery command, before record zero runs.
 // Inputs and the full subsequent movement still go through practice_tick().
-void setup_recovery(Menu& m, unsigned source) {
-    auto& f = m.practice_players[0];
-    const bool right = m.practice_facing_right(0);
+void setup_recovery(Menu& m, unsigned side, unsigned source) {
+    auto& f = m.practice_players.at(side);
+    const auto& table = m.practice_move_table(f);
+    const std::string_view name = table.names.at(source);
+    const bool right = m.practice_facing_right(side);
     f.hurt_facing_right = f.jump_facing_right = right;
     f.ground_facing = right ? 1 : -1;
     f.jump_velocity = f.jump_horizontal = f.recoil_x = 0;
-    if (source == 369) {
+    if (name == "j.PreBlock") {
+        if (f.scripted()) throw std::runtime_error("Air guard setup is only implemented for Filia");
         f.jump_height = 300.f;
         f.guard_phase = Menu::PracticeFighter::GuardPhase::entering;
         f.guard_stance = Menu::PracticeFighter::GuardStance::airborne;
         f.guard_tick = 0;
         f.air_dash_used = false;
-        f.air_dash_lockout = unsigned(m.filia_move_table.initial_variables[0x80]);
+        f.air_dash_lockout = unsigned(table.initial_variables[0x80]);
         f.script_state.variables[0x7d] = 1.f;
         return;
     }
-    switch (source) {
-    case 209: case 323:
-        f.burst_available = true;
-        break;
-    case 239: case 243: case 246: case 251:
-    case 257: case 260: case 265: case 270: break;
-    default: throw std::runtime_error("Unknown Filia recovery source");
-    }
+    const bool early = name == "OTG_Hit_Back_Land" || name == "OTG_Hit_Front_Land";
+    const bool assist = name == "OnFloor_Back_Bounce_TechCheck" || name == "OnFloor_Front_Bounce_TechCheck";
+    f.burst_available = name == "s.HitHigh1" || name == "SnappedOut_Start";
+    if (!f.burst_available && !early && !assist && name != "OnFloor_Back_LieThere" &&
+        name != "OnFloor_Front_LieThere" && name != "OnFloor_Back_Revive_TechCheck" &&
+        name != "OnFloor_Front_Revive_TechCheck")
+        throw std::runtime_error("Unknown recovery source");
     f.jump_height = 0;
     f.hurt_group = skullgirls::stand_mid;
     // Use the hit dispatcher to initialize start_victim_reaction with the
     // ordinary facing, gravity and immediate-record rules. No impact tick
     // is consumed here, so the roll still requires the player's command.
-    m.start_hit_reaction(f, 0, m.filia_move_table.names.at(source).c_str());
+    // This entry bypasses the first ordinary animation tick. Bind the
+    // installed defaults before copying the actor into the hurt record.
+    if (auto* actor = f.scripted()) actor->bind_defaults(table);
+    m.start_hit_reaction(f, 0, table.names.at(source).c_str());
     if (!f.reaction_playback || f.reaction_playback->move != source)
         throw std::runtime_error("Failed to enter the requested recovery source");
     auto& reaction = *f.reaction_playback;
@@ -275,11 +326,11 @@ void setup_recovery(Menu& m, unsigned source) {
         reaction.state.variables[0x16] = 1.f;
         reaction.state.variables[0x3d] = 4.f;
     }
-    if (source == 239 || source == 243) reaction.state.bits[1] = true;
-    if (source == 246 || source == 260) reaction.state.variables[0x5e] = 1.f;
+    if (early) reaction.state.bits[1] = true;
+    if (assist) reaction.state.variables[0x5e] = 1.f;
 }
 
-void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bool restore) {
+void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bool restore, bool resources) {
     int right, gap, count, meter1, meter2;
     std::string first = "filia", opponent;
     if (paired && !(input >> first)) throw std::runtime_error("Missing P1 for " + id);
@@ -315,11 +366,16 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
     m.practice_players[1].set_meter(float(meter2));
     input >> std::ws;
     if (input.peek() == 'R') {
-        if (paired) throw std::runtime_error("Recovery seed requires the Filia fixture");
         input.get();
+        // Filia's original protocol is R<move>. Paired streams must
+        // identify the recovering player explicitly, even in a mirror.
+        unsigned player = 1;
+        char separator;
+        if (paired && (!(input >> player >> separator) || separator != ':' || player < 1 || player > 2))
+            throw std::runtime_error("Bad recovery player for " + id);
         unsigned source;
         if (!(input >> source)) throw std::runtime_error("Bad recovery setup for " + id);
-        setup_recovery(m, source);
+        setup_recovery(m, player - 1, source);
     }
     std::array<Observation,2> observations{};
     for (int tick = 0; tick < count; ++tick) {
@@ -337,7 +393,7 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
         std::array<float,2> x_before{};
         std::array<bool,2> frozen{};
         std::array<bool,2> resolved{};
-        std::array<unsigned,2> actor_contacts{};
+        std::array<unsigned,2> actor_contacts{}, point_results{};
         std::array<unsigned,2> contacts{};
         std::array<bool,2> burst_connected{};
         for (unsigned side = 0; side < 2; ++side) {
@@ -346,8 +402,12 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
             m.practice_keys_held[side] = bits;
             x_before[side] = m.practice_players[side].practice_x;
             auto& f = m.practice_players[side];
-            resolved[side] = f.scripted() && f.scripted()->hit_resolved;
+            // A resolved descriptor can be cleared between hits. An
+            // immediate self-link may reset the move's hit counters before
+            // a new descriptor connects during that same update.
+            resolved[side] = f.scripted() && f.scripted()->hit && f.scripted()->hit_resolved;
             if (f.scripted()) actor_contacts[side] = unsigned(f.scripted()->value(3));
+            point_results[side] = m.hud_stats[side].total_hits + m.hud_stats[side].total_blocks;
             contacts[side] = f.normal_contact;
             burst_connected[side] = f.burst_connected;
             frozen[side] = f.hit_stop || (m.practice_super_frozen() && !m.fighter_visuals(f).freeze);
@@ -359,19 +419,7 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
             const auto& f = m.practice_players[side];
             const bool installed = obs.active;
             obs.sample(f, m.filia_move_table, x_before[side], frozen[side]);
-            if (paired) {
-                const auto& owner = m.practice_players[1 - side].throw_playback;
-                if (owner && (owner->captured_target || (f.reaction_playback && !f.reaction_playback->record))) {
-                    const auto& table = m.practice_move_table(f);
-                    const auto stun = m.named_record(table, "Throw_Stun");
-                    const int record = std::abs(int(owner->captured_target ? owner->value(0x6f) : owner->capture_release_pose)) - 1;
-                    if (stun < table.animations.size() && record >= 0 &&
-                        unsigned(record) < table.animations[stun].size() &&
-                        table.animations[stun][record].sprites[1] == f.sprite())
-                        obs.cursor = {int(stun), record, 0};
-                    obs.vx = owner->capture_state.variables[0x9e].value_or(0.f) * (f.throw_facing_right ? 1.f : -1.f);
-                }
-            }
+            if (paired) obs.sample_capture(m, side);
             // A jump cancel retains the previous visual record (and the
             // descriptor it installed) but no longer polls it for strikes.
             if (installed && obs.cursor.move >= 41 && obs.cursor.move <= 85 && !f.scripted()) {
@@ -383,8 +431,22 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
             if (!frozen[side] && obs.active && f.sprite() && f.sprite() <= m.practice_metadata(f).size()) {
                 // A fresh descriptor may connect on the same tick that it
                 // replaces an already resolved hit in a multi-hit action.
-                const bool armed = (f.scripted() && (!f.scripted()->hit_resolved || !resolved[side] ||
-                    f.scripted()->value(3) > actor_contacts[side])) ||
+                // A capture can immediately replace the attempt's pose
+                // while carrying its spent descriptor. Its old hit cannot
+                // poll the new record's boxes on this stage tick.
+                const auto& grab = f.throw_playback;
+                const bool carried = grab && grab->captured_target && f.throw_tick == 1 &&
+                    grab->hit && grab->hit_resolved && f.scripted() && f.scripted()->hit == grab->hit;
+                // A burst running on the reaction player has its own hit
+                // latch. The previous move's descriptor cannot rearm it.
+                const bool burst_record = f.reaction_playback && f.burst_ticks;
+                const bool armed = (f.scripted() && !burst_record && !carried &&
+                    (!f.scripted()->hit_resolved || !resolved[side] ||
+                    f.scripted()->value(3) > actor_contacts[side] ||
+                    // A self-link can finish with exactly the same count
+                    // as before when its new descriptor lands on entry.
+                    (actor_contacts[side] != 0 && f.scripted()->value(3) == 1 && f.scripted()->age == 1 &&
+                     m.hud_stats[side].total_hits + m.hud_stats[side].total_blocks > point_results[side]))) ||
                     f.throw_active() || f.burst_can_hit() || f.normal_contact > contacts[side] ||
                     (!burst_connected[side] && f.burst_connected) ||
                     (f.normal_hit && f.normal_hit != f.last_contact) ||
@@ -392,6 +454,22 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
                 obs.eligible = armed && !m.practice_metadata(f)[f.sprite()-1].box_groups[0].empty();
             }
             write_actor(m, side, obs);
+        }
+        if (resources) for (std::size_t side = 0; side < 2; ++side) {
+            const auto& actor = m.practice_players[side].parasoul;
+            const auto bit = [&](unsigned i) { return actor && actor->state.bits[i].value_or(false); };
+            std::cout << '\t' << (actor ? actor->value(0x63) : 0) << '\t' << (actor ? actor->value(0x64) : 0)
+                      << '\t' << bit(22) << '\t' << bit(24);
+            unsigned count = 0;
+            for (const auto& child : m.practice_effects) {
+                if (!actor || !child.alive || child.side != side || child.root != &m.parasoul_assets ||
+                    child.table != &m.parasoul_assets.children.at(34)) continue;
+                if (++count > 4) throw std::runtime_error("Too many simultaneous tear bodies");
+                std::cout << '\t' << child.move << '\t' << child.record << '\t' << child.value(0x7c)
+                          << '\t' << child.value(0x86) << '\t' << child.value(0xae)
+                          << '\t' << child.x << '\t' << child.y;
+            }
+            while (count++ < 4) std::cout << "\t-1\t0\t0\t0\t0\t0\t0";
         }
         auto [left,right_edge] = m.practice_horizontal_limits();
         std::cout << '\t' << left << '\t' << right_edge << '\t' << m.practice_camera_center
@@ -408,7 +486,9 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
 
 // Compare the first accepted team action without substituting the
 // desired move or reserve. The player starts with two healthy partners.
-int trace_team(Menu& m, bool roster_probe = false) {
+void reserve_restore(Menu& m);
+
+int trace_team(Menu& m, bool roster_probe = false, bool restore = false) {
     for (std::string id; std::cin >> id;) {
         std::string name = "filia";
         unsigned side = 0;
@@ -445,6 +525,7 @@ int trace_team(Menu& m, bool roster_probe = false) {
         bool accepted = false;
         std::cout << id;
         for (unsigned t = 0; t < count; ++t) {
+            if (restore && t == count / 2) reserve_restore(m);
             unsigned mask;
             if (!(std::cin >> mask) || mask > 1023) throw std::runtime_error("Bad team input for " + id);
             m.practice_keys_held[side] = mask;
@@ -467,7 +548,80 @@ int trace_team(Menu& m, bool roster_probe = false) {
 
 #include "roster_team.inc"
 
-enum class AssistProbe { action, grab, strike };
+enum class AssistProbe { action, grab, strike, punch };
+#include "roster_reserve.inc"
+
+int trace_stunts(Menu& m, bool restore) {
+    for (std::string id; std::cin >> id;) {
+        bool right;
+        std::string name, opponent;
+        unsigned side, count;
+        float meter;
+        if (!(std::cin >> name >> opponent >> side >> right >> meter >> count) ||
+            side > 1 || count > 96 || !count)
+            throw std::runtime_error("Invalid Stunt Double request " + id);
+        std::vector<unsigned> keys(count);
+        for (auto& mask : keys) if (!(std::cin >> mask) || mask > 1023)
+            throw std::runtime_error("Invalid Stunt Double mask");
+        try {
+            if (name == "filia" || (opponent != name && opponent != "filia"))
+                throw std::runtime_error("Invalid Stunt Double opponent");
+            if (name == "marie") load_combat_data(m, "bigband");
+            load_combat_data(m, name);
+            const auto fighter = character(name);
+            m.fighters[side] = {fighter, fighter, fighter};
+            m.fighters[1 - side] = {character(opponent)};
+            m.locked_colors[side] = {0, 0, 0};
+            m.locked_colors[1 - side] = {0};
+            m.practice_keys_held = m.practice_keys_previous = {};
+            m.practice_attack_edges = {};
+            m.next_effect_id = 1;
+            m.practice_stage_tick = 0;
+            // The offline two-player fixture uses the match rules data
+            // for an explicit first and second assist. No session is opened.
+            m.online_competitive = true;
+            m.online_rules.emplace().teams[side].assists = {0, 0, 1};
+            m.practice_starts[side] = right ? 1500.f : 2250.f;
+            m.practice_starts[1-side] = m.practice_starts[side] + (right ? 780.f : -780.f);
+            m.reset_practice();
+            auto& point = m.practice_players[side];
+            const auto& team = m.practice_teams[side];
+            point.set_meter(meter);
+            point.begin_guard_stun(false, false, 3, right);
+            point.blockstun = 20;
+            std::ostringstream out;
+            out << std::setprecision(std::numeric_limits<float>::max_digits10);
+            for (unsigned tick = 0; tick < count; ++tick) {
+                if (restore && (tick == 3 || tick == 10 || tick == 32)) reserve_restore(m);
+                m.practice_keys_held[side] = keys[tick];
+                m.practice_tick();
+                if (team.assist || (team.tag && team.tag->kind != Menu::PracticeTag::Kind::guard))
+                    throw std::runtime_error("Unexpected non-guard team action");
+                const auto pending = team.tag ? team.tag->incoming.slot : team.active_slot;
+                out << id << ' ' << tick << ' ' << pending << ' ' << team.active_slot
+                    << ' ' << point.exact_meter();
+                if (point.sequel_entry) {
+                    const auto& e = *point.sequel_entry;
+                    out << ' ' << e.move << ' ' << e.pose << ' ' << e.x << ' ' << e.y
+                        << ' ' << e.value(0x9e) << ' ' << e.value(0x9f) << ' ' << e.facing_right
+                        << ' ' << e.value(0x0f) << ' ' << e.value(0x10);
+                } else if (team.active_slot && point.scripted()) {
+                    const auto& f = *point.scripted();
+                    out << ' ' << f.move << ' ' << point.sprite() << ' ' << point.practice_x
+                        << ' ' << point.jump_height << ' ' << f.value(0x9e) << ' ' << point.jump_velocity
+                        << ' ' << f.facing_right;
+                }
+                out << '\n';
+                if (team.active_slot && !point.sequel_entry) break;
+            }
+            std::cout << out.str();
+        } catch (const std::exception& e) {
+            std::cout << id << " failed " << e.what() << '\n';
+        }
+    }
+    return 0;
+}
+
 
 int trace_named_assists(Menu& m, AssistProbe probe) {
     const bool contact = probe != AssistProbe::action;
@@ -626,7 +780,7 @@ int trace_sequels(Menu& m) {
 }
 
 int main(int argc, char** argv) try {
-    if (argc != 2 && argc != 3) throw std::runtime_error("Usage: filia-trace DATA_DIR [--roster | --restore | --team | --roster-team | --roster-assist-names | --roster-assists | --named-assists | --assist-throws | --assist-strikes | --sequels]");
+    if (argc != 2 && argc != 3) throw std::runtime_error("Usage: filia-trace DATA_DIR [--roster | --restore | --team | --roster-team | --roster-assist-names | --roster-assists | --named-assists | --assist-throws | --assist-strikes | --sequels | --roster-named-assists | --roster-assist-punch | --roster-assist-throws | --roster-assist-strikes | --roster-sequels]");
     std::ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
     auto m = std::make_unique<Menu>();
@@ -641,10 +795,20 @@ int main(int argc, char** argv) try {
     m->locked_colors[0] = m->locked_colors[1] = {0};
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
     const std::string option = argc == 3 ? argv[2] : "";
-    const bool paired = option == "--roster" || option == "--restore";
+    const bool resources = option == "--roster-resources" || option == "--roster-resources-restore";
+    const bool paired = resources || option == "--roster" || option == "--restore";
     if (argc == 3 && !paired) {
+        const bool rollback = option.size() >= 8 && option.compare(option.size()-8, 8, "-restore") == 0;
+        const auto mode = rollback ? option.substr(0, option.size()-8) : option;
+        if (mode == "--roster-named-assists") return trace_reserve_actions(*m, AssistProbe::action, rollback);
+        if (mode == "--roster-assist-punch") return trace_reserve_actions(*m, AssistProbe::punch, rollback);
+        if (mode == "--roster-assist-throws") return trace_reserve_actions(*m, AssistProbe::grab, rollback);
+        if (mode == "--roster-assist-strikes") return trace_reserve_actions(*m, AssistProbe::strike, rollback);
+        if (mode == "--roster-stunts") return trace_stunts(*m, rollback);
+        if (mode == "--roster-sequels") return trace_reserve_sequels(*m, rollback);
+        if (mode == "--roster-sequels-prepared") return trace_reserve_sequels(*m, rollback, true);
         if (option == "--team") return trace_team(*m);
-        if (option == "--roster-team") return trace_team(*m, true);
+        if (mode == "--roster-team") return trace_team(*m, true, rollback);
         if (option == "--roster-assist-names") return trace_roster_assist_names(*m);
         if (option == "--roster-assists") return trace_roster_assists(*m);
         if (option == "--named-assists") return trace_named_assists(*m, AssistProbe::action);
@@ -661,8 +825,15 @@ int main(int argc, char** argv) try {
                                 "spikes","spike_x","ball_x","ball_y"})
             std::cout << '\t' << prefix << name;
     }
+    if (resources) for (const auto prefix : {"", "p2_"}) {
+        for (const auto name : {"tear_count", "tear_slot", "shot_lock", "egret_lock"})
+            std::cout << '\t' << prefix << name;
+        for (int i = 0; i < 4; ++i) for (const auto name : {"move", "record", "limit", "slot", "timer", "x", "y"})
+            std::cout << '\t' << prefix << "tear_" << i << '_' << name;
+    }
     std::cout << "\tleft\tright\tcamera\tzoom\teffects" << (paired ? "\tholding\tp2_holding\tchecksum\n" : "\n");
-    for (std::string id; std::cin >> id;) replay(*m, std::cin, id, paired, option == "--restore");
+    const bool restore = option == "--restore" || option == "--roster-resources-restore";
+    for (std::string id; std::cin >> id;) replay(*m, std::cin, id, paired, restore, resources);
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

@@ -15,10 +15,11 @@ Start with Python 3.10 or newer, from the repository:
 python scripts/netplay_host.py
 ```
 
-The default address is `127.0.0.1:24517`. Stop with Ctrl+C. To use a trusted LAN,
-explicitly pass `--bind 0.0.0.0`; clients use the host's numeric IPv4 address.
-No firewall or router settings are changed. Traffic is unencrypted, and a room
-token is the only admission credential. Use this on localhost or a trusted LAN.
+The default address is `127.0.0.1:24517`. Stop with Ctrl+C. For Internet play
+use the [TLS host instructions](multiplayer.md#hosting-over-the-internet).
+The same TLS listener supports all three protocols. To use an unencrypted
+trusted LAN, explicitly pass `--bind 0.0.0.0 --allow-insecure-lan` and select
+`NetSecurity::lan` in the transport. Never forward this mode publicly.
 Generate a fresh shared token for each pair:
 
 ```powershell
@@ -87,5 +88,5 @@ checks asymmetric frame delays, requires actual rollback, and compares both
 180-frame deterministic fixture simulations with confirmed-input execution.
 The version 1/2 fixture's input meanings are test-only. The version 3 game flow
 has explicit recomp input mapping, match setup/UI, logical desync checks,
-spectators and time-sync pacing. Cross-platform determinism needs further
-execution on Linux. The Steam binding remains intentionally excluded.
+spectators and time-sync pacing. The mixed Windows and Linux checks cover
+specific fixtures. The Steam binding remains intentionally excluded.

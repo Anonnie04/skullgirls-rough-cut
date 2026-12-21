@@ -4,6 +4,7 @@
 #include "../src/main_menu.cpp"
 #include <iostream>
 #include <iomanip>
+#include "roster_hunger_reserve.inc"
 namespace {
 void check(bool ok,const std::string& m){if(!ok)throw std::runtime_error(m);}
 int character(std::string_view n){return int(std::find(roster.begin(),roster.end(),n)-roster.begin());}
@@ -481,7 +482,8 @@ int main(int argc,char** argv)
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
 const auto mode=argc==3?std::filesystem::path(argv[2]):std::filesystem::path{};
-if(mode=="--hunger-trace" || mode=="--prop-trace" || mode=="--active-hunger-trace")
+if(mode=="--reserve-hunger-trace") hunger_reserve::trace(*m);
+else if(mode=="--hunger-trace" || mode=="--prop-trace" || mode=="--active-hunger-trace")
  umbrella_trace(*m,mode=="--prop-trace",mode=="--active-hunger-trace");
 else { setup(*m);if(argc==3 && std::filesystem::path(argv[2])=="--bubbles")bubble_contacts(*m);
 else if(argc>2){

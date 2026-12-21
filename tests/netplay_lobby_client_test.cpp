@@ -25,12 +25,22 @@ void lobby(){
     wire->incoming.push_back(state.p);client.poll();check(client.state().side==0 && client.state().names[1]=="B","Lobby agreement parses players");
     OnlineSelection select;select.stage="TEST_STAGE";select.team.assists={8,4,0};client.select(select);
     check(wire->outgoing.back().size()==82 && wire->outgoing.back()[11]==8,"Selection carries agreed assist choices");
+    NetPacket team=wire->outgoing.back();
     Bytes match;match.b(5);match.i(42);match.i(99);match.b(2);match.b(3);match.s(99);match.b(3);match.b(1);match.text("TEST_STAGE",64);match.team();match.team();
     wire->incoming.push_back(match.p);wire->incoming.push_back({7,42,0,0,0});client.poll();
     check(client.running()&&client.match()->teams[1].assists[2]==6,"Match starts only after load barrier");
     client.send_packet({1,2,3,4,5,6,7});check(wire->outgoing.back()[0]==8 && wire->outgoing.back()[1]==42,"Recovered packets carry match epoch");
     NetPacket voice(42);voice[0]=1;client.voice_preferences(voice);check(wire->outgoing.back().size()==43,"Voice choices use a separate control message");
     wire->incoming.push_back({17,'D','e','s','y','n','c'});client.poll();check(client.take_stopped()&&!client.running()&&!client.match(),"Desync tears down packet queues and match");
+    wire->incoming.push_back({7,42,0,0,0});client.poll();
+    check(!client.running(),"Late start after a stop is harmless");
+    team.insert(team.begin()+1,1);
+    voice.insert(voice.begin(),{21,1});
+    wire->incoming.push_back(team);wire->incoming.push_back(voice);client.poll();
+    check(client.selections()[1] && client.voices()[1],"Seat has a team and voice preferences");
+    state.p[14]=1;
+    wire->incoming.push_back(state.p);client.poll();
+    check(!client.selections()[1] && !client.voices()[1],"Vacant seat forgets the previous player");
 }
 void inputs(){
     for(unsigned held:{0u,1u,3u,255u,1023u}){

@@ -1,17 +1,41 @@
 #include "netplay_tcp.hpp"
 #include <chrono>
+#include <cstdlib>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 
 using namespace skullgirls;
 struct Model {unsigned frame=0;std::uint32_t hash=2166136261u;};
+// Even a perfectly paced loopback pair must exercise prediction and recovery.
+// Hold one real remote input until after its simulation step, independent of
+// process scheduling, TLS buffering and the order of connection acceptance.
+struct LateInput final:NetplayTransport {
+    std::shared_ptr<NetplayTransport> wire;
+    const Model& model;
+    std::optional<NetFrame> held;
+    LateInput(std::shared_ptr<NetplayTransport> transport,const Model& state)
+        :wire(std::move(transport)),model(state){}
+    void send_input(const NetFrame& f)override{wire->send_input(f);}
+    bool receive_input(NetFrame& f)override{
+        if(held){
+            if(model.frame<=32)return false;
+            f=*held;held.reset();return true;
+        }
+        if(!wire->receive_input(f))return false;
+        if(f.frame==32 && model.frame<=32){held=f;return false;}
+        return true;
+    }
+};
 NetInput sample(unsigned frame,unsigned side){NetInput n;n.auxiliary=std::uint16_t(frame*31+side*9);n.start=frame%17==0;return n;}
 void advance(Model& m,const std::array<NetInput,2>& inputs){for(auto& n:inputs)for(auto b:n.encode())m.hash=(m.hash^b)*16777619u;++m.frame;}
 int main(int argc,char** argv){try{
     if(argc!=4 && argc!=5)throw std::runtime_error("Usage: netplay-tcp-peer PORT ROOM DELAY [original]");
     const bool original=argc==5;
-    auto transport=std::make_shared<TcpNetplayTransport>("127.0.0.1",std::uint16_t(std::stoi(argv[1])),argv[2],"fixture-v1",std::stoi(argv[3]),10000,original);
+    const char* host=std::getenv("ROUGH_CUT_TEST_TLS");
+    auto transport=std::make_shared<TcpNetplayTransport>(host?host:"127.0.0.1",std::uint16_t(std::stoi(argv[1])),
+        argv[2],"fixture-v1",std::stoi(argv[3]),10000,original,0,host?NetSecurity::tls:NetSecurity::automatic);
     const auto agreed=transport->agreement();Model model,expected;model.hash^=agreed.seed;expected.hash=model.hash;
     NetplaySession* live=nullptr;std::shared_ptr<OriginalNetplayProtocol> protocol;
     if(original){
@@ -25,12 +49,14 @@ int main(int argc,char** argv){try{
             [random]()mutable{random=random*1664525u+1013904223u;return random;},
             [&](auto e,int n){if(live)live->notify(e,n);});
     }
+    std::shared_ptr<NetplayTransport> wire=transport;
+    if(original)wire=protocol;
     NetplaySession session(agreed.side,{
         [&](){return std::make_shared<Model>(model);},
         [&](const auto& saved){model=*std::static_pointer_cast<const Model>(saved);},
         [&](const auto& inputs,bool){advance(model,inputs);},
         [](const auto& saved){return std::static_pointer_cast<const Model>(saved)->hash;},{}},
-        original?std::static_pointer_cast<NetplayTransport>(protocol):std::static_pointer_cast<NetplayTransport>(transport),agreed.local_delay,agreed.remote_delay);
+        std::make_shared<LateInput>(wire,model),agreed.local_delay,agreed.remote_delay);
     live=&session;
     if(original)protocol->start();
     else {session.notify(NetplaySession::Event::connected);session.notify(NetplaySession::Event::synchronized);session.notify(NetplaySession::Event::running);}

@@ -119,7 +119,9 @@ struct MariePlayback : CerebellaPlayback {
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
         };
+        bool threatens = false;
         const auto present=[&](const auto& data) {
+            threatens |= (data.serialized_flags & 0x100000u) != 0;
             FoitAnimationFrame events{};
             events.script=data.script;events.sounds=data.sounds;
             visual.enter(events,state,inputs,facing_right);
@@ -138,7 +140,10 @@ struct MariePlayback : CerebellaPlayback {
         flush_capture_damage();
         record_duration=ticks;
         record_protection=value(0x3d);
-        if(value(0x3a)!=0)ticks=0;
+        if (value(0x3a) != 0) {
+            marker_threat |= threatens;
+            ticks = 0;
+        }
     }
 
     bool attacking() const { return (move>=112&&move<=223)||(move>=471&&move<=473); }
@@ -168,21 +173,53 @@ struct MariePlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
 
     template<class Recheck>
-    void animate(const FoitMoveTable& moves,Recheck recheck) {
+    void animate(const FoitMoveTable& moves, Recheck recheck, float floor = 0.f) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
+        for(auto slot:{0x81,0x82,0x89,0x8a}) {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
         const bool continuing=ticks!=0&&record!=0;
+        // SkeletonOrb writes a world-space displacement on every marker.
+        // Reload the original height before each record, then commit once.
+        float pending_y = 0.f;
+        const float origin = value(0xa1) + floor;
+        const auto tick_record = [&] {
+            if (move == 211) state.variables[0xa1] = origin;
+            apply_tick(moves);
+            if (move == 211) {
+                pending_y += value(0xa1) - origin;
+                state.variables[0xa1] = origin - floor;
+            }
+        };
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
-                load_frame(clip[record++]);
+                const auto& frame = clip[record++];
+                load_frame(frame);
                 if(value(0x3a)) {
+                    // Each tick of the immediate medium-punch marker emits
+                    // another fragment. Its initializer increments the
+                    // spawner's index and adjusts the next launch angle.
+                    if ((move == 114 || move == 124) && frame.spawns.size() == 1 &&
+                        frame.spawns.front().child == 12) {
+                        for (unsigned i = 1; i < frame.ticks; ++i) {
+                            for (auto op : frame.spawns.front().script) {
+                                if (op.destination.flags != 0x91 || op.left.flags != 0x91 ||
+                                    op.left.value != op.destination.value || op.right.flags != 0) continue;
+                                // These are local spawner assignments with
+                                // a literal increment. Replay before modulo.
+                                op.left.flags = op.destination.flags = 1;
+                                apply_foit_assignment(op, state);
+                            }
+                            load_frame(frame);
+                        }
+                    }
+                    // j.HP also applies its decay on the immediate markers.
+                    if (move == 132 || move == 211) tick_record();
                     recheck();
                     if(move<moves.categories.size())state.move_categories=moves.categories[move];
                 }
@@ -193,7 +230,7 @@ struct MariePlayback : CerebellaPlayback {
                         (move>=112&&move<=223&&id>=112&&id<=223)||
                         (move>=471&&move<=473&&id>=471&&id<=473);
                 });
-                const bool recover = attacking();
+                const bool recover = attacking() || move == 429;
                 start(target != move ? target : moves.successors.at(move));
                 if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -224,8 +261,13 @@ struct MariePlayback : CerebellaPlayback {
         if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;
         apply(moves.scripts.at(move));
-        apply_tick(moves);
+        tick_record();
+        if (pending_y != 0.f) state.variables[0xa1] = (origin + pending_y) - floor;
         flush_capture_damage();
+        // 0049B941 consumes the timer after the immediate record loop.
+        // Taunt installs it on the marker before entering the held pose.
+        const auto timer = value(0x80);
+        if (timer != 0.f) state.variables[0x80] = timer > 0 ? std::max(0.f,timer-1.f) : std::min(0.f,timer+1.f);
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }

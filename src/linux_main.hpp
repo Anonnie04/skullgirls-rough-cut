@@ -117,6 +117,8 @@ int main(int argc,char** argv) {
             switch(code) {
             case SDLK_LEFT:return VK_LEFT;case SDLK_RIGHT:return VK_RIGHT;case SDLK_UP:return VK_UP;case SDLK_DOWN:return VK_DOWN;
             case SDLK_RETURN:return VK_RETURN;case SDLK_ESCAPE:return VK_ESCAPE;case SDLK_BACKSPACE:return VK_BACK;
+            case SDLK_F1:return 0x70;case SDLK_F2:return 0x71;case SDLK_F3:return 0x72;
+            case SDLK_PERIOD:return 0xbe;case SDLK_MINUS:return 0xbd;
             case SDLK_F6:return VK_F6;case SDLK_F7:return VK_F7;case SDLK_F8:return VK_F8;case SDLK_F9:return VK_F9;
             default:return code>0 && code<128 ? unsigned(code) : 0;
             }

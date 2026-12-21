@@ -63,7 +63,9 @@ struct BigBandPlayback : CerebellaPlayback {
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
         };
+        bool threatens = false;
         const auto present=[&](const auto& data) {
+            threatens |= (data.serialized_flags & 0x100000u) != 0;
             FoitAnimationFrame events{};
             events.script=data.script;events.sounds=data.sounds;
             visual.enter(events,state,inputs,facing_right);
@@ -81,7 +83,10 @@ struct BigBandPlayback : CerebellaPlayback {
         }
         record_duration=ticks;
         record_protection=value(0x3d);
-        if(value(0x3a)!=0)ticks=0;
+        if (value(0x3a) != 0) {
+            marker_threat |= threatens;
+            ticks = 0;
+        }
     }
 
     bool attacking() const { return (move >= first_attack && move <= last_attack) || (move>=495&&move<=498) || move==302||move==460||move==461; }
@@ -154,11 +159,38 @@ struct BigBandPlayback : CerebellaPlayback {
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
         if(level_five())return animate_level_five(moves);
+        // Brass Knuckles and A-Train update motion on held records.
+        // Timpani's loop decrements A8 on each of its four-tick records.
+        if ((move == 181 || move == 192 || move == 211) && ticks && record)
+            CerebellaPlayback::load_frame(moves.animations[move][record-1], true);
+        // Jazz Combo's held records poll the podium's owner signal.
+        // The countdown and immediate exit are live variants.
+        if (move==218 && ticks && record && !moves.animations[move][record-1].variants.empty()) {
+            CerebellaPlayback::load_frame(moves.animations[move][record-1],true);
+            if (value(0x3a)) ticks=0;
+        }
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 load_frame(clip[record++]);
+                if (const auto next = meter_link(moves); next != move) {
+                    start(next);
+                    state.move_categories = moves.categories[move];
+                    continue;
+                }
+                // Horncrush counts each immediate record in the interval
+                // between strikes, including both sides of its self-link.
+                if (move == 204 && !ticks && value(0x3a)) apply_tick(moves);
+                // s.MP's immediate marker opens the held-button follow-up.
+                // Evaluate its authored condition before displaying recovery.
+                if (move == 114 && value(0x3a) && record < clip.size()) {
+                    const auto next = transition(moves, move, [](unsigned target) { return target == 115; });
+                    if (next != move) {
+                        start(next);
+                        state.move_categories = moves.categories[move];
+                    }
+                }
             }
             else {
                 const auto target = transition(moves, move, [&](unsigned id) {

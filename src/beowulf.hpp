@@ -174,8 +174,29 @@ struct BeowulfPlayback : CerebellaPlayback {
         animate(moves,[]{});
     }
     template<class SettleCapture>
-    void animate(const FoitMoveTable& moves,SettleCapture&& settle_capture) {
+    void animate(const FoitMoveTable& moves,SettleCapture&& settle_capture, bool* prior_threat = nullptr) {
         bind_defaults(moves);
+        // DashFwd_Loop can open the air normal window on the marker
+        // between two visible records. Scan it before the next record
+        // applies the looping hop motion a second time.
+        if (move == 38 && !ticks && record && record < moves.animations[move].size()) {
+            const auto& frame = moves.animations[move][record];
+            const bool gate = std::any_of(frame.script.begin(), frame.script.end(), [](const auto& op) {
+                // The local flag operand stores 18.0f as its raw bits.
+                return op.destination.flags == 0x20 && op.destination.value == 0x41900000u;
+            });
+            if (gate) {
+                load_frame(frame, false);
+                ++record;
+                apply(moves.scripts.at(move));
+                apply_tick(moves);
+                const auto next = transition(moves, move, [&](unsigned id) {
+                    return moves.names.at(id).find("_FromDash") != std::string::npos;
+                });
+                if (next != move) start(next);
+                else ticks = 0;
+            }
+        }
         if(animate_movement(moves,stand,normals))return;
         // FUN_00498ae0: one update, followed by at most 500 immediate
         // updates. FUN_004985c0 caches an eligible link; the next update
@@ -186,6 +207,9 @@ struct BeowulfPlayback : CerebellaPlayback {
                 if(animate_movement(moves,stand,normals,MotionEntry::successor))return;
             }
             if(move<moves.categories.size())state.move_categories=moves.categories[move];
+            // Whiff loop variants read the current sign of vertical
+            // velocity, published by the move script before each record.
+            if (move == 244) apply(moves.scripts.at(move));
             bool enter=record==0;
             if(!enter) {
                 if(ticks)--ticks;
@@ -223,7 +247,7 @@ struct BeowulfPlayback : CerebellaPlayback {
                 live(frame);
                 for(const auto& variant:frame.variants)if(matches(variant.condition))live(variant);
             }
-            apply(moves.scripts.at(move));
+            if (move != 244) apply(moves.scripts.at(move));
             apply_tick(moves);
             // FUN_0049a7f0 republishes 3e after record scripts, before
             // immediate link tests. It is not left at its reset value.
@@ -239,6 +263,10 @@ struct BeowulfPlayback : CerebellaPlayback {
             // callbacks or host pointers in rollback state.
             if(!throw_damage_requests.empty())settle_capture();
             if(!immediate)break;
+            if (prior_threat && record)
+                *prior_threat |= (moves.animations.at(move).at(record-1).serialized_flags & 0x100000u) != 0;
+            // An immediate normal can fund the command chosen on the same tick.
+            if (state.team_variables[0x42]) state.variables[0x42] = state.team_variables[0x42];
             bool selected=false;
             const auto next=transition(moves,move,[](unsigned){return true;},63,&selected);
             if(selected)cached_link=next;

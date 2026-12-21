@@ -7,6 +7,7 @@ namespace skullgirls {
 struct ParasoulPlayback : CerebellaPlayback {
     static constexpr unsigned stand = 20, crouch = 21, normals = 110;
     static constexpr unsigned first_attack = 112, last_attack = 229;
+    static constexpr unsigned down_mk_bounce = 142;
 
     ParasoulPlayback() {
         mirror_script_positions = true;
@@ -42,9 +43,16 @@ struct ParasoulPlayback : CerebellaPlayback {
             } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move >= 51 && move <= 68 && id >= 59 && id <= 86) ||
+                        // EndBranch selects a fall using the sign of local horizontal velocity.
+                        (move == 108 && (id == 98 || id == 100)) ||
                         (move == 138 && (id == 139 || id == 140)) || (move == 222 && id == 223);
                 });
+                const bool leaving_attack = attacking();
                 start(target != move ? target : moves.successors.at(move));
+                // The first Stand marker can take a held walking link in
+                // the same update that finishes a charged attack.
+                if (leaving_attack && move == stand &&
+                    animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
             }
         }
         if (ticks) --ticks;

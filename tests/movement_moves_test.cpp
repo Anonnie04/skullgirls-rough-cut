@@ -2090,6 +2090,13 @@ void normal_chains(Menu& m,const std::string& name) {
         std::vector<int> offsets;
         for(int tick:{1,contact-5,contact-4,contact,contact+1,contact+stop-1,contact+stop+1,end-1})
             if(tick>0 && tick<end)offsets.push_back(tick);
+        // Peacock's missed jab returns to Stand on tick 22. The original
+        // accepts a fresh edge there, but never a tap from tick 21.
+        const bool peacock_whiff=name=="peacock" && mode==2;
+        if(peacock_whiff) {
+            check(end==23,"Peacock whiff recovery tick");
+            offsets.push_back(21);
+        }
         std::sort(offsets.begin(),offsets.end());
         offsets.erase(std::unique(offsets.begin(),offsets.end()),offsets.end());
         for(unsigned code=0;code<8;++code) {
@@ -2108,7 +2115,7 @@ void normal_chains(Menu& m,const std::string& name) {
                     actual=move();
                     break;
                 }
-                const bool eligible=contact>=0 && tick+4>=contact;
+                const bool eligible=(contact>=0 && tick+4>=contact) || (peacock_whiff && tick==22);
                 check((actual>=0)==eligible && (!eligible || match(actual,code)),
                       name+" unexpected "+label(code)+" at tick "+std::to_string(tick));
                 accepted+=actual>=0?'1':'0';
@@ -3003,7 +3010,10 @@ void cancel_windows(Menu& m,const std::string& name) {
               label+" control trial did not reach its expected outcome");
         for(std::size_t i=0;i<accepted.size();++i) {
             // The first check after contact sees an edge of age contact-i.
-            const bool expected=contact>=0 && int(i)+target->condition.buffer>=contact;
+            // The last whiff edge is a new normal from Stand. Earlier
+            // inputs must still fail without a hit or block to cancel.
+            const bool expected=(contact>=0 && int(i)+target->condition.buffer>=contact) ||
+                                (name=="peacock" && mode==2 && i+1==22);
             check((accepted[i]=='1')==expected,label+" unexpected cancel on tick "+std::to_string(i+1));
         }
         std::cout<<label<<" source="<<source<<" target="<<target->target<<" contact="<<contact

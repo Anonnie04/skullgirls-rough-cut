@@ -199,7 +199,10 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         apply_tick(moves);
     }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) { animate(moves, [this]{return move;}); }
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves, Recheck recheck, bool* prior_threat = nullptr) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -207,12 +210,39 @@ struct BlackDahliaPlayback : CerebellaPlayback {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        // The reload waits for timer 80 to expire. Its catch link reads
+        // the decremented value even when the flick record is sustained.
+        if (move==188 && ticks && value(0x80)==0) {
+            const auto next=transition(moves,move,[](unsigned id){return id==189;});
+            if(next!=move) { start(next);state.move_categories=moves.categories.at(move); }
+        }
         const bool continuing=ticks!=0&&record!=0;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 load_frame(clip[record++],&moves);
+                // The outgoing immediate marker can still advertise a
+                // strike when the visible successor has returned to idle.
+                if (!ticks && prior_threat)
+                    *prior_threat |= (clip[record-1].serialized_flags & 0x100000u) != 0;
+                if (!ticks && value(0x3a) && move==237 && record<clip.size()) {
+                    // A successful link back to SuperReload_Flick
+                    // restarts its clock before the final visible record.
+                    for (const auto& link:moves.transitions[move]) {
+                        if ((link.target==237 || link.target==238) && state.permits(moves,link.target)
+                            && matches(link.condition,63,&moves)) {
+                            start(link.target);
+                            state.move_categories=moves.categories.at(move);
+                            break;
+                        }
+                    }
+                }
+                if (!ticks && value(0x3a) && value(0x1b) &&
+                    (move==108 || move==181 || (move>=190 && move<=192))) {
+                    const auto next=recheck();
+                    if (next!=move) { start(next);state.move_categories=moves.categories.at(move); }
+                }
                 if(!ticks && value(0x3a)!=0 && !value(0x1b) && attacking()) {
                     const auto next=transition(moves,move,[](unsigned id) {
                         return id>=first_attack && id<=last_attack;

@@ -6,14 +6,53 @@ GGPO packet functions and rollback callbacks on each playing client. Steam is
 not initialized or required. Steam invitations, friends, identities, platform
 rankings and achievements are outside this implementation.
 
+## Hosting over the Internet
+
+Use the updated Linux or Windows host. Give the server a reachable DNS name
+and obtain a TLS certificate for that name. Let the host process read the PEM
+full chain and the matching unencrypted PEM key. Keep the key private.
+Run one of these commands from the extracted host directory.
+
+```bash
+./start-host.sh --bind 0.0.0.0 --cert /etc/rough-cut/fullchain.pem --key /etc/rough-cut/privkey.pem
+```
+
+```powershell
+.\skullgirls-rough-cut-host.exe --bind 0.0.0.0 --cert C:\RoughCut\fullchain.pem --key C:\RoughCut\privkey.pem
+```
+
+The source equivalent is `python scripts/netplay_host.py --bind 0.0.0.0 --cert fullchain.pem --key privkey.pem`.
+Confirm the startup log says **TLS enabled**. Allow inbound TCP on port
+**24517** (or your chosen `--port`). If the server is behind NAT, forward that
+port or use a publicly reachable machine. The host leaves router and firewall
+settings unchanged. Restart it when you replace or renew certificates.
+
+In **Versus → Lobby Play**, type the exact certificate name, such as
+`play.example.org`, without a URL prefix. All players and spectators need
+the same game build and matching gameplay archives. The **F3** key cycles modes.
+
+| Connection mode | Behavior |
+| --- | --- |
+| Auto | Uses TLS except for the literal local address `127.0.0.1` |
+| TLS required | Always verifies the certificate and server identity, including on loopback |
+| Trusted LAN | Explicitly unencrypted, limited to private IPv4 or loopback addresses |
+
+TLS covers the connection from each client to the relay, including the hello,
+room code, chat and match inputs. A failed TLS handshake never retries in
+plaintext. Use a trusted relay because it processes these messages. Compatible
+clients can browse room codes. For a private group, restrict who can connect
+to the listener. For a private CA, obtain the public CA certificate from the
+operator through a trusted channel and set `ROUGH_CUT_CA_FILE` to its absolute
+PEM path before launching the game. Never send the server key to players.
+
 ## Playing
 
-1. Start **Start Temporary Multiplayer Host.cmd** on the host computer. Python
-   3.10 or newer is required there. From a terminal, the equivalent is:
-   `python scripts/netplay_host.py`.
-2. Launch the updated `runtime/skullgirls-main-menu.exe`, then choose
+1. Connect to a running server or start a same-computer relay with
+   **Start Temporary Multiplayer Host.cmd** or `python scripts/netplay_host.py`
+   (Python 3.10 or newer). The standalone host packages include Python.
+2. Launch the updated Windows executable or Linux AppImage, then choose
    **Versus → Lobby Play**.
-3. Enter the server IPv4 address, port (default **24517**), a room code of 16–32
+3. Enter the server name or IPv4 address, port (default **24517**), a room code of 16–32
    letters/digits/hyphens/underscores, and your display name. Up/Down selects a
    field; Backspace edits it. Choose **Create Lobby** on one client and **Join
    Lobby** on the other. Defaults work for two clients on the same computer.
@@ -25,14 +64,16 @@ rankings and achievements are outside this implementation.
    ready checks. The game loads the agreed assets and starts only after both
    clients finish loading and the recovered five-round peer handshake succeeds.
 
-On a LAN, start the host with `python scripts/netplay_host.py --bind 0.0.0.0` and
-use that computer's LAN IPv4 address on each client. The host does not configure
-firewalls or routers. Traffic is unencrypted; run it on localhost or a trusted
-network. The service binds only to localhost unless a different address is
-explicitly supplied.
+For an unencrypted private LAN only, use
+`python scripts/netplay_host.py --bind 0.0.0.0 --allow-insecure-lan` and choose
+**Trusted LAN** on each client. Do not forward this listener to the Internet.
 
 **Quick Match** pairs compatible clients waiting on the same host. **Browse
-Lobbies** lists compatible rooms; Enter joins the selected room and R refreshes.
+Lobbies** shows compatible rooms and their current status. Press **Enter** to
+join the selected room, **S** to watch, or **R** to refresh. Neither action
+requires you to type a room code. Browsing never takes a seat, even when the
+code on the connection screen matches an existing room. Room codes are visible
+to compatible browsers.
 An occupied room places joining players in the challenger queue. **Spectate
 Lobby** joins without taking a playing seat. Rooms support two players and up
 to eight queued challengers/spectators, and the host supports 32 rooms by default.
@@ -57,7 +98,9 @@ use the competitive rules. Further rounds start automatically after the result
 presentation. At the end of the match both peers must confirm the same result
 before the lobby offers rematches. Both players ready again to rematch, or use
 **Return to Lobby / Next Challenger** to rotate a waiting challenger in; the
-latest winner stays. Chat is available in the lobby.
+latest winner stays. The lobby shows each player's wins and input delay plus
+your round-trip time to the host. During combat the peer latency includes the
+relay path to your opponent. Chat is available in the lobby.
 
 Voice-language/alternate preferences are shared separately from combat inputs.
 The existing opponent-voice setting decides whether to honor the opponent's
@@ -80,6 +123,16 @@ Leaving or a mismatch clears the old session and its queued packets. Match
 epochs keep packets from a previous game from entering a rematch. A failed
 connection or asset load is reported on the online screen and can be retried.
 Reconnect begins a new match, rather than restoring an abandoned fight.
+Press Escape during loading to cancel. Loading has a 90-second deadline.
+The host allows 35 seconds for the peer handshake and first inputs. If confirmed
+inputs stop advancing for 30 seconds, or one result stays unconfirmed for
+30 seconds, the host returns connected players to the lobby. A spectator joining
+after the result waits for the next match.
+
+If a connection fails, check the displayed reason. A duplicate room code means
+you can join the existing lobby or create one with another code. A build mismatch
+requires both players to use the same game build and gameplay archives. Earlier
+hosts may report only a generic handshake failure.
 
 ## Compatibility and validation
 
@@ -104,12 +157,20 @@ and resume; a full timeout/result/rematch cycle with the spectator staying
 connected and matching the new game's checksum; 1,000-frame combat convergence
 under packet loss/reordering/duplicates;
 packet byte vectors and lifecycle checks; lobby/result/rematch/queue/compatibility
-tests; and local-versus/controller regressions. The checks exercise their fixtures,
-not every possible character/team interaction. Windows was built and exercised;
-the shared Linux integration and SDL2 controller backend need execution on Linux
-before claiming cross-platform determinism. TCP is reliable but can stall all
-later packets behind a lost packet, so this temporary relay retains that latency
-tradeoff.
+tests and local-versus/controller regressions.
+
+An automated Windows player, Ubuntu 22.04 player and Linux spectator agreed
+on the match and rematch checksums with both packaged hosts. These runs used
+Windows and WSL2 on one computer. Each client’s TLS stream traveled through
+a temporary public WebSocket tunnel via London. This exercises an Internet
+route. Direct inbound TCP through a router, independent player networks
+and the full roster still need separate testing. A lost TCP packet can delay
+all later packets until it is retransmitted.
+
+Windows CMake builds fetch a pinned libcurl source archive and use Schannel.
+Linux builds use the system libcurl development package. The TLS tests use
+the OpenSSL command line to create temporary certificates. On Windows the
+tests can use the copy bundled with Git for Windows.
 
 Build the game and focused checks on Windows:
 
@@ -119,17 +180,47 @@ cmake --build build-netplay-host --config Release --target skullgirls-main-menu 
 ctest --test-dir build-netplay-host -C Release -R "^(netplay|netplay-protocol|netplay-host|netplay-lobby|netplay-lobby-client|netplay-online|netplay-moves|versus-moves|controller-moves)$" --output-on-failure
 ```
 
+### Testing an Internet host
+
+Run `tests/netplay_internet_test.py` against a dedicated TLS test host you
+control. It creates a temporary room visible in the host's browser. It checks
+real build and gameplay fingerprints and runs two automated players and a
+spectator at a target of 60 ticks per second. It compares all three checksums
+at frame 300 for late joining or frame 120 of the second match for a rematch.
+The player output includes a peer round-trip sample in milliseconds and
+the rollback count. Each run has a fresh seed, so compare within a single run.
+
+For example, from WSL2 with both test executables built, replace the host
+and paths below. Use a Windows-native data path for the Windows executable.
+WSLENV passes the test settings and translates a private CA path if set.
+
+```bash
+export WSLENV="ROUGH_CUT_TEST_TLS:ROUGH_CUT_TEST_ROOM:ROUGH_CUT_CA_FILE/p${WSLENV:+:$WSLENV}"
+python3 tests/netplay_internet_test.py play.example.org 24517 \
+  ./build-linux/netplay-moves-test ./runtime/data02 \
+  --opponent ./build-netplay-host/Release/netplay-moves-test.exe 'F:/Steam/skullgirls-decomp/runtime/data02'
+```
+
+Repeat with `--rematch --swap` to reverse the seats and keep the spectator
+through the first game's result. Omit `--opponent` to use the same build for
+both players. Normal CTest runs stay local.
+
 The game build updates the portable executable in `runtime`. Host code lives in
 `scripts/netplay_host.py` and `scripts/netplay_lobby.py`; neither imports Steam.
 The earlier relay protocols remain available for low-level development tests.
 
 ## Lobby protocol reference
 
+TLS listeners require a TLS 1.2 or newer handshake before processing game data.
 Version 3 retains the 64-byte `SGTH` hello from the development relay. Byte 6
 selects create (1), join/queue (2), spectate (3), quick match (4), or browse (5).
 The build/data fingerprint occupies the 16-byte compatibility field. The host
-returns the 16-byte `SGOK` welcome immediately; side 255 indicates a spectator
-or queued player. Lobby updates later assign/promote playing seats. All control
+returns the 16-byte `SGOK` welcome immediately. Side 255 indicates a spectator,
+queued player or browser. A declined valid request gets a 16-byte `SGNO`
+response (`<4sB7xI`, reason byte, version 3). Codes 1–5 mean missing room,
+host at capacity, duplicate code, incompatible build/data and full lobby,
+respectively. Malformed handshakes still close without a response.
+Lobby updates later assign/promote playing seats. All control
 messages are a little-endian uint32 length followed by a one-byte kind and its
 payload. The maximum length is 65,536 bytes.
 
@@ -152,6 +243,11 @@ payload. The maximum length is 65,536 bytes.
 | 16 / 17 | Notice / stop and clear the active match |
 | 19 | Compatible room listing |
 | 21 | Per-character opponent voice preferences |
+
+Room listings contain up to 255 compatible rooms per response. A seat change
+advances the epoch, so duplicate rotation requests from the old lineup are
+ignored. After a stop the host sends the current seat assignments, selections
+and voice preferences again.
 
 `TEAM`, `PROPOSAL`, `MATCH` and `STATE` in `scripts/netplay_lobby.py` define the
 fixed layouts, mirrored by bounded readers/writers in `src/netplay_lobby.cpp`.

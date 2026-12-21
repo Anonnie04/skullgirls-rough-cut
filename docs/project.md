@@ -864,9 +864,9 @@ require Steam networking.
 
 ## Linux asset tools and Steam data
 
-From the repository root, with Bash, a C++17 compiler, pkg-config, SDL2, Cairo,
-and OpenGL development files installed (Manjaro/Arch packages: `gcc`,
-`pkgconf`, `sdl2`, `cairo`, and `libglvnd`):
+From the repository root, install Bash, CMake 3.20+, a C++17 compiler, pkg-config,
+SDL2, Cairo, OpenGL and libcurl development files plus CA certificates,
+Python 3.10+ and the OpenSSL CLI for the multiplayer tests.
 
 ```bash
 ./scripts/prepare-runtime.sh
@@ -883,8 +883,8 @@ may have only `data01`; the runtime resolver accepts it and prefers `data02`
 when both are available. No missing depot is fabricated or downloaded.
 
 `build-linux.sh` builds the native playable `skullgirls-main-menu` preview,
-the three asset tools, and runs the six portable tests without requiring
-CMake. The Linux backend shares the Windows preview's menus, sprite decoding,
+the three asset tools, and runs the portable and networking tests through
+the release CMake targets. The Linux backend shares the Windows preview's menus, sprite decoding,
 and training simulation. SDL2 handles the window and keyboard events. OpenGL
 draws the stage, fighters, combat effects and super cut-ins into a GPU framebuffer
 and presents it. Cairo supplies the menu and HUD overlays and the fallback path.
@@ -902,7 +902,7 @@ SDL_VIDEODRIVER=offscreen ./skullgirls-main-menu --smoke-test
 This loads real game data, renders title/menu/selection/training/pause screens,
 and writes `linux-*.png` screenshots in the working directory. A working
 OpenGL implementation is required, including for offscreen checks.
-Run the existing seven combat suites with `./scripts/test-linux-assets.sh`.
+Run the combat and online suites with `./scripts/test-linux-assets.sh`.
 With CMake installed, the native preview and tests are also available through
 the normal CMake build on Linux.
 

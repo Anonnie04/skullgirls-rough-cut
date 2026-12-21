@@ -1,6 +1,22 @@
 # Roster verification
 
+## Gameplay and survey intent
+
+The gameplay ledger compares what the original actually did. Every input remains in the denominator. A gameplay match requires a complete original, every observed field equal with the existing precision checks, and identical restored playback. A short original remains incomplete. Any earlier frame or rollback difference takes priority.
+
+The survey also asks whether a specific action occurred. Some original inputs miss the requested action. Others lack a successful paired meter control. If the full gameplay replay matches, those labels go to `build/roster-outcomes.json` as notes. They do not appear in the active queue at `build/roster-issues.json`. A matched replay of a missed attack gives no evidence that its intended hit was exercised.
+
+On W35, 1,029 complete matching inputs missed the intended action in the original. These included 212 requests for rejection below the expected starting meter. Another 68 complete matches lacked a successful paired meter control. All 1,097 remain in the measured population. This left 1,210 frame differences and 148 incomplete references in the active queue. The 1,210 included 180 cases with an action miss and an actual difference. They remained open until the frame differences were resolved.
+
+The per-case annotation file records the character, input ID, survey status, reason, checked frame count and trace digest. Rebuilding it from a later report can add notes for previously differing inputs that now match.
+
+The immutable per-input reports and [W31 audit](roster-combat-results.md) preserve the stricter action requirements. The comparator can return a nonzero exit code for those labels even when every gameplay trace matches. Check the [gameplay index](roster-open.md) for the active work.
+
 [Character parity](../CHARACTER_PARITY.md) records first-pass status. [The inventory](roster-inventory.md) describes inputs, and [the original reference](roster-reference.md) describes the measured fields. These scripts require the installed game and the local archive. They read the original executable offline and write to the project build tree.
+
+## Extended native comparison
+
+Use [the native comparison guide](roster-native.md) for the W37 baseline of 774 open cases and later builds. The extended runner uses the historical comparator, preserves the old reference banks and remeasures affected inputs in separate banks. The audit also runs the earlier host against each revised measurement to separate fixture corrections from gameplay changes.
 
 ## Build and run
 
@@ -21,7 +37,7 @@ python -B tests/roster_gregor_trade_test.py
 python -B tests/roster_meter_trace_test.py
 python -B tests/roster_regression.py
 python -B scripts/roster_inventory.py --dump build/parity-release/skullgirls-foit-dump.exe --inputs
-python -B scripts/compare-roster.py --fast --jobs 3 --out build/roster-results
+python -B scripts/roster_native.py --fast --jobs 3 --out build/roster-results
 python -B scripts/roster_team.py
 python -B scripts/roster_named_assists.py
 python -B scripts/roster_meter_audit.py
@@ -83,26 +99,84 @@ exporter and trace are in `build/roster-w24`.
 The [spawn audit](roster-spawn-results.md) compares that baseline to
 `build/roster-spawns` on the same Windows executables. Keep both reports
 and their original cache banks for the audit.
-The inventory is under `build/agent-coverage/extended`. Use each character's
-`inputs.jsonl` to replay a report. To refresh the ledger during an interrupted
-run, supply full report directories in descending order of preference.
+The [spawned-object audit](roster-spawn-repairs.md) compares Preview 9
+to the frozen W31 trace, `b05a9b5a`. It used [six corrections](roster-spawn-regression.md)
+to the native replay. Keep `build/roster-full31`, `build/roster-w31` and
+the original cache banks intact. The [combat audit](roster-combat-results.md)
+uses those 19,544 inputs and protects the 16,177 passes from W31.
+
+### Working from W31
+
+The executable and exporter for the current comparison are in
+`build/roster-w37`. For a new build use a fresh trace directory and output
+path. Exporting the original survey keeps its player assignments, input
+streams, expected actions and meter controls. Use `--scope open` on the
+export and audit for the 3,367 open cases and 228 additional controls.
+Use the full selection before refreshing the ledger.
 
 ```powershell
-python -B scripts/compare-roster.py --fast --resume --jobs 3 --build build/roster-w24 --batch 288 --out build/roster-spawns
-python -B scripts/roster_spawn_audit.py --before build/roster-full24 --after build/roster-spawns --out docs/roster-spawn-results.md
-python -B scripts/roster_reference_delta.py --before build/roster-full24 --after build/roster-spawns --out docs/roster-spawn-extensions.md
-python -B scripts/roster_status.py --inventory build/agent-coverage/extended build/roster-spawns
-python -B scripts/roster_gaps.py --inventory build/agent-coverage/extended --reports build/roster-spawns
-python -B scripts/roster_open.py --reports build/roster-spawns --build build/roster-w24
-python -B tests/roster_regression.py --build build/roster-w24 --out build/roster-regression-spawns
-python -B tests/roster_simultaneous_test.py --reports build/roster-spawns
-python -B tests/roster_brigade_recovery_test.py --reports build/roster-spawns
-python -B tests/roster_projectile_impact_test.py --reports build/roster-spawns --build build/roster-w24
-python -B scripts/roster_reference_delta.py --before build/roster-full21 --after build/roster-extended --out docs/roster-extension-results.md
-python -B scripts/roster_build_delta.py --before build/roster-extended --after build/roster-full24 --out docs/roster-build-results.md
+python -B scripts/roster_combat_delta.py --scope full --export build/roster-p10-dev/all.jsonl
+python -B scripts/compare-roster.py --fast --resume --jobs 3 --build build/roster-w37 --batch 288 --cases build/roster-p10-dev/all.jsonl --out build/roster-full37
+python -B scripts/roster_combat_delta.py --after build/roster-full37 --build build/roster-w37 --allow-point-release --out docs/roster-combat-results.md --details build/roster-p10-dev/delta37.jsonl
 ```
 
-The [first-difference index](roster-open.md) requires all 17 reports and checks their simulator hashes against the selected executable. The original input bytes, expected actions, controls and counts are checked again before writing. To test later engine changes, use the rebuilt executables and a new output folder. The frozen pair reproduces the recorded run.
+The comparator returns 1 when frame differences remain. The audit rejects a
+lost pass, an earlier or new difference, an input change, an altered outcome
+rule or a rollback difference. The default requires the same original
+observations. The optional `--allow-point-release` check pins all 72
+[revised throw timelines](roster-point-release.md) and requires 232
+unchanged controls. Never use a partial survey to replace the full reports.
+
+### Regression checks
+
+```powershell
+python -B tests/roster_combat_delta_test.py
+python -B tests/roster_point_release_test.py
+python -B tests/roster_contact_timing_test.py --reports build/roster-full37 --build build/roster-w37
+python -B tests/roster_record_timing_test.py --reports build/roster-full37 --build build/roster-w37
+python -B tests/roster_descriptor_test.py --reports build/roster-full31 --build build/roster-w37
+python -B tests/roster_parasoul_spawn_test.py --reports build/roster-full37
+python -B tests/roster_spawn_impacts_test.py --reports build/roster-full37 --build build/roster-w37
+python -B tests/roster_spawn_captures_test.py --reports build/roster-full37
+python -B tests/roster_helper_trace_test.py --reports build/roster-full37 --binary build/roster-w37/filia-trace.exe
+python -B tests/roster_regression.py --build build/roster-w37 --out build/roster-regression37
+python -B tests/roster_simultaneous_test.py --reports build/roster-full37
+python -B tests/roster_brigade_recovery_test.py --reports build/roster-full37
+python -B tests/roster_projectile_impact_test.py --reports build/roster-full37 --build build/roster-w37
+```
+
+The [contact timing test](roster-point-timing.md) requires complete matches.
+The [record timing test](roster-record-timing.md) checks complete comparisons
+and separately checks the incomplete Umbrella capture prefixes.
+The [descriptor test](roster-umbrella-contacts.md) grades the contact window
+and reports whole inputs separately. Pass `--require-full` to fail on any
+unmatched whole input. The [extra Parasoul checks](parasoul-outcomes.md)
+and [extra Peacock checks](peacock-outcomes.md) use different input streams and separate caches.
+
+### Refreshing the survey
+
+```powershell
+python -B scripts/roster_status.py --inventory build/agent-coverage/extended build/roster-full37
+python -B scripts/roster_gaps.py --inventory build/agent-coverage/extended --reports build/roster-full37
+python -B scripts/roster_open.py --reports build/roster-full37 --build build/roster-w37
+```
+
+The [first-difference index](roster-open.md) requires all 17 reports and
+checks the simulator hash. The ledger lists gameplay differences and incomplete
+originals separately. The survey annotations preserve the original reasons.
+Filia's 622 comparisons and the additional tests have their own reports.
+
+### Historical audits
+
+Earlier audit reports rely on the frozen executables and the scripts at
+their original revisions. They are separate from the current run.
+
+~~~powershell
+python -B scripts/roster_spawn_audit.py --before build/roster-full24 --after build/roster-spawns --out docs/roster-spawn-results.md
+python -B scripts/roster_reference_delta.py --before build/roster-full24 --after build/roster-spawns --out docs/roster-spawn-extensions.md
+python -B scripts/roster_reference_delta.py --before build/roster-full21 --after build/roster-extended --out docs/roster-extension-results.md
+python -B scripts/roster_build_delta.py --before build/roster-extended --after build/roster-full24 --out docs/roster-build-results.md
+~~~
 
 ## Regressions to preserve
 

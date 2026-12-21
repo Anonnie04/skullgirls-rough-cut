@@ -23,9 +23,13 @@ struct ValentinePlayback : CerebellaPlayback {
         throw_damage_slot = 0x73;
     }
 
-    void start(unsigned target) { CerebellaPlayback::start(target);state.variables[0x09]=0.0f; }
+    int record_overrun = 0;
+    void start(unsigned target) { record_overrun = 0; CerebellaPlayback::start(target);state.variables[0x09]=0.0f; }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
+    bool crossing() const {
+        return move == 202 || move == 208 || move == 220 || move == 221 || move == 224 || move == 225;
+    }
     unsigned grab_successor() const { return move == 152 ? 153 : move == 161 ? 163 : move == 188 ? 189 : move == 238 ? 239 : move == 190 ? 191 : move == 240 ? 241 : 0; }
 
     void animate(const FoitMoveTable& moves) {animate(moves,[]{});}
@@ -35,12 +39,28 @@ struct ValentinePlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
+        record_overrun = 0;
         const bool continuing=ticks!=0&&record!=0;
+        // Savage Bypass and Flatline can cross the far edge during a
+        // held record. The native scan consumes the immediate passes
+        // before applying the tick's movement.
+        const bool repeat_crossing = continuing && crossing();
+        if (repeat_crossing) {
+            do {
+                load_frame(moves.animations.at(move).at(record-1),true);
+                if (!value(0x3a)) break;
+                if (ticks) --ticks;
+                recheck();
+            } while (ticks);
+        }
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 load_frame(clip[record++]);
+                // s.MK latches its contact counter on the marker before
+                // testing the duration of the following visible record.
+                if (!ticks && value(0x3a) && move == 130) apply_tick_override(moves);
                 if(value(0x3a)) {
                     recheck();
                     if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -63,7 +83,14 @@ struct ValentinePlayback : CerebellaPlayback {
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }
-        if(continuing) {
+        if (continuing && move == 130) {
+            // The original clock is signed. The contact variant can
+            // shorten the current record past zero on this last tick.
+            const int left = int(ticks) - 1;
+            const int prior = int(record_duration);
+            load_frame(moves.animations.at(move).at(record-1), true);
+            record_overrun = std::min(0, left + int(record_duration) - prior);
+        } else if(continuing && !repeat_crossing) {
             const auto& frame=moves.animations.at(move).at(record-1);
             const auto live=[&](const auto& data) {
                 if(data.script_flags&1)return;

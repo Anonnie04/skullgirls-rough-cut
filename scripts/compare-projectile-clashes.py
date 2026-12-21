@@ -59,13 +59,22 @@ def main():
     parser.add_argument("--strike-trace", type=Path)
     parser.add_argument("--filia-assist-trace", type=Path)
     parser.add_argument("--filia-clash-trace", type=Path)
-    parser.add_argument("--interception-trace", type=Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--interception-trace", type=Path)
+    group.add_argument("--roster-interception-trace", type=Path,
+                       help="Only the mirror and Filia helper probes, with no mixed projectile trials")
     parser.add_argument("--lenny-trace", type=Path)
     parser.add_argument("--bubble-trace", type=Path)
     parser.add_argument("--wish-trace", type=Path)
     parser.add_argument("--kick-trace", type=Path)
     parser.add_argument("--dump", type=Path)
     args = parser.parse_args()
+    roster_only = args.roster_interception_trace is not None
+    if roster_only:
+        if any(value for key, value in vars(args).items()
+               if key.endswith("_trace") and key != "roster_interception_trace"):
+            parser.error("The roster interception check accepts only its own trace")
+        args.interception_trace = args.roster_interception_trace
     if args.module_dir:
         sys.path.insert(0, str(args.module_dir.resolve()))
     import pefile
@@ -200,12 +209,15 @@ def main():
                 raise RuntimeError("Unexpected contact flags or incoming entity")
         return int(accepted), x, y
 
-    result = subprocess.run([str(args.runner.resolve()), str(args.data.resolve()), "--projectile-clashes"],
-                            text=True, capture_output=True, check=True, timeout=180)
+    # The broad 812-row run contains unfinished opponents. Its checks
+    # stay intact in the ordinary mode, with a distinct roster-only mode.
+    if not roster_only:
+        result = subprocess.run([str(args.runner.resolve()), str(args.data.resolve()), "--projectile-clashes"],
+                                text=True, capture_output=True, check=True, timeout=180)
     failures = []
     seen = set()
     clashes = set()
-    for line in result.stdout.splitlines():
+    for line in (() if roster_only else result.stdout.splitlines()):
         row = iter(line.split())
         trial, tick, actual, x, y = (int(next(row)) for _ in range(5))
         if (trial, tick) in seen:
@@ -220,7 +232,7 @@ def main():
             clashes.add(trial)
         if first != (actual, x, y) or second != first:
             failures.append(dict(trial=trial, tick=tick, original=[first, second], runtime=[actual, x, y]))
-    if len(seen) != 812 or {trial for trial, _ in seen} != set(range(36)):
+    if not roster_only and (len(seen) != 812 or {trial for trial, _ in seen} != set(range(36))):
         raise RuntimeError("Incomplete projectile samples")
     samples, assists, overlapping = set(), 0, 0
     strikes, strike_hits = set(), 0
@@ -555,6 +567,8 @@ def main():
             trial, kind, tick, accepted, covers, owner_x, gx, gy, right = (int(next(row)) for _ in range(9))
             if (trial, tick) in guards:
                 raise ValueError("Duplicate helper sample")
+            if roster_only and kind != (210 if trial in (0, 5) else (trial - 10) % 3):
+                raise ValueError(f"Wrong projectile in helper trial {trial}")
             guards.add((trial, tick))
             sx, sy, flags, projectile, mask, multiplier, scale = (float(next(row)) for _ in range(7))
             damage, stop, stun, x, y = (float(next(row)) for _ in range(5))
@@ -587,7 +601,12 @@ def main():
             actual = [accepted, covers, x, y, damage, stop, stun]
             if struct.pack("<7f", *actual) != struct.pack("<7f", *expected):
                 failures.append(dict(helper=trial, tick=tick, original=expected, runtime=actual))
-        if len(guards) != 748 or {trial for trial, _ in guards} != set(range(46)):
+        if roster_only:
+            expected = {(t, i) for t in (0, 5) for i in range(31, 35)}
+            expected.update((t, i) for t in range(10, 46) for i in range(16))
+            if guards != expected:
+                raise RuntimeError("Incomplete mirror and Filia helper samples")
+        elif len(guards) != 748 or {trial for trial, _ in guards} != set(range(46)):
             raise RuntimeError("Incomplete helper samples")
     bubble_samples, bubble_trials, bubble_hits = set(), set(), 0
     if args.bubble_trace:
@@ -692,6 +711,8 @@ def main():
                   attacker_scenarios=len(attack_trials), attacker_checks=attack_checks,
                   strike_scenarios=len(strikes), strike_hits=strike_hits,
                   clashes=len(clashes), mismatches=len(failures), examples=failures[:8])
+    if roster_only:
+        report["scope"] = "Parasoul mirror and Filia helper contacts"
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))

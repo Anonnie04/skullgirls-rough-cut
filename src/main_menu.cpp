@@ -1477,6 +1477,10 @@ struct Menu {
             return landing_lockout ? 0.f : jump_height + ground_offset();
         }
 
+        static bool is_attack_landing_name(const std::string& name) {
+            return name.find("_Land") != std::string::npos || name.find("_JumpLand") != std::string::npos;
+        }
+
         // Keep the last attack pose for the contact tick. The next scan
         // checks any additional gates, including Annie's j.MK window.
         bool air_attack_landed(skullgirls::CerebellaPlayback& actor, const skullgirls::FoitMoveTable& table) {
@@ -1491,12 +1495,16 @@ struct Menu {
                 normal_facing_right = actor.facing_right;
                 return true;
             }
-            if (table.names[actor.move].compare(0, 2, "j.") != 0) return false;
+            // Scripted specials have their own landing destinations.
+            // Preserve the falling record and velocity until the next
+            // command scan can evaluate those links against support.
             if (std::none_of(links.begin(), links.end(), [&](const auto& link) {
-                return link.target < table.names.size() && (table.names[link.target] == "JumpLand_NoBlocking" ||
-                    table.names[link.target] == "j.HK_Land");
+                if (link.target >= table.names.size()) return false;
+                const auto& name = table.names[link.target];
+                return is_attack_landing_name(name) ||
+                    (name == "JumpLand_NoBlocking" && table.names[actor.move].compare(0, 2, "j.") == 0);
             })) return false;
-            active_normal = static_cast<int>(actor.move);
+            active_normal = scripted_attacking() ? static_cast<int>(actor.move) : -1;
             normal_facing_right = actor.facing_right;
             return true;
         }
@@ -1595,6 +1603,13 @@ struct Menu {
             value=std::clamp(value,0.0f,500.0f);tension=unsigned(value/100);
             meter_remainder=value-float(tension)*100;
             script_state.variables[0x42]=script_state.team_variables[0x42]=value;
+            // A release may install a paused hurt record before the
+            // thrower's deferred team award reaches this point. Keep
+            // its snapshot current when the reaction resumes.
+            if (reaction_playback) {
+                auto& state = reaction_playback->state;
+                state.variables[0x42] = state.team_variables[0x42] = value;
+            }
             if(auto* actor=scripted()) {
                 actor->meter_remainder=meter_remainder;
                 actor->state.variables[0x42]=actor->state.team_variables[0x42]=value;
@@ -1675,6 +1690,7 @@ struct Menu {
         int ground_tech_direction = 0;
         int striking_normal = -1;
         bool trailing_threat = false;
+        bool published_support = true;
         std::uint64_t attack_instance = 0;
         bool burst_available = false;
         unsigned burst_ticks = 0;
@@ -2791,7 +2807,7 @@ struct Menu {
         }
 
         bool burst_can_hit() const {
-            if (!scripted() && reaction_playback && burst_ticks)
+            if (reaction_playback && burst_ticks)
                 return !burst_connected && reaction_playback->hit;
             if (squigly) return !burst_connected && squigly->move==507 && squigly->hit && !squigly->hit_resolved;
             if (fukua) return !burst_connected && fukua->move==410 && fukua->hit && !fukua->hit_resolved;
@@ -2903,7 +2919,14 @@ struct Menu {
                 actor->facing_right=hurt_facing_right;
                 // All playable actors use these common immediate and
                 // timed records. Skip character-specific attack handlers.
+                // PushBlock can move the defender independently of the
+                // impulse that goes to the attacker. A0 offsets face with
+                // the record, including the final return before recovery.
+                v[0xa0] = practice_x;
+                const bool mirrored = std::exchange(actor->mirror_script_positions, true);
                 actor->animate(moves);
+                actor->mirror_script_positions = mirrored;
+                practice_x = actor->value(0xa0);
                 ++guard_tick;
             } else {
                 // Filia has a separate pose player. Her immediate setup
@@ -3016,6 +3039,9 @@ struct Menu {
                 guard_tick = 0;
             };
             if (wants_guard) {
+                // An airborne cross-up changes the back input immediately.
+                // Keep the jump's visual facing until the block connects.
+                if (stance == GuardStance::airborne) facing_right = jump_facing_right;
                 if (guard_phase == GuardPhase::none || guard_phase == GuardPhase::leaving ||
                     stance != guard_stance || facing_right != hurt_facing_right)
                     start(GuardPhase::entering);
@@ -3162,10 +3188,16 @@ struct Menu {
                 landing = 1;
                 landing_lockout = 2;
             }
-            if (landing && landing_lockout == 2 && !hit_stop && hurt_group < 0 &&
-                !guard_locked() && wants_guard && movement_sprite >= 882 && movement_sprite <= 888) {
-                // The grounded PreBlock links on JumpLand run before its
-                // first visible frame. Keep the floor, discard the jump.
+            if (landing && !hit_stop && hurt_group < 0 && !guard_locked() && wants_guard &&
+                ((landing_lockout == 2 && movement_sprite >= 882 && movement_sprite <= 888) ||
+                 (landing_lockout == 1 && movement_sprite == 113))) {
+                // Ground PreBlock can interrupt JumpLand. If the guard
+                // wins before its first record, the incoming recoil
+                // still supplies this tick's horizontal step.
+                if (landing_lockout == 2) {
+                    dash_facing_right = hurt_facing_right;
+                    dash_velocity = hurt_facing_right ? jump_horizontal : -jump_horizontal;
+                }
                 landing = landing_lockout = 0;
                 jump_height = jump_velocity = jump_horizontal = 0;
                 script_state.variables[0x8e] = 0.f;
@@ -3217,7 +3249,11 @@ struct Menu {
                 normal_input = -1;
                 punches = kicks = 0;
             }
-            const bool facing_right = practice_x < opponent_x || (practice_x == opponent_x && faces_right_at_tie);
+            // Stand retains its previous side when both origins truncate
+            // to the same X, even if a fractional step crossed the point.
+            const bool facing_right = ground_facing && !airborne && active_normal < 0 &&
+                int(practice_x) == int(opponent_x) ? ground_facing > 0 :
+                practice_x < opponent_x || (practice_x == opponent_x && faces_right_at_tie);
             const auto forward = facing_right ? 0u : 4u;
             // On the first frame after a super, Stand's immediate marker can
             // select a walk or a new command, including a released chord.
@@ -3455,12 +3491,14 @@ struct Menu {
                         dash_velocity = hurt_facing_right ? recoil_x : -recoil_x;
                     }
                     recoil_x = 0;
-                    advance_guard_pose(wants_guard, facing_right);
+                    // The final airborne stun tick enters air guard
+                    // before its clipped step reaches the floor.
                     if (landed) {
                         landing = 1;
                         landing_lockout = 2;
-                        guard_phase = GuardPhase::none;
                     }
+                    advance_guard_pose(wants_guard, facing_right);
+                    if (landed) guard_phase = GuardPhase::none;
                 }
                 normal_input = -1;
                 return;
@@ -4389,6 +4427,9 @@ struct Menu {
         std::size_t active_slot = 0;
         std::array<skullgirls::FoitPlaybackState<DefeatedReserve>,3> fallen{};
         std::array<skullgirls::FoitPlaybackState<skullgirls::FoitScriptState>,3> effect_owners{};
+        // Offscreen command state survives regular tags independently
+        // of any living child entities.
+        std::array<std::uint64_t, 3> reserve_commands{};
         std::array<PracticeLife, 3> health{};
         std::optional<PracticeAssist> assist;
         std::optional<PracticeTag> tag;
@@ -5019,13 +5060,22 @@ struct Menu {
     }
 
     void update_practice_camera(bool snap) {
+        // A snap establishes a new formation, including after a teleport.
+        // Seed the first sweep here, before the camera can clamp either
+        // point, so it never sweeps through an earlier formation.
+        if (snap) {
+            for (std::size_t side=0;side<2;++side) {
+                const auto& point=practice_players[side];
+                previous_push_boxes[side]=practice_push_box(point,practice_facing_right(side));
+            }
+        }
         struct Focus {int left,right,y,top,carry;};
         // The entity defines the tracking box even when a prop extends
         // beyond it. Only an attached target needs sprite coordinates.
         // 00497000 measures a carried victim relative to the carrier.
         // The camera can track a different point from the body origin.
         const auto focus = [&](unsigned side) {
-            const auto& f=practice_players[side];
+            auto& f=practice_players[side];
             const auto& table=practice_move_table(f);
             bool facing=!f.mirror(practice_facing_right(side));
             int x=int(f.practice_x), y=int(f.jump_height+practice_floor), carry=0;
@@ -5052,6 +5102,16 @@ struct Menu {
                     break;
                 }
             }
+            // 0057f150 retains the previous focus while 004a45c0 sees
+            // flag 20 at frame+1b. Rush Hour keeps the body moving.
+            if (auto& actor = f.double_actor; actor && actor->move >= 185 && actor->move <= 187) {
+                const auto& clip = table.animations[actor->move];
+                if (actor->record && actor->record <= clip.size() &&
+                    (clip[actor->record-1].serialized_flags & 0x80000u)) {
+                    x = actor->rush_focus[0];
+                    y = actor->rush_focus[1];
+                } else actor->rush_focus = {x,y};
+            }
             const auto box=skullgirls::foit_world_box(table.camera_bounds,x,y,facing);
             return Focus{int(box[2]),int(box[3]),y,int(box[0]),carry};
         };
@@ -5059,7 +5119,10 @@ struct Menu {
         const auto untracked=[&](unsigned side) {
             const auto& f=practice_players[side];
             return (f.sequel_entry && f.sequel_entry->value(0xa3)==0) ||
-                   (f.double_actor && f.double_actor->value(0xa3)==0);
+                   // Rush Hour uses the saved focus above even when
+                   // the car disables movement clipping in slot A3.
+                   (f.double_actor && f.double_actor->move != 186 && f.double_actor->move != 187 &&
+                    f.double_actor->value(0xa3)==0);
         };
         const bool hide_first=untracked(0), hide_second=untracked(1);
         if(hide_first && hide_second)
@@ -5357,7 +5420,14 @@ struct Menu {
             const auto& exit=body->reaction_playback;
             if(exit && !exit->record && state.last_contact && state.last_contact->variables[0x0a].value_or(0)!=0)
                 return;
-            bind_native_contact(state,effect_parent_state(*body,true),practice_move_table(*body),state.last_contact_id);
+            auto contact = effect_parent_state(*body,true);
+            // FloorSplat_Hit tests 81:05 before the target's pending
+            // descent is committed. A floor clamp sets support next scan.
+            if (exit && exit->table && exit->move < exit->table->names.size() &&
+                (exit->table->names[exit->move] == "Floorbounce_Fly" ||
+                 exit->table->names[exit->move] == "Tripped_Fall"))
+                contact.variables[0x05] = exit->state.variables[0x05];
+            bind_native_contact(state,contact,practice_move_table(*body),state.last_contact_id);
         } else {
             const auto found=std::find_if(practice_effects.begin(),practice_effects.end(),
                 [&](const auto& effect){return effect.entity_id==state.last_contact_id;});
@@ -5713,7 +5783,7 @@ struct Menu {
     void spawn_practice_visuals(skullgirls::FoitVisualState& visual, const skullgirls::FoitMoveTable& root,
                                std::size_t side, std::size_t slot, float x, float y, bool facing,
                                std::uint64_t instance, std::uint64_t spawner_id = 0,
-                               bool from_flash_caster = false) {
+                               bool from_flash_caster = false, std::vector<std::uint64_t>* advanced = nullptr) {
         auto sounds = std::exchange(visual.pending_sounds, {});
         for (const auto& sound : sounds)
             dispatch_practice_sound(root, sound.first, sound.second, side, slot, x, spawner_id);
@@ -5747,20 +5817,53 @@ struct Menu {
             effect.script_facing_positions=&source==&parasoul_assets || &source==&bossmarie_assets || &source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets;
             effect.consume_immediate_ticks=&source==&bossmarie_assets || &source==&valentine_assets || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets;
             if (&source==&peacock_assets) {
-                effect.consume_immediate_ticks=true;
+                effect.consume_immediate_ticks=!(request.spawn && request.spawn->child==39);
                 effect.script_facing_positions=true;
                 // The throw prop reads the owner's flash state on its
                 // immediate Loop marker before picking the next record.
                 if (request.spawn && request.spawn->child == 19)
                     effect.rescan_immediate_links = true;
             }
+            // Big Bubble normalizes facing during Create, preserving motion.
+            if (request.spawn && &source == &umbrella_assets && request.spawn->child == 64)
+                effect.preserve_world_velocity_on_turn = true;
+            // BloodMan's first immediate record selects strength before
+            // any of its strength-specific position offsets are applied.
+            if (request.spawn && &source == &eliza_assets && request.spawn->child == 39)
+                effect.rescan_immediate_links = true;
+            if (request.spawn && &source == &fukua_assets && request.spawn->child == 10) {
+                effect.consume_immediate_ticks = true;
+                effect.rescan_immediate_links = true;
+            }
             effect.generic = &source == &shared_effects;
             effect.authored_timeline = practice_presentation.phase == PracticePresentation::Phase::intro;
+            if (effect.authored_timeline && request.spawn) {
+                // 0049A7F0 keeps the world velocity when the arriving
+                // proxy's first script reverses its facing.
+                if (&source == &msfortune_assets || &source == &marie_assets || &source == &blackdahlia_assets)
+                    effect.preserve_world_velocity_on_turn = true;
+                // GlassPoseImposter and Beowulf's setup chair select their
+                // pose on an immediate marker. The chair reads the owner's
+                // sprite point before linking to its matching pose.
+                if ((&source == &bigband_assets && request.spawn->child == 59) ||
+                    (&source == &beowulf_assets && request.spawn->child == 0))
+                    effect.rescan_immediate_links = true;
+            }
             effect.combat_entity = &source==&bossmarie_assets || fortune_head_helper || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets;
             effect.initialize(request.spawn ? source.children[request.spawn->child] : source);
             // Reflect_Success emits a new diamond owned by Cerebella.
-            if(&source==&cerebella_assets && request.spawn && request.spawn->child==2)
-                effect.combat_entity=true;
+            if(&source==&cerebella_assets && request.spawn) {
+                if(request.spawn->child==2)effect.combat_entity=true;
+                // The level-three coal remains active during the caster's
+                // flash. Its owner flag selects the diamond flight record.
+                if(request.spawn->child==5) {
+                    effect.combat_entity=effect.independent_owner=effect.floor_collision=true;
+                    effect.consume_immediate_ticks=effect.script_facing_positions=true;
+                    effect.initialize_before_links=true;
+                }
+            }
+            if(&source==&fukua_assets && request.spawn && request.spawn->child==6)
+                effect.script_facing_positions=true;
             effect.persistent_owner = fortune_head;
             // The head is a combat entity: use the native record/physics
             // evaluator through intro, detachment, commands and attachment.
@@ -5775,7 +5878,24 @@ struct Menu {
                 (&source==&robofortune_assets && request.spawn && (request.spawn->child==2 || request.spawn->child==57));
             effect.initialize_before_links=&source==&bossmarie_assets || fortune_head || fortune_head_helper || &source==&blackdahlia_assets || &source==&marie_assets || &source==&umbrella_assets || &source==&annie_assets || &source==&beowulf_assets || &source==&eliza_assets || &source==&bigband_assets || &source==&double_assets || &source==&fukua_assets || &source==&squigly_assets || &source==&valentine_assets ||
                 (&source==&robofortune_assets && request.spawn && request.spawn->child==57);
-            if (fortune_head) effect.state.bits[20] = request.parent.bits[20];
+            if (effect.authored_timeline && request.spawn) {
+                // The setup prop uses two-tick immediate records.
+                if (&source == &painwheel_assets && request.spawn->child == 34)
+                    effect.consume_immediate_ticks = true;
+                // Kite's nested proxy takes its bit-0 branch at birth.
+                if ((&source == &valentine_assets && request.spawn->child == 68) ||
+                    (&source == &annie_assets && request.spawn->child == 30))
+                    effect.initialize_before_links = false;
+                if (&source == &robofortune_assets && request.spawn->child == 6)
+                    effect.native_point_attachments = true;
+            }
+            if (fortune_head) {
+                // 00496C6A clears the newborn's local flag words.
+                // CreateHead sets 39 only. With 3A clear the first scan
+                // tests the owner's detachment flag before Attached.
+                if (effect.authored_timeline) effect.initialize_before_links = false;
+                else effect.state.bits[20] = request.parent.bits[20];
+            }
             effect.side = side;
             effect.palette_slot = slot;
             effect.owner_instance = instance;
@@ -5785,15 +5905,27 @@ struct Menu {
             effect.spawned_during_caster_flash = from_flash_caster && effect.combat_entity && !request.owned_spawn;
             effect.random_state ^= static_cast<std::uint32_t>(instance * 0x85ebca6bu +
                 practice_stage_tick * 0xc2b2ae35u + practice_effects.size() + side);
-            effect.facing_right = facing;
-            effect.state.variables[0x38] = facing ? 1.0f : -1.0f;
-            effect.state.variables[0x17] = facing ? 1.0f : -1.0f;
+            // Dahlia's tire offsets are emitted before the car's next
+            // immediate marker reverses its facing.
+            const bool birth_facing = effect.authored_timeline && spawner_id && &source == &blackdahlia_assets
+                ? request.parent.variables[0x38].value_or(facing ? 1.f : -1.f) > 0.f : facing;
+            effect.facing_right = birth_facing;
+            effect.state.variables[0x38] = birth_facing ? 1.0f : -1.0f;
+            effect.state.variables[0x17] = birth_facing ? 1.0f : -1.0f;
             effect.state.variables[0x19] = float(side + 1);
-            effect.offset_x = (request.spawn ? float(request.spawn->x) : request.x) * (facing ? 1.0f : -1.0f);
+            effect.offset_x = (request.spawn ? float(request.spawn->x) : request.x) * (birth_facing ? 1.0f : -1.0f);
             effect.offset_y = request.spawn ? -float(request.spawn->y) : request.y;
             const float source_x = request.spawn_position?(*request.spawn_position)[0]:effect.combat_entity ? request.parent.variables[0xa0].value_or(x) : x;
             const float source_y = request.spawn_position?(*request.spawn_position)[1]:effect.combat_entity ? request.parent.variables[0xa1].value_or(y) : y;
-            if (effect.combat_entity && !effect.authored_timeline && request.spawn && !request.owned_spawn) {
+            // The Car, Landing and Kite props use the moving
+            // spawner's integer origin at 0049A320.
+            const bool nested_prop = spawner_id && request.spawn &&
+                ((&source == &peacock_assets && request.spawn->child == 66) ||
+                 (&source == &bigband_assets && request.spawn->child == 62) ||
+                 (&source == &annie_assets && request.spawn->child == 30) ||
+                 (&source == &marie_assets && request.spawn->child == 12) ||
+                 (&source == &valentine_assets && request.spawn->child == 68));
+            if (effect.combat_entity && (!effect.authored_timeline || nested_prop) && request.spawn && !request.owned_spawn) {
                 // 0049a320 uses the integer origin and truncates each
                 // scaled offset separately. Attachment deltas below still
                 // follow the spawner's continuous position.
@@ -5816,6 +5948,7 @@ struct Menu {
             // victim. Capture ownership transfers only when the child requests 0x200.
             if(auto* owner=practice_players[side].scripted();&source==&valentine_assets && request.spawn &&
                 request.spawn->child==24 && owner && (owner->move==189 || owner->move==239) && owner->captured_defaults){
+                if (owner->move == 239) effect.independent_capture_damage = true;
                 effect.inherited_capture=std::make_shared<const skullgirls::FoitScriptState>(owner->target_state);
                 effect.captured_defaults=&practice_move_table(practice_players[1-side]).initial_variables;
             }
@@ -5827,7 +5960,7 @@ struct Menu {
                 // Catellite spawn scripts increment their manager's slot counter.
                 // Each following head must read that live value, not the batch's
                 // original snapshot, so all six departure handshakes are distinct.
-                if(&source==&double_assets) {
+                if(&source==&double_assets || (&source==&marie_assets && request.spawn && request.spawn->child==36)) {
                     const auto live=std::find_if(practice_effects.begin(),practice_effects.end(),
                         [&](const auto& value){return value.entity_id==spawner_id;});
                     if(live!=practice_effects.end())effect.spawner=live->state;
@@ -5837,14 +5970,23 @@ struct Menu {
                 // FUN_0049a260 runs each spawn before the next pass. Repeated
                 // records must see the previous child's owner writes (Argus
                 // increments the beam offset and segment index this way).
-                if (previous_spawn!=request.spawn) repeated_owner.reset();
+                // Marie's fragment records already include the previous
+                // initializer's writes followed by the parent's modulo.
+                if (previous_spawn!=request.spawn || (!spawner_id && &source==&marie_assets && request.spawn->child==12))
+                    repeated_owner.reset();
                 previous_spawn=request.spawn;
                 // Lei-Lei's weight emits eight balls on successive marker
                 // passes. Each spawn draws its own offset from the scene.
                 auto* spawn_random = &source == &peacock_assets && request.spawn->child == 39
                     ? &training_rng_state : nullptr;
-                effect.apply(request.spawn->script, repeated_owner ? *repeated_owner : request.owner.value_or(request.parent),
-                             false, spawn_random);
+                // The camera reads timer 81 directly from the point
+                // after the proxy's previous marker has set it.
+                if (effect.authored_timeline && &source == &marie_assets && request.spawn->child == 12)
+                    spawn_random = intro_random(effect.root);
+                const bool camera = effect.authored_timeline && !spawner_id && &source == &annie_assets &&
+                    request.spawn->child == 29;
+                effect.apply(request.spawn->script, repeated_owner ? *repeated_owner :
+                             camera ? request.parent : request.owner.value_or(request.parent), false, spawn_random);
                 if (!effect.parent_writes.empty()) {
                     if (!repeated_owner) repeated_owner=request.owner.value_or(request.parent);
                     for (const auto& write:effect.parent_writes)
@@ -5866,7 +6008,13 @@ struct Menu {
                 }
                 if (effect.authored_timeline) {
                     if (auto& intro = practice_presentation.actors[side].intro)
-                        for (const auto& write : effect.parent_writes) skullgirls::apply_foit_assignment(write, intro->state);
+                        for (const auto& write : effect.parent_writes) {
+                            // The owner's immediate marker already consumed this timer.
+                            if (!spawner_id && request.spawn && write.destination.flags == 1 &&
+                                write.destination.value == 0x81 &&
+                                effect.returns_intro_timer(*request.spawn)) continue;
+                            skullgirls::apply_foit_assignment(write, intro->state);
+                        }
                     effect.parent_writes.clear();
                 } else if (effect.combat_entity) {
                     auto* owner = &practice_players[side];
@@ -5891,6 +6039,31 @@ struct Menu {
                 if (source_entity != practice_effects.end())
                     for (const auto& write : effect.spawner_writes) skullgirls::apply_foit_assignment(write, source_entity->state);
                 effect.spawner_writes.clear();
+            }
+            // 0049A62B starts a nonzero 3A immediately. The launch
+            // frame may release a mode-1 attachment before movement.
+            if (advanced && effect.authored_timeline && request.spawn && effect.value(0x3a)) {
+                const bool particle = &source == &marie_assets && request.spawn->child == 12 &&
+                    std::any_of(practice_effects.begin(), practice_effects.end(), [&](const auto& other) {
+                        return other.entity_id == spawner_id && other.table == effect.table;
+                    });
+                if (request.after_birth || particle) {
+                    auto* stream = intro_random(effect.root);
+                    const auto& point = practice_presentation.actors[side].intro;
+                    effect.advance_authored(point ? point->state : request.parent, true, practice_floor, {}, stream);
+                    if (particle && effect.value(0x39) == 1) {
+                        effect.x += x - source_x;
+                        effect.y += y - source_y;
+                        effect.state.variables[0xa0] = effect.x;
+                        effect.state.variables[0xa1] = effect.y;
+                        effect.attachment_position = std::array<float, 2>{x,y};
+                    }
+                    advanced->push_back(effect.entity_id);
+                }
+            }
+            if (request.after_birth) {
+                if (auto& point = practice_presentation.actors[side].intro)
+                    point->apply(*request.after_birth, {}, false, intro_random(effect.root));
             }
             practice_effects.push_back(std::move(effect));
         }
@@ -5945,7 +6118,7 @@ struct Menu {
     }
 
     void collect_practice_visuals(PracticeFighter& fighter, std::size_t side, std::size_t slot,
-                                  unsigned prior_flash_mask = 0) {
+                                  unsigned prior_flash_mask = 0, std::vector<std::uint64_t>* advanced = nullptr) {
         const auto& root = fighter.bossmarie ? static_cast<const skullgirls::FoitMoveTable&>(bossmarie_assets) : fighter.squigly ? static_cast<const skullgirls::FoitMoveTable&>(squigly_assets) : fighter.fukua ? static_cast<const skullgirls::FoitMoveTable&>(fukua_assets) : fighter.double_actor ? static_cast<const skullgirls::FoitMoveTable&>(double_assets) : fighter.bigband ? static_cast<const skullgirls::FoitMoveTable&>(bigband_assets) : fighter.eliza ? static_cast<const skullgirls::FoitMoveTable&>(eliza_assets) : fighter.beowulf ? static_cast<const skullgirls::FoitMoveTable&>(beowulf_assets) : fighter.annie ? static_cast<const skullgirls::FoitMoveTable&>(annie_assets) : fighter.umbrella ? static_cast<const skullgirls::FoitMoveTable&>(umbrella_assets) : fighter.marie ? static_cast<const skullgirls::FoitMoveTable&>(marie_assets) : fighter.blackdahlia ? static_cast<const skullgirls::FoitMoveTable&>(blackdahlia_assets) : fighter.valentine ? static_cast<const skullgirls::FoitMoveTable&>(valentine_assets) : fighter.robofortune ? static_cast<const skullgirls::FoitMoveTable&>(robofortune_assets) : fighter.painwheel ? static_cast<const skullgirls::FoitMoveTable&>(painwheel_assets) : fighter.msfortune ? static_cast<const skullgirls::FoitMoveTable&>(msfortune_assets) : fighter.parasoul ? static_cast<const skullgirls::FoitMoveTable&>(parasoul_assets) : fighter.peacock ? static_cast<const skullgirls::FoitMoveTable&>(peacock_assets) :
             fighter.cerebella ? static_cast<const skullgirls::FoitMoveTable&>(cerebella_assets) : filia_move_table;
         if (fighter.msfortune && !practice_presentation.actors[side].intro) {
@@ -5978,16 +6151,23 @@ struct Menu {
         auto& timeline = practice_presentation.actors[side].intro;
         if(!timeline)collect_filia_reaction_voice(fighter,side,slot);
         auto& visual = timeline ? timeline->visual : fighter_visuals(fighter);
-        const bool from_grab_caster = prior_flash_mask == (1u << side) && !timeline &&
-            &fighter == &practice_players[side] && fighter.throw_playback && fighter.throw_playback->root == &root;
+        // 0049a5ce copies the spawner's current suppression byte. The
+        // point casting a flash keeps updating after its mask is published.
+        const bool from_caster = prior_flash_mask == (1u << side) && !timeline &&
+            &fighter == &practice_players[side];
         spawn_practice_visuals(visual, root, side, slot, timeline ? timeline->x : fighter.practice_x, timeline ? timeline->y : fighter.jump_height,
             timeline ? timeline->facing_right : !fighter.mirror(practice_facing_right(side)), fighter.attack_instance,
-            0, from_grab_caster);
+            0, from_caster, advanced);
     }
 
-    bool wish_maker_grab(const skullgirls::FoitEffectPlayback& effect) const {
-        return effect.root==&umbrella_assets && umbrella_assets.children.size()>69 &&
-               effect.table==&umbrella_assets.children[69];
+    bool big_bubble_grab(const skullgirls::FoitEffectPlayback& effect) const {
+        return effect.root==&umbrella_assets && umbrella_assets.children.size()>64 &&
+               effect.table==&umbrella_assets.children[64];
+    }
+
+    bool bubble_grab(const skullgirls::FoitEffectPlayback& effect) const {
+        return big_bubble_grab(effect) || (effect.root==&umbrella_assets && umbrella_assets.children.size()>69 &&
+               effect.table==&umbrella_assets.children[69]);
     }
 
     // The bubble sets flag 7 on each holding record. The victim reads
@@ -6045,7 +6225,7 @@ struct Menu {
         if(practice_players[side].throw_phase!=PracticeFighter::ThrowPhase::grabbed)return nullptr;
         if (const auto* grab = filia_grab_state(side)) return grab;
         for(const auto& e:practice_effects)
-            if(e.side!=side && e.captured_target && wish_maker_grab(e))return &e.capture_state;
+            if(e.side!=side && e.captured_target && bubble_grab(e))return &e.capture_state;
         return nullptr;
     }
 
@@ -6060,8 +6240,37 @@ struct Menu {
         });
     }
 
+    static std::uint64_t reserve_command_mask(const PracticeFighter& fighter) {
+        // The taunt and stance latches, or the selected syringe, are
+        // inputs to the offscreen link tests on these three fighters.
+        if (fighter.squigly) return (1ull << 30) | (3ull << 15);
+        if (fighter.eliza) return 1ull << 23;
+        if (fighter.valentine) return 7ull << 23;
+        return 0;
+    }
+
+    static void restore_reserve_commands(PracticeFighter& fighter, std::uint64_t flags) {
+        const auto mask = reserve_command_mask(fighter);
+        if (!mask) return;
+        auto& bits = fighter.scripted()->state.bits;
+        for (unsigned i = 0; i < 64; ++i)
+            if (mask & (1ull << i)) bits[i] = bool(flags & (1ull << i));
+    }
+
     void retain_effect_owner(std::size_t side,std::size_t slot,const PracticeFighter& fighter) {
-        auto& saved=practice_teams[side].effect_owners.at(slot);
+        auto& team = practice_teams[side];
+        if (team.active_slot == slot) {
+            auto& flags = team.reserve_commands.at(slot);
+            flags = 0;
+            const auto mask = reserve_command_mask(fighter);
+            // DHC_Out_ClearLoadedPoisons is separate from regular TagOut.
+            if (mask && !(fighter.valentine && !team.tag)) {
+                const auto& bits = fighter.scripted()->state.bits;
+                for (unsigned i = 0; i < 64; ++i)
+                    if ((mask & (1ull << i)) && bits[i].value_or(false)) flags |= 1ull << i;
+            }
+        }
+        auto& saved=team.effect_owners.at(slot);
         if(!has_owned_effects(side,slot)) {saved.reset();return;}
         auto& state=saved.emplace();
         state=contact_snapshot(effect_parent_state(fighter,true));
@@ -6083,6 +6292,7 @@ struct Menu {
     }
 
     void resume_effect_owner(std::size_t side,std::size_t slot,PracticeFighter& fighter) {
+        restore_reserve_commands(fighter, practice_teams[side].reserve_commands.at(slot));
         auto& saved=practice_teams[side].effect_owners.at(slot);
         if(!saved)return;
         const auto active=[&](const skullgirls::FoitMoveTable& root,unsigned index) {
@@ -6117,10 +6327,34 @@ struct Menu {
         saved.reset();
     }
 
-    void advance_practice_effects(bool stage_frozen,std::optional<std::uint64_t> only={}) {
+    void advance_practice_effects(bool stage_frozen,std::optional<std::uint64_t> only={},
+                                  std::uint64_t first_new = UINT64_MAX,
+                                  const std::array<float,2>* pre_motion_x = nullptr,
+                                  std::optional<std::uint64_t> holder = {}, bool before_contact = false,
+                                  std::vector<std::uint64_t>* advanced = nullptr) {
+        std::array<std::optional<float>, 2> walk_origin{};
         for (std::size_t i = 0; i < practice_effects.size() && i < 512; ++i) {
             auto& effect = practice_effects[i];
             if(only && effect.entity_id!=*only)continue;
+            if (holder && (effect.entity_id == *holder) != before_contact) continue;
+            if (effect.authored_timeline && effect.table &&
+                effect.table->entity_name == "MARIE_INTRO_WALK_IMPOSTOR")
+                walk_origin[effect.side] = effect.x;
+            // 0049a60d runs the birth marker only on a nonzero 3a. A
+            // deferred actor is visible to the next ordinary scene scan.
+            if (effect.entity_id >= first_new && effect.combat_entity && !effect.authored_timeline &&
+                !effect.move && !effect.record && !effect.value(0x3a) && effect.root &&
+                effect.root != effect.table && !effect.root->children.empty()) {
+                const auto child = effect.table - effect.root->children.data();
+                if ((effect.root == &parasoul_assets &&
+                     (child == 42 || child == 44 || child == 45 || (child >= 49 && child <= 55))) ||
+                    (effect.root == &cerebella_assets && child==5) ||
+                    (effect.root == &fukua_assets && child==1) ||
+                    (effect.root == &double_assets && child==49) ||
+                    (effect.root == &peacock_assets && (child==19 || child==48 || child==50 || child==51 ||
+                     child==54 || child==55 || child==57)) ||
+                    (effect.root == &valentine_assets && (child==39 || child==40))) continue;
+            }
             const bool frozen = stage_frozen && !effect.spawned_during_caster_flash;
             auto& team = practice_teams[effect.side];
             auto* owner = &practice_players[effect.side];
@@ -6136,6 +6370,17 @@ struct Menu {
             // its authored button-release link can trigger the drop.
             auto* reserve=!on_screen && effect.combat_entity?reserve_effect_owner(effect.side,effect.palette_slot):nullptr;
             auto parent=reserve?*reserve:effect_parent_state(*owner);
+            // Anchor_Loop reads 9:A0 before the return step is
+            // committed. Flag 13 gates the reserve's next return scan.
+            if (on_screen && owner->eliza && owner != &practice_players[effect.side] &&
+                effect.root == &eliza_assets && effect.table == &eliza_assets.children[42])
+                parent.variables[0xa0] = owner->eliza->value(0xa0);
+            // Crescent Cut records the owner's position at emission. The
+            // rest of that same point tick can already have displaced her
+            // by the time the child list is visited.
+            if (effect.entity_id >= first_new && effect.attachment_position &&
+                effect.root == &annie_assets && effect.table == &annie_assets.children[11])
+                parent.variables[0xa0]=(*effect.attachment_position)[0];
             if(reserve) {
                 effect.inputs={};
                 effect.input_facing.reset();
@@ -6146,15 +6391,40 @@ struct Menu {
             if (effect.spawner_id) {
                 const auto source = std::find_if(practice_effects.begin(), practice_effects.end(),
                     [&](const auto& value) { return value.entity_id == effect.spawner_id; });
+                const bool flame_marker = effect.authored_timeline && effect.table &&
+                    effect.table->entity_name == "SKULLGIRL_BACK_FLAME";
                 if (source != practice_effects.end()) {
                     effect.spawner = source->state;
                     effect.spawner->variables[0xa0] = source->x;
                     effect.spawner->variables[0xa1] = source->y;
+                    // The vacuum reads the spawner's A0 on the record
+                    // pass, before the walk step has been committed.
+                    if (walk_origin[effect.side] && effect.authored_timeline && effect.table &&
+                        effect.table->entity_name == "MARIE_WALKFWD_Vacuum")
+                        effect.spawner->variables[0xa0] = *walk_origin[effect.side];
+                    const bool car_rider = effect.authored_timeline && effect.table &&
+                        effect.table->entity_name == "BLACKDAHLIA_INTRO_CAR_IMPOSTOR";
+                    // 004971F0 reads the marker's sprite, including the
+                    // empty sprite on the spawner's final record.
+                    auto pose = source->pose;
+                    if (flame_marker && source->table && source->record &&
+                        source->move < source->table->animations.size() &&
+                        source->record <= source->table->animations[source->move].size()) {
+                        pose = source->table->animations[source->move][source->record - 1].sprites[1];
+                        effect.spawner->points.clear();
+                    }
+                    if (((effect.native_point_attachments && effect.value(0x39)==8) || car_rider || flame_marker) && pose &&
+                        pose <= practice_metadata(*owner).size()) {
+                        const auto& sprite=practice_metadata(*owner)[pose-1];
+                        effect.spawner->points=sprite.points;
+                        for(unsigned axis=0;axis<2;++axis)
+                            effect.spawner->point_offset[axis]=-sprite.origin[axis];
+                    }
                 }
                 // A despawned proxy no longer occupies a move category.
                 // Preserve its last coordinates for trails, while allowing
                 // a nested child's own category-exit script to run now.
-                if (effect.spawner && (source==practice_effects.end() || !source->alive))
+                if (effect.spawner && (source==practice_effects.end() || (!source->alive && !flame_marker)))
                     effect.spawner->move_categories.emplace();
             }
             if (effect.persistent_owner && !effect.authored_timeline) {
@@ -6162,6 +6432,10 @@ struct Menu {
                 if (!on_screen) effect.alive = false;
                 if (effect.alive && owner->msfortune) {
                     const auto& fortune = *owner->msfortune;
+                    // Roll_Bowled reads 9:A0 before the owner's CA commits.
+                    // The detach marker moves both the bowler and the head.
+                    if (pre_motion_x && fortune.move == 164 && owner == &practice_players[effect.side])
+                        parent.variables[0xa0] = (*pre_motion_x)[effect.side];
                     effect.inputs = fortune.inputs;
                     effect.input_facing = fortune.facing_right;
                     effect.state.variables[0x17] = effect.x < practice_players[1 - effect.side].practice_x ? 1.0f : -1.0f;
@@ -6174,6 +6448,10 @@ struct Menu {
                 }
             }
             effect.opponent = effect_parent_state(practice_players[1 - effect.side], effect.root==&annie_assets || effect.root==&umbrella_assets || effect.root==&marie_assets || effect.root==&blackdahlia_assets || effect.root==&bossmarie_assets);
+            // The flame steers toward 11:A0 before stage movement.
+            // Collision below still uses the current positions of both actors.
+            if (pre_motion_x && effect.root==&squigly_assets && effect.table==&squigly_assets.children[76])
+                effect.opponent.variables[0xa0]=(*pre_motion_x)[1-effect.side];
             commit_native_contact_writes(effect.state,effect.side);refresh_native_contact(effect.state);
             update_effect_view(effect);
             if (effect.combat_entity) {
@@ -6193,8 +6471,22 @@ struct Menu {
                 parent.variables[0xa0] = effect.x - effect.offset_x;
                 parent.variables[0xa1] = effect.y - effect.offset_y;
             }
-            if(effect.root==&marie_assets) {
+            // The immediate Chop link reads the origin gap during startup.
+            // The rush below uses the near push-box edge instead.
+            if (effect.root == &marie_assets ||
+                (effect.root == &fukua_assets && effect.table == &fukua_assets.children[10] &&
+                 (effect.move == 12 || effect.move == 13))) {
                 effect.state.variables[0x14]=(effect.opponent.variables[0xa0].value_or(effect.x)-effect.x)*(effect.facing_right?1.0f:-1.0f);
+            }
+            if (effect.root == &fukua_assets && effect.table == &fukua_assets.children[10] &&
+                effect.move >= 2 && effect.move <= 5) {
+                // FUN_004981D0 reads the near push-box edges before the
+                // shadow's rush tests the distance for a throw attempt.
+                const auto& target = practice_players[1 - effect.side];
+                const auto other = practice_body_box(target, !target.mirror(practice_facing_right(1 - effect.side)));
+                const int x = int(target.practice_x);
+                const int edge = other ? (*other)[effect.facing_right ? 2 : 3] : x;
+                effect.state.variables[0x14] = float((edge - int(effect.x)) * (effect.facing_right ? 1 : -1));
             }
             const bool marie_orb=effect.root==&marie_assets&&effect.table==&marie_assets.children[39];
             if(marie_orb&&effect.move<=2&&owner->marie&&owner->marie->move==211&&parent.variables[0xb0].value_or(0)==1)
@@ -6204,7 +6496,7 @@ struct Menu {
             if(marie_orb&&!frozen&&effect.pending_owner_signal)parent=*effect.pending_owner_signal;
             // The incoming hit flag is sampled by the next link pass.
             // It survives hitstop and super freeze until that pass runs.
-            if(effect.captured_target && wish_maker_grab(effect) &&
+            if(effect.captured_target && bubble_grab(effect) &&
                practice_players[1-effect.side].throw_phase!=PracticeFighter::ThrowPhase::grabbed) {
                 effect.captured_target=false;
                 effect.state.variables[9]=0.f;
@@ -6219,14 +6511,42 @@ struct Menu {
                 (effect.table==&peacock_assets.children[22] || effect.table==&peacock_assets.children[33] ||
                  effect.table==&peacock_assets.children[50]) ?
                 &training_rng_state : nullptr;
+            if (effect.authored_timeline && effect.root == &beowulf_assets &&
+                effect.table && !effect.table->names.empty() && effect.table->names.front() == "Camera_Flash")
+                match_random = intro_random(effect.root);
+            if (effect.authored_timeline && effect.root == &marie_assets &&
+                effect.table && effect.table->entity_name == "SKULLGIRL_BACK_FLAME")
+                match_random = intro_random(effect.root);
             // 0049a5ce runs a new child's immediate record (slot 3a)
             // before the stage clock, even during the caster's freeze.
-            if (stage_frozen && effect.combat_entity && !effect.move && !effect.record &&
+            const float origin_x = effect.x, origin_y = effect.y;
+            const bool bubble = !frozen && effect.captured_target && bubble_grab(effect) && !effect.value(0x39);
+            // A free bubble has no carrier. Retain its pending attachment
+            // step between the contact rescan and the first linked commit.
+            std::array<float,2> step{};
+            if (bubble && !only && effect.attachment_position)
+                step = *std::exchange(effect.attachment_position, std::nullopt);
+            if (!effect.captured_target) effect.capture_release_pose = 0;
+            if (advanced && std::find(advanced->begin(), advanced->end(), effect.entity_id) != advanced->end()) {
+                // Already scanned during launch. Keep the ordinary event drain.
+            } else if (frozen && effect.combat_entity && !effect.move && !effect.record &&
                 effect.value(0x3a) != 0 && !(unsigned(effect.value(0x8f)) & 8u))
                 effect.advance_authored(parent, false, practice_floor, {}, match_random);
             else effect.advance(parent, on_screen && (practice_presentation.phase == PracticePresentation::Phase::intro ||
                 (owner->attack_instance == effect.owner_instance && owner->active_normal >= 0)), frozen, practice_floor,
-                match_random);
+                match_random, bubble ? &step : nullptr);
+            if (bubble && only) {
+                effect.attachment_position = step;
+                effect.x = origin_x;
+                effect.y = origin_y;
+            }
+            // A child's own record may start a pause without hitting a
+            // fighter. Its movement for the current tick already ran.
+            if (!frozen && !effect.hit_stop && effect.value(0x34)>0 &&
+                ((effect.root==&blackdahlia_assets && effect.table==&blackdahlia_assets.children[30]) ||
+                 (effect.root==&double_assets && effect.table==&double_assets.children[49]) ||
+                 (effect.root==&cerebella_assets && effect.table==&cerebella_assets.children[5])))
+                effect.hit_stop=unsigned(effect.value(0x34));
             if(received) {
                 effect.state.variables[6]=0.f;
                 if(intercepting)effect.hit_stop=unsigned(std::max(0.f,effect.value(0x34)));
@@ -6234,6 +6554,11 @@ struct Menu {
             commit_native_contact_writes(effect.state,effect.side);
             if(marie_orb&&effect.move>2)effect.pending_owner_signal.reset();
             if(std::exchange(effect.capture_claimed,false)){
+                if (owner->valentine && owner->throw_playback && owner->throw_playback->move == 239 &&
+                    effect.root == &valentine_assets && effect.table == &valentine_assets.children[24]) {
+                    owner->throw_playback.reset();
+                    owner->throw_phase = PracticeFighter::ThrowPhase::none;
+                }
                 if(auto* actor=owner->scripted();actor&&actor->captured_target){
                     actor->captured_target=actor->release_target=false;actor->capture_attached=false;
                     actor->state.variables[0x09]=0.0f;
@@ -6258,7 +6583,7 @@ struct Menu {
                 effect.state.variables[0xa0] = effect.x;
                 effect.state.variables[0xa1] = effect.y;
             }
-            if (effect.capture_damage && !frozen) record_capture_damage(effect.side,effect.capture_damage,effect.capture_damage_requests,
+            if ((effect.capture_damage || !effect.capture_damage_requests.empty()) && !frozen) record_capture_damage(effect.side,effect.capture_damage,effect.capture_damage_requests,
                 *effect.root,effect.state,effect.capture_state,effect.hit);
             if (effect.captured_target && !frozen) {
                 auto& victim = practice_players[1 - effect.side];
@@ -6269,22 +6594,68 @@ struct Menu {
                     effect.state.variables[0x09]=0.0f;
                 } else {
                     victim.throw_phase = PracticeFighter::ThrowPhase::grabbed;
-                    if(wish_maker_grab(effect))update_bubble_protection(effect,victim);
-                    prepare_captured_pose(victim,effect.capture_state,effect.capture_release_pose<0?effect.capture_release_pose:effect.value(0x6f));
+                    if(bubble_grab(effect))update_bubble_protection(effect,victim);
+                    const bool released = effect.capture_release_pose < 0;
+                    const bool helper = effect.independent_capture_damage;
+                    prepare_captured_pose(victim,effect.capture_state,released?effect.capture_release_pose:effect.value(0x6f),helper && released);
                     const auto& attacker_frames=capture_effect_metadata(effect.root);
                     const auto& victim_frames=practice_metadata(victim);
-                    const auto position=skullgirls::foit_capture_position(effect.state,effect.capture_state,
+                    auto position=skullgirls::foit_capture_position(effect.state,effect.capture_state,
                         effect.pose&&effect.pose<=attacker_frames.size()?&attacker_frames[effect.pose-1]:nullptr,
                         victim.sprite()&&victim.sprite()<=victim_frames.size()?&victim_frames[victim.sprite()-1]:nullptr,
-                        effect.x,effect.y);
-                    victim.practice_x=std::clamp(position[0],0.0f,practice_width);
-                    victim.jump_height=std::max(0.0f,position[1]);victim.jump_velocity=0;
+                        helper ? origin_x : effect.x,helper ? origin_y + practice_floor : effect.y);
+                    if (bubble) {
+                        // 00497a51 calls 004a1390 before applying any
+                        // victim anchor. Both bubble records select none.
+                        const float x = std::trunc(origin_x), y = std::trunc(origin_y + practice_floor);
+                        position[0] = std::trunc(x + (position[0]-x)*effect.value(0xa4));
+                        position[1] = std::trunc(y + (position[1]-y)*effect.value(0xa5));
+                    }
+                    if (helper) {
+                        // Attach at the integer pre-motion sprite anchor. The
+                        // contact rescan defers motion until the next update.
+                        victim.practice_x += position[0] - std::trunc(victim.practice_x);
+                        float y = victim.jump_height + practice_floor;
+                        y += position[1] - std::trunc(y);
+                        if (released) {
+                            victim.practice_x = practice_horizontal_motion(practice_move_table(victim),
+                                victim.practice_x, 0.f, effect.capture_state.variables[0x38].value_or(1.f)>0,
+                                int(effect.capture_state.variables[0xa3].value_or(1.f))).x;
+                            y = std::max(practice_floor,y);
+                        } else if (!only) {
+                            victim.practice_x += bubble ? step[0] : effect.x - origin_x;
+                            y += bubble ? step[1] : effect.y - origin_y;
+                        }
+                        victim.jump_height = y - practice_floor;
+                    } else {
+                        victim.practice_x=std::clamp(position[0],0.0f,practice_width);
+                        victim.jump_height=std::max(0.0f,position[1]);
+                    }
+                    if (!bubble || !only) victim.jump_velocity=0;
                     effect.capture_state.variables[0xa0]=victim.practice_x;
                     effect.capture_state.variables[0xa1]=victim.jump_height;
                     victim.throw_facing_right=effect.capture_state.variables[0x38].value_or(1)>0;
                     if(auto* actor=victim.scripted())actor->facing_right=victim.throw_facing_right;
-                    if(effect.capture_release_pose<0) {
-                        release_scripted_victim(victim,effect.capture_state);effect.captured_target=false;effect.capture_release_pose=0;
+                    if (released) {
+                        if (helper) {
+                            const auto pose = victim.movement_sprite;
+                            const auto& vars = effect.capture_state.variables;
+                            const int code = int(vars[0x5d].value_or(0.f));
+                            const float speed = vars[0x9e].value_or(0.f), rise = vars[0x9f].value_or(0.f);
+                            release_scripted_victim(victim, effect.capture_state, {reaction_type(code, true),
+                                -speed, rise, -1, -1, skullgirls::HurtHeight::automatic, code});
+                            victim.movement_sprite = pose;
+                            victim.jump_velocity = rise;
+                            if (bubble) victim.hit_stop = unsigned(std::max(0.f, vars[0x34].value_or(0.f)));
+                            if (auto& r = victim.reaction_playback) {
+                                r->consume_immediate_ticks = r->rescan_immediate_links = true;
+                                r->preserve_world_velocity_on_turn = r->script_facing_positions = true;
+                            }
+                        } else {
+                            release_scripted_victim(victim,effect.capture_state);
+                            effect.capture_release_pose=0;
+                        }
+                        effect.captured_target=false;
                         effect.state.variables[0x09]=0.0f;
                     }
                 }
@@ -6298,6 +6669,12 @@ struct Menu {
                 if(!effect.persistent_owner || on_screen ||
                     (expression.destination.flags==0x19&&expression.destination.value==0x42))
                     skullgirls::apply_foit_assignment(expression, owner_state);
+            // Operation's cinematic writes bit 5 while it runs and sets
+            // bit 19 to trigger the point's one-shot damage variant.
+            if (!intro && !reserve && owner->valentine && owner->throw_playback &&
+                effect.root == &valentine_assets && valentine_assets.children.size() > 53 &&
+                effect.table == &valentine_assets.children[53] && !effect.parent_writes.empty())
+                owner->throw_playback->state.bits = owner_state.bits;
             // During Boom the active hit record owns Peacock's flag bank.
             // Expose the bomb's release of bit 22 to its meter helper in
             // this same tick, including while the owner is in hitstop.
@@ -6346,13 +6723,30 @@ struct Menu {
             const auto entity_id = effect.entity_id;
             const bool inherited_flash = effect.spawned_during_caster_flash;
             // Spawning may reallocate the vector, so release the reference first.
-            spawn_practice_visuals(pending, *root, side, slot, x, y, facing, instance, entity_id, inherited_flash);
+            spawn_practice_visuals(pending, *root, side, slot, x, y, facing, instance, entity_id, inherited_flash, advanced);
+        }
+        if (before_contact) return;
+        // 0058CB3A hands surviving flames to the proxy's own
+        // spawner after the last attachment and before removal.
+        for (auto& effect : practice_effects) {
+            if (!effect.alive || !effect.authored_timeline || !effect.spawner_id ||
+                !effect.table || effect.table->entity_name != "SKULLGIRL_BACK_FLAME") continue;
+            const auto source = std::find_if(practice_effects.begin(), practice_effects.end(),
+                [&](const auto& other) { return other.entity_id == effect.spawner_id; });
+            if (source != practice_effects.end() && !source->alive) {
+                effect.spawner_id = source->spawner_id;
+                effect.spawner.reset();
+            }
         }
         practice_effects.erase(std::remove_if(practice_effects.begin(), practice_effects.end(), [&](const auto& effect) {
             if(!effect.alive || !std::isfinite(effect.x) || !std::isfinite(effect.y))return true;
             const bool outside=effect.x < -1000 || effect.x > practice_width + 1000 ||
                 effect.y < -1500 || effect.y > practice_height + 2500;
-            return outside && !effect.pending_owner_write();
+            // The car and its tires move beyond the visible stage
+            // before their script removes the entire group.
+            const bool car = effect.authored_timeline && effect.table &&
+                effect.table->entity_name == "BLACKDAHLIA_INTRO_CAR";
+            return outside && !car && !effect.pending_owner_write();
         }), practice_effects.end());
         for(std::size_t side=0;side<practice_teams.size();++side) {
             auto& owners=practice_teams[side].effect_owners;
@@ -6388,7 +6782,8 @@ struct Menu {
                 hurts,x,y,facing,
                 effect.state.variables[0xa4].value_or(1),effect.state.variables[0xa5].value_or(1),tx,ty);
         };
-        if(!robo_beam_part(effect,{34,37,39,53}))return contact(hits);
+        // The heavy pulse (39) travels with a finite collision box.
+        if(!robo_beam_part(effect,{34,37,53}))return contact(hits);
         auto boxes=hits;
         for(auto& box:boxes)box[3]=std::max(box[3],int(std::ceil(robo_beam_reach(effect))));
         return contact(boxes);
@@ -7064,6 +7459,7 @@ struct Menu {
         // Set tears already receive the source entity, team and flame flag
         // here. Let their AirSet or GroundSet links select the ignition.
         resolve_friendly_helpers();
+        std::array<std::optional<std::uint64_t>,2> capture_entries{};
         // Fukua's light shadow uses a native zero-damage grab descriptor.
         // Enter its authored success/recovery records after a grounded capture.
         for(auto& effect:practice_effects) {
@@ -7079,16 +7475,24 @@ struct Menu {
             if(practice_contact_protected(target,effect.hit->height,effect.value(0x90)))continue;
             const auto impact=projectile_overlap(effect,target,!target.mirror(practice_facing_right(1-effect.side)));
             if(!impact)continue;
+            // Albus writes a pause through the last-contact relation
+            // after the grab link has already been released.
+            bind_native_contact(effect.state,effect_parent_state(target,true),practice_move_table(target),
+                                point_entity_id(1-effect.side));
             effect.report_contact(false);effect.captured_target=true;effect.state.variables[0x09]=1.0f;
             effect.capture_state=capture_state_for(target);
             effect.capture_state.variables[0x0a]=1.0f;
             effect.captured_defaults=&practice_move_table(target).initial_variables;
             effect.start(shadow?6u:albus?2u:marie_hand?3u:4u);target.throw_phase=PracticeFighter::ThrowPhase::grabbed;
+            if (shadow || albus) {
+                effect.independent_capture_damage=true;
+                capture_entries[effect.side]=effect.entity_id;
+            }
             target.active_normal=target.queued_followup=-1;target.normal_hit=nullptr;target.hit_stop=0;
             spawn_combat_spark(effect.side,CombatEffect::grab,*impact);
         }
-        // Silver Chord's tail head authors a capture probe (0x72), not a
-        // FoitHit. Its Stop/End records own damage, retraction and release.
+        // Silver Chord alternates a reserve-only descriptor with a
+        // point capture. Geometry alone cannot select the response.
         for(auto& effect:practice_effects) {
             if(effect.root!=&squigly_assets || effect.table!=&squigly_assets.children[51] ||
                !effect.alive || effect.move!=0 || effect.value(0x72)!=2 || effect.captured_target || effect.pose<=1)continue;
@@ -7097,6 +7501,9 @@ struct Menu {
                target.burst_protected() || practice_point_snapped(1-effect.side))continue;
             const auto impact=projectile_overlap(effect,target,!target.mirror(practice_facing_right(1-effect.side)));
             if(!impact)continue;
+            if (!effect.hit || !descriptor_eligible(*effect.hit, target, practice_players[effect.side])) continue;
+            const auto response = effect.hit->responses[target.ground_clearance() > 0 ? 0 : 2];
+            if (response != 3) continue;
             const skullgirls::NormalHit probe{0,0,0,3};
             const bool blocked=practice_guard(effect.side,probe,effect.x>=target.practice_x,nullptr,nullptr,nullptr,effect.palette_slot);
             effect.report_contact(blocked);
@@ -7105,16 +7512,20 @@ struct Menu {
             effect.capture_state=capture_state_for(target);
             effect.capture_state.variables[0x0a]=1.0f;
             effect.captured_defaults=&practice_move_table(target).initial_variables;
+            effect.independent_capture_damage = true;
+            capture_entries[effect.side] = effect.entity_id;
             target.throw_phase=PracticeFighter::ThrowPhase::grabbed;target.active_normal=target.queued_followup=-1;
             target.normal_hit=nullptr;target.hit_stop=0;spawn_combat_spark(effect.side,CombatEffect::grab,*impact);
         }
-        std::array<std::optional<std::uint64_t>,2> capture_entries{};
+        // 0058e29c ends the source scan on the first accepted contact.
+        // A later shot stays armed for the following tick.
+        std::array<bool,2> served{};
         for (auto& effect : practice_effects) {
             if ((!effect.combat_entity && effect.root!=&msfortune_assets) || !effect.alive || !effect.hit ||
                 effect.hit_stop) continue;
             const auto interception=intercept_with_helpers(effect);
             if(!interception.assist)resolve_assist_projectile(effect);
-            if(effect.hit_resolved || interception.point)continue;
+            if(effect.hit_resolved || interception.point || served[effect.side])continue;
             auto& target = practice_players[1 - effect.side];
             if (!practice_slot_playable(1 - effect.side, practice_teams[1 - effect.side].active_slot) ||
                 practice_point_snapped(1 - effect.side) || target.burst_protected() || target.ground_tech_direction ||
@@ -7138,9 +7549,16 @@ struct Menu {
             }
             const auto& hit = *effect.hit;
             if(!descriptor_eligible(hit,target,practice_players[effect.side]))continue;
-            // Wish Maker's second child has response 3 on hit and 0 on
-            // guard. The first child already applied the guard reaction.
-            if(wish_maker_grab(effect) && effect.move==1) {
+            // Trap_Idle's response 4 only trips the sensor. The child
+            // enters Trap_Triggered on its next scan and owns the strike.
+            if (effect.root==&blackdahlia_assets && effect.table==&blackdahlia_assets.children[20] &&
+                hit.responses[target.ground_clearance()>0 ? 0 : 2]==4) {
+                effect.report_contact(false);
+                continue;
+            }
+            // Big Bubble retains Create's grab when it enters Captured.
+            // Wish Maker's second child has response 3 on hit and 0 on guard.
+            if(bubble_grab(effect) && effect.move==(big_bubble_grab(effect) ? 2 : 1)) {
                 const auto response=hit.responses[(target.ground_clearance()>0?0:2)+(target.blockstun?1:0)];
                 if(!response) {effect.hit_resolved=true;continue;}
                 if(response!=3 || !hud_stats[1-effect.side].life)continue;
@@ -7152,6 +7570,7 @@ struct Menu {
                 effect.captured_defaults=&practice_move_table(target).initial_variables;
                 effect.capture_state.variables[0x34]=0.f;
                 effect.capture_state.variables[0x35]=float(hit.stun);
+                effect.independent_capture_damage = true;
                 target.throw_phase=PracticeFighter::ThrowPhase::grabbed;
                 target.hurt_group=-1;target.hurt_hold=target.hit_stop=0;
                 target.active_normal=target.queued_followup=-1;
@@ -7196,22 +7615,36 @@ struct Menu {
                 effect.state.variables[0x09]=1.0f;
                 effect.report_contact(false);
                 effect.start(head_bite?54u:4u);
+                if (!head_bite) {
+                    effect.independent_capture_damage=true;
+                    capture_entries[effect.side]=effect.entity_id;
+                }
                 target.throw_phase=PracticeFighter::ThrowPhase::grabbed;
                 target.active_normal=target.queued_followup=-1;target.normal_hit=nullptr;target.hit_stop=0;
                 spawn_combat_spark(effect.side,CombatEffect::grab,*impact);
                 continue;
             }
             const skullgirls::NormalHit contact{0, hit.stun, hit.stop, hit.height & 3u};
-            const bool blocked = contact.height_mask && practice_guard(effect.side,contact,guard_facing,&hit,&source,nullptr,effect.palette_slot);
+            // The grounded and aerial Silent Scope scripts write different
+            // 0x81 flags back to the bullet. Its next marker publishes
+            // the matching recovery flag to the point.
+            std::array<bool,3> flags{};
+            const auto& incoming = hit.scripts[projectile_air_hit(target) ? 0 : 1];
+            auto* returned = std::any_of(incoming.begin(),incoming.end(),[](const auto& op) {
+                return op.destination.flags == 0xa0;
+            }) ? &flags : nullptr;
+            const bool blocked = contact.height_mask && practice_guard(effect.side,contact,guard_facing,&hit,&source,returned,effect.palette_slot);
             effect.report_contact(blocked);
+            served[effect.side]=true;
             effect.hit_stop = hit.stop;
             if (blocked) spawn_combat_spark(effect.side, CombatEffect::block, *impact);
             else {
                 // s.Hit, c.Hit and j.Hit take the opposite of the source's
                 // facing. Item drops also multiply local recoil by 81:af
                 // and 81:38, so keep the actual child as the contact.
-                target.take_hit(contact,!effect.facing_right,-1,
-                    practice_hit_reaction(effect.side,cerebella_hit_reaction(hit,target,false,&source)));
+                bool hit_facing = !effect.facing_right;
+                const auto response = cerebella_hit_reaction(hit,target,false,&source,returned,nullptr,nullptr,&effect,&hit_facing);
+                target.take_hit(contact,hit_facing,-1,practice_hit_reaction(effect.side,response));
                 record_practice_damage(effect.side, hit.damage,-1,0,&hit,&effect.state,nullptr,effect.palette_slot);
                 // The projectile dispatcher enters the first reaction during
                 // impact. Code 7 holds the victim on Floorbounce_Land_ForReal
@@ -7224,20 +7657,37 @@ struct Menu {
                 const bool bounce = target.heavy_reaction == skullgirls::HeavyReaction::ground_bounce && target.reaction_code == 7;
                 const bool ordinary = target.heavy_reaction == skullgirls::HeavyReaction::none &&
                     target.ground_clearance() <= 0 && target.jump_velocity <= 0;
+                // The j.MK trap writes code 6 on airborne targets. It
+                // enters j.Hit_HitstopFrame before the first frozen tick.
                 const bool airborne = target.heavy_reaction == skullgirls::HeavyReaction::air_launch &&
-                    (target.reaction_code == 0 || target.reaction_code == 4);
-                if (ordinary || airborne) {
+                    (target.reaction_code == 0 || target.reaction_code == 4 || target.reaction_code == 6);
+                const bool launch = target.heavy_reaction == skullgirls::HeavyReaction::launch;
+                const bool crumple = target.heavy_reaction == skullgirls::HeavyReaction::crumple;
+                const bool knockback = target.heavy_reaction == skullgirls::HeavyReaction::knockback;
+                const bool wall = target.heavy_reaction == skullgirls::HeavyReaction::wall_bounce;
+                const bool trip = target.heavy_reaction == skullgirls::HeavyReaction::sweep && target.reaction_code == 14;
+                // A sweep can hit a grounded knockdown before its recovery
+                // marker. The OTG dispatcher reads the outgoing categories
+                // ahead of the incoming Hit_Tripped response.
+                const auto& tags = native_fighter_state(target).move_categories;
+                const auto prior = [&](const char* name) {
+                    return tags && std::find(tags->begin(), tags->end(), skullgirls::category_hash(name)) != tags->end();
+                };
+                const bool downed_sweep = sweep && prior("Knockdown") && (prior("DownFront") || prior("DownBack"));
+                if (ordinary || airborne || launch || crumple || knockback || wall || trip ||
+                    downed_sweep || response.airborne_bounce) {
                     // The native strike dispatcher enters the authored
                     // reaction on impact, before the first frozen tick.
                     // Keep the child's contact and the pause set by its
                     // incoming script, even for a zero-stop descriptor.
-                    enter_point_impact(target, practice_players[effect.side], hit.height);
+                    enter_point_impact(target, practice_players[effect.side], hit.height,false,response.ground_entry);
                 } else if ((sweep || bounce || slide) &&
                     !target.bossmarie && !target.robofortune && !target.reaction_playback) {
                     start_hit_reaction(target, target.reaction_code);
                     if (auto& r = target.reaction_playback) {
                         r->rescan_immediate_links = bounce;
                         r->advance_authored({}, false, practice_floor);
+                        if (bounce) target.jump_velocity = r->value(0x9f);
                         target.movement_sprite = r->pose;
                         if (auto* actor = target.scripted()) {
                             actor->pose = r->pose;
@@ -7249,6 +7699,7 @@ struct Menu {
                 spawn_combat_spark(effect.side, hit.strength <= 1 ? CombatEffect::light :
                     hit.strength == 2 ? CombatEffect::medium : CombatEffect::heavy, *impact);
             }
+            if (returned) for (unsigned i=0;i<flags.size();++i) effect.state.bits[i]=flags[i];
         }
         // 0049e470 dispatches the capture transition and records in
         // the contact tick. Wait for the iteration to end before the
@@ -7459,14 +7910,33 @@ struct Menu {
         return std::min(0.f,state.variables[0x7b].value_or(0.f));
     }
 
+    static bool descending_reaction(const PracticeFighter& target) {
+        // 0049f165 can still read the airborne marker on the tick
+        // the floor clips a descending reaction's movement.
+        const auto& prior = target.reaction_playback;
+        return prior && prior->rescan_immediate_links && target.jump_velocity < 0 &&
+            prior->value(0x3e) == 1.f && prior->value(5) == 0.f;
+    }
+
+    static bool projectile_air_hit(const PracticeFighter& target) {
+        if (target.ground_clearance()>0 || target.jump_velocity>0) return true;
+        // 0049F165 reads the incoming stance before the next floor scan.
+        // Filia may have just reached zero Y on her last descending record.
+        return !target.scripted() && descending_reaction(target);
+    }
+
     skullgirls::HeavyReaction cerebella_hit_reaction(const skullgirls::FoitHit& hit,
                                                      const PracticeFighter& defender, bool blocked=false,
                                                      const skullgirls::FoitScriptState* contact=nullptr,
                                                      std::array<bool,3>* child_flags=nullptr,
                                                      Gdiplus::PointF* offset=nullptr,
-                                                     PracticeFighter* attacker=nullptr) const {
+                                                     PracticeFighter* attacker=nullptr,
+                                                     skullgirls::FoitEffectPlayback* projectile=nullptr,
+                                                     bool* hit_facing=nullptr) const {
         using Reaction = skullgirls::HeavyReaction;
-        const bool airborne = defender.ground_clearance() > 0 || defender.jump_velocity > 0;
+        const bool airborne = projectile ? projectile_air_hit(defender) :
+            defender.ground_clearance() > 0 || defender.jump_velocity > 0 ||
+            (attacker && !blocked && descending_reaction(defender));
         auto defaults=skullgirls::CerebellaPlayback::defaults();
         const auto& table=practice_move_table(defender);
         for(unsigned i=0;i<table.initial_variables.size();++i)defaults.variables[i]=table.initial_variables[i];
@@ -7502,17 +7972,32 @@ struct Menu {
         state.variables[0x34] = float(hit.stop);
         state.variables[0x35] = float(hit.stun);
         state.variables[0x3b] = airborne ? 2.0f : 3.0f;
-        state.variables[0x5d] = state.variables[0x9e] = 0.0f;
+        state.variables[0x5d] = 0.0f;
+        // On the next hit of an air block string, the incoming script
+        // reads the previous local recoil before assigning its own.
+        state.variables[0x9e] = blocked && airborne && defender.blockstun ?
+            (defender.hurt_facing_right ? defender.recoil_x : -defender.recoil_x) : 0.0f;
         state.variables[0x9f] = defender.jump_velocity;
         const auto& script = hit.scripts[airborne ? 0 : 1];
         // Projectile responses can query the victim's current move even
         // without moving the victim or changing any flags on the attacker.
-        const bool related=(child_flags || attacker) && state.last_contact;
+        const bool related=(child_flags || attacker || projectile) && state.last_contact;
         if(related || offset || std::any_of(script.begin(),script.end(),[](const auto& e) {
             return (e.opcode==0x26 || e.opcode==0x27) && e.left.flags==1 && e.left.value==0x27;
         })) {
             state.move_categories=effect_parent_state(defender,true).move_categories;
             if(!state.move_categories)state.move_categories.emplace();
+            // On a fresh strike the incoming marker runs after the victim
+            // enters s.Hit, c.Hit or j.Hit. Keep the earlier contact queries
+            // on the outgoing move and the separate grounded OTG test below.
+            if(!blocked && defender.hurt_group<0 && !defender.blockstun &&
+               std::any_of(script.begin(),script.end(),[](const auto& e) {
+                   return (e.opcode==0x26 || e.opcode==0x27) && e.left.flags==1 && e.left.value==0x27 &&
+                          e.right.flags==0x24 && e.right.value==skullgirls::category_hash("Hitstun");
+               })) {
+                const auto entry=named_record(table,airborne?"j.Hit":defender.crouching?"c.Hit":"s.Hit");
+                if(entry<table.categories.size())state.move_categories=table.categories[entry];
+            }
             if(defender.hurt_group>=0 && defender.recoil_landed && !defender.waking_up)
                 state.move_categories->push_back(skullgirls::category_hash("OTG"));
         }
@@ -7526,10 +8011,21 @@ struct Menu {
             // 0049e470 initializes both hitstop counters. Defender
             // scripts can then shorten or extend the attacker's stop
             // and replace its local velocity on a hit or a block.
+            if(projectile)for(const auto& write:state.contact_writes) {
+                skullgirls::apply_foit_assignment(write,projectile->state);
+                if(write.destination.flags==1 && write.destination.value==0x34)
+                    projectile->hit_stop=unsigned(std::max(0.f,projectile->value(0x34)));
+            }
             if(attacker)for(const auto& write:state.contact_writes) {
+                // The defender's hit script can also change the source's
+                // flags. Umbrella's c.HP_2nd duration reads that result.
+                if(write.destination.flags==0x20)
+                    skullgirls::apply_foit_assignment(write,native_fighter_state(*attacker));
                 if(write.destination.flags!=1)continue;
                 const auto slot=write.destination.value;
-                if(slot!=0x34 && slot!=0x9e && slot!=0x9f)continue;
+                // A local hit confirm can select a different chain record.
+                // Black Dahlia s.LP writes the attacker's a8 on impact.
+                if(slot!=0x34 && slot!=0x9e && slot!=0x9f && slot!=0xa8)continue;
                 const float value=state.last_contact->variables[slot].value_or(0.f);
                 if(slot==0x34)attacker->hit_stop=unsigned(std::max(0.f,value));
                 else {
@@ -7562,6 +8058,15 @@ struct Menu {
             }
         }
         const auto value = [&](unsigned slot) { return state.variables[slot].value_or(0.0f); };
+        // A strike can turn its target in the incoming marker. The
+        // original flips local X after dispatch to preserve world momentum.
+        if (hit_facing && value(0x38)==(*hit_facing ? -1.f : 1.f) &&
+            std::any_of(script.begin(),script.end(),[](const auto& op) {
+                return !op.comparison && op.destination.flags==1 && op.destination.value==0x38;
+            })) {
+            *hit_facing = value(0x38)>0;
+            state.variables[0x9e] = -value(0x9e);
+        }
         const int code = int(value(0x5d));
         auto type = reaction_type(code, value(0x3b) == 2 || airborne);
         for (const auto& expression : script) {
@@ -7574,7 +8079,10 @@ struct Menu {
         // Positive local X pulls the victim forward, e.g. the first c.MK hit.
         return {type, -value(0x9e), value(0x9f), int(value(0x35)), int(value(0x34)), height,code,
                 blocked?0.f:armor_break(defender,state),
-                attacker && !blocked && code == 7 && value(0x3b) == 2.f};
+                !blocked && (code == 7 || (code == 20 && attacker)) && value(0x3b) == 2.f &&
+                    (attacker || (projectile && projectile->root == &fukua_assets &&
+                     projectile->table == &fukua_assets.children[10] && projectile->move == 14)),
+                !airborne && value(0x3b) != 2.f && (type==Reaction::launch || type==Reaction::knockback)};
     }
 
     static bool positions_victim(const std::vector<skullgirls::FoitExpression>& script) {
@@ -7594,8 +8102,10 @@ struct Menu {
 
     skullgirls::HeavyReaction point_hit_reaction(const skullgirls::FoitHit& hit,
             PracticeFighter& attacker,PracticeFighter& defender,bool blocked=false,
-            const skullgirls::FoitScriptState* trade_source=nullptr) const {
-        const bool air=defender.ground_clearance()>0 || defender.jump_velocity>0;
+            const skullgirls::FoitScriptState* trade_source=nullptr, float* pending_y=nullptr,
+            bool* hit_facing=nullptr, float* pending_x=nullptr) const {
+        const bool air=defender.ground_clearance()>0 || defender.jump_velocity>0 ||
+            (!blocked && descending_reaction(defender));
         const auto& script=hit.scripts[air?0:1];
         // Even a record without position writes can read the source's
         // speed, position, point status or flags to choose the impulse.
@@ -7608,10 +8118,17 @@ struct Menu {
         source.variables[0xa1]=source.variables[0xa1].value_or(attacker.jump_height)+practice_floor;
         Gdiplus::PointF offset{};
         const auto reaction=cerebella_hit_reaction(hit,defender,blocked,&source,nullptr,
-            move?&offset:nullptr,&attacker);
+            move?&offset:nullptr,&attacker,nullptr,hit_facing);
         if(move) {
-            defender.practice_x+=offset.X;
-            defender.jump_height=std::max(0.f,(defender.jump_height+practice_floor+offset.Y)-practice_floor);
+            // Super Spin Dash installs its pause in the incoming script.
+            // Check the live timer after the reaction has been entered.
+            const bool air_step = pending_x && pending_y && air;
+            if(pending_x && (!air || air_step))*pending_x=offset.X;
+            else defender.practice_x+=offset.X;
+            if (air_step || (pending_y && !air && hit.stop &&
+                reaction.type == skullgirls::HeavyReaction::sweep && offset.Y > 0.f))
+                *pending_y = offset.Y;
+            else defender.jump_height=std::max(0.f,(defender.jump_height+practice_floor+offset.Y)-practice_floor);
         }
         return reaction;
     }
@@ -8323,7 +8840,7 @@ struct Menu {
                         const skullgirls::FoitHit* source=nullptr,
                         const skullgirls::FoitScriptState* projectile=nullptr,
                         std::array<bool,3>* child_flags=nullptr,
-                        std::optional<std::size_t> owner_slot={}) {
+                        std::optional<std::size_t> owner_slot={},PracticeFighter* reserve=nullptr) {
         auto& defender = practice_players[1 - side];
         auto& stats = hud_stats[side];
         const auto& tag = practice_teams[1 - side].tag;
@@ -8340,8 +8857,13 @@ struct Menu {
         if (defender.attack_landing) return false;
         if (const auto* actor = defender.scripted()) {
             const auto& table = practice_move_table(defender);
-            if (actor->move < table.names.size() && table.names[actor->move].find("JumpLand_NoBlocking") == 0)
-                return false;
+            if (actor->move < table.names.size()) {
+                const auto& name = table.names[actor->move];
+                if (name.find("JumpLand_NoBlocking") == 0) return false;
+                // A back dash can take over on the incoming hit tick.
+                // Holding back alone no longer establishes a guard.
+                if (name.rfind("DashBack", 0) == 0 && !actor->value(0x3c)) return false;
+            }
         }
         if(lesson_active&&!tutor->lesson().blocking[1-side])return false;
         const bool holding_back = facing_attacker ? defender.practice_left : defender.practice_right;
@@ -8397,6 +8919,7 @@ struct Menu {
         const bool point=!source && !projectile && !owner_slot;
         if (!source) source=current_practice_hit(practice_players[side]);
         const auto response=!source ? skullgirls::HeavyReaction{} :
+            reserve ? point_hit_reaction(*source,*reserve,defender,true,projectile) :
             point ? point_hit_reaction(*source,practice_players[side],defender,true) :
                     cerebella_hit_reaction(*source,defender,true,projectile,child_flags);
         if(response.script_code>=0)native_fighter_state(defender).variables[0x5d]=float(response.script_code);
@@ -8507,7 +9030,7 @@ struct Menu {
             if (practice_point_snapped(side) || !defender.burst_available || defender.hurt_group < 0 || defender.fenrir_captured ||
                 defender.throw_phase != PracticeFighter::ThrowPhase::none || defender.ground_tech_direction ||
                 !(defender.pressed_punches || defender.pressed_kicks)) continue;
-            if (!defender.scripted() && filia_scripts()) {
+            if (defender.reaction_playback || (!defender.scripted() && filia_scripts())) {
                 // A live hurt record owns the burst condition and chooses
                 // the regular or always-safe entry from the current input.
                 // Training setups can also arm a fighter without a record.
@@ -9007,6 +9530,72 @@ struct Menu {
         point = std::move(incoming);
     }
 
+    // AlphaCounter carries the configured action through the same leap
+    // records as a sequel. The selector charged the outgoing point.
+    bool guard_handoff(std::size_t side, PracticeTag& tag) {
+        auto& team = practice_teams[side];
+        auto& point = practice_players[side];
+        const auto slot = tag.incoming.slot;
+        const auto& table = ai_character_table(roster[fighters[side][slot]]);
+        const auto counter = named_record(table, "AlphaCounter");
+        const auto start = named_record(table, "DHC_OffscreenIdleEnd");
+        if (counter >= table.animations.size() || table.animations[counter].size() != 3 ||
+            start >= table.animations.size()) return false;
+        if (tag.startup_tick++ < table.animations[counter][1].ticks) return true;
+
+        const bool facing = tag.incoming.home_on_left;
+        PracticeFighter incoming;
+        initialize_practice_slot(incoming, side, slot);
+        incoming.set_meter(point.exact_meter());
+        auto& state = native_fighter_state(incoming);
+        restore_reserve_commands(incoming, team.reserve_commands[slot]);
+        incoming.practice_x = point.practice_x;
+        incoming.normal_facing_right = facing;
+        incoming.palette_slot = slot;
+        incoming.attack_instance = point.attack_instance;
+        bind_practice_palette(incoming, side, slot);
+        auto* actor = incoming.scripted();
+        if (!actor) return false;
+        actor->facing_right = facing;
+        actor->bind_defaults(table);
+        team.health[team.active_slot] = hud_stats[side];
+        retain_effect_owner(side, team.active_slot, point);
+        resume_effect_owner(side, slot, incoming);
+        team.departing = PracticeTeamActor{team.active_slot, facing,
+            {point.practice_x, point.jump_height, !facing, PracticeTeamTravel::Motion::assist_out}};
+        team.active_slot = slot;
+        static_cast<PracticeLife&>(hud_stats[side]) = team.health[slot];
+        auto& entry = incoming.sequel_entry.emplace();
+        entry.root = &table;
+        entry.initialize(table);
+        entry.authored_timeline = entry.floor_collision = entry.consume_immediate_ticks = true;
+        entry.script_facing_positions = entry.preserve_world_velocity_on_turn = true;
+        entry.x = point.practice_x;
+        entry.y = point.jump_height;
+        entry.facing_right = facing;
+        entry.state.palette = state.palette;
+        entry.state.bits = state.bits;
+        auto& vars = entry.state.variables;
+        vars[0x1a] = 0.f;
+        vars[0x1b] = 1.f;
+        vars[0x1f] = entry.x;
+        vars[0x20] = entry.y + practice_floor;
+        vars[0x21] = vars[0x38] = facing ? 1.f : -1.f;
+        vars[0x40] = state.variables[0x40] = hud_stats[side].exact_life();
+        vars[0x42] = point.exact_meter();
+        vars[0x47] = vars[0x86] = -4.f;
+        vars[0xa9] = -1.f;
+        entry.state.team_variables = vars;
+        entry.start(start);
+        incoming.ringlet_spikes = std::move(point.ringlet_spikes);
+        incoming.tricobezoar = std::move(point.tricobezoar);
+        point = std::move(incoming);
+        hud_stats[side].notice = L"Guard Tag";
+        hud_stats[side].notice_ticks = 45;
+        team.tag.reset();
+        return true;
+    }
+
     // Resolve entries and exits and hand control over when the incoming fighter is ready.
     void advance_practice_tags() {
         using Motion = PracticeTeamTravel::Motion;
@@ -9046,6 +9635,9 @@ struct Menu {
             point.throw_input = false;
             point.pressed_punches = point.pressed_kicks = point.held_attack_buttons = 0;
             point.normal_input = -1;
+            if (tag.kind == Kind::guard && !tag.from_burst &&
+                !practice_slot_is_filia(side, tag.incoming.slot) &&
+                !practice_slot_is_bossmarie(side, tag.incoming.slot) && guard_handoff(side, tag)) continue;
             if (!tag.incoming.travel.ticks)
                 tag.incoming.travel.x = practice_team_gate(tag.incoming.home_on_left);
             // Preserve the last visible pose until the following handoff tick.
@@ -9061,77 +9653,23 @@ struct Menu {
                         point.practice_x = practice_horizontal_motion(filia_move_table, point.practice_x,
                             right ? offset : -offset, right, 1).x;
                     }
-                } else {
-                    point.movement_sprite = skullgirls::team_animation_sprite(skullgirls::tag_out_taunt,
-                        tag.startup_tick, 1000);
-                }
-                if (point.cerebella) {
-                    if (!tag.startup_tick) point.cerebella->start(481);
-                    point.cerebella->animate(cerebella_assets);
-                }
-                if (point.peacock) {
-                    if (!tag.startup_tick) point.peacock->start(462);
-                    point.peacock->animate(peacock_assets);
-                }
-                if (point.squigly) {
-                    if (!tag.startup_tick) point.squigly->start(540);
-                    point.squigly->animate(squigly_assets);
-                }
-            if (point.fukua) {
-                    if (!tag.startup_tick) point.fukua->start(443);
-                    point.fukua->animate(fukua_assets);
-                }
-            if (point.double_actor) {
-                    if (!tag.startup_tick) point.double_actor->start(478);
-                    point.double_actor->animate(double_assets);
-                }
-            if (point.bigband) {
-                    if (!tag.startup_tick) point.bigband->start(487);
-                    point.bigband->animate(bigband_assets);
-                }
-            if (point.eliza) {
-                    if (!tag.startup_tick) point.eliza->start(561);
-                    point.eliza->animate(eliza_assets);
-                }
-            if (point.beowulf) {
-                    if (!tag.startup_tick) point.beowulf->start(585);
-                    point.beowulf->animate(beowulf_assets);
-                }
-            if (point.annie) {
-                    if (!tag.startup_tick) point.annie->start(493);
-                    point.annie->animate(annie_assets);
-                }
-            if (point.umbrella) {
-                    if (!tag.startup_tick) point.umbrella->start(505);
-                    point.umbrella->animate(umbrella_assets);
-                }
-            if (point.marie) {
-                    if (!tag.startup_tick) point.marie->start(466);
-                    point.marie->animate(marie_assets);
-                }
-            if (point.blackdahlia) {
-                    if (!tag.startup_tick) point.blackdahlia->start(493);
-                    point.blackdahlia->animate(blackdahlia_assets);
-                }
-            if (point.valentine) {
-                    if (!tag.startup_tick) point.valentine->start(498);
-                    point.valentine->animate(valentine_assets);
-                }
-            if (point.parasoul) {
-                    if (!tag.startup_tick) point.parasoul->start(472);
-                    point.parasoul->animate(parasoul_assets);
-                }
-                if (point.robofortune) {
-                    if (!tag.startup_tick) point.robofortune->start(460);
-                    point.robofortune->animate(robofortune_assets);
-                }
-                if (point.painwheel) {
-                    if (!tag.startup_tick) point.painwheel->start(490);
-                    point.painwheel->animate(painwheel_assets);
-                }
-                if (point.msfortune) {
-                    if (!tag.startup_tick) point.msfortune->start(461);
-                    point.msfortune->animate(msfortune_assets);
+                } else if (auto* actor = point.scripted()) {
+                    // The selected reserve is numbered among the inactive slots.
+                    // The actor's ordinary update below consumes one record,
+                    // including the visible first tick of TagOut*_ForReal.
+                    const auto& moves = practice_move_table(point);
+                    if (!tag.startup_tick) {
+                        const auto index = tag.incoming.slot - (tag.incoming.slot > team.active_slot);
+                        const auto entry = named_record(moves, index ? "TagOut2_ForReal" : "TagOut1_ForReal");
+                        if (entry < moves.animations.size()) actor->start(unsigned(entry));
+                    } else {
+                        // Normal point command filters exclude the authored
+                        // rise, apogee and fall links on outgoing tag moves.
+                        const auto next = actor->transition(moves, actor->move, [&](unsigned target) {
+                            return target < moves.names.size() && moves.names[target].rfind("TagOut", 0) == 0;
+                        });
+                        if (next != actor->move) actor->start(next);
+                    }
                 }
                 point.normal_facing_right = tag.incoming.home_on_left;
                 if (tag.startup_tick < duration) ++tag.startup_tick;
@@ -9754,6 +10292,19 @@ struct Menu {
             });
     }
 
+    std::optional<PracticePushBox> practice_push_box(const PracticeFighter& fighter,bool facing_right) const {
+        auto edges=practice_body_box(fighter,!fighter.mirror(facing_right));
+        if (!edges) return std::nullopt;
+        // 0049d250 saves world Y. The swept box test accumulates
+        // float steps, so subtracting the floor here can turn an
+        // edge crossing into a push one tick too early.
+        const int world_y = int(fighter.jump_height + practice_floor);
+        const int shift = world_y - int(fighter.jump_height);
+        (*edges)[0] += shift;
+        (*edges)[1] += shift;
+        return PracticePushBox{int(fighter.practice_x),world_y,*edges};
+    }
+
     void separate_practice_fighters(bool player_one_was_left) {
         using Phase = PracticeFighter::ThrowPhase;
         const auto push_box = [&](std::size_t side) -> std::optional<PracticePushBox> {
@@ -9769,10 +10320,14 @@ struct Menu {
                 !practice_body_push_enabled(fighter) ||
                 (fighter.double_actor && fighter.double_actor->value(0xa3)==0))
                 return std::nullopt;
+            // The released point still displays Throw_Stun until its
+            // first reaction record. Do not retain that sprite as an
+            // uncaptured push box while the release is frozen.
+            const auto& grab = practice_players[1-side].throw_playback;
+            if (grab && !grab->captured_target && grab->capture_release_pose < 0 &&
+                fighter.reaction_playback && !fighter.reaction_playback->record) return std::nullopt;
             const bool facing_right = side == 0 ? player_one_was_left : !player_one_was_left;
-            const auto edges=practice_body_box(fighter,!fighter.mirror(facing_right));
-            if (!edges) return std::nullopt;
-            return PracticePushBox{int(fighter.practice_x),int(fighter.jump_height),*edges};
+            return practice_push_box(fighter,facing_right);
         };
         const std::array current{push_box(0), push_box(1)};
         const auto previous = std::exchange(previous_push_boxes, current);
@@ -9835,6 +10390,15 @@ struct Menu {
         const auto [sx,sy]=projectile ? std::array<float,2>{projectile->variables[0xa4].value_or(1),
             projectile->variables[0xa5].value_or(1)} : attacker ? fighter_scale(*attacker) : std::array<float,2>{1,1};
         const auto [tx,ty]=fighter_scale(defender);
+        // 0049e641..0049e735 uses the defending body for throws and
+        // attacks with bit 7 set in the packed descriptor's byte 19.
+        const auto* descriptor = attacker && !projectile ? current_practice_hit(*attacker) : nullptr;
+        if (descriptor && ((descriptor->height & 4u) || (descriptor->extra_flags & 0x10u))) {
+            const auto& body = metadata[pose-1].box_groups[2];
+            if (body.empty()) return {};
+            return practice_box_contact(source[sprite-1].box_groups[0], x, y, facing, {body.front()},
+                defender.practice_x, defender.jump_height, defender_facing, sx, sy);
+        }
         return practice_box_contact(source[sprite-1].box_groups[0], x, y, facing, metadata[pose-1].box_groups[1],
             defender.practice_x, defender.jump_height, defender_facing, sx, sy, tx, ty);
     }
@@ -9941,7 +10505,7 @@ struct Menu {
             constexpr skullgirls::NormalHit burst_hit{7, 36, 9, 3, 16};
             fighter.burst_connected = true;
             if (fighter.scripted()) fighter.scripted()->hit_resolved = true;
-            if (!fighter.scripted() && fighter.reaction_playback && fighter.reaction_playback->hit) {
+            if (fighter.reaction_playback && fighter.reaction_playback->hit) {
                 auto& playback = *fighter.reaction_playback;
                 const auto& hit = *playback.hit;
                 fighter.hit_stop = std::max(fighter.hit_stop, unsigned(hit.stop));
@@ -9954,7 +10518,7 @@ struct Menu {
                 target.take_hit({0, hit.stun, hit.stop, hit.height}, !playback.facing_right, -1,
                                 practice_hit_reaction(side, reaction));
                 record_practice_damage(side, hit.damage, -1, 0, &hit, &playback.state);
-                enter_filia_impact(target, fighter, hit.height);
+                enter_point_impact(target, fighter, hit.height);
                 continue;
             }
             fighter.hit_stop = std::max(fighter.hit_stop, burst_hit.stop);
@@ -9971,8 +10535,10 @@ struct Menu {
         auto& fighter=assist.fighter;
         auto& opponent=practice_players[1-side];
         auto* actor=fighter.scripted();
-        if(fighter.hurt_group>=0 || fighter.blockstun || fighter.fenrir_captured ||
-           fighter.throw_phase!=PracticeFighter::ThrowPhase::none)return;
+        using Throw = PracticeFighter::ThrowPhase;
+        const bool attempt = actor && fighter.throw_phase == Throw::start && fighter.scripted_grab_successor();
+        if (fighter.hurt_group >= 0 || fighter.blockstun || fighter.fenrir_captured ||
+            (fighter.throw_phase != Throw::none && !attempt)) return;
         if(actor) {
             if(!fighter.scripted_attacking() || !actor->hit || actor->hit_resolved)return;
         } else if(!fighter.normal_hit || fighter.normal_hit==fighter.last_contact ||
@@ -9988,6 +10554,13 @@ struct Menu {
             !opponent.mirror(practice_facing_right(1-side)),&fighter);
         if(!impact || (source && !descriptor_eligible(*source,opponent,practice_players[side])))return;
         const auto target=effect_parent_state(opponent,true);
+        // 0049eed3 checks the packed restriction bit before accepting
+        // a rear contact. A point already in Hitstun is exempt.
+        if (actor && (source->extra_flags & 4u) &&
+            actor->state.variables[0x17].value_or(forward ? 1.f : -1.f) != (forward ? 1.f : -1.f) &&
+            opponent.hurt_group < 0 && (!target.move_categories ||
+                std::find(target.move_categories->begin(),target.move_categories->end(),
+                    skullgirls::category_hash("Hitstun"))==target.move_categories->end())) return;
         auto controller=effect_parent_state(fighter,true);
         if(!skullgirls::foit_contact_allowed(false,unsigned(controller.variables[0x8f].value_or(0)),
                                                     unsigned(target.variables[0x8f].value_or(0))))return;
@@ -9997,26 +10570,52 @@ struct Menu {
         controller.variables[0x38]=forward?1.f:-1.f;
         bind_native_contact(native_fighter_state(fighter),target,practice_move_table(opponent),point_entity_id(1-side));
         bind_native_contact(native_fighter_state(opponent),controller,table,assist_entity_id(side,assist.actor.slot));
+        if (actor) {
+            const auto success = fighter.scripted_grab_successor();
+            if (success && table.names.at(actor->move).rfind("s.Throw", 0) == 0) {
+                // The reserve that made contact owns the attachment and
+                // the tech window. Its teammate remains independently playable.
+                if (opponent.ground_clearance() > 0 || opponent.jump_velocity > 0 ||
+                    opponent.hurt_group >= 0 || opponent.blockstun) return;
+                if (begin_standard_throw(side, fighter, *actor, success, *impact)) return;
+            }
+        }
         const bool intercepted=source && intercept_native_hit(side,*source);
+        // Install the normal pause before the incoming response can alter it.
+        if(!intercepted)fighter.hit_stop=std::max(fighter.hit_stop,normal.stop);
         const bool blocked=!intercepted && normal.height_mask && practice_guard(side,normal,
-            fighter.practice_x>=opponent.practice_x,source,&controller,nullptr,assist.actor.slot);
+            // The defender guards away from the opposing point even
+            // when a reserve's attack carries it across the defender.
+            practice_players[side].practice_x>=opponent.practice_x,source,&controller,nullptr,assist.actor.slot,
+            actor ? &fighter : nullptr);
         if(actor)actor->report_contact(blocked);
         else {
             fighter.last_contact=fighter.normal_hit;
             fighter.record_contact(blocked);
         }
-        if(!intercepted)fighter.hit_stop=std::max(fighter.hit_stop,normal.stop);
         if(intercepted || blocked) {
             spawn_combat_spark(side,CombatEffect::block,*impact);
             return;
         }
-        const auto reaction=source?cerebella_hit_reaction(*source,opponent,false,&controller):skullgirls::HeavyReaction{};
-        opponent.take_hit(normal,!forward,move,practice_hit_reaction(side,reaction));
+        bool hit_facing=!forward;
+        float pending_y=0;
+        const auto reaction=source && actor ?
+            point_hit_reaction(*source,fighter,opponent,false,&controller,&pending_y,&hit_facing) :
+            source ? cerebella_hit_reaction(*source,opponent,false,&controller) : skullgirls::HeavyReaction{};
+        opponent.take_hit(normal,hit_facing,move,practice_hit_reaction(side,reaction));
         const unsigned damage=actor?source->damage:fighter.strike_damage(fighter.normal_hit);
         record_practice_damage(side,damage,move,fighter.attack_instance,source,&controller,nullptr,assist.actor.slot);
-        // A landed Filia assist, like a point attack, selects the victim's
-        // first reaction record before hitstop freezes the two actors.
-        if (!actor && (move < skullgirls::updo_light || fighter.special_playback))
+        // A grounded reserve selects the same first reaction as the point,
+        // including a downward launch entering the air reaction dispatcher.
+        if (actor) {
+            const bool landing=reaction.type==skullgirls::HeavyReaction::air_launch && reaction.upward<0.f;
+            enter_point_impact(opponent,fighter,normal.height_mask,landing);
+            if (pending_y) {
+                if (opponent.reaction_playback && opponent.hit_stop)
+                    opponent.reaction_playback->offset_y=pending_y;
+                else opponent.jump_height+=pending_y;
+            }
+        } else if (move < skullgirls::updo_light || fighter.special_playback)
             enter_filia_impact(opponent, fighter, normal.height_mask);
         if(source)queue_native_hit_spawn(side,*source,table,controller,*impact,0,assist.actor.slot);
         const auto strength=source?source->strength:2;
@@ -10025,7 +10624,8 @@ struct Menu {
     }
 
     // Run the reserve fighter's entry, attack, and exit alongside the active fighter.
-    void advance_practice_assists(float left,float right,std::array<bool,2> active={true,true}) {
+    void advance_practice_assists(float entry_left,float entry_right,std::array<bool,2> active={true,true},
+                                  bool collisions=true) {
         using Phase = PracticeAssist::Phase;
         for (std::size_t side = 0; side < practice_teams.size(); ++side) {
             auto& team = practice_teams[side];
@@ -10046,7 +10646,7 @@ struct Menu {
                 const auto* command=configured_assist(side,actor.slot);
                 const float spacing=(actor.home_on_left?1.f:-1.f)*(command?float(command->offset):70.f);
                 const float target = actor.travel.landing_ticks ? actor.travel.x :
-                    std::clamp(practice_players[side].practice_x + spacing, left, right);
+                    std::clamp(practice_players[side].practice_x + spacing, entry_left, entry_right);
                 if (!actor.travel.advance(target)) continue;
                 fighter.practice_x = actor.travel.x;
                 fighter.normal_facing_right = fighter.practice_x == opponent.practice_x ? side == 0 :
@@ -10061,7 +10661,8 @@ struct Menu {
                     fighter.active_normal = assist.command.move;
                 } else if (fighter.painwheel) {
                     fighter.painwheel->facing_right = fighter.normal_facing_right;
-                    if (fighter.painwheel->move == 20) fighter.painwheel->animate(painwheel_assets);
+                    // Grounded assists enter their selected action directly.
+                    // CreatePersistentObjects belongs to the point's reset.
                     fighter.painwheel->start(static_cast<unsigned>(assist.command.move));
                     fighter.active_normal = assist.command.move;
                 } else if (fighter.squigly) {
@@ -10125,6 +10726,13 @@ struct Menu {
                 resume_effect_owner(side,actor.slot,fighter);
                 assist.phase = Phase::acting;
             }
+            // During an action, 0049c840 clips against the camera's
+            // fighter limits and the actor's own integer tracking box.
+            // Entry travel still uses the visible point formation.
+            const bool body_limits=collisions && fighter.scripted() && !fighter.throw_playback;
+            const float left=body_limits ? 0.f : entry_left;
+            const float right=body_limits ? practice_width : entry_right;
+            const std::array assist_origin{fighter.practice_x, fighter.jump_height};
             auto& spikes = fighter.ringlet_spikes;
             spikes.erase(std::remove_if(spikes.begin(), spikes.end(),
                 [](RingletSpike& spike) { return !spike.advance(); }), spikes.end());
@@ -10132,10 +10740,13 @@ struct Menu {
             auto& assist_state=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
             const auto opponent_context=effect_parent_state(opponent);
             assist_state.bind_opponent(opponent_context);
-            if (fighter.cerebella) tick_cerebella(fighter, opponent.practice_x, left, right, side == 0);
+            if (fighter.throw_playback && fighter.scripted()) {
+                // The authored grab below advances the reserve's record.
+                fighter.script_inputs = fighter.scripted()->inputs;
+            } else if (fighter.cerebella) tick_cerebella(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.peacock) tick_peacock(fighter, opponent.practice_x, left, right, side == 0);
-            else if (fighter.robofortune) tick_robofortune(fighter, opponent.practice_x, left, right, side == 0);
-            else if (fighter.painwheel) tick_painwheel(fighter, opponent.practice_x, left, right, side == 0);
+            else if (fighter.robofortune) tick_robofortune(fighter, opponent.practice_x, left, right, side == 0, true);
+            else if (fighter.painwheel) tick_painwheel(fighter, opponent.practice_x, left, right, side == 0, true);
             else if (fighter.squigly) tick_squigly(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.fukua) tick_fukua(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.double_actor) tick_double_actor(fighter, opponent.practice_x, left, right, side == 0);
@@ -10143,7 +10754,7 @@ struct Menu {
             else if (fighter.eliza) tick_eliza(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.beowulf) tick_beowulf(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.annie) tick_annie(fighter, opponent.practice_x, left, right, side == 0);
-            else if (fighter.umbrella) tick_umbrella(fighter, opponent.practice_x, left, right, side == 0);
+            else if (fighter.umbrella) tick_umbrella(fighter, opponent.practice_x, left, right, side == 0, body_limits);
             else if (fighter.bossmarie) tick_bossmarie(fighter,opponent.practice_x,left,right,side==0);
             else if (fighter.marie) tick_marie(fighter, opponent.practice_x, left, right, side == 0);
             else if (fighter.blackdahlia) tick_blackdahlia(fighter, opponent.practice_x, left, right, side == 0);
@@ -10153,22 +10764,67 @@ struct Menu {
             // A named special must play its configured entry record.
             else fighter.tick(opponent.practice_x, left, right, side == 0, practice_ceiling(), filia_scripts(),
                               practice_floor, false, assist.command.assist_source >= 0);
+            if (body_limits) {
+                auto& acting=*fighter.scripted();
+                const auto& table=practice_move_table(fighter);
+                const int mode=int(acting.state.variables[0xa3].value_or(table.initial_variables[0xa3]));
+                const auto move=practice_horizontal_motion(table,assist_origin[0],
+                    fighter.practice_x-assist_origin[0],acting.facing_right,mode);
+                fighter.practice_x=move.x;
+                acting.state.variables[0x13]=move.local_correction;
+            }
+            // 0049a320 creates assist children before committing motion.
+            // Keep explicit spawn overrides for impacts and attached actors.
+            if (fighter.scripted()) {
+                for (auto& request : fighter_visuals(fighter).pending)
+                    if (!request.spawn_position && request.spawn && !request.owned_spawn)
+                        request.spawn_position=std::array{std::trunc(assist_origin[0]),
+                            std::trunc(assist_origin[1]+practice_floor)-practice_floor};
+            }
             practice_players[side].set_meter(fighter.exact_meter());
-            resolve_assist_strike(1-side,assist,active[1-side]);
+            if (collisions) resolve_assist_strike(1-side,assist,active[1-side]);
             if (fighter.throw_active() && !fighter.scripted())
                 attempt_filia_grab(side, fighter);
             if (fighter.throw_playback) {
                 advance_authored_grab(side, fighter);
                 practice_players[side].set_meter(fighter.exact_meter());
             }
-            if (!practice_point_snapped(1 - side) && !opponent.burst_protected() &&
+            // A linked throw can still write to its last-contact actor
+            // after release. Both active points have advanced by this
+            // visit, so commit the write before the next freeze scan.
+            if (fighter.scripted()) commit_native_contact_writes(fighter.scripted()->state, side);
+            if (collisions && !practice_point_snapped(1 - side) && !opponent.burst_protected() &&
                 !opponent.ground_tech_direction && !opponent.fenrir_captured &&
                 (opponent.throw_phase != PracticeFighter::ThrowPhase::grabbed || bubble_victim_state(1-side)) &&
                 practice_slot_playable(1 - side, practice_teams[1 - side].active_slot)) {
                 strike_from_assist(side,assist);
             }
+            const auto* acting = fighter.scripted();
+            const auto motion = acting ? std::string_view(practice_move_table(fighter).names.at(acting->move)) :
+                std::string_view{};
+            const bool dashing = motion.rfind("Dash", 0) == 0;
+            // Stand checks NotPoint_ExitScreen before TurnStanding.
+            // Crouch can enter a turn through Uncrouching first. That
+            // animation belongs to the assist, up to the next Stand.
+            const auto turning = [&] {
+                if (motion != "TurnStanding" || assist.command.move < 0) return false;
+                const auto& table=practice_move_table(fighter);
+                const auto move=std::size_t(assist.command.move);
+                return move<table.successors.size() && table.successors[move]<table.names.size() &&
+                       table.names[table.successors[move]]=="Crouch";
+            }();
+            const bool landing = fighter.blackdahlia && (motion.rfind("JumpFall",0)==0 ||
+                motion.rfind("CommandJump_Fall",0)==0 || motion == "JumpLand_F" ||
+                motion == "JumpLand_B" || motion == "JumpLand_N");
+            // Flight and Taunt have no active attack, but their reserve
+            // records continue until the authored return to neutral.
+            const bool ongoing = fighter.painwheel &&
+                ((acting->move >= 200 && acting->move <= 221) ||
+                 (assist.command.move == 200 && (acting->move == 41 || acting->move == 42 ||
+                                               (acting->move >= 98 && acting->move <= 106))));
             if (fighter.hurt_group < 0 && !fighter.jump_height &&
-                (!life || (fighter.active_normal < 0 && spikes.empty() && !fighter.dash_direction &&
+                (!life || (!ongoing && !landing && !turning && fighter.active_normal < 0 &&
+                           spikes.empty() && !fighter.dash_direction && !dashing &&
                            fighter.throw_phase == PracticeFighter::ThrowPhase::none))) {
                 retain_effect_owner(side,actor.slot,fighter);
                 if(!life) {
@@ -10207,6 +10863,16 @@ struct Menu {
             audio->announce(competitive_match() && (versus_match.wins[0] || versus_match.wins[1]) ? "RoundAction" : "MatchStart");
     }
 
+    // The wall variant, point and flashes share one entrance stream.
+    // Hold it on the first such actor, whose state is already saved
+    // and hashed. A skipped intro leaves the gameplay stream intact.
+    std::uint32_t* intro_random(const skullgirls::FoitMoveTable* root) {
+        for (auto& actor : practice_presentation.actors)
+            if (actor.intro && actor.intro->root == root)
+                return &actor.intro->random_state;
+        return nullptr;
+    }
+
     void start_practice_intro() {
         const auto choice = training_value("PRACTICE_FILIA_INTRO");
         auto held = std::exchange(intro_loading_keys, {});
@@ -10239,12 +10905,25 @@ struct Menu {
             auto& playback = actor.intro.emplace();
             playback.root = &table;
             playback.initialize(table);
+            if (fighter.beowulf || fighter.marie) playback.random_state = training_rng_state;
             const auto& enabled = fighter.scripted() ? fighter.scripted()->state : skullgirls::CerebellaPlayback::defaults();
             playback.state.palette = practice_script_palette(side, practice_teams[side].active_slot);
             for (unsigned i = 0; i < playback.state.variables.size(); ++i)
                 playback.state.variables[i] = enabled.variables[i].value_or(0.0f);
             for (auto& bit : playback.state.bits) bit = false;
             playback.state.bits[20] = true;
+            // Intro variants can read the other entry's character
+            // hash before ordinary point state has been published.
+            if (fighter.scripted()) {
+                const auto identity = effect_name_hash(table.entity_name);
+                float encoded;
+                std::memcpy(&encoded, &identity, sizeof(encoded));
+                playback.state.variables[0x2f] = encoded;
+                // An intro that finishes first can create a persistent
+                // object on Stand's marker. The head checks the live
+                // point's health here before taking its Dead branch.
+                playback.state.variables[0x40] = hud_stats[side].exact_life();
+            }
             playback.state.variables[0x19] = float(side + 1);
             playback.state.variables[0x17] = playback.state.variables[0x38] = actor.facing_right ? 1.0f : -1.0f;
             playback.state.variables[0x1b] = playback.state.variables[0x05] = 1.0f;
@@ -10252,6 +10931,14 @@ struct Menu {
             playback.state.variables[0xa4] = playback.state.variables[0xa5] = playback.state.variables[0xa6] = 1.0f;
             playback.defaults = playback.state;
             playback.authored_timeline = true;
+            // IntroPose_End_TellGame can return to Stand before the
+            // other point has finished. Its first 3A marker scans the
+            // creation link on this tick, including the setup latch.
+            playback.rescan_immediate_links = fighter.scripted() != nullptr;
+            if (fighter.cerebella || fighter.robofortune) {
+                playback.floor_collision = true;
+                playback.state.variables[0xa2] = table.initial_variables[0xa2];
+            }
             playback.facing_right = actor.facing_right;
             playback.x = fighter.practice_x;
             if (fighter.umbrella) {
@@ -10414,7 +11101,10 @@ struct Menu {
                     advance_filia_choice(playback, tick,
                                          playback.move >= 516 && playback.move <= 518 ? actor.intro_buttons : 0);
                 else
-                    playback.advance({}, true);
+                    playback.advance({}, true, false, practice_players[side].cerebella ||
+                        practice_players[side].robofortune ? practice_floor : 0.f,
+                        playback.root == &beowulf_assets || playback.root == &marie_assets ?
+                            intro_random(playback.root) : nullptr);
                 actor.pose = playback.pose;
                 actor.facing_right = playback.facing_right;
                 if (playback.value(0x87) != 0) finished = false;
@@ -10740,10 +11430,10 @@ struct Menu {
         using R = skullgirls::HeavyReaction;
         if(fighter.guard_phase==PracticeFighter::GuardPhase::pushblock) {
             fighter.tick_pushblock(moves);
-            if(!fighter.blockstun) {
-                actor.reacting=false;
-                actor.start(fighter.ground_clearance()>0 ? fall : fighter.crouching ? crouch : stand);
-            }
+            fighter.practice_x = std::clamp(fighter.practice_x, left, right);
+            // The zero counter still displays the final PushBlock
+            // record. The next unfrozen scan chooses its recovery.
+            if (!fighter.blockstun) actor.reacting = false;
             return;
         }
         const bool guard = fighter.blockstun != 0;
@@ -10777,7 +11467,13 @@ struct Menu {
                     break;
                 }
             }
-            if (!grounded_air_guard) actor.animate(moves);
+            if (!grounded_air_guard) {
+                // Block impact already consumed its display tick via
+                // CerebellaPlayback. Keep that clock through blockstun.
+                if (guard && fighter.beowulf)
+                    static_cast<skullgirls::CerebellaPlayback&>(actor).animate(moves);
+                else actor.animate(moves);
+            }
             if (grounded_air_guard) {
                 // The airborne stun loop branches on the first supported
                 // tick. Expired stun can take the landing link directly.
@@ -10824,10 +11520,24 @@ struct Menu {
             actor.reacting=false;
             const auto after = guard ? named_record(moves, guard_landing ? "JumpLand" :
                 airborne ? "j.BlockIdle_AfterBlockstun" :
+                // j.Block_Landing goes through BlockLand_To_StandOrCrouch
+                // into the regular guard loop while air stun is still live.
+                grounded_air_guard ? (fighter.crouching ? "c.BlockIdle" : "s.BlockIdle") :
                 fighter.crouching ? "c.BlockIdle_AfterBlockstun" : "s.BlockIdle_AfterBlockstun") : unsigned(moves.names.size());
             if (after < moves.animations.size()) {
                 actor.start(after);
                 actor.state.variables[0x35] = 0.f;
+                // The last airborne guard tick can reach a walk through
+                // JumpLand's immediate successors. Apply that motion once
+                // before the outgoing guard recoil can overwrite velocity.
+                auto& movement = static_cast<skullgirls::CerebellaPlayback&>(actor);
+                if (guard_landing && movement.animate_movement(
+                        moves, stand, Actor::normals, skullgirls::MotionEntry::recovery)) {
+                    movement.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
+                    if (actor.move < moves.categories.size()) actor.state.move_categories = moves.categories[actor.move];
+                    fighter.active_normal = -1;
+                    return;
+                }
                 actor.animate(moves);
             } else {
                 actor.start(fighter.ground_clearance()>0 || fighter.jump_velocity>0 ? fall : fighter.crouching ? crouch : stand);
@@ -10853,7 +11563,11 @@ struct Menu {
         // Keep sampling an attacking fighter's command links during hitstop.
         // No animation, timer, meter or motion advances in that path.
         if (fighter.hurt_group < 0 && !fighter.blockstun && !fighter.burst_ticks && !fighter.burst_fall_tick &&
-            fighter.scripted_attacking() && fighter.scripted()->value(3)>0) return false;
+            fighter.scripted_attacking() &&
+            (fighter.scripted()->value(3)>0 ||
+             // j.D+MK_Bounce starts a fresh stop after the command switch
+             // cleared the old hit counters. Keep scanning airborne links.
+             (fighter.parasoul && fighter.parasoul->move == skullgirls::ParasoulPlayback::down_mk_bounce))) return false;
         --fighter.hit_stop;
         return true;
     }
@@ -10908,6 +11622,25 @@ struct Menu {
         actor.apply(moves.scripts.at(actor.move));
         actor.load_frame(entry.front());
         actor.start(Actor::stand);
+    }
+
+    // Opt in only at the two point drivers that can route the immediate
+    // jump-rise command into an authored attack before integrating motion.
+    template<class Actor, class Command, class Enter, class Rescan>
+    static void animate_with_takeoff(Actor& actor, const skullgirls::FoitMoveTable& moves,
+                                     unsigned old, Command command, Enter enter, Rescan rescan) {
+        actor.animate(moves, rescan);
+        // The launch marker publishes the airborne stance and requests
+        // another link scan. The movement player already checks air guard.
+        // Transfer any authored attack before integrating the rise.
+        if (actor.move != old && moves.names[old].rfind("Jump_Start", 0) == 0 &&
+            moves.names[actor.move].rfind("JumpRise_", 0) == 0) {
+            const auto attack = command();
+            if (attack >= actor.first_attack && attack <= actor.last_attack) {
+                enter(attack);
+                if (actor.attacking()) actor.animate(moves, rescan);
+            }
+        }
     }
 
     void tick_peacock(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
@@ -10996,14 +11729,17 @@ struct Menu {
             if(actor.attacking())++fighter.attack_instance;
         };
         enter(next);
-        if (actor.move >= 20 && actor.move <= 25 && grounded)
+        // A reaction can already be on a visible Stand record with
+        // residual speed. Let that record apply its authored drag.
+        if (actor.move >= 20 && actor.move <= 25 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
-        actor.animate(moves,[&] {
+        const auto rescan = [&] {
             // Bang's marker credits the team before the same-tick scan.
             // The selector tests the point's copy of slot 42.
             actor.publish_meter(fighter.tension);
-            if(actor.attacking())enter(command());
-        });
+            if(actor.attacking() || actor.move==actor.stand)enter(command());
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         actor.spent_meter=0;
         actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 152 && actor.move <= 156) && !(actor.move >= 160 && actor.move <= 164))
@@ -11018,20 +11754,48 @@ struct Menu {
         // Peacock's retreat lowers the sprite origin while raising its
         // ground offset. Integrate from both authored coordinates.
         if (actor.movement) fighter.jump_height = actor.value(0xa1);
-        actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
+        // The camera clips the submitted displacement before the floor
+        // shortens a diagonal landing (0049C840, then 004B6020).
+        std::array<float, 2> pending{};
+        if (fighter.ground_clearance() > 0 && actor.value(0x9f) < 0 && actor.value(0x3b) != 4) {
+            const float dx = actor.facing_right ? actor.value(0x9e) : -actor.value(0x9e);
+            pending[0] = std::clamp(dx, left - fighter.practice_x, right - fighter.practice_x) - dx;
+        }
+        actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity,
+                        left, right, practice_floor, true, pending);
         if (fighter.air_attack_landed(actor, moves)) return;
         fighter.active_normal = actor.attacking() ? static_cast<int>(actor.move) : -1;
         fighter.normal_facing_right = actor.facing_right;
     }
 
-    void tick_painwheel(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
+    // 004981D0 exposes the absolute stage position to attack scripts.
+    // The fighter and queued spawn snapshots both store floor-relative Y.
+    // Only convert requests emitted by this scan, never older queued ones.
+    template<class Actor>
+    std::optional<std::size_t> begin_point_motion(Actor& actor, float height) const {
+        if (!actor.attacking()) return std::nullopt;
+        actor.state.variables[0xa1] = height + practice_floor;
+        return actor.visual.pending.size();
+    }
+
+    void finish_point_motion(skullgirls::CerebellaPlayback& actor, std::size_t first, float& height) const {
+        height = actor.value(0xa1) - practice_floor;
+        actor.state.variables[0xa1] = height;
+        for (auto i = first; i < actor.visual.pending.size(); ++i) {
+            auto& y = actor.visual.pending[i].parent.variables[0xa1];
+            if (y) *y -= practice_floor;
+        }
+    }
+
+    void tick_painwheel(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right,
+                        bool reserve = false) {
         auto& actor = *fighter.painwheel;
         const auto& moves = painwheel_assets;
         if (moves.animations.empty()) return;
         actor.bind_defaults(moves);
         prepare_point_entry(actor, moves);
         actor.state.variables[0x1e]=0.0f;
-        actor.state.variables[0x1b]=1.0f;
+        actor.state.variables[0x1b]=reserve ? 0.f : 1.f;
         fighter.normal_hit = nullptr;
         fighter.striking_normal = -1;
         if (fighter.fenrir_captured || fighter.throw_phase == PracticeFighter::ThrowPhase::grabbed) return;
@@ -11052,7 +11816,10 @@ struct Menu {
         actor.state.variables[0xa0] = fighter.practice_x;
         actor.state.variables[0xa1] = fighter.jump_height;
         actor.state.variables[0x14] = (opponent_x - fighter.practice_x) * (actor.facing_right ? 1.0f : -1.0f);
-        if (freeze_fighter(fighter)) return;
+        const bool paused = freeze_fighter(fighter);
+        actor.state.variables[0x34] = float(fighter.hit_stop);
+        if (paused) return;
+        fighter.trailing_threat = false;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -11089,7 +11856,10 @@ struct Menu {
             return next;
         };
         auto next=command();
-        if (freeze_cancel(fighter, actor, buttons, next)) return;
+        if (freeze_cancel(fighter, actor, buttons, next)) {
+            actor.state.variables[0x34] = float(fighter.hit_stop);
+            return;
+        }
         const bool free_ground = grounded && old >= 21 && old <= 48;
         if (free_ground && next < actor.first_attack) {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
@@ -11107,13 +11877,23 @@ struct Menu {
             }
         };
         enter(next);
-        if (actor.move >= 21 && actor.move <= 26 && grounded)
+        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
+        // Hatred Install distinguishes an opponent in Throw_Stun from
+        // an ordinary point when extending the opponent's pause.
+        std::optional<std::vector<std::uint32_t>> opponent_tags;
+        if (actor.move == 231)
+            opponent_tags = effect_parent_state(practice_players[tie_right ? 1 : 0], true).move_categories;
+        const auto world_motion = begin_point_motion(actor, fighter.jump_height);
         actor.animate(moves,[&] {
-            if(actor.attacking())enter(command());
-        });
+            actor.publish_meter(fighter.tension);
+            // The flight loop increments its duration on the immediate
+            // dispatcher. The reserve can leave before the next display.
+            if(actor.attacking() || (reserve && actor.flying()))enter(command());
+        }, opponent_tags ? &*opponent_tags : nullptr, &fighter.trailing_threat);
 
         actor.publish_meter(fighter.tension);
+        fighter.hit_stop = unsigned(std::max(0.f, actor.value(0x34)));
         if (teching && !(actor.move >= 154 && actor.move <= 158) && !(actor.move >= 168 && actor.move <= 172))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = actor.move == 146 || actor.move == 159;
@@ -11125,6 +11905,7 @@ struct Menu {
         const float before = fighter.ground_clearance();
         // Both attack and movement playback have applied their own facing.
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
+        if (world_motion) finish_point_motion(actor, *world_motion, fighter.jump_height);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
         if (actor.move==163 && fighter.ground_clearance()<=0) actor.start(164);
@@ -11208,19 +11989,25 @@ struct Menu {
                 if (old <= 43) next = relative < 0 ? 43 : 40;
             } else if (next == 36) next = relative < 0 ? 43 : 40;
         }
-        if (next != old && next != actor.normals) {
+        const auto enter=[&](unsigned next) {
+            if (next==actor.move || next==actor.normals) return;
             const unsigned cost=next==288?3:next>=282&&next<=286?1:next>=293&&next<=297?1:0;
             if(fighter.tension>=cost) {
                 if(next>=293&&next<=296)fighter.snapback_reserve=next>=295?1:0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
+        };
+        enter(next);
         // The ground records clear vertical speed and select friction.
         // Keep the previous horizontal step when walking into a crouch.
-        actor.animate(moves);
-        if(const auto meter=actor.state.team_variables[0x42])
+        const auto world_motion = begin_point_motion(actor, fighter.jump_height);
+        actor.animate(moves,[&] {
             actor.publish_meter(fighter.tension);
+            enter(actor.transition(moves,actor.move,[](unsigned id){return id>=282 && id<=288;},
+                                   actor.age ? actor.age-1 : 63));
+        });
+        actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 147 && actor.move <= 151) && !(actor.move >= 156 && actor.move <= 160))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -11232,6 +12019,7 @@ struct Menu {
         fighter.throw_facing_right = actor.facing_right;
         const float before = fighter.ground_clearance();
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
+        if (world_motion) finish_point_motion(actor, *world_motion, fighter.jump_height);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
         if(actor.move==244 && fighter.ground_clearance()<=0)actor.start(245);
@@ -11275,7 +12063,9 @@ struct Menu {
         actor.state.variables[0x0f]=left;actor.state.variables[0x10]=right;
         actor.state.variables[0x11]=practice_ceiling();
         actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
-        if (freeze_fighter(fighter)) return;
+        const bool paused = freeze_fighter(fighter);
+        actor.state.variables[0x34] = float(fighter.hit_stop);
+        if (paused) return;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -11316,7 +12106,10 @@ struct Menu {
         }, oldest);
         if (next == actor.normals)
             next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 91 && target <= 134; });
-        if (freeze_cancel(fighter, actor, buttons, next)) return;
+        if (freeze_cancel(fighter, actor, buttons, next)) {
+            actor.state.variables[0x34] = float(fighter.hit_stop);
+            return;
+        }
         const bool free_ground = grounded && old >= 21 && old <= 43;
         if (free_ground && next < actor.first_attack) {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
@@ -11332,10 +12125,15 @@ struct Menu {
                 if (actor.attacking()) ++fighter.attack_instance;
             }
         }
-        actor.animate(moves);
-        if(const auto meter=actor.state.team_variables[0x42])
+        const auto world_motion = begin_point_motion(actor, fighter.jump_height);
+        actor.animate(moves,[&] {
             actor.publish_meter(fighter.tension);
+            return actor.transition(moves,actor.move,[](unsigned id){return id==177 || id==178 || id==181 || id==187;},
+                                    actor.age ? actor.age-1 : 63);
+        });
+        actor.publish_meter(fighter.tension);
 
+        fighter.hit_stop = unsigned(std::max(0.f, actor.value(0x34)));
         if (teching && !(actor.move >= 128 && actor.move <= 132) && !(actor.move >= 139 && actor.move <= 143))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = (actor.move>=120&&actor.move<=123) || actor.move==133 || actor.move==134;
@@ -11349,14 +12147,14 @@ struct Menu {
         // Both successful ground grabs lower the body while A2 disables
         // the floor (004984b0, 0049c840), then restore the saved height.
         const bool lifting = actor.move==156 || actor.move==170;
-        if (lifting || old==156 || old==170) fighter.jump_height=actor.value(0xa1);
+        if (!world_motion && (lifting || old==156 || old==170)) fighter.jump_height=actor.value(0xa1);
+        if (world_motion) finish_point_motion(actor, *world_motion, fighter.jump_height);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor,
                         !lifting || actor.value(0xa2)!=0);
         if (fighter.air_attack_landed(actor, moves)) return;
         if((actor.move==184 || actor.move==185) && fighter.ground_clearance()<=0)actor.start(186);
-        else if((actor.move==188 || actor.move==189) && fighter.ground_clearance()<=0)actor.start(190);
         else if(fighter.ground_clearance()<=0 && (before>0 || (actor.move>=78&&actor.move<=86)) &&
-                  !(actor.move>=181&&actor.move<=190))actor.start(42);
+                  !(actor.move>=181&&actor.move<=195))actor.start(42);
 
         fighter.active_normal = actor.attacking() ? static_cast<int>(actor.move) : -1;
         fighter.normal_facing_right = actor.facing_right;
@@ -11366,7 +12164,7 @@ struct Menu {
         auto& actor = *fighter.double_actor;
         const auto& moves = double_assets;
         actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
-        actor.opponent.variables[0xa0]=opponent_x;
+        actor.opponent.variables[0xa0]=actor.rush_opponent_x.value_or(opponent_x);
         if (moves.animations.empty()) return;
         actor.bind_defaults(moves);
         prepare_point_entry(actor, moves);
@@ -11477,9 +12275,11 @@ struct Menu {
                         movement_left,movement_right,practice_floor,true,pending);
         if (fighter.air_attack_landed(actor, moves)) return;
         // Hornet Bomber, Air Drop and tag-in scan their own landing
-        // links next tick. Keep the active falling pose through contact.
+        // links next tick. SnapOut_ForReal finishes its recovery on
+        // the ground and returns to Stand through the authored successor.
         if(fighter.ground_clearance()<=0 && (before>0 || (actor.move>=98&&actor.move<=106)) &&
-                  !(actor.move>=164&&actor.move<=179) && !actor.morphing() && !actor.moai() && !(actor.move>=483&&actor.move<=487))actor.start(42);
+                  !(actor.move>=164&&actor.move<=179) && !actor.morphing() && !actor.moai() &&
+                  actor.move!=235 && !(actor.move>=483&&actor.move<=487))actor.start(42);
 
         fighter.active_normal = actor.attacking() ? static_cast<int>(actor.move) : -1;
         fighter.normal_facing_right = actor.facing_right;
@@ -11576,9 +12376,12 @@ struct Menu {
                 if (actor.attacking()) ++fighter.attack_instance;
             }
         }
-        if (actor.move >= 21 && actor.move <= 26 && grounded)
+        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
+        for(auto& request:actor.visual.pending)
+            if(request.spawn && request.spawn->child==55)
+                request.spawn_position=std::array{fighter.practice_x,fighter.jump_height};
         // PreHitstop writes 34 after five animation ticks. Wait on the
         // following Hitstop_Frame before entering parry recovery.
         if((actor.move==230 || actor.move==234 || actor.move==238) && old!=actor.move)
@@ -11642,6 +12445,7 @@ struct Menu {
         actor.state.variables[0x0d]=(fighter.practice_x<left?-2.0f:fighter.practice_x>right?2.0f:0.0f)*(actor.facing_right?1:-1);
         actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
         if (freeze_fighter(fighter)) return;
+        fighter.trailing_threat = false;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -11671,10 +12475,17 @@ struct Menu {
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         auto next = actor.transition(moves, old, [&](unsigned target) {
+            // SuperReload's entry clears A9 before the first test of
+            // the flick link, including when a DHC supplied a branch ID.
+            if (old == 236 && !actor.record && target == 237) return false;
             if(old>=501&&old<=505&&target>=501&&target<=505)return true;
             return teching?target==145||target==157||target==251||target==255:(target>=21&&target<=250) || skullgirls::guard_motion(moves, target);
         }, oldest);
         if (next == actor.normals) {
+            // A normal can pass through a threatening dispatcher and
+            // display a non-threatening move on the same tick.
+            const auto& dispatch = moves.animations.at(actor.normals);
+            fighter.trailing_threat = !dispatch.empty() && (dispatch.front().serialized_flags & 0x100000u);
             if (!fighter.hit_stop) actor.enter_normal_dispatch(moves);
             next = actor.transition(moves, actor.normals, [](unsigned target) { return target>=106&&target<=150; });
         }
@@ -11694,9 +12505,13 @@ struct Menu {
                 if (actor.attacking()) ++fighter.attack_instance;
             }
         }
-        actor.animate(moves);
-        if(const auto meter=actor.state.team_variables[0x42])
+        actor.animate(moves,[&] {
             actor.publish_meter(fighter.tension);
+            return actor.transition(moves,actor.move,[](unsigned id){
+                return id==213 || (id>=225 && id<=230) || id==236 || id==239;
+            }, actor.age ? actor.age-1 : 63);
+        }, &fighter.trailing_threat);
+        actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 144 && actor.move <= 148) && !(actor.move >= 156 && actor.move <= 160))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -11707,10 +12522,27 @@ struct Menu {
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         fighter.throw_facing_right = actor.facing_right;
         const float before = fighter.ground_clearance();
-        fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
-        fighter.jump_height=actor.value(0xa1);
+        for(auto& request:actor.visual.pending)
+            if(request.spawn && (request.spawn->child==34 || request.spawn->child==37))
+                request.spawn_position=std::array{fighter.practice_x,fighter.jump_height};
+        std::array<float,2> pending{};
+        if (actor.move==120 || actor.move==121) {
+            // Clip c.MK's X before finding the floor intersection with
+            // the rising ground offset and descending origin.
+            const float vx=actor.facing_right ? actor.value(0x9e) : -actor.value(0x9e);
+            // Keep the unrounded displacement for 004b6020. Adding
+            // VX to a large world X first can change the floor crossing.
+            const float dx=actor.value(0xa0)-fighter.practice_x;
+            const float step=dx+vx;
+            const float bounded=std::clamp(step,left-fighter.practice_x,right-fighter.practice_x);
+            pending[0]=bounded==step ? dx : bounded-vx;
+            pending[1]=actor.value(0xa1)-fighter.jump_height;
+        } else {
+            fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
+            fighter.jump_height=actor.value(0xa1);
+        }
         const float falling=actor.value(0x9f);
-        actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
+        actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor,true,pending);
         if (fighter.air_attack_landed(actor, moves)) return;
         if(fighter.ground_clearance()<=0&&falling<0&&((actor.move>=106&&actor.move<=250)||(actor.move>=501&&actor.move<=505))) {
             actor.state.variables[5]=1.0f;actor.state.variables[0x9f]=falling;
@@ -11793,6 +12625,18 @@ struct Menu {
         actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
         if (freeze_fighter(fighter)) return;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
+            if (fighter.burst_fall_tick && actor.move >= 435 && actor.move <= 438) {
+                const auto landing = actor.transition(moves, actor.move, [](unsigned id) { return id == 429; });
+                if (landing != actor.move) {
+                    fighter.burst_fall_tick = fighter.burst_ticks = 0;
+                    actor.start(landing);
+                    actor.animate(moves);
+                    actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity,
+                                    left, right, practice_floor);
+                    fighter.active_normal = -1;
+                    return;
+                }
+            }
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
             if (fighter.burst_ticks) --fighter.burst_ticks;
@@ -11802,10 +12646,6 @@ struct Menu {
                 fighter.burst_ticks = 0;
                 fighter.burst_fall_tick = fighter.ground_clearance() > 0 ? 1u : 0u;
                 actor.start(fighter.burst_fall_tick ? 435u : 42u);
-            }
-            if (fighter.jump_height == 0 && fighter.jump_velocity <= 0 && fighter.burst_fall_tick) {
-                fighter.burst_ticks = fighter.burst_fall_tick = 0;
-                actor.start(42);
             }
             fighter.active_normal = -1;
             return;
@@ -11848,11 +12688,12 @@ struct Menu {
             }
         };
         enter(next);
-        if (actor.move >= 21 && actor.move <= 26 && grounded)
+        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves,[&] {
+            actor.publish_meter(fighter.tension);
             if(actor.attacking())enter(command());
-        });
+        }, practice_floor);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -11893,10 +12734,13 @@ struct Menu {
         fighter.normal_facing_right = actor.facing_right;
     }
 
-    void tick_umbrella(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
+    void tick_umbrella(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right,
+                       bool reserve_limits=false) {
         auto& actor = *fighter.umbrella;
         const auto& moves = umbrella_assets;
-        actor.opponent=effect_parent_state(practice_players[tie_right?1:0],true);
+        const auto& other = practice_players[tie_right?1:0];
+        actor.opponent=effect_parent_state(other,true);
+        if(other.scripted())actor.opponent.variables[5]=other.published_support?1.f:0.f;
         actor.opponent.variables[0xa0]=opponent_x;
         if(actor.captured_target)actor.target_state.variables[0x40]=float(hud_stats[tie_right?1:0].life);
         if (moves.animations.empty()) return;
@@ -11914,7 +12758,6 @@ struct Menu {
         const bool grounded = fighter.ground_clearance() <= 0 && fighter.jump_velocity <= 0;
         const bool repeated = fighter.update_dash_input(direction, !grounded);
         const bool facing = fighter.practice_x < opponent_x || (fighter.practice_x == opponent_x && tie_right);
-        if (grounded && actor.move <= 32 && actor.move != actor.crouch) actor.facing_right = facing;
         actor.sample(skullgirls::filia_input_direction(direction, vertical), buttons,
             fighter.held_attack_buttons, grounded, fighter.tension);
         actor.state.variables[0x17] = facing ? 1.0f : -1.0f;
@@ -11926,7 +12769,7 @@ struct Menu {
         actor.state.variables[0x0f]=left;actor.state.variables[0x10]=right;
         actor.state.variables[0x11]=practice_ceiling();
         actor.state.variables[0x0d]=(fighter.practice_x<left?-2.0f:fighter.practice_x>right?2.0f:0.0f)*(actor.facing_right?1:-1);
-        actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
+        actor.state.variables[0x14]=std::abs(opponent_x-fighter.practice_x);
         if (freeze_fighter(fighter)) return;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
@@ -11959,6 +12802,9 @@ struct Menu {
             const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
             auto next = actor.transition(moves, actor.move, [&](unsigned target) {
                 if(actor.move>=510&&actor.move<=516&&target>=510&&target<=516)return true;
+                // Slurp 'n Slide's cancellable recovery can enter the
+                // non-point exit on its first immediate marker.
+                if (actor.move==224 && target==531 && !actor.value(0x1b)) return true;
                 return teching ? target==192||target==201||target==263||target==267 :
                     (target>=21 && target<=262) || skullgirls::guard_motion(moves, target);
             }, oldest);
@@ -11985,16 +12831,22 @@ struct Menu {
             }
         };
         enter(next);
-        if (actor.move >= 21 && actor.move <= 26 && grounded)
+        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
+        fighter.trailing_threat = false;
         actor.animate(moves,[&] {
-            if(actor.attacking())enter(command());
+            const auto& marker = moves.animations[actor.move][actor.record - 1];
+            fighter.trailing_threat |= (marker.serialized_flags & 0x100000u) != 0;
+            actor.publish_meter(fighter.tension);
+            if(actor.attacking() || actor.move == 120 || (actor.move >= 111 && actor.move <= 115))enter(command());
         });
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 191 && actor.move <= 195) && !(actor.move >= 200 && actor.move <= 204))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
+        // A floor dash replaces the guard stance before contact.
+        if (moves.names.at(actor.move).rfind("DashBack", 0) == 0) fighter.crouching = false;
         const bool throwing = actor.move==186 || actor.move==196;
         if (throwing && fighter.throw_phase == PracticeFighter::ThrowPhase::none)
             fighter.throw_phase = PracticeFighter::ThrowPhase::start;
@@ -12002,21 +12854,36 @@ struct Menu {
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         fighter.throw_facing_right = actor.facing_right;
         const float before = fighter.ground_clearance();
-        fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
-        fighter.jump_height=actor.value(0xa1);
+        // 004984b0 accumulates record offsets before 0049c840 clips
+        // the entire step. Slurp 'n Slide crosses its raised floor on
+        // the first downward displacement, shortening horizontal travel.
+        std::array<float,2> pending{
+            actor.value(0xa0)-fighter.practice_x, actor.value(0xa1)-fighter.jump_height};
+        // The projected box clips horizontally before a diagonal floor
+        // intersection shortens the step (0049c840, then 004b6020).
+        if (reserve_limits && actor.state.variables[0xa3].value_or(moves.initial_variables[0xa3])==1.f) {
+            const float vx=actor.value(0x3b)==4.f ? 0.f :
+                (actor.facing_right ? actor.value(0x9e) : -actor.value(0x9e));
+            const auto clip=practice_horizontal_motion(moves,fighter.practice_x,pending[0]+vx,actor.facing_right,1);
+            pending[0]+=actor.facing_right ? clip.local_correction : -clip.local_correction;
+        }
         const float falling=actor.value(0x9f);
-        actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
+        actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor,
+            true, pending);
         if (fighter.air_attack_landed(actor, moves)) return;
         // s.HK_Loop can still catch a target on the frame that touches
         // the floor. Leave the downward speed for the next command scan.
-        if(actor.move!=142 && actor.move!=143 && fighter.ground_clearance()<=0 && falling<0 &&
+        if(actor.move!=142 && actor.move!=143 && actor.move!=244 && fighter.ground_clearance()<=0 && falling<0 &&
            ((actor.move>=124 && actor.move<=262) || (actor.move>=510 && actor.move<=516))) {
+            const auto integrated_speed = actor.value(0x9f);
             actor.state.variables[5]=1.0f;actor.state.variables[0x9f]=falling;
             const auto landing=actor.transition(moves,actor.move,[](unsigned id){
                 return id==130||id==146||id==169||id==174||id==216||id==222||id==223||id==224||id==516;
             });
-            if(landing!=actor.move)actor.start(landing);
-            actor.state.variables[0x9f]=0.0f;
+            if (landing != actor.move) {
+                actor.start(landing);
+                actor.state.variables[0x9f] = 0.f;
+            } else actor.state.variables[0x9f] = integrated_speed;
         }
         const bool landed=fighter.ground_clearance()<=0&&before>0;
         if(landed&&actor.move>=154&&actor.move<=161)actor.start(44);
@@ -12029,7 +12896,9 @@ struct Menu {
     void tick_annie(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
         auto& actor = *fighter.annie;
         const auto& moves = annie_assets;
-        actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
+        const auto& other = practice_players[tie_right?1:0];
+        actor.opponent=effect_parent_state(other);
+        if(other.scripted())actor.opponent.variables[5]=other.published_support?1.f:0.f;
         actor.opponent.variables[0xa0]=opponent_x;
         if (moves.animations.empty()) return;
         actor.bind_defaults(moves);
@@ -12115,7 +12984,10 @@ struct Menu {
             }
         };
         enter(next);
+        const bool world_height = actor.move == 237;
+        if (world_height) actor.state.variables[0xa1] = fighter.jump_height + practice_floor;
         actor.animate(moves,[&] {
+            actor.publish_meter(fighter.tension);
             if(actor.attacking())enter(command());
         });
         if(const auto meter=actor.state.team_variables[0x42])
@@ -12131,17 +13003,21 @@ struct Menu {
         fighter.throw_facing_right = actor.facing_right;
         const float before = fighter.ground_clearance();
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
-        fighter.jump_height=actor.value(0xa1);
+        if (world_height) actor.state.variables[0xa1] = actor.value(0xa1) - practice_floor;
+        fighter.jump_height = actor.value(0xa1);
         const float falling=actor.value(0x9f);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
         if(fighter.ground_clearance()<=0&&falling<0&&actor.move>=118&&actor.move<=250) {
+            const auto integrated_speed = actor.value(0x9f);
             actor.state.variables[5]=1.0f;actor.state.variables[0x9f]=falling;
             const auto landing=actor.transition(moves,actor.move,[](unsigned id){
                 return id==151||id==169||id==182||id==195||id==231||id==233;
             });
-            if(landing!=actor.move)actor.start(landing);
-            actor.state.variables[0x9f]=0.0f;
+            if (landing != actor.move) {
+                actor.start(landing);
+                actor.state.variables[0x9f] = 0.f;
+            } else actor.state.variables[0x9f] = integrated_speed;
         }
         const bool landed=fighter.ground_clearance()<=0&&before>0;
         if(landed&&actor.move>=144&&actor.move<=149)actor.start(42);
@@ -12170,8 +13046,11 @@ struct Menu {
         const int vertical = int(fighter.practice_up) - int(fighter.practice_down);
         const bool grounded = fighter.ground_clearance() <= 0 && fighter.jump_velocity <= 0;
         const bool repeated = fighter.update_dash_input(direction, !grounded);
-        const bool facing = fighter.practice_x < opponent_x || (fighter.practice_x == opponent_x && tie_right);
-        if (grounded && actor.move <= 32 && actor.move != actor.crouch) actor.facing_right = facing;
+        const bool facing = actor.move == actor.stand && int(fighter.practice_x) == int(opponent_x) ?
+            actor.facing_right : fighter.practice_x < opponent_x || (fighter.practice_x == opponent_x && tie_right);
+        // Stand scans TurnStanding against the facing from the previous tick.
+        if (grounded && actor.move <= 32 && actor.move != actor.crouch && actor.move != actor.stand)
+            actor.facing_right = facing;
         actor.sample(skullgirls::filia_input_direction(direction, vertical), buttons,
             fighter.held_attack_buttons, grounded, fighter.tension);
         actor.state.variables[0x17] = facing ? 1.0f : -1.0f;
@@ -12185,6 +13064,7 @@ struct Menu {
         actor.state.variables[0x0d]=(fighter.practice_x<left?-2.0f:fighter.practice_x>right?2.0f:0.0f)*(actor.facing_right?1:-1);
         actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
         if (freeze_fighter(fighter)) return;
+        fighter.trailing_threat = false;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -12238,7 +13118,7 @@ struct Menu {
                 if (actor.attacking()) ++fighter.attack_instance;
             }
         }
-        if (actor.move >= 21 && actor.move <= 26 && grounded)
+        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves,[&]{
             const std::size_t side=tie_right?0u:1u;
@@ -12246,7 +13126,7 @@ struct Menu {
                 actor.state,actor.target_state,actor.hit);
             actor.target_state.variables[0x40]=float(hud_stats[1-side].life);
             actor.target_state.variables[0x41]=hud_stats[1-side].recoverable_life;
-        });
+        }, &fighter.trailing_threat);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -12272,12 +13152,15 @@ struct Menu {
                         practice_floor, true, pending);
         if (fighter.air_attack_landed(actor, moves)) return;
         if(fighter.ground_clearance()<=0&&falling<0&&actor.move>=184&&actor.move<=342) {
+            const auto integrated_speed = actor.value(0x9f);
             actor.state.variables[5]=1.0f;actor.state.variables[0x9f]=falling;
             const auto landing=actor.transition(moves,actor.move,[](unsigned id){
                 return id==227||id==239||id==245||id==251||id==279||id==294||id==297||id==303||id==305||id==308||id==326||id==337;
             });
-            if(landing!=actor.move)actor.start(landing);
-            actor.state.variables[0x9f]=0.0f;
+            if (landing != actor.move) {
+                actor.start(landing);
+                actor.state.variables[0x9f] = 0.f;
+            } else actor.state.variables[0x9f] = integrated_speed;
         }
         // A grounded move can enable gravity without leaving the floor.
         // s.HK does this during startup; negative vertical speed alone must
@@ -12295,8 +13178,12 @@ struct Menu {
     void tick_eliza(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
         auto& actor = *fighter.eliza;
         const auto& moves = eliza_assets;
-        actor.opponent=effect_parent_state(practice_players[tie_right?1:0]);
-        actor.opponent.variables[0xa0]=opponent_x;
+        const auto& target = practice_players[tie_right ? 1 : 0];
+        actor.opponent=effect_parent_state(target);
+        // Super Lunge reads the target's last evaluated 11:A0. When
+        // scanning first, the other point has not published this step.
+        actor.opponent.variables[0xa0] = tie_right && actor.move == 248 && target.reaction_playback ?
+            target.reaction_playback->state.variables[0xa0].value_or(opponent_x) : opponent_x;
         if (moves.animations.empty()) return;
         actor.bind_defaults(moves);
         const std::size_t side=tie_right?0:1;
@@ -12319,7 +13206,9 @@ struct Menu {
         const bool grounded = fighter.ground_clearance() <= 0 && fighter.jump_velocity <= 0;
         const bool repeated = fighter.update_dash_input(direction, !grounded);
         const bool facing = fighter.practice_x < opponent_x || (fighter.practice_x == opponent_x && tie_right);
-        if (grounded && actor.move <= 32 && actor.move != actor.crouch) actor.facing_right = facing;
+        // Stand scans TurnStanding against the facing from the previous tick.
+        if (grounded && actor.move <= 32 && actor.move != actor.crouch && actor.move != actor.stand)
+            actor.facing_right = facing;
         actor.sample(skullgirls::filia_input_direction(direction, vertical), buttons,
             fighter.held_attack_buttons, grounded, fighter.tension);
         actor.state.variables[0x17] = facing ? 1.0f : -1.0f;
@@ -12332,7 +13221,9 @@ struct Menu {
         actor.state.variables[0x11]=practice_ceiling();
         actor.state.variables[0x0d]=(fighter.practice_x<left?-2.0f:fighter.practice_x>right?2.0f:0.0f)*(actor.facing_right?1:-1);
         actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
-        if (freeze_fighter(fighter)) return;
+        const bool paused = freeze_fighter(fighter);
+        actor.state.variables[0x34] = float(fighter.hit_stop);
+        if (paused) return;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -12371,7 +13262,10 @@ struct Menu {
             return next;
         };
         auto next=command();
-        if (freeze_cancel(fighter, actor, buttons, next)) return;
+        if (freeze_cancel(fighter, actor, buttons, next)) {
+            actor.state.variables[0x34] = float(fighter.hit_stop);
+            return;
+        }
         const bool free_ground = grounded && old >= 21 && old <= 50;
         if (free_ground && next < actor.first_attack) {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
@@ -12390,6 +13284,7 @@ struct Menu {
         };
         enter(next);
         bool drained=false;
+        const auto world_motion = begin_point_motion(actor, fighter.jump_height);
         actor.animate(moves,[&]{
             if(!point)return;
             record_capture_damage(side,actor.throw_damage,actor.throw_damage_requests,moves,
@@ -12397,8 +13292,16 @@ struct Menu {
             actor.target_state.variables[0x40]=float(hud_stats[1-side].life);
             drained=true;
         },[&] {
-            if(actor.attacking())enter(command());
+            actor.publish_meter(fighter.tension);
+            // Sekh_Stand's opening marker scans the reserve return
+            // link before the team can remove the finished attack.
+            if(actor.attacking() || (!point && actor.move == 259)) enter(command());
         });
+        // Commit the point's scripted Sekhmet cost before the live
+        // summon controller applies its own per-tick owner drain.
+        if(point && !drained && actor.sekhmet() && hud_stats[side].life &&
+           actor.value(0x40)<hud_stats[side].exact_life() && training_value("OPT_STR_LIFEBAR_SETTING")!=2)
+            hud_stats[side].set_exact_life(std::max(1.0f, actor.value(0x40)));
         if(drained && hud_stats[side].life && training_value("OPT_STR_LIFEBAR_SETTING")!=2) {
             auto& stats=hud_stats[side];
             const auto maximum=match_maximum_life(unsigned(side),practice_teams[side].active_slot);
@@ -12411,6 +13314,7 @@ struct Menu {
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
+        fighter.hit_stop = unsigned(std::max(0.f, actor.value(0x34)));
         if (teching && !(actor.move >= 157 && actor.move <= 161) && !(actor.move >= 168 && actor.move <= 172))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         const bool throwing = actor.move==154 || actor.move==162;
@@ -12422,11 +13326,14 @@ struct Menu {
         const float before = fighter.ground_clearance();
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
         const float falling=actor.value(0x9f);
+        if (world_motion) finish_point_motion(actor, *world_motion, fighter.jump_height);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
-        if(fighter.ground_clearance()<=0&&before>0&&falling<0&&actor.move>=204&&actor.move<=299) {
+        // j.Sek_Axe_Loop retains its falling velocity through contact.
+        // Its only exit tests support and vy during the next input scan.
+        if(fighter.ground_clearance()<=0&&before>0&&falling<0&&actor.move>=204&&actor.move<=299&&actor.move!=230) {
             actor.state.variables[5]=1.0f;actor.state.variables[0x9f]=falling;
-            const auto landing=actor.transition(moves,actor.move,[](unsigned id){return id==231||id==281||id==246||id==253;});
+            const auto landing=actor.transition(moves,actor.move,[](unsigned id){return id==281||id==246||id==253;});
             if(landing!=actor.move)actor.start(landing);
             actor.state.variables[0x9f]=0.0f;
         }
@@ -12469,7 +13376,8 @@ struct Menu {
         // so it must not be overwritten with an opponent position.
         actor.state.variables[0x0f]=left;actor.state.variables[0x10]=right;
         actor.state.variables[0x11]=practice_ceiling();
-        actor.state.variables[0x14]=(opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
+        actor.state.variables[0x14] = actor.crossing() ? practice_body_gap(tie_right ? 0 : 1,actor.facing_right,&fighter)
+            : (opponent_x-fighter.practice_x)*(actor.facing_right?1.0f:-1.0f);
         if (freeze_fighter(fighter)) return;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
@@ -12528,6 +13436,7 @@ struct Menu {
         };
         enter(next);
         actor.animate(moves,[&] {
+            actor.publish_meter(fighter.tension);
             if(actor.attacking())enter(command());
         });
         if(const auto meter=actor.state.team_variables[0x42])
@@ -12542,6 +13451,11 @@ struct Menu {
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
         fighter.throw_facing_right = actor.facing_right;
         const float before = fighter.ground_clearance();
+        // The emitter runs before the point commits the position changes
+        // staged by this tick's immediate records.
+        for (auto& request : actor.visual.pending)
+            if (request.spawn && (request.spawn->child==39 || request.spawn->child==40))
+                request.spawn_position=std::array{fighter.practice_x,fighter.jump_height};
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
@@ -12584,7 +13498,9 @@ struct Menu {
         actor.state.variables[0xa0] = fighter.practice_x;
         actor.state.variables[0xa1] = fighter.jump_height;
         actor.state.variables[0xad] = opponent_x;
-        if (freeze_fighter(fighter)) return;
+        const bool paused = freeze_fighter(fighter);
+        actor.state.variables[0x34] = float(fighter.hit_stop);
+        if (paused) return;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -12622,7 +13538,10 @@ struct Menu {
             return next;
         };
         auto next=command();
-        if (freeze_cancel(fighter, actor, buttons, next)) return;
+        if (freeze_cancel(fighter, actor, buttons, next)) {
+            actor.state.variables[0x34] = float(fighter.hit_stop);
+            return;
+        }
         const bool free_ground = grounded && old >= 20 && old <= 47;
         if (free_ground && next < actor.first_attack) {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
@@ -12644,7 +13563,7 @@ struct Menu {
         // friction runs until the authored velocity reaches zero. An
         // immediate recovery into Crouch also checks for button release.
         fighter.trailing_threat = false;
-        actor.animate(moves,[&] {
+        const auto rescan = [&] {
             // Guard startup sees the whole update. j.MK's last immediate
             // records still advertise an attack after the visible clip changes.
             const auto& marker = moves.animations[actor.move][actor.record - 1];
@@ -12652,11 +13571,22 @@ struct Menu {
             // The standing kick can fund Phalanx in the same update.
             actor.publish_meter(fighter.tension);
             if(actor.attacking() || actor.move == actor.crouch)enter(command());
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
 
+        // The immediate j.D+MK_Bounce marker starts a new pause.
+        // Integrate its upward step before the first frozen tick.
+        fighter.hit_stop = unsigned(std::max(0.f, actor.value(0x34)));
         actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 169 && actor.move <= 173) && !(actor.move >= 178 && actor.move <= 182))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
+        // The crouching launcher emits its trails before applying the
+        // actor's horizontal displacement for this record.
+        if (actor.move == 130) {
+            for (auto& request : actor.visual.pending)
+                if (request.spawn && (request.spawn->child == 12 || request.spawn->child == 13))
+                    request.spawn_position = std::array{fighter.practice_x, fighter.jump_height};
+        }
         const bool throwing = actor.move == 165 || actor.move == 174;
         if (throwing && fighter.throw_phase == PracticeFighter::ThrowPhase::none)
             fighter.throw_phase = PracticeFighter::ThrowPhase::start;
@@ -12736,6 +13666,14 @@ struct Menu {
         initialize_practice_slot(incoming,side,slot);
         incoming.set_meter(point.exact_meter());
         auto& reserve=native_fighter_state(incoming);
+        // Offscreen commands use the reserve's own flags, together
+        // with the active point's direction history and shared meter.
+        restore_reserve_commands(incoming, team.reserve_commands[slot]);
+        if (auto* actor = incoming.scripted()) {
+            actor->facing_right = facing;
+            for (auto it = inputs.rbegin(); it != inputs.rend(); ++it)
+                actor->sample_rotation(it->direction);
+        }
         for(auto& bit:reserve.bits)if(!bit)bit=false;
         for(auto i:{0x23,0x63,0x87})if(!reserve.variables[i])reserve.variables[i]=0.f;
         reserve.variables[0x1a]=1.f;
@@ -12810,13 +13748,20 @@ struct Menu {
         if(name=="DHC_Land_Anim" && !entry.ticks && entry.record==table.animations[entry.move].size()) {
             // DHC_EndBranch and the *_ToSuper marker are immediate. Let the
             // normal adapter own the first active record, including its cost.
-            const unsigned target=sequel_super(entry);
+            const bool counter = actor && entry.value(0xa9) == -1.f;
+            const unsigned target = counter
+                ? unsigned(practice_assist_move(side, practice_teams[side].active_slot).move)
+                : sequel_super(entry);
             state.variables[0x1a]=0.f;
             state.variables[0x1b]=1.f;
             state.variables[0x05]=1.f;
             state.variables[0x9e]=state.variables[0x9f]=0.f;
             state.variables[0x3d]=0.f;
-            state.variables[0x47]=entry.value(0x47);
+            if (counter) {
+                state.variables[0x48] = 0.f;
+                state.bits[12] = state.bits[13] = true;
+            }
+            state.variables[0x47]=counter ? 0.f : entry.value(0x47);
             state.variables[0x86]=entry.value(0x86);
             state.variables[0xa9]=entry.value(0xa9);
             state.team_variables=state.variables;
@@ -12852,7 +13797,14 @@ struct Menu {
         entry.opponent=effect_parent_state(practice_players[1-side]);
         skullgirls::FoitScriptState source;
         source.variables=entry.state.team_variables;
-        entry.advance_authored(source);
+        const bool counter_entry = entry.value(0xa9) == -1.f;
+        const bool hidden = counter_entry && (name == "DHC_OffscreenIdleEnd" ||
+            (name == "DHC_Leap_Prep" && entry.record < table.animations[entry.move].size()));
+        // 004984b0 adds offsets in stage space. The height accumulation
+        // during Leap_Prep determines the final grounded link on descent.
+        if (hidden) entry.y += practice_floor;
+        entry.advance_authored(source, true, counter_entry && !hidden ? practice_floor : 0.f);
+        if (hidden) entry.y -= practice_floor;
         // Leap_Prep resets height by subtracting 10000 with ground
         // collision enabled. Keep this displacement out of camera tracking.
         if(entry.value(0xa2)!=0)entry.y=std::max(0.f,entry.y);
@@ -12869,7 +13821,8 @@ struct Menu {
         return true;
     }
 
-    void tick_robofortune(PracticeFighter& fighter, float opponent_x, float left, float right, bool) {
+    void tick_robofortune(PracticeFighter& fighter, float opponent_x, float left, float right, bool,
+                          bool reserve = false) {
         auto& actor = *fighter.robofortune;
         const auto& moves = robofortune_assets;
         if (moves.animations.empty()) return;
@@ -12892,7 +13845,8 @@ struct Menu {
         const float target_x = std::trunc(opponent_x);
         const bool facing = self == target_x ? actor.facing_right : self < target_x;
         if (grounded && actor.move <= 33 && actor.move != actor.crouch) actor.facing_right = facing;
-        actor.state.variables[0x1b]=1.0f;
+        // Theonite Beam and Drone Salvo have separate reserve markers.
+        actor.state.variables[0x1b]=reserve ? 0.f : 1.f;
         actor.state.variables[0x87]=0.0f;
         actor.sample(skullgirls::filia_input_direction(direction, vertical), buttons,
             fighter.held_attack_buttons, grounded, fighter.tension);
@@ -12902,6 +13856,7 @@ struct Menu {
         actor.state.variables[0xa1] = fighter.jump_height;
         actor.state.variables[0xad] = opponent_x;
         if (freeze_fighter(fighter)) return;
+        fighter.trailing_threat = false;
         if (fighter.burst_ticks || fighter.burst_fall_tick) {
             actor.animate(moves);
             actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
@@ -13018,6 +13973,13 @@ struct Menu {
                 (target >= 21 && target <= 217) || skullgirls::guard_motion(moves, target);
         }, oldest);
         if (next == actor.normals) {
+            // A normal can pass through a threatening dispatcher and
+            // display a non-threatening move on the same tick.
+            const auto& dispatch = moves.animations.at(actor.normals);
+            fighter.trailing_threat = !dispatch.empty() && (dispatch.front().serialized_flags & 0x100000u);
+            // The Normals marker publishes whether the point is rising.
+            // j.HK reads that latch in the same tick's first override.
+            if (!dispatch.empty()) actor.apply(dispatch.front().script);
             // The normal dispatcher also carries the ground throw markers
             // (141/142) and the air throw (153), before the jab link.
             next = actor.transition(moves,actor.normals,[&](unsigned target) {
@@ -13042,11 +14004,14 @@ struct Menu {
                 if (actor.attacking()) ++fighter.attack_instance;
             }
         }
-        if (actor.move >= 21 && actor.move <= 27 && grounded)
+        if (actor.move >= 21 && actor.move <= 27 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
-        actor.animate(moves);
-        if(const auto meter=actor.state.team_variables[0x42])
+        actor.animate(moves,[&] {
             actor.publish_meter(fighter.tension);
+            return actor.transition(moves,actor.move,[](unsigned id){return id==180 || id==189;},
+                                    actor.age ? actor.age-1 : 63);
+        });
+        actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 148 && actor.move <= 152) && !(actor.move >= 157 && actor.move <= 161))
             fighter.throw_phase = PracticeFighter::ThrowPhase::none;
@@ -13128,7 +14093,8 @@ struct Menu {
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         auto next = actor.transition(moves, old, [&](unsigned target) {
             return teching ? target == 147 || target == 156 || target == 219 || target == 223 :
-                (target >= 21 && target <= 218) || skullgirls::guard_motion(moves, target);
+                (target >= 21 && target <= 218) || skullgirls::guard_motion(moves, target) ||
+                ((old == 430 || old == 431) && target == 424);
         }, oldest);
         if (next == actor.normals)
             next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 107 && target <= 149; });
@@ -13140,17 +14106,25 @@ struct Menu {
                 if (old <= 41) next = relative < 0 ? 41 : 38;
             } else if (next == 34) next = relative < 0 ? 41 : 38;
         }
-        if (next != old && next != actor.normals) {
+        const auto enter = [&](unsigned next) {
+            if (next == actor.move || next == actor.normals) return;
             const unsigned cost = next == 209 ? 3 : next == 205 || next == 201 || (next >= 214 && next <= 218) ? 1 : 0;
             if (fighter.tension >= cost) {
                 if (next >= 214 && next <= 217) fighter.snapback_reserve = next >= 216 ? 1 : 0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
-        // Stand clears the vertical slot. Its ground drag slows any
-        // horizontal speed still present when a forward dash ends.
-        actor.animate(moves);
+        };
+        enter(next);
+        actor.animate(moves, [&] {
+            // Axe Kick and Rekka can fund the super on their immediate
+            // startup record. TailDive_Land chooses its own whiff branch.
+            if (actor.move != 168 && actor.move != 182 && actor.move != 203) return;
+            actor.publish_meter(fighter.tension);
+            enter(actor.transition(moves, actor.move, [](unsigned id) {
+                return id == 201 || id == 205 || id == 209 || id == 204;
+            }));
+        });
 
         actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 143 && actor.move <= 147) && !(actor.move >= 152 && actor.move <= 156))
@@ -13163,9 +14137,12 @@ struct Menu {
         fighter.throw_facing_right = actor.facing_right;
         const float before = fighter.ground_clearance();
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
+        // TailDive_Land lifts the origin one unit before descending.
+        // Keep its grounded records through the second floor contact.
+        if (actor.move == 203) fighter.jump_height = actor.value(0xa1);
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
-        if (fighter.ground_clearance()<=0 && (before > 0 || (actor.move >= 87 && actor.move <= 95)))
+        if (actor.move != 203 && fighter.ground_clearance()<=0 && (before > 0 || (actor.move >= 87 && actor.move <= 95)))
             actor.start(actor.move==202?203u:actor.move>=168 && actor.move<=170?198u:44u);
         fighter.active_normal = actor.attacking() ? static_cast<int>(actor.move) : -1;
         fighter.normal_facing_right = actor.facing_right;
@@ -13241,10 +14218,16 @@ struct Menu {
             return (target >= 20 && target < 239) || skullgirls::guard_motion(moves, target);
         }, order_floor);
         const bool free_ground = grounded && old_move >= 20 && old_move <= 42;
-        if (next == Bella::normals)
+        if (next == Bella::normals) {
+            // The immediate Normals dispatcher advertises a threat even
+            // when the first visible j.HP record does not.
+            const auto& records = moves.animations[Bella::normals];
+            if (!fighter.hit_stop && !records.empty())
+                bella.marker_threat |= (records.front().serialized_flags & 0x100000u) != 0;
             next = bella.transition(moves, Bella::normals, [](unsigned target) {
                 return target >= Bella::first_attack && target <= 147;
             });
+        }
         if (freeze_cancel(fighter, bella, buttons, next)) return;
         if (free_ground && next < Bella::first_attack) {
             const auto punches = (buttons | fighter.held_attack_buttons) & 7u;
@@ -13326,10 +14309,13 @@ struct Menu {
         };
         if (actor->value(5) != 0 && actor->value(0x9f) < 0 &&
             actor->move < table.names.size() && table.names[actor->move].compare(0, 2, "j.") == 0) {
+            // A qualified attack landing can precede the generic fallback
+            // (Beowulf j.MK tests slot A8). Leave it for the fighter's scan.
             const unsigned target = actor->transition(table, actor->move, [&](unsigned id) {
-                return id < table.names.size() && table.names[id] == "JumpLand_NoBlocking";
+                return id < table.names.size() && (table.names[id] == "JumpLand_NoBlocking" ||
+                       PracticeFighter::is_attack_landing_name(table.names[id]));
             });
-            if (target != actor->move) actor->start(target);
+            if (target != actor->move && table.names[target] == "JumpLand_NoBlocking") actor->start(target);
         }
         if(actor->ticks || !is_landing(actor->move))return;
         // The contact pose kept its fractional origin. Ground recovery
@@ -13377,6 +14363,8 @@ struct Menu {
         }
         advance_match_graphics();
         const auto prior_flash_mask = practice_super_mask();
+        const auto first_new_effect = next_effect_id;
+        const std::array<float,2> pre_motion_x{practice_players[0].practice_x,practice_players[1].practice_x};
         const bool super_frozen = prior_flash_mask != 0;
         ++combat_presentation.tick;
         for(std::size_t side=0;side<2;++side) {
@@ -13429,9 +14417,10 @@ struct Menu {
         if (practice_presentation.phase != PracticePresentation::Phase::none ||
             (training_value("OPT_STR_DEATHALLOWED") && begin_practice_knockout())) {
             advance_practice_presentation();
+            std::vector<std::uint64_t> advanced;
             for (std::size_t side = 0; side < practice_players.size(); ++side)
-                collect_practice_visuals(practice_players[side], side, practice_teams[side].active_slot);
-            advance_practice_effects(false);
+                collect_practice_visuals(practice_players[side], side, practice_teams[side].active_slot, 0, &advanced);
+            advance_practice_effects(false, {}, UINT64_MAX, nullptr, {}, false, &advanced);
             return;
         }
         if(competitive_match()&&!super_frozen&&hud_stats[0].life&&hud_stats[1].life&&versus_match.remaining_ticks){
@@ -13547,7 +14536,7 @@ struct Menu {
         // Snapshot it once so side two does not see side one's new pose early.
         const auto threatens = [&](const PracticeFighter& f) {
             if (const auto* actor = f.scripted()) {
-                if (f.trailing_threat) return true;
+                if (f.trailing_threat || actor->marker_threat) return true;
                 // Guard startup uses the record's threat bit. A grab can
                 // have an attack descriptor without advertising a strike.
                 const auto& moves = practice_move_table(f);
@@ -13575,6 +14564,21 @@ struct Menu {
             practice_players[0].ground_clearance() <= 0, practice_players[1].ground_clearance() <= 0};
         const auto advance_fighter = [&](std::size_t side,float opponent_x,float left,float right) {
             auto& fighter = practice_players[side];
+            if (auto* actor = fighter.scripted(); actor && !fighter.hit_stop && !fighter.blockstun &&
+                fighter.hurt_group < 0 && !actor->reacting && !actor->value(0xa8) &&
+                actor->move < practice_move_table(fighter).names.size()) {
+                const auto& table = practice_move_table(fighter);
+                const auto& name = table.names.at(actor->move);
+                if (name == "s.PushBlock" || name == "c.PushBlock" || name == "j.PushBlock") {
+                    const auto target = named_record(table, name[0] == 's' ? "s.BlockIdle_AfterBlockstun" :
+                        name[0] == 'c' ? "c.BlockIdle_AfterBlockstun" : "j.BlockIdle_AfterBlockstun");
+                    if (target < table.animations.size()) actor->start(target);
+                }
+            }
+            // 004981d0 publishes A0 at the start of the actor scan.
+            // RushHour_End reads that sample through the opponent relation.
+            if (auto& car = practice_players[1-side].double_actor; car && car->move == 187)
+                car->rush_opponent_x = fighter.practice_x;
             if(fighter.heavy_reaction==skullgirls::HeavyReaction::none && !fighter.fenrir_captured &&
                fighter.throw_phase==PracticeFighter::ThrowPhase::none && !practice_teams[side].tag &&
                !fighter.bossmarie && !fighter.reaction_playback) {
@@ -13591,7 +14595,13 @@ struct Menu {
             commit_native_contact_writes(native_fighter_state(fighter),side);
             refresh_native_contact(native_fighter_state(fighter));
             auto& script=fighter.scripted()?fighter.scripted()->state:fighter.script_state;
-            const auto opponent=effect_parent_state(practice_players[1-side]);
+            auto opponent=effect_parent_state(practice_players[1-side]);
+            const auto& other = practice_players[1-side];
+            if (other.scripted()) opponent.variables[5] = other.published_support ? 1.f : 0.f;
+            if (!opponent.move_categories && other.scripted()) {
+                const auto& tags = practice_move_table(other).categories;
+                if (other.scripted()->move < tags.size()) opponent.move_categories = tags[other.scripted()->move];
+            }
             script.bind_opponent(opponent);
             // Both pre-block and post-block predicates use the opponent's
             // prior threat and the separation before either point moved.
@@ -13605,10 +14615,20 @@ struct Menu {
                 sample_super_freeze_inputs(fighter);
                 return;
             }
+            // Keep the previous record's threat through a frozen update.
+            if (auto* actor = fighter.scripted(); actor && !fighter.hit_stop) actor->marker_threat = false;
+            // Slot 5 is published at the actor's command scan. The other
+            // point sees that value until the next scan, even if this
+            // tick's floor step has already changed the support flag.
+            if (fighter.scripted() && !fighter.hit_stop) fighter.published_support = supported[side];
             // 00498ed1 counts this signed timer down through hitstop.
             if(auto& window=script.variables[0x2c];window && *window!=0) {
                 const float whole=std::trunc(*window);
                 *window=whole>0 ? whole-1 : whole<0 ? whole+1 : 0.f;
+            }
+            if (fighter.reaction_playback) {
+                fighter.reaction_playback->state.variables[8] = script.variables[8];
+                fighter.reaction_playback->state.variables[0x14] = script.variables[0x14];
             }
             const bool reacting=advance_reaction_playback(fighter,side,left,right);
             if(!reacting && advance_practice_sequel(side,opponent_x))return;
@@ -13713,11 +14733,17 @@ struct Menu {
             // the same positions for both actors before either one moves.
             const bool facing_right = side == 0 ? x1 <= x2 : x2 < x1;
             const bool holding_back = facing_right ? fighter.practice_left : fighter.practice_right;
+            // The guard's start and exit links have strict, opposite tests.
+            const bool guarding_now = fighter.guard_phase == PracticeFighter::GuardPhase::entering ||
+                                      fighter.guard_phase == PracticeFighter::GuardPhase::idle;
+            const float distance = std::abs(opponent_x - fighter.practice_x);
             const bool wants_guard = holding_back && threats[1-side] &&
                 // 362/367/371 defer their distance test past the first
                 // immediate record when leaving blockstun.
-                (fighter.blockstun == 1 || std::abs(opponent_x - fighter.practice_x) < 275.f) &&
-                (fighter.practice_down || fighter.jump_height > 0 || supported[1-side]);
+                (fighter.blockstun == 1 || distance < 275.f || (guarding_now && distance == 275.f)) &&
+                // Jump_Start launches inside tick(), after this input test.
+                (fighter.practice_down || fighter.jump_height > 0 || fighter.jump_start == 5 ||
+                 (other.scripted() ? other.published_support : supported[1-side]));
             const bool was_above_ground = fighter.ground_clearance() > 0;
             const bool was_recovering = fighter.air_hurt_fall;
             const bool was_ground_teching = fighter.ground_tech_direction != 0;
@@ -13795,6 +14821,21 @@ struct Menu {
         }
         if (!practice_super_frozen()) resolve_practice_bursts();
 
+        // Operation strikes the holder's current hurtbox, then inherits
+        // its actual captive. Commit that helper before 0049e5ec tests
+        // contact, retaining fractional position through the handoff.
+        std::optional<std::uint64_t> surgical_holder;
+        for (const auto& player : practice_players) {
+            if (!player.valentine || player.valentine->move != 240 || !player.valentine->hit ||
+                player.valentine->hit_resolved || player.hit_stop) continue;
+            for (const auto& effect : practice_effects) {
+                if (&practice_players[effect.side] == &player && effect.root == &valentine_assets &&
+                    effect.table == &valentine_assets.children[24] && effect.alive && effect.captured_target)
+                    surgical_holder = effect.entity_id;
+            }
+        }
+        if (surgical_holder)
+            advance_practice_effects(super_frozen, {}, first_new_effect, &pre_motion_x, surgical_holder, true);
         const std::array<bool,2> striking{!practice_players[0].hit_stop,!practice_players[1].hit_stop};
         std::array<const skullgirls::NormalHit*, 2> contacts{};
         std::array<skullgirls::NormalHit, 2> cerebella_hits{};
@@ -13834,6 +14875,14 @@ struct Menu {
                 const auto& actor = *player.scripted();
                 if (!player.scripted_attacking() || !actor.hit || actor.hit_resolved || player.hit_stop ||
                     player.hurt_group >= 0 || player.blockstun) continue;
+                // Dahlia's preliminary c.HP descriptor tests a specific
+                // team and move category before the actual rising strike.
+                if (player.blackdahlia && !descriptor_eligible(*actor.hit,opponent,player)) continue;
+                // Both grounded responses are absent on Umbrella's
+                // anti-air strike. Its boxes still become active.
+                if (player.umbrella && !actor.hit->responses[2] && !actor.hit->responses[3] &&
+                    actor.hit->responses[0] && actor.hit->responses[1] &&
+                    opponent.ground_clearance() <= 0 && opponent.jump_velocity <= 0) continue;
                 if (player.scripted_grab_successor() && (!player.marie||actor.move==138||actor.move==147||actor.move==185) && (!player.umbrella||actor.move==186||actor.move==196) && (!player.beowulf||actor.move!=238) && (!player.eliza||actor.move!=243) && !(player.robofortune && (actor.move==189 || actor.move==190)) && (!player.painwheel || actor.move == 146 || actor.move == 159) && (!player.valentine || actor.move==152 || actor.move==161 || actor.move==188 || actor.move==238) && ((actor.move == (player.blackdahlia ? 149u : player.marie ? 147u : player.umbrella ? 196u : player.annie ? 165u : player.beowulf ? 176u : player.eliza ? 162u : player.bigband ? ((actor.move==194)?194u:(actor.move==152)?152u:151u) : player.double_actor ? 144u : player.fukua ? (actor.move==134?134u:133u) : player.squigly ? 152u : player.valentine ? 161u : player.robofortune ? 153u : player.painwheel ? 159u : player.msfortune ? 148u : player.parasoul ? 174u : 157u)) != (opponent.ground_clearance() > 0 || opponent.jump_velocity > 0) ||
                     opponent.hurt_group >= 0 || opponent.blockstun || opponent.throw_phase == PracticeFighter::ThrowPhase::tech)) continue;
                 std::optional<Gdiplus::PointF> surgical_impact;
@@ -13980,6 +15029,12 @@ struct Menu {
                 const bool facing_attacker = player.practice_x >= opponent.practice_x;
                 const bool guarded = hit->height_mask && practice_guard(side, *hit, facing_attacker);
                 actor.report_contact(guarded);
+                if (auto& released = player.throw_playback; released && !released->captured_target &&
+                    released->hit && released->hit == actor.hit) {
+                    // A strike after unlinking still belongs to this clock.
+                    released->hit_resolved = actor.hit_resolved;
+                    released->state.variables[0x34] = float(player.hit_stop);
+                }
                 if (guarded) spawn_combat_spark(side, CombatEffect::block, impacts[side]);
                 else {
                     if (const auto success = player.scripted_grab_successor()) {
@@ -13995,7 +15050,7 @@ struct Menu {
                             begin_practice_throw_tech(side, actor.move == (player.blackdahlia ? 149u : player.marie ? 147u : player.umbrella ? 196u : player.annie ? 165u : player.beowulf ? 176u : player.eliza ? 162u : player.bigband ? ((actor.move==194)?194u:(actor.move==152)?152u:151u) : player.double_actor ? 144u : player.fukua ? (actor.move==134?134u:133u) : player.squigly ? 152u : player.valentine ? 161u : player.robofortune ? 153u : player.painwheel ? 159u : player.msfortune ? 148u : player.parasoul ? 174u : 157u), impacts[side]);
                             continue;
                         }
-                        if (begin_standard_throw(side, actor, success, impacts[side])) continue;
+                        if (begin_standard_throw(side, player, actor, success, impacts[side])) continue;
                         actor.captured_target = true;actor.capture_attached=false;
                         actor.release_target = false;actor.release_pose=0;
                         actor.target_state=capture_state_for(opponent);
@@ -14046,14 +15101,49 @@ struct Menu {
                         spawn_combat_spark(side, CombatEffect::grab, impacts[side]);
                         continue;
                     }
+                    // The ground-trip response stages CB after the scene's
+                    // ordinary motion pass. Detached points skip 0058e75d.
+                    bool landing_reaction = opponent.ground_clearance() <= 0 && descending_reaction(opponent);
+                    float pending_x = 0, pending_y = 0;
+                    const bool air_step = !trade_source && player.marie && (actor.move == 131 || actor.move == 133);
+                    const bool defer_roll = !trade_source && ((player.painwheel && actor.move == 239) ||
+                        (player.eliza && actor.move == 248));
+                    const bool defer_trip = !trade_source && ((player.annie && actor.move == 207) ||
+                        (player.bigband && actor.move == 127));
                     if (actor.move != (player.blackdahlia ? 250u : player.marie ? 223u : player.umbrella ? 262u : player.annie ? 250u : player.beowulf ? 342u : player.eliza ? 318u : player.bigband ? 244u : player.double_actor ? 235u : player.fukua ? 200u : player.squigly ? 297u : player.valentine ? 255u : player.robofortune ? 217u : player.painwheel ? 247u : player.msfortune ? 218u : player.parasoul ? 229u : 219u) || !try_practice_snapback(side, *hit))
-                        opponent.take_hit(*hit, facing_attacker, -1,
-                            practice_hit_reaction(side, point_hit_reaction(*actor.hit, player, opponent, false, trade_source)));
+                    {
+                        bool hit_facing = !actor.facing_right;
+                        const auto response = point_hit_reaction(*actor.hit, player, opponent, false,
+                            trade_source, defer_trip || air_step ? &pending_y : nullptr, &hit_facing,
+                            defer_roll || air_step ? &pending_x : nullptr);
+                        // A grounded s.Hit can branch to j.Hit_NoCombometer
+                        // through incoming mode 2 even when vy is negative.
+                        if (response.type == skullgirls::HeavyReaction::air_launch && response.upward < 0.f)
+                            landing_reaction = true;
+                        // Black Pol crosses the victim between hits. The crumple
+                        // retains the original facing even as direction 18 changes.
+                        const bool keep_facing = player.fukua && actor.move == 180 &&
+                            opponent.hurt_group >= 0 && response.type == skullgirls::HeavyReaction::crumple;
+                        // Point strikes keep the authored direction through a
+                        // cross-up even after the attacker passes the defender.
+                        opponent.take_hit(*hit, keep_facing ? opponent.hurt_facing_right : hit_facing,
+                            -1, practice_hit_reaction(side, response));
+                    }
                     record_practice_damage(side, actor.hit->damage);
                     queue_native_hit_spawn(side,*actor.hit,practice_move_table(player),actor.state,impacts[side]);
                     const auto tier = actor.hit->strength;
                     if (trade_source) trade_impacts[side] = hit->height_mask;
-                    else enter_point_impact(opponent, player, hit->height_mask);
+                    else enter_point_impact(opponent, player, hit->height_mask, landing_reaction);
+                    if (pending_x) {
+                        if (opponent.reaction_playback && opponent.hit_stop)
+                            opponent.reaction_playback->offset_x = pending_x;
+                        else opponent.practice_x += pending_x;
+                    }
+                    if (pending_y) {
+                        if (opponent.reaction_playback && opponent.hit_stop)
+                            opponent.reaction_playback->offset_y = pending_y;
+                        else opponent.jump_height += pending_y;
+                    }
                     spawn_combat_spark(side, tier <= 1 ? CombatEffect::light : tier == 2 ? CombatEffect::medium :
                         CombatEffect::heavy, impacts[side]);
                 }
@@ -14071,7 +15161,7 @@ struct Menu {
                             begin_practice_throw_tech(side, bella.move == 147, impacts[side]);
                             continue;
                         }
-                        if (begin_standard_throw(side, bella, success, impacts[side])) continue;
+                        if (begin_standard_throw(side, practice_players[side], bella, success, impacts[side])) continue;
                         bella.captured_target = true;bella.capture_attached=false;
                         bella.release_target = false;bella.release_pose=0;
                         bella.target_state=capture_state_for(opponent);
@@ -14144,8 +15234,12 @@ struct Menu {
                 spawn_combat_spark(side, effect, impacts[side]);
                 const auto damage = player.strike_damage(hit);
                 record_practice_damage(side, damage, move, player.attack_instance);
-                if (move < skullgirls::updo_light || special)
-                    enter_filia_impact(opponent, player, live_hit.height_mask);
+                // A normal installs the defender's first hurt record on
+                // impact, including when the defender uses scripted moves.
+                if (move < skullgirls::updo_light) {
+                    if (trade_source) trade_impacts[side] = live_hit.height_mask;
+                    else enter_point_impact(opponent, player, live_hit.height_mask);
+                } else if (special) enter_filia_impact(opponent, player, live_hit.height_mask);
             }
         }
         // Both live descriptors participate in a trade before either
@@ -14176,7 +15270,7 @@ struct Menu {
                 collect_practice_visuals(assist->fighter, side, assist->actor.slot);
         }
         for (auto& fighter : practice_players) show_defense_contact(fighter);
-        advance_practice_effects(super_frozen);
+        advance_practice_effects(super_frozen, {}, first_new_effect, &pre_motion_x, surgical_holder);
         // 0058c8b4 retires the inherited status after the final masked
         // update. A subsequent flash must pause these children normally.
         if (super_frozen && practice_super_mask() != prior_flash_mask)
@@ -14398,19 +15492,24 @@ struct Menu {
     }
 
     void enter_point_impact(PracticeFighter& victim, const PracticeFighter& attacker, unsigned height,
-                            bool prior_air_reaction = false) {
+                            bool prior_air_reaction = false, bool ground_entry = false) {
         if (victim.hurt_group < 0 || victim.reaction_playback || practice_move_table(victim).animations.empty()) return;
         const bool airborne_bounce = victim.heavy_reaction == skullgirls::HeavyReaction::ground_bounce &&
-            victim.reaction_code == 7 && native_fighter_state(victim).variables[0x3b].value_or(0.f) == 2.f;
+            (victim.reaction_code == 7 || victim.reaction_code == 20) &&
+            native_fighter_state(victim).variables[0x3b].value_or(0.f) == 2.f;
         if (victim.scripted()) {
             using R = skullgirls::HeavyReaction;
             const auto type = victim.heavy_reaction;
             // Use the same authored paths as advance_reaction_playback.
             // A contact already displays their first record during stop.
             const bool ordinary = type == R::none || type == R::air_launch ||
-                type == R::launch || type == R::sweep || type == R::wall_bounce || airborne_bounce;
+                type == R::launch || type == R::knockback || type == R::sweep || type == R::wall_bounce || type == R::crumple ||
+                (type == R::sliding && victim.reaction_code == 9) ||
+                (type == R::stagger && victim.reaction_code == 11) ||
+                (type == R::ground_bounce && (victim.reaction_code == 7 || victim.reaction_code == 20));
             if (victim.bossmarie || !ordinary ||
-                (victim.robofortune && type != R::wall_bounce && type != R::none)) return;
+                (victim.robofortune && type != R::wall_bounce && type != R::none && type != R::launch &&
+                 type != R::air_launch && !(type==R::sweep && victim.reaction_code==14))) return;
         }
         // The first visible reaction record is installed by the hit
         // dispatcher on impact. Movement resumes only after hitstop.
@@ -14438,9 +15537,13 @@ struct Menu {
         }
         // Hit_Tripped takes its j.Hit link even if the new strike's
         // grounded descriptor has canceled the pending launch.
+        // Beowulf s.HK uses 9F as scratch during its grounded response.
+        // Hit_Stagger_Loop then zeros it on the immediate rescan.
+        const bool stagger = victim.heavy_reaction == skullgirls::HeavyReaction::stagger &&
+            victim.reaction_code == 11 && victim.ground_clearance() <= 0;
         start_hit_reaction(victim, victim.reaction_code,
             otg ? otg : prior_air_reaction || airborne_bounce ? "j.Hit_NoCombometer" :
-            crouch_hit ? "c.Hit_NoCombometer" : nullptr);
+            crouch_hit ? "c.Hit_NoCombometer" : ground_entry || stagger ? "s.Hit_NoCombometer" : nullptr);
         if (!victim.reaction_playback) return;
         auto& r = *victim.reaction_playback;
         r.rescan_immediate_links = true;
@@ -14476,6 +15579,20 @@ struct Menu {
             victim.jump_velocity = r.value(0x9f);
         }
         r.advance_authored({}, false, practice_floor);
+        // The immediate impact records run before hitstop. Stagger
+        // clamps local X, while Floorbounce_Land_ForReal reflects Y.
+        if (r.table->names[r.move] == "Hit_Stagger_Loop") {
+            victim.recoil_x = r.value(0x9e) * (r.facing_right ? 1.f : -1.f);
+            victim.jump_velocity = r.value(0x9f);
+        }
+        if (r.table->names[r.move] == "Floorbounce_Land_ForReal")
+            victim.jump_velocity = r.value(0x9f);
+        // Back impact holds horizontal speed in A8 for the later bounce.
+        // Expose the new velocity pair immediately, including through stop.
+        if (r.table->names[r.move] == "OnFloor_Back_Impact_ForReal") {
+            victim.recoil_x = r.value(0x9e) * (r.facing_right ? 1.f : -1.f);
+            victim.jump_velocity = r.value(0x9f);
+        }
         victim.movement_sprite = r.pose;
         if (auto* actor = victim.scripted()) {
             actor->pose = r.pose;
@@ -14578,7 +15695,7 @@ struct Menu {
     }
 
     void prepare_captured_pose(PracticeFighter& victim,skullgirls::FoitScriptState& captured,float selector,
-                               bool releasing=false) {
+                               bool releasing=false, bool scan_velocity=false) {
         const auto* frame=captured_victim_frame(victim,selector);if(!frame)return;
         const auto& table=practice_move_table(victim);
         const auto found=std::find(table.names.begin(),table.names.end(),"Throw_Stun");
@@ -14587,7 +15704,8 @@ struct Menu {
         const auto apply=[&](const auto& script) {
             for(const auto& expression:script) {
                 const auto slot=expression.destination.value;
-                if(expression.destination.flags==1 && (slot==0x7a || (slot>=0xa4&&slot<=0xa6)))
+                if(expression.destination.flags==1 &&
+                   (slot==0x7a || (scan_velocity && (slot==0x9e || slot==0x9f)) || (slot>=0xa4&&slot<=0xa6)))
                     skullgirls::apply_foit_capture_expression(expression,captured,defaults,nullptr);
             }
         };
@@ -14686,7 +15804,24 @@ struct Menu {
         if(victim.hit_stop) {
             --victim.hit_stop;
             if (ordinary) {
-                auto& state = victim.reaction_playback->state;
+                auto& playback = *victim.reaction_playback;
+                auto& state = playback.state;
+                // 0058c828 consumes the request on the first frozen tick.
+                if (playback.offset_x != 0.f) {
+                    victim.practice_x += std::exchange(playback.offset_x, 0.f);
+                    playback.x = victim.practice_x;
+                    // During Super Lunge the world step commits during the
+                    // pause, but the target's script does not scan until thaw.
+                    const auto& origin = practice_players[1-side];
+                    if (!origin.eliza || origin.eliza->move != 248)
+                        state.variables[0xa0] = playback.x;
+                }
+                if (playback.offset_y != 0.f) {
+                    const auto dy = std::exchange(playback.offset_y, 0.f);
+                    victim.jump_height = playback.y = (victim.jump_height + practice_floor + dy) - practice_floor;
+                    state.variables[0xa1] = playback.y;
+                    state.variables[5] = 0.f;
+                }
                 state.variables[0x34] = float(victim.hit_stop);
                 if (!victim.hit_stop && victim.hurt_hold) state.variables[0x35] = float(--victim.hurt_hold);
             }
@@ -14723,9 +15858,29 @@ struct Menu {
         victim.update_script_inputs(skullgirls::filia_input_direction(
             int(victim.practice_right)-int(victim.practice_left),int(victim.practice_up)-int(victim.practice_down)),edges);
         reaction.inputs=victim.script_inputs;
+        const bool flying_to_wall = ordinary && reaction.value(0x34) == 0 &&
+            reaction.table->names[reaction.move] == "Wallsplat_Fly";
         const float stun=reaction.value(0x35);
         if(!authored && stun>0)reaction.state.variables[0x35]=std::max(0.0f,stun-1);
-        reaction.advance({},true,false,practice_floor);
+        const auto& flight = reaction.table->names[reaction.move];
+        const bool floor_flight = flight == "Tripped_Fall" || flight == "Sliding_Fly" ||
+                                  flight == "OnFloor_Front_Bounce_Loop" ||
+                                  (flight == "Wallbounce_Fly" && reaction.y > -reaction.value(0x8e) &&
+                                   reaction.y + reaction.value(0x9f) <= -reaction.value(0x8e));
+        if (authored && (victim.heavy_reaction == R::knockback || victim.heavy_reaction == R::launch || floor_flight)
+            && !reaction.hit_stop) {
+            // 0049c840 clips against the camera before the floor, so
+            // diagonal recoil spends only a fraction of the allowed X.
+            const auto limits=practice_horizontal_limits();
+            const auto box=skullgirls::foit_world_box(reaction.table->camera_bounds,
+                int(reaction.x),0,reaction.facing_right);
+            reaction.advance_authored({},true,practice_floor,std::array{
+                reaction.x+float(limits.first-box[2]),reaction.x+float(limits.second-box[3])});
+        } else reaction.advance({},true,false,practice_floor);
+        // Wallsplat_Impact sets the pause before its immediate link
+        // to Hit_Tripped. The first frozen scan is on the next tick.
+        if (flying_to_wall && reaction.value(0x34) > 0)
+            victim.hit_stop = unsigned(reaction.value(0x34));
         if(authored) {
             // The dispatcher reads the current timer before the host decrements it.
             reaction.state.variables[0x35]=std::max(0.0f,reaction.value(0x35)-1);
@@ -14752,8 +15907,8 @@ struct Menu {
         for(auto& sound:reaction.visual.pending_sounds)visual.pending_sounds.push_back(std::move(sound));
         reaction.visual.pending.clear();reaction.visual.pending_sounds.clear();
         const auto& name=reaction.table->names[reaction.move];
-        if (ordinary && !victim.scripted()) {
-            if (reaction.move == 406 || reaction.move == 407) {
+        if (ordinary) {
+            if (name == "Burst_ForReal" || name == "Burst_ForReal_KeepUndizzy") {
                 if (!victim.burst_ticks) {
                     victim.burst_ticks = PracticeFighter::burst_clip.duration();
                     victim.burst_available = victim.burst_connected = false;
@@ -14770,7 +15925,7 @@ struct Menu {
                 reaction.state.variables[0x16] = 0.f;
             } else if (victim.burst_ticks || victim.burst_fall_tick) {
                 victim.burst_ticks = 0;
-                if ((reaction.move >= 408 && reaction.move <= 411) || name.rfind("JumpFall",0)==0)
+                if (name.rfind("Burst_Fall",0)==0 || name.rfind("JumpFall",0)==0)
                     ++victim.burst_fall_tick;
                 else victim.burst_fall_tick = 0;
             }
@@ -14848,12 +16003,32 @@ struct Menu {
                 victim.fall_tick = victim.landing = victim.landing_lockout = 0;
                 victim.attack_landing = false;
             } else if(falling) {
-                victim.air_hurt_fall=true;victim.air_dash_fall=false;
+                // Preserve the native fall entry selected by the final
+                // reaction link. A regular fall skips the apex but keeps
+                // the normal descent poses instead of the double jump set.
+                victim.air_hurt_fall = name.rfind("DoubleJumpFall",0)==0;
+                victim.air_dash_fall = !victim.air_hurt_fall;
+                // The last reaction tick can enter JumpFall and touch
+                // the floor before control returns to locomotion.
+                if (victim.ground_clearance() <= 0 && victim.jump_velocity < 0) {
+                    victim.landing = 1;
+                    victim.landing_lockout = 2;
+                }
                 victim.jump_facing_right=victim.hurt_facing_right;
                 victim.fall_tick=1;
                 victim.jump_direction = (reaction.value(0x9e) > 0) - (reaction.value(0x9e) < 0);
                 victim.jump_horizontal = reaction.value(0x9e) * (reaction.facing_right ? 1.f : -1.f);
+            } else if (name == "Crouch") {
+                // The final reaction already displayed the first idle
+                // crouch record. Resume after its consumed tick.
+                victim.stance_tick = unsigned(skullgirls::crouch_enter.size()) + 1;
+                victim.rising = false;
+                victim.ground_facing = reaction.facing_right ? 1 : -1;
             } else if (name == "Stand") {
+                // A normal interrupted during startup never runs the
+                // normal clock's cleanup on this reaction tick. Stand
+                // has already replaced that attack, including its cursor.
+                victim.striking_normal = -1;
                 // The final dispatcher already consumed Stand's first tick.
                 victim.idle_tick = 0;
                 victim.ground_facing = victim.practice_x < practice_players[1-side].practice_x ? 1 : -1;
@@ -14866,7 +16041,8 @@ struct Menu {
                 victim.wall_bounce_tick=victim.hurt_hold=0;
                 victim.ground_tech_direction=0;
                 victim.recoil_landed=victim.waking_up=false;
-                victim.crouching = (resumed >= 6 && resumed < 12) || resumed == skullgirls::rapid_crouch_lp;
+                victim.crouching = name == "Crouch" || (resumed >= 6 && resumed < 12) ||
+                                    resumed == skullgirls::rapid_crouch_lp;
             }
             victim.hurt_group=-1;victim.heavy_reaction=skullgirls::HeavyReaction::none;
             victim.reaction_playback.reset();
@@ -14957,6 +16133,22 @@ struct Menu {
             // source so a reserve's charge stays separate from the point.
             const auto id=incoming.last_contact_id;
             auto* origin=(id&0xffff000000000000ull)==0xffff000000000000ull ? contact_fighter(id):nullptr;
+            // Sekhmet's axe and Super Lunge resolve 81:40 and the slot's
+            // FOIT default through the last contact, including the healing cap.
+            // Umbrella's s.MP writes the follow-up window to 81:ad on hit.
+            if (origin && incoming.last_contact && ((origin->eliza &&
+                ((origin->eliza->move == 226 && hit.child_on_hit == 65) ||
+                 origin->eliza->move == 248)) || (origin->umbrella && origin->umbrella->move == 132))) {
+                incoming.contact_writes.clear();
+                for(const auto& e:script) {
+                    if(skullgirls::contact_operand(e.left) || skullgirls::contact_operand(e.right) ||
+                       skullgirls::contact_operand(e.destination))
+                        skullgirls::apply_foit_contact_expression(e,incoming,defaults);
+                    else skullgirls::apply_foit_script({e},incoming,defaults);
+                }
+                commit_native_contact_writes(incoming);
+                return;
+            }
             if(!origin || !origin->painwheel || !incoming.last_contact) {
                 skullgirls::apply_foit_script(script,incoming,defaults);
                 return;
@@ -15197,7 +16389,9 @@ struct Menu {
         if(!source || !damage)victim.armor_before_hit=0;
         if (count_hit && (source || damage || filtered)) ++hud_stats[side].total_hits;
         if(!damage&&!filtered)return;
-        if(source && damage) {
+        // A native capture uses the holder's scripted team gains. The hit
+        // descriptor still supplies damage scaling, but no s.Hit entry runs.
+        if(count_hit && source && damage) {
             const float amount=apply_contact_meter(side,*source,false,float(damage),reaction_source);
             if((reaction_source || armored) && std::isfinite(amount) && amount>=0.f) {
                 if(!armored && amount>float(damage) && native_fighter_state(victim).variables[0x46].value_or(0.f)>0.f) {
@@ -15377,21 +16571,34 @@ struct Menu {
 
     // 004a0f82 immediately re-evaluates the thrower on contact. The
     // attacker's movement for that tick has already been committed.
-    bool begin_standard_throw(std::size_t side, const skullgirls::CerebellaPlayback& actor,
+    bool begin_standard_throw(std::size_t side, PracticeFighter& player, const skullgirls::CerebellaPlayback& actor,
                               unsigned success, Gdiplus::PointF impact) {
-        auto& player = practice_players[side];
         auto& opponent = practice_players[1-side];
         const auto& table = practice_move_table(player);
         const auto& command = table.names.at(actor.move);
         const auto& caught = table.names.at(success);
         // The direction can be encoded in either the attempt or the
         // success record. Command grabs keep their separate controllers.
-        const bool air = command == "j.Throw" && caught == "j.ThrowSuccess";
+        // Beowulf can break the throw before the transition to GrabMode.
+        // Both throws use the same attachment and tech clocks up to then.
+        const bool air = command == "j.Throw" &&
+            (caught == "j.ThrowSuccess" || caught == "j.ThrowToGrabMode");
         const bool ground = (command == "s.Throw_ForReal" || command == "s.ThrowAttempt" ||
             command == "s.Throw_Back" || command == "s.Throw_Fwd" ||
             command == "s.KaraThrow_Back" || command == "s.KaraThrow_Fwd") &&
-            (caught == "s.ThrowSuccess" || caught == "s.ThrowSuccess_Back" || caught == "s.ThrowSuccess_Fwd");
-        if ((!ground && !air) || !captured_victim_frame(opponent, 1)) return false;
+            (caught == "s.ThrowSuccess" || caught == "s.ThrowSuccess_Back" ||
+             caught == "s.ThrowSuccess_Fwd" || caught == "s.ThrowToGrabMode");
+        const bool special = player.umbrella && command == "s.HK_Loop" && caught == "s.HK_Grabbed";
+        const bool lunge = player.eliza && command == "s.Sek_SuperLunge" && caught == "Sek_SuperLunge_Hit";
+        const bool rush = player.beowulf && command == "s.RushGrab" && caught == "s.RushGrab_Catch";
+        const bool toss = player.valentine && command == "Operation_GrabAttempt" && caught == "Operation_Toss";
+        const bool recapture = player.valentine && command == "Operation_TeleportGrab" && caught == "Operation_AirCatch";
+        const bool command_grab =
+            (player.cerebella && command == "s.SuperThrow" && caught == "SuperThrow_Throw1") ||
+            (player.fukua && ((command == "s.SuperThrow" && caught == "SuperThrowSuccess") ||
+                ((command == "s.CmdThrow" || command == "s.ArmoredCmdThrow_ForReal") && caught == "CmdThrowSuccess")));
+        if ((!ground && !air && !special && !lunge && !rush && !toss && !recapture && !command_grab) ||
+            !captured_victim_frame(opponent, 1)) return false;
         player.throw_phase = PracticeFighter::ThrowPhase::capture;
         player.throw_tick = 0;
         player.throw_facing_right = actor.facing_right;
@@ -15406,6 +16613,31 @@ struct Menu {
             opponent.script_held_buttons = victim->held;
         }
         start_authored_grab(side, player, success);
+        if (recapture) {
+            auto& p = *player.throw_playback;
+            for (auto& effect : practice_effects) {
+                if (effect.side != side || effect.root != &valentine_assets ||
+                    effect.table != &valentine_assets.children[24] || !effect.captured_target) continue;
+                p.capture_state = effect.capture_state;
+                effect.captured_target = false;
+                effect.state.variables[0x09] = 0.f;
+                break;
+            }
+        }
+        if (special || rush) {
+            // The transition only changes records. The attempt descriptor
+            // remains active (already spent) up to the next clear record.
+            auto& p = *player.throw_playback;
+            p.hit = actor.hit;
+            p.hit_resolved = true;
+            // The release marker has no sprite. Its point lookups at
+            // 004971f0 must not read tags from the outgoing attempt.
+            p.state.points.clear();
+            // Throw_Stun zeros the victim's velocity on its first
+            // independent scan. The immediate attachment still exposes it.
+            p.capture_state.variables[0x9e] = opponent.scripted() ?
+                opponent.scripted()->value(0x9e) : opponent.dash_velocity;
+        }
         advance_authored_grab(side, player);
         spawn_combat_spark(side, CombatEffect::grab, impact);
         return true;
@@ -15426,6 +16658,9 @@ struct Menu {
         p.captured_target = true;
         p.captured_defaults = &practice_move_table(victim).initial_variables;
         p.capture_state = capture_state_for(victim);
+        // 0049fed6..0049ff40 records a non-point source on the
+        // victim. Landing variants still test it after the release.
+        p.capture_state.variables[0x5e] = &owner == &practice_players[side] ? 0.f : 1.f;
         p.x = owner.practice_x;
         p.y = owner.jump_height;
         p.facing_right = owner.throw_facing_right;
@@ -15464,6 +16699,10 @@ struct Menu {
             p.state = owner.peacock->state;
             p.state.variables[0x09] = p.captured_target ? 1.f : 0.f;
         }
+        // CmdThrowSuccess checks the released target's new 81:5b
+        // before writing its authored pause through 81:34.
+        if (owner.fukua && p.move == 156 && !p.captured_target)
+            refresh_native_contact(p.state);
         p.inputs = owner.script_inputs;
         p.opponent = effect_parent_state(victim);
         p.state.variables[0x17] = std::trunc(old_x) == std::trunc(victim.practice_x) ?
@@ -15471,18 +16710,52 @@ struct Menu {
         p.state.variables[0x42] = p.state.team_variables[0x42] = owner.exact_meter();
         auto& captured = p.capture_state;
         if (p.captured_target) {
+            if (owner.umbrella && p.move == 144 && !caught)
+                captured.variables[0x9e] = 0.f;
             captured.variables[0x18] = -p.value(0x17);
             captured.variables[0x42] = captured.team_variables[0x42] = victim.exact_meter();
         }
-        p.x = old_x + std::exchange(p.offset_x, 0.f);
-        p.y = old_y + std::exchange(p.offset_y, 0.f);
-        p.advance_authored({}, true, practice_floor);
+        const bool reserve=&owner!=&practice_players[side];
+        if (owner.umbrella || (owner.beowulf && (p.move == 230 || p.move == 267)) ||
+            (reserve && (owner.beowulf || owner.blackdahlia)) ||
+            (owner.aerial_throw && (owner.eliza || owner.beowulf || owner.blackdahlia))) {
+            // Camera-relative throw records sample the current viewport.
+            const auto view = practice_viewport(false);
+            p.state.variables[0x0f] = view.left;
+            p.state.variables[0x10] = view.right;
+            if (owner.eliza) p.state.variables[0x0d] = practice_horizontal_exit(*p.root, old_x, p.facing_right);
+        }
+        const bool airborne_link = owner.aerial_throw && owner.scripted() && p.captured_target;
+        // Marie turns during a record that writes A0. 004984B0 mirrors
+        // the full delta using the new facing, before another scan.
+        // Linked grabs use the unrounded submitted step for both fighters.
+        // Subtracting the thrower's rounded coordinates loses precision.
+        const bool linked_motion = airborne_link ||
+            (p.captured_target && (owner.marie || (owner.beowulf && (p.move == 230 ||
+             (reserve && (p.move == 336 || p.move == 337)))) ||
+             (owner.valentine && (p.move == 239 || p.move == 244))));
+        const float last_selector = p.value(0x6f);
+        std::array<float, 2> linked{std::exchange(p.offset_x, 0.f), std::exchange(p.offset_y, 0.f)};
+        p.x = old_x + (linked_motion ? 0.f : linked[0]);
+        p.y = old_y + (linked_motion ? 0.f : linked[1]);
+        // A captured origin can be below world zero. Rebuilding its
+        // world coordinate from height would round away the low bits.
+        const float prior_world_y = airborne_link && !caught ?
+            captured.variables[0xa1].value_or(victim.jump_height + practice_floor) : victim.jump_height + practice_floor;
+        if (airborne_link) captured.variables[0xa1] = prior_world_y;
+        p.advance_authored({}, true, practice_floor, {}, nullptr, skullgirls::MotionEntry::current,
+                           linked_motion ? &linked : nullptr);
         if (owner.scripted() && p.value(0x34) > 0)
             owner.hit_stop = unsigned(p.value(0x34));
-        const float pending_x = caught ? 0.f : p.x - old_x;
-        const float pending_y = caught ? 0.f : p.y - old_y;
+        // Propagate the submitted step, before the floor clips it for
+        // the thrower. A linked victim can extend past that intersection.
+        const bool carry = linked_motion && p.value(0x3b) != 4;
+        const float pending_x = caught ? 0.f : carry ? linked[0] : p.x - old_x;
+        const float pending_y = caught ? 0.f : carry ? linked[1] : p.y - old_y;
         if (caught) {
-            p.offset_x = p.x - old_x;
+            // The immediate toss marker stages the sprite-width correction
+            // and decelerated dash. Keep their combined unrounded request.
+            p.offset_x = owner.valentine && p.move == 239 ? linked[0] : p.x - old_x;
             p.offset_y = p.y - old_y;
         } else {
             const auto step = practice_horizontal_motion(*p.root, old_x,
@@ -15494,15 +16767,43 @@ struct Menu {
         owner.jump_velocity = p.value(0x9f);
         owner.movement_sprite = p.pose;
         owner.normal_facing_right = owner.throw_facing_right = p.facing_right;
-        // Beatdown spends team meter through 19:42, after validating the
-        // threshold on the point. Publish that exact cost only once.
-        if (owner.peacock && p.state.team_variables[0x42])
+        // Beatdown spends team meter through 19:42. Parasoul's throw
+        // grants it through the same slot, including the held entry record.
+        if ((owner.peacock || owner.parasoul) && p.state.team_variables[0x42])
             p.state.variables[0x42] = p.state.team_variables[0x42];
         owner.script_state = p.state;
         owner.set_meter(p.value(0x42));
         if (auto* actor = owner.scripted()) {
             actor->movement.reset();
             actor->state = p.state;
+            // Contact follows the ordinary point write pass. A throw's
+            // first record can already award meter to the opposing team.
+            if (caught && !actor->state.opponent_writes.empty()) {
+                auto& writes = actor->state.opponent_writes;
+                skullgirls::FoitScriptState awards;
+                for (auto i = writes.begin(); i != writes.end();) {
+                    if (i->destination.flags == 1 && i->destination.value == 0x42) {
+                        awards.opponent_writes.push_back(*i);
+                        i = writes.erase(i);
+                    } else ++i;
+                }
+                commit_native_contact_writes(awards, side);
+            }
+            // A released second player receives the first player's
+            // pause write before its own freeze scan in the same tick.
+            if (!side && owner.aerial_throw && !p.captured_target && victim.reaction_playback && victim.hit_stop) {
+                for (auto& write : actor->state.contact_writes) {
+                    if (write.destination.flags != 1 || write.destination.value != 0x34 || write.left.flags) continue;
+                    float pause;
+                    std::memcpy(&pause, &write.left.value, sizeof(pause));
+                    pause = std::max(0.f, pause - 1.f);
+                    std::memcpy(&write.left.value, &pause, sizeof(pause));
+                }
+            }
+            // The point publishes these assignments at the end of this
+            // update. Keeping a second copy would repeat them on recovery.
+            p.state.contact_writes.clear();
+            p.state.opponent_writes.clear();
             if (actor->move != p.move) actor->age = 0;
             actor->age = std::min(actor->age + 1, unsigned(actor->inputs.size()));
             actor->move = p.move;
@@ -15521,22 +16822,44 @@ struct Menu {
             visual.freeze = p.visual.freeze;
             visual.super_mode = p.visual.super_mode;
         }
-        for (auto& event : p.visual.pending) visual.pending.push_back(std::move(event));
+        bool transferring = false;
+        for (auto& event : p.visual.pending) {
+            // Child 24 requests the captive in its immediate spawn marker
+            // before the owner can attach or carry the target this tick.
+            if (owner.valentine && p.move == 239 && event.spawn && event.spawn->child == 24) {
+                event.spawn_position = std::array<float,2>{old_x, old_y};
+                transferring = true;
+            }
+            // 0049a320 uses the point's integer origin before immediate
+            // offsets in ThrowFinish are committed by 0049c7b0.
+            if (owner.umbrella && event.spawn && event.spawn->child == 64)
+                event.spawn_position = std::array<float,2>{old_x, old_y};
+            visual.pending.push_back(std::move(event));
+        }
         for (auto& sound : p.visual.pending_sounds) visual.pending_sounds.push_back(std::move(sound));
         p.visual.pending.clear();
         p.visual.pending_sounds.clear();
 
-        if (p.captured_target) {
+        if (p.captured_target && !transferring) {
             if (!p.capture_damage_requests.empty())
                 record_capture_damage(side, p.capture_damage, p.capture_damage_requests,
                                       *p.root, p.state, captured, nullptr);
             synchronize_capture_meter(victim, captured);
-            const bool release = p.capture_release_pose < 0;
+            // The attachment reads the final selector after immediate
+            // records. A later record can supersede a negative selector.
+            // At zero 0049BBED calls 00497850 directly. The last captured
+            // pose remains visible, without another 004978C0 attachment.
+            const bool detach = airborne_link && !caught && !p.value(0x6f);
+            if (detach) p.capture_release_pose = -std::abs(last_selector);
+            const bool release = airborne_link ? p.value(0x6f) <= 0 : p.capture_release_pose < 0;
             const float selector = release ? p.capture_release_pose : p.value(0x6f);
-            prepare_captured_pose(victim, captured, selector, release);
+            // The initial handoff selects a pose before the victim's
+            // independent Throw_Stun update can clear the entry velocity.
+            if (!detach) prepare_captured_pose(victim, captured, selector, release, airborne_link && !caught);
             const auto& frames = practice_metadata(victim);
             const auto& owner_frames = practice_metadata(owner);
-            const auto position = skullgirls::foit_capture_position(p.state, captured,
+            const auto position = detach ? std::array<float,2>{std::trunc(victim.practice_x), std::trunc(prior_world_y)}
+                : skullgirls::foit_capture_position(p.state, captured,
                 p.pose && p.pose <= owner_frames.size() ? &owner_frames[p.pose - 1] : nullptr,
                 victim.sprite() && victim.sprite() <= frames.size() ? &frames[victim.sprite() - 1] : nullptr,
                 old_x, old_y + practice_floor);
@@ -15545,9 +16868,11 @@ struct Menu {
             victim.practice_x += position[0] - std::trunc(victim.practice_x);
             // Attachment displacements are added to a world coordinate.
             // Subtracting the floor first changes single-precision rounding.
-            const float world_y = victim.jump_height + practice_floor;
-            float linked_y = world_y + (position[1] - std::trunc(world_y));
+            float linked_y = prior_world_y + (position[1] - std::trunc(prior_world_y));
             if (!release) {
+                // Slot 41:34 is a stop on the captive. Its ordinary clock
+                // does not run until the link has been released.
+                if (airborne_link) victim.hit_stop = unsigned(std::max(0.f, captured.variables[0x34].value_or(0.f)));
                 // The linked actor gets the entire request, including the
                 // portion clipped at the camera edge for the thrower.
                 victim.practice_x += pending_x;
@@ -15560,7 +16885,7 @@ struct Menu {
             }
             victim.jump_height = linked_y - practice_floor;
             captured.variables[0xa0] = victim.practice_x;
-            captured.variables[0xa1] = victim.jump_height;
+            captured.variables[0xa1] = airborne_link && !release ? linked_y : victim.jump_height;
             victim.throw_facing_right = captured.variables[0x38].value_or(1.f) > 0;
             if (auto* actor = victim.scripted()) actor->facing_right = victim.throw_facing_right;
             if (!caught) victim.jump_velocity = victim.jump_horizontal = 0;
@@ -15586,9 +16911,11 @@ struct Menu {
                     if (owner.scripted() && paused > 0) {
                         victim.hit_stop = unsigned(std::max(0.f, paused - 1.f));
                         r.state.variables[0x34] = float(victim.hit_stop);
-                        if (!victim.hit_stop && victim.hurt_hold)
-                            r.state.variables[0x35] = float(--victim.hurt_hold);
                     }
+                    // 00498ED1 also advances stun when the release itself
+                    // has no stop. This includes Big Band's ground toss.
+                    if (owner.scripted() && !victim.hit_stop && victim.hurt_hold)
+                        r.state.variables[0x35] = float(--victim.hurt_hold);
                 }
                 if (tech) {
                     owner.throw_phase = Phase::tech;
@@ -15597,6 +16924,13 @@ struct Menu {
                 }
                 p.captured_target = false;
                 p.state.variables[0x09] = 0.f;
+                // Both releases leave the victim in the current actor
+                // queue. Its first unfrozen reaction runs this tick.
+                if (!victim.hit_stop && ((owner.umbrella && p.move == 144) ||
+                    (owner.valentine && p.move == 247))) {
+                    const auto limits = practice_horizontal_limits();
+                    advance_reaction_playback(victim, 1-side, float(limits.first), float(limits.second));
+                }
             } else if (!caught) {
                 // The victim's Throw_Stun input is sampled after the
                 // owner's transition scan. A tech takes effect next tick.
@@ -15621,7 +16955,12 @@ struct Menu {
             if (p.captured_target) actor->target_state = captured;
             else actor->capture_attached = false;
             const auto& name = p.root->names.at(p.move);
-            if (!p.captured_target && (name == "Stand" || name == "Crouch" ||
+            // Sek_SuperLunge_Hit releases immediately. Hand the point
+            // clock back after committing its pending capture offsets.
+            if (!p.captured_target && ((owner.eliza && name == "Sek_SuperLunge_Hit" && !caught) ||
+                name == "Stand" || name == "Crouch" ||
+                (&owner != &practice_players[side] && (name == "NotPoint_ExitScreen_Taunt" ||
+                    name == "NotPoint_ExitScreen" || name == "JumpToOffscreen" || name == "Offscreen_Idle")) ||
                 name.rfind("JumpFall", 0) == 0 || name.rfind("DoubleJumpFall", 0) == 0)) {
                 owner.throw_phase = Phase::none;
                 owner.active_normal = -1;

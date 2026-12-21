@@ -279,8 +279,8 @@ def main():
             from original_counters import compare_counters
             counters = compare_counters(OriginalFloor(scene, victim, stack), args.team_counters_trace, load, mismatches)
         if args.barrel_trace:
-            from original_returns import compare_identifiers
-            identifiers = compare_identifiers(OriginalFloor(scene, victim, stack), args.barrel_trace, load, mismatches)
+            from barrel_trace import compare_barrel_trace
+            identifiers = compare_barrel_trace(OriginalFloor(scene, victim, stack), args.barrel_trace, load, mismatches)
         if args.bubble_return_trace:
             from original_returns import compare_bubble_return
             bubbles = compare_bubble_return(OriginalFloor(scene, victim, stack), args.bubble_return_trace, load, mismatches)

@@ -1,58 +1,92 @@
 # Character parity
 
-One of 18 bounded first passes is complete. Only Filia is eligible as a non-mirror opponent. See [deferred matchups](DEFERRED_MATCHUPS.md) for the pool and pending interactions. The [full project checklist](COMPLETION_CHECKLIST.md) has a wider scope.
+One of 18 fighters has completed the wider first pass. Filia is the only eligible non-mirror opponent. The [deferred matchups](DEFERRED_MATCHUPS.md) and [project checklist](COMPLETION_CHECKLIST.md) cover work beyond the combat survey.
 
-## Combat results
+## Gameplay comparison
 
-Counts are per input stream. Compared frames include checked prefixes of failed and unsupported streams. A difference in a checked prefix counts as a failure even if the reference later stops. The fighter table combines unsupported cases and missed outcomes in its Unsupported column. The summary reports them separately. Build identifiers are SHA-256 prefixes of the Windows trace executables. The final column identifies the next character-specific work. All unfinished characters still require full coverage review and release regression gates.
+**20,166 of 20,166 combat replays match (100%)** across all 18 fighters on `ddd61772`. The checks cover 3,174,528 original frames, including 99,792 from Filia’s 622 separate cases. A match requires identical gameplay observations throughout the full input and consistent restored execution.
+
+The [combat queue](docs/roster-open.md) is empty. The status column tracks the wider first pass. A complete combat survey covers the listed inputs. The wider pass also requires move inventories, team mechanics, intros and additional matchups.
 
 <!-- roster-summary -->
-The 17 measured fighters have **14,865 matches out of 19,544** on `643de77a`. The comparison checked 3,047,496 frames, including 2,083,996 in matching cases. The rollback replay differed in 0 cases.
+The 17 measured fighters have **19,544 matches out of 19,544** on `ddd61772`. The pass rate across all generated combat cases in these reports is **100.0%**. The comparison checked 3,074,736 frames, including 3,074,736 in matching cases. The rollback replay differed in 0 cases.
 
-Of the 4,679 open cases, 3,806 differed, 266 were unsupported, 607 missed the intended outcome and 0 had execution errors. Unsupported cases include missing successful meter controls (152), character callbacks (88), special captures (26).
+Every original trace reached its final input. There were no execution errors.
 
-Movement alone covered 2,472 inputs over 253,848 frames. Of these, 2,423 matched, 0 differed, 0 hit unsupported steps, 49 missed the requested action and 0 had execution errors.
+Movement alone matched 2,472 of 2,472 inputs across 253,848 measured frames.
 
-### Where the original replay stopped
+### Survey notes
 
-This table includes streams that already differed before a later stop. Full-length inputs missing a successful meter control are excluded. These are subsets of the counts above.
-
-| Stop | Incomplete traces | Already differed | Classified unsupported |
-| --- | ---: | ---: | ---: |
-| Child requests | 0 | 0 | 0 |
-| Conditional or capture descriptors | 0 | 0 | 0 |
-| Simultaneous strikes | 0 | 0 | 0 |
-| Character callbacks | 88 | 0 | 88 |
-| Special captures | 80 | 54 | 26 |
-| Throw records | 8 | 8 | 0 |
-| Total | 176 | 62 | 114 |
+In 1,225 inputs the original missed the requested action. Another 36 lacked a successful meter control. All recorded frames and restored replays agree in these cases. The gameplay totals include them as matches. Their original grades and reasons are recorded separately in `build/roster-outcomes.json`. A frame difference always remains open, even if the requested action was missed.
 <!-- /roster-summary -->
 
-| Character | First pass | Generated | Passed | Failed | Unsupported | Compared frames | Last build | Next checks |
+| Character | Status | Generated | Matched | Different | Incomplete | Compared frames | Last build | Next checks |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Filia | FIRST PASS COMPLETE | 622 | 622 | 0 | 0 | 99,792 | 643de77a | Full-match team timing beyond this pass |
-| Parasoul | Partial | 1,360 | 1,190 | 100 | 70 | 215,880 | 643de77a | Cross-up recoil, air hitstop and integrated tear contacts |
-| Peacock | Partial | 1,224 | 1,088 | 78 | 58 | 194,168 | 643de77a | Landing guard order, linked summons and contact callbacks |
-| Umbrella | Partial | 1,144 | 748 | 362 | 34 | 177,552 | 643de77a | Rendered prop, air recovery, hunger on contact |
-| Cerebella | Partial | 1,144 | 984 | 96 | 64 | 165,512 | 643de77a | Command grabs, armor and deflection |
-| Ms. Fortune | Partial | 1,056 | 886 | 138 | 32 | 153,816 | 643de77a | Head detach, recall and assist contacts |
-| Painwheel | Partial | 1,080 | 828 | 212 | 40 | 173,144 | 643de77a | Flight cancels and Hatred Guard |
-| Valentine | Partial | 1,168 | 934 | 192 | 42 | 178,552 | 643de77a | Revival, counters and multi-hit projectiles |
-| Double | Partial | 1,080 | 914 | 146 | 20 | 168,264 | 643de77a | Transformation, Moai and team switches |
-| Squigly | Partial | 1,184 | 960 | 184 | 40 | 188,064 | 643de77a | Stance charges and release windows |
-| Big Band | Partial | 1,072 | 844 | 208 | 20 | 168,624 | 643de77a | Parries, five-bar super and team interruption |
-| Fukua | Partial | 1,136 | 832 | 288 | 16 | 185,368 | 643de77a | Shadow refunds and five-bar throw |
-| Eliza | Partial | 1,112 | 776 | 216 | 120 | 155,504 | 643de77a | Blood creation, Sekhmet and Vampire |
-| Beowulf | Partial | 1,040 | 660 | 332 | 48 | 152,072 | 643de77a | Hype, pin, regrabs and referee |
-| Robo-Fortune | Partial | 1,096 | 727 | 288 | 81 | 163,384 | 643de77a | Headrones, beams and spending |
-| Annie | Partial | 1,312 | 804 | 428 | 80 | 215,968 | 643de77a | Star Power and tag transitions |
-| Black Dahlia | Partial | 1,216 | 810 | 306 | 100 | 202,984 | 643de77a | Ammunition, detonations and summons |
-| Marie | Partial | 1,120 | 880 | 232 | 8 | 188,640 | 643de77a | Mortuary Charge and reflection |
+| Filia | FIRST PASS COMPLETE | 622 | 622 | 0 | 0 | 99,792 | ddd61772 | Full-match team timing beyond this pass |
+| Parasoul | Partial (combat survey complete) | 1,360 | 1,360 | 0 | 0 | 215,880 | ddd61772 | Separate team and move inventory checks |
+| Peacock | Partial (combat survey complete) | 1,224 | 1,224 | 0 | 0 | 194,168 | ddd61772 | Linked summons, helpers and team coverage |
+| Umbrella | Partial (combat survey complete) | 1,144 | 1,144 | 0 | 0 | 179,336 | ddd61772 | Hunger and rendered prop through team intros |
+| Cerebella | Partial (combat survey complete) | 1,144 | 1,144 | 0 | 0 | 167,288 | ddd61772 | Command grabs, armor and deflection |
+| Ms. Fortune | Partial (combat survey complete) | 1,056 | 1,056 | 0 | 0 | 153,816 | ddd61772 | Head detach, recall and assist contacts |
+| Painwheel | Partial (combat survey complete) | 1,080 | 1,080 | 0 | 0 | 173,144 | ddd61772 | Flight cancels and Hatred Guard |
+| Valentine | Partial (combat survey complete) | 1,168 | 1,168 | 0 | 0 | 184,720 | ddd61772 | Revival, counters and multi-hit projectiles |
+| Double | Partial (combat survey complete) | 1,080 | 1,080 | 0 | 0 | 168,264 | ddd61772 | Transformation, Moai and team switches |
+| Squigly | Partial (combat survey complete) | 1,184 | 1,184 | 0 | 0 | 188,064 | ddd61772 | Stance charges and release windows |
+| Big Band | Partial (combat survey complete) | 1,072 | 1,072 | 0 | 0 | 169,016 | ddd61772 | Parries, five-bar super and team interruption |
+| Fukua | Partial (combat survey complete) | 1,136 | 1,136 | 0 | 0 | 185,368 | ddd61772 | Shadow refunds and five-bar throw |
+| Eliza | Partial (combat survey complete) | 1,112 | 1,112 | 0 | 0 | 170,688 | ddd61772 | Blood creation, Sekhmet and Vampire |
+| Beowulf | Partial (combat survey complete) | 1,040 | 1,040 | 0 | 0 | 154,008 | ddd61772 | GrabMode positions, Hype, pin and referee |
+| Robo-Fortune | Partial (combat survey complete) | 1,096 | 1,096 | 0 | 0 | 163,384 | ddd61772 | Headrones, beams and spending |
+| Annie | Partial (combat survey complete) | 1,312 | 1,312 | 0 | 0 | 215,968 | ddd61772 | Star Power and tag transitions |
+| Black Dahlia | Partial (combat survey complete) | 1,216 | 1,216 | 0 | 0 | 202,984 | ddd61772 | Ammunition, detonations and summons |
+| Marie | Partial (combat survey complete) | 1,120 | 1,120 | 0 | 0 | 188,640 | ddd61772 | Mortuary Charge and reflection |
+
+## Closing the W37 combat queue
+
+The [native comparison audit](docs/roster-native.md) accounts for all 774 cases on W40. The W37 executable already matched 196 corrected or extended original measurements. The other 578 required changes to gameplay or the trace observer. The audit retained every earlier match and compared all 176 previously incomplete traces against their saved prefixes.
+
+W39 cleared 750 cases. [Valentine’s Operation](docs/roster-operation.md) supplied the last 24 on W40, adding 6,168 measured frames. The 317-tick inputs end while the opponent is still captured. The longer cinematic checks are separate from the main count.
+
+W41 (`ddafb761`) repeated the same 20,166 combat matches. Eight longer Operation inputs match through release and recovery on all 12,000 ticks, including restored execution. The paired runtime (`2af718c3`) passed 30 selected Windows tests. All 1,208 roster regressions, 10,824 damage checks and Filia’s 176 additional cases passed.
+
+W53 (`ddd61772`) retained all 19,544 non-Filia matches, with the same inputs, reference banks and original grades as W52. The matching optimized Filia run passed 622 combat comparisons through 99,792 ticks and all 176 team and intro tests. See `build/roster-full53` and `build/filia-parity/roster-w53/summary.json`.
+
+## Wider first pass
+
+The [first-pass results by fighter](docs/roster-first-results.md) cover all 17 remaining fighters on W53. All 1,072 extra point inputs and 136 dedicated corner trials agreed across 203,568 frames. All 136 outgoing tag starts and 312 reserve super probes matched. The narrower checks confirmed 1,088 team command selections, 1,924 initial assist ticks and 136 first-impact trades.
+
+The full reserve tests confirmed 5,836 outcomes in 6,004 cases. Another 168 original misses matched throughout. All 224,900 reserve ticks agreed after the paired Marie heavy punch check. All 220 intro playbacks match after fixing the order in which newly spawned children execute. The separate held-button selector still differed on all 408 W53 inputs. The [inventory queue](docs/roster-first-pass.md) separates missing coverage from gameplay differences.
+
+All 3,264 [roll and burst comparisons](docs/roster-recovery.md) matched over 307,904 ticks. The [Stunt Double suite](docs/roster-stunts.md) confirmed 544 entrances and 272 low-meter rejections in 28,208 ticks. These checks start from prepared states.
+
+Parasoul is first in review. Her 372 reserve cases had 360 confirmed outcomes and 12 identical misses, with no differences or stops. All 12 intros matched. Her [command audit](docs/parasoul-transition-audit.md) covers 2,440 distinct point inputs and 390,913 ticks, including 2,294 confirmed actions and 146 identical misses. All 544 walk-return cases now match. The [Peacock audit](docs/peacock-transition-audit.md) verified 1,840 point inputs over 286,096 ticks. Filia’s suite and 29 of 30 selected Windows tests passed. The mixed interception count remains [deferred](DEFERRED_MATCHUPS.md).
+
+## Shared combat corrections on W37
+
+The W31 baseline matched 17,854 of the same 20,166 gameplay inputs when measured on the same basis. W37 retains all earlier gameplay matches and adds **1,538**. Of these, 356 are new since W36. The [timing checks](docs/roster-point-timing.md) cover guard, landing, throw, sweep, drill and impact timing.
+
+Filia, Parasoul, Peacock, Fukua and Squigly matched their full combat surveys. Umbrella matched 1,120 full inputs. The other 24 are incomplete, with no differences in the available frames. Outside the main survey, all 120 [extra Parasoul inputs](docs/parasoul-outcomes.md) matched over 21,440 frames. All 120 [extra Peacock inputs](docs/peacock-outcomes.md) also matched over 21,272 frames, including the 24 airborne reactions that differed in W35. These supplemental inputs stay separate from the totals.
+
+The [original survey audit](docs/roster-combat-results.md) retains the old action requirements for reproducibility. Under those rules, 1,412 of 3,367 previously open cases now pass and all 16,177 prior passes remain intact. The audit checks the [72 corrected original throw measurements](docs/roster-point-release.md) against independent evidence and 232 controls. 38 of the new survey passes use revised original observations. There were no earlier differences, new differences or rollback errors.
+
+The [W36 to W37 comparison](docs/roster-record-timing.md) tracks all 982 earlier differences. Of those, 356 now agree in full, four reach a later unsupported capture and 622 still differ. Together with the earlier 148 incomplete inputs, the new capture stops bring the total to 152.
+
+The optimized Windows executable `2e96df34` and the trace were built from the same gameplay sources. All 30 selected Windows checks passed. Filia repeated all 622 combat and 176 separate comparisons. The separate roster regression passed all 1,208 cases over 147,464 frames. These checks overlap the survey.
+
+## Spawned-object repairs on W31
+
+The [full audit](docs/roster-spawn-repairs.md) retained all 14,865 Preview 9 passes and added 1,312 across the same 19,544 inputs. The original evidence was remeasured for [128 inputs](docs/roster-spawn-regression.md#evidence-boundaries) with six corrections to the replay. The 17-character combat pass rate on W31 was 82.8%.
+
+Of the 1,332 earlier spawned-object discrepancies, **1,092 passed (82.0%)**. Another 220 missed the requested action and 4 lack a successful control. All 16 remaining differences occur during Ms. Fortune’s Headsplosion. The [engine notes](docs/roster-spawn-engine.md) explain the 56 Parasoul repairs and shared contact timing. All 152 Parasoul child cases matched over 37,996 ticks. Across the full group of 2,872 original child stops, 2,520 now pass, 324 missed their intended action, 12 lack a successful control and 16 still differ.
+
+Trace `b05a9b5a` and playable Windows executable `6c28a88d` were built from the same gameplay sources. The 30 selected Windows tests passed. Filia repeated all 622 combat cases over 99,792 frames and 176 separate cases. The separate roster regression passed 1,208 inputs over 147,464 frames. The [replay guide](docs/roster-comparison.md) gives the commands. The additional suites overlap the broader measurements and should be reported separately.
+
+An internal [Gigan Laser diagnostic](docs/roster-spawn-regression.md#heavy-gigan-laser) still places one child at X 2,565 instead of 2,564 despite matching every measured combat field.
 
 ## Separate evidence
 
-- The [spawn audit](docs/roster-spawn-results.md) verified complete original timelines for all 2,872 W24 child stops. Every one of the earlier 168,078 frames remained identical. Of the 672,396 frames now checked in this group, 299,494 belong to the 1,420 matching cases. The remaining inputs include 1,332 differences, 104 missed outcomes and 16 missing meter controls. All 96 [helper captures](docs/roster-spawn-captures.md) still differ from the Windows trace.
-- The [full comparison](docs/roster-spawn-extensions.md) added 1,444 passes on the unchanged Windows build. This includes 24 other inputs whose positive meter controls now pass. All 13,421 earlier passes remain intact. The 1,020 newly exposed differences begin at or beyond the earlier stop. Two Black Dahlia reload inputs initially failed in the emulator. Both completed on isolated replay and both are graded different in the final report.
+- The [Preview 9 spawn audit](docs/roster-spawn-results.md) verified complete original timelines for all 2,872 W24 child stops. Every one of the earlier 168,078 frames remained identical. Of the 672,396 frames checked in that release, 299,494 belonged to its 1,420 matching cases. The other inputs included 1,332 differences, 104 missed outcomes and 16 missing meter controls. All 96 [helper captures](docs/roster-spawn-captures.md) differed in Preview 9. The [W31 replay](docs/roster-helper-trace.md) matched all 96.
+- The [full comparison](docs/roster-spawn-extensions.md) added 1,444 passes on the unchanged Windows build. This includes 24 other inputs whose positive meter controls now pass. All 13,421 earlier passes remain intact. The 1,020 newly exposed differences begin at or beyond the earlier stop. Two Black Dahlia reload inputs initially failed in the emulator. Both completed on isolated replay and both were graded different in that earlier report.
 - Filia's Release rerun on 15 December 2026 passed all 13 original tests, 622 combat comparisons, 54 named assist, 48 assist strike, 12 assist throw, 32 team, 6 reserve super and 24 intro comparisons. The selected Windows regressions passed 30/30. See `build/filia-parity/roster-w24/summary.json` and `build/roster-windows24.log`.
 - After the spawn extension, Filia repeated the 13 original tests, all 622 combat comparisons over 99,792 frames and all 176 separate comparisons. See `build/filia-parity/roster-spawns/summary.json`. The separate 1,208-case roster regression also passed all 147,464 frames in `build/roster-regression-spawns` with no rollback differences. The Windows executables are unchanged.
 - The native response selector now distinguishes a pending launch during hitstop from an ordinary ground hit. This exposed four former false matches for Filia at ticks 132 and 144. Preserving the pending launch fixed all six Ringlet-to-Gregor comparisons across 2,060 frames on `30cabd6d`. See [the original traces](docs/roster-reference.md).
@@ -69,7 +103,7 @@ This table includes streams that already differed before a later stop. Full-leng
 - During an earlier patch failure, `tests/peacock_moves_test.cpp` was restored from its Git version and reconstructed edits. Earlier local bytes could not be compared directly. The restored test retained the 195 earlier diagnostic strings and the 232 replay boundaries. Of the 232 earlier streams, 222 were unchanged and 10 reflected intentional Lenny and Goodfellas corrections.
 - [Mirror trades](docs/roster-simultaneous.md) matched 136/136 assignments across 18,360 ticks through recovery. The two native contact orders agreed. There are 68 distinct physical streams because the two sides send identical inputs. Other simultaneous attacks and post-impact commands require separate evidence.
 - [Paired projectile contacts](docs/roster-projectiles.md) exposed a late reaction entry and a second reset of the Stand clock after a sweep. The dedicated Peacock audit covers 156 streams and 228 damaging contacts. The Motor Brigade audit covers 40 streams with six hits each, including eight unmet meter rejection requests.
-- The optimized Windows playable is `runtime/skullgirls-main-menu.exe`, SHA-256 `d1b7a809bcaa022c1f370216d27374c963a739e3abe0ca7fd0581ec295865399`. The trace executable from the same sources is `643de77a`. The table identifies the trace used for each comparison.
+- The W37 optimized Windows playable was `runtime/skullgirls-main-menu.exe`, SHA-256 `2e96df34deb9ba034ae480afaec61282bfd98a7f69de6d9571f397d6a3a5fcf1`. The W37 trace executable from the same sources was `617a5a52`.
 - The Windows intro regression now exercises all 18 mirrors, including Robo-Fortune. The handoff initializes facing and opponent direction for Cerebella, Peacock, Parasoul and Umbrella. The trade test covers Cerebella's kick at 800 units and her simultaneous hit against Gregor at 750. See [the independently measured contacts](docs/roster-reference.md#cerebellas-kick-against-gregor).
 - Optimized Umbrella probe `40a07501` matched 116 passive hunger checks over 2,512 manager ticks, 48 active checks over 5,232 ticks and 12 entrance comparisons over 2,220 owner and 4,940 child ticks. The Float Down proxy used to drop below the floor. The canopy's sampled attachment and handoff already agreed. No separately named rake was found. These comparisons do not check rendered pixels.
 - Ten additional Windows checks passed in `build/roster-tests21a.log` and `build/roster-tests21b.log`. The earlier eleven-test run in `build/roster-tests13.log` failed `cerebella-moves`. The mirror super now captures at tick 45 without pre-block. A separate assertion involves a reflected Parasoul projectile. That test remains [deferred](DEFERRED_MATCHUPS.md) and was excluded from the ten-test rerun.
@@ -77,10 +111,10 @@ This table includes streams that already differed before a later stop. Full-leng
 
 ## Work queue
 
-The [first-difference index](docs/roster-open.md) gives replayable examples for every partial fighter. The per-case queue in `build/roster-issues.json` is generated with the table by [roster_status.py](scripts/roster_status.py). Each group retains the input path, case IDs, build, status, first tick and differing fields or open reason. See the [replay guide](docs/roster-comparison.md) for commands. The default combat inventory excludes the optional delayed crossing, separate team, intro, hunger and projectile suites.
+Resume at the [W53 checkpoint](docs/roster-w53-checkpoint.md). W54 changes are pending verification. The last playable build is W53.
 
-1. Resume with `build/roster-spawns` and the [replay guide](docs/roster-comparison.md). The held-direction block after Parasoul’s descending back LK matches across all eight setups. The hit still differs. The isolated `parasoul.vs-filia.p1.j-b-wk-descent-hit.contact.r` replay in `build/roster-repro21` first differs at tick 39. Filia faces left with horizontal velocity +10 in the original and right with velocity −10 in the host. Verify the facing and impulse at impact. The live tear callback now runs through 20,140 ticks in 88 inputs. Of these, 80 match and 8 differ. Check the additional contact in `parasoul.vs-parasoul.p1.rapid-l.projectile.r` at tick 187 and the Soldier Call Point capture at ticks 110–111.
-2. Check [Peacock landing and guard order](docs/parasoul-peacock-projectiles.md#unresolved-airborne-guard-order) at tick 52, j.MK block exits at ticks 66–67, throw stop at 105 and taunted item velocity at 385. Check the rendered Umbrella entrance separately from the matched size, position and timing samples.
-3. Separate [the helper grab observer and gameplay timing](docs/roster-spawn-captures.md). Inspect the Windows opponent record when a helper holds the victim and compare the first attachment with the original. Check the [order of projectile hits](docs/roster-spawn-shots.md) for Valentine’s scalpels and Parasoul’s Crimson Hunting. Extend the remaining special captures, callbacks and commands following trades.
-4. For Big Band’s crouching heavy punch, determine when the pending vertical offset enters world position. For Eliza’s aerial summons, verify the owner life cost and heavy variant’s vertical offset before measuring blood collection. Review missing outcomes, full team travel, meter and scaling during combos, counters, specific resources and intro attachments separately. Keep ineligible incidents in the deferred file.
-5. Repeat Filia and broader Windows regressions after shared changes. Review all supported failures and update the optimized playable binary before promotion.
+1. Reproduce the frozen combat survey with the [native comparison guide](docs/roster-native.md). Keep `build/roster-issues.json` for frame differences, incomplete traces and execution failures. Identical original action misses stay in `build/roster-outcomes.json`.
+2. Continue the wider pass in roster order, starting with Parasoul, Peacock and Umbrella. Check the remaining input destinations against each installed move table. Record state-only and partner-dependent transitions separately from playable commands.
+3. Recheck the [held entrance selections and zero-meter throws](docs/roster-first-results.md) against the original with restored playback in both slots and facings. Preserve the existing reserve, intro, resource and Stunt Double results.
+4. Check [Marie’s child-position diagnostic](docs/roster-spawn-regression.md#heavy-gigan-laser) and the remaining character-specific work in the table. [Ms. Fortune’s head setup](docs/roster-head-setup.md) now covers the measured recall and super inputs.
+5. Recheck all previously matching gameplay traces, Filia and the Windows build after shared changes. Keep unverified opponent pairs in the [deferred file](DEFERRED_MATCHUPS.md).

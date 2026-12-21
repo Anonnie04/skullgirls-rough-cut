@@ -105,7 +105,9 @@ struct AnniePlayback : CerebellaPlayback {
             if(data.clear_hit)hit=nullptr;
             if(data.hit){hit=&*data.hit;hit_resolved=false;}
         };
+        bool threatens = false;
         const auto present=[&](const auto& data) {
+            threatens |= (data.serialized_flags & 0x100000u) != 0;
             FoitAnimationFrame events{};
             events.script=data.script;events.sounds=data.sounds;
             visual.enter(events,state,inputs,facing_right);
@@ -123,7 +125,10 @@ struct AnniePlayback : CerebellaPlayback {
         }
         record_duration=ticks;
         record_protection=value(0x3d);
-        if(value(0x3a)!=0)ticks=0;
+        if (value(0x3a) != 0) {
+            marker_threat |= threatens;
+            ticks = 0;
+        }
     }
 
     bool attacking() const { return (move>=118&&move<=250)||(move>=498&&move<=499); }
@@ -214,6 +219,14 @@ struct AnniePlayback : CerebellaPlayback {
         state.variables[0x3a] = 0.0f;
         apply(moves.scripts.at(move));
         apply_tick(moves);
+        // c.HK_Slide_NoCancels spends the slide counter by requesting
+        // additional passes through the current held record. Only its
+        // animation clock advances on these passes, never world motion.
+        while (move == 140 && value(0x3a) && ticks) {
+            state.variables[0x3a] = 0.f;
+            --ticks;
+            apply_tick(moves);
+        }
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }

@@ -24,6 +24,13 @@ import roster_throw_camera
 import roster_rushhour
 import roster_extensions as extensions
 import roster_spawn_stage as spawns
+import roster_tear_chain
+import roster_weight_facing
+import roster_laser_tags
+import roster_release_stop
+import roster_contact_motion
+import roster_wall_impact
+import roster_point_release
 from filia_inventory import LP, LK
 from roster_inventory import CHARACTERS, VERIFIED_OPPONENTS, load_table
 from roster_reference import RosterReference
@@ -48,6 +55,12 @@ def save(path, content):
     temporary.replace(path)
 
 
+# Check the newest dependency first so unaffected throws keep their prior
+# laser, weight and wall-collision observations in the existing cache.
+SCENE_FIXES = (roster_point_release, roster_tear_chain, roster_weight_facing, roster_laser_tags, roster_release_stop,
+               roster_contact_motion, roster_wall_impact)
+
+
 def dependencies(args, dump, character=None):
     paths = [args.exe, dump, args.data / "characters-foits.gfs", ROOT / "scripts/filia_reference.py",
              ROOT / "scripts/roster_reference.py", *sorted(ROOT.glob("scripts/original_*.py"))]
@@ -66,6 +79,10 @@ def dependencies(args, dump, character=None):
     if character is not None:
         sources.update(extensions.hashes(character, filia.digest))
         sources.update(spawns.hashes(character, filia.digest))
+        for adapter in SCENE_FIXES:
+            if character in adapter.CHARACTERS:
+                path = Path(adapter.__file__)
+                sources[path.name] = filia.digest(path)
     sys.path.insert(0, str(args.modules))
     try:
         for name in ("unicorn", "pefile"):
@@ -127,6 +144,8 @@ def init_oracle(exe, dump, data, modules, fast):
     configure(oracle)
     extensions.configure(oracle)
     spawns.configure(oracle)
+    for adapter in SCENE_FIXES:
+        adapter.configure(oracle)
 
 
 def measure(task):
@@ -146,6 +165,8 @@ def measure(task):
             configure(clean)
             extensions.configure(clean)
             spawns.configure(clean)
+            for adapter in SCENE_FIXES:
+                adapter.configure(clean)
             write_trace(clean, case, path)
             return None
         except Exception as retry:
@@ -188,6 +209,16 @@ def trace_path(case, sources, cache, fresh):
     item = key(case) + ".z"
     path = cache / key(sources) / item
     if fresh or path.exists():
+        return path
+    for adapter in SCENE_FIXES:
+        name = Path(adapter.__file__).name
+        if name not in sources:
+            continue
+        previous = dict(sources)
+        del previous[name]
+        prior = trace_path(case, previous, cache, False)
+        if prior.is_file() and not adapter.affects(case, *read_trace(prior)):
+            return prior
         return path
     if "spawn/roster_spawn_stage.py" in sources:
         prior = spawns.prior_trace(

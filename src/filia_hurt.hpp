@@ -155,6 +155,9 @@ struct HeavyReaction {
     // A point script can request airborne recoil (3b=2) even with
     // downward velocity and both feet initially on the floor.
     bool airborne_bounce = false;
+    // The incoming script can grant upward speed while leaving 3b
+    // grounded. The hit dispatcher runs before that first upward step.
+    bool ground_entry = false;
 };
 // Child record 6 writes target slots 0x9e = -9, 0x9f = 16 and 0x5d = 2.
 // Airborne reaction 2 dispatches to the front fall in move 272.

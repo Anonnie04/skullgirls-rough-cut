@@ -30,6 +30,15 @@ class WeightShot(Shot):
 
     def run_record(self, record):
         frame = self.move["frames"][record]
+        if self.child == 33 and self.move["name"] == "LeiLeiWeight_Land" and frame["spawns"]:
+            # 0049ADBA dispatches this spawn before 0049AE9A executes
+            # the record that flips AE and adds seven to the delay in AF.
+            if (record != 4 or frame["ticks"] != 8 or frame["variants"] or
+                    [s["child"] for s in frame["spawns"]] != [39]):
+                raise UnsupportedTransition("unexpected weight volley")
+            self.emit(frame["spawns"][0])
+            super().run_record(record)
+            return
         if self.child == 32 and any(spawn["child"] == 33 for spawn in frame["spawns"]):
             # The only spawn on Triggered is an immediate, unconditional
             # item marker. Use the same record clock but extend its tree.
@@ -41,13 +50,17 @@ class WeightShot(Shot):
         else:
             super().run_record(record)
         for spawn in frame["spawns"]:
-            if spawn["child"] not in (33, 39):
-                continue
-            owner = copy(self.parent)
-            owner.x, owner.y = self.x, self.y
-            if len(owner.bikes) >= 10:
-                raise UnsupportedTransition("unexpected extra weight projectile")
-            owner.bikes.append(WeightShot(owner, spawn, len(owner.bikes), self))
+            if spawn["child"] == 39:
+                raise UnsupportedTransition("spike ball outside the weight volley")
+            if spawn["child"] == 33:
+                self.emit(spawn)
+
+    def emit(self, spawn):
+        owner = copy(self.parent)
+        owner.x, owner.y = self.x, self.y
+        if len(owner.bikes) >= 10:
+            raise UnsupportedTransition("unexpected extra weight projectile")
+        owner.bikes.append(WeightShot(owner, spawn, len(owner.bikes), self))
 
     def advance_bike(self, viewport):
         if self.child == 33 and self.move["name"] == "LeiLeiWeight_Retract":

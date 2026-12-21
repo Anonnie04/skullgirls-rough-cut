@@ -88,18 +88,18 @@ class SuperShot(Shot):
                 owner.bikes.append(SuperShot(owner, spawn, len(owner.bikes), self))
 
     def advance_bike(self, viewport):
+        if self.fresh:
+            self.fresh = False
+            # At 0049A60D slot 3A decides whether the factory calls
+            # 00498AE0. The ordinary action list already exists, so an
+            # unstarted child cannot also get a scene scan this tick.
+            if not self.slot(0x3A):
+                return
         if self.native.cpu.mem_read(self.actor+0x340, 1)[0] and not self.native.cpu.mem_read(self.actor+0x367, 1)[0] & 8:
             return
-        # 0049a5ce initializes a new child with an immediate record.
-        # A release during the preceding flash has no stage motion pass.
-        if self.fresh and self.parent.masked and self.slot(0x3A) and not int(self.slot(0x8F)) & 8:
-            self.fresh = False
-            for _ in range(64):
-                self.run_record(self.clock())
-                if not self.slot(0x3A):
-                    return
-            raise UnsupportedTransition("nonterminating initial flash records")
-        self.fresh = False
+        # The child's own mask governs execution. Lenny can enter with
+        # an unmasked first record during the owner's flash and apply
+        # gravity on that pass (0049B8EF through 0049BB7D).
         if self.child in (54, 55):
             viewport.actor(viewport.rider, self.parent.side, self.x, self.y, self.right,
                            self.fighter["camera_bounds"])

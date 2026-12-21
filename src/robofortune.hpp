@@ -31,7 +31,10 @@ struct RoboFortunePlayback : CerebellaPlayback {
     bool attacking() const { return move >= first_attack && move <= last_attack; }
     unsigned grab_successor() const { return move == 145 ? 146u : move == 153 ? 155u : (move == 189 || move == 190) ? 192u : 0; }
 
-    void animate(const FoitMoveTable& moves) {
+    void animate(const FoitMoveTable& moves) { animate(moves, [this]{return move;}); }
+
+    template<class Recheck>
+    void animate(const FoitMoveTable& moves, Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
@@ -40,10 +43,39 @@ struct RoboFortunePlayback : CerebellaPlayback {
             const auto timer=value(slot);
             if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
         }
+        if (move==185 || move==186) {
+            const auto next=transition(moves,move,[](unsigned id){return id==187 || id==188;});
+            if (next!=move) {start(next);state.move_categories=moves.categories.at(move);}
+        }
+        const bool held = ticks != 0;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
-            if (record < clip.size()) load_frame(clip[record++]);
+            if (record < clip.size()) {
+                // 0049a7f0 runs the move script and tick override on
+                // every record. An override can advance the clock again
+                // (s.MP) or install a hit before a later marker (Spinny).
+                apply(moves.scripts.at(move));
+                load_frame(clip[record++]);
+                apply_tick_override(moves);
+                if (value(0x3a)) ticks = 0;
+                // Drone Salvo rotates between head deployments. Each
+                // marker rescans the links against the current free
+                // head count, including the immediate end branch.
+                if (!ticks && value(0x3a) && !value(0x1b) && (move == 127 || move == 128)) {
+                    const auto next = transition(moves, move, [](unsigned id) {
+                        return id == 128 || id == 126;
+                    });
+                    if (next != move) {
+                        start(next);
+                        state.move_categories = moves.categories.at(move);
+                    }
+                }
+                if (!ticks && value(0x3a) && ((move>=162 && move<=164) || (move>=176 && move<=179))) {
+                    const auto next=recheck();
+                    if (next!=move) {start(next);state.move_categories=moves.categories.at(move);}
+                }
+            }
             else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move >= 55 && move <= 72 && id >= 63 && id <= 96) ||
@@ -55,27 +87,11 @@ struct RoboFortunePlayback : CerebellaPlayback {
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }
-        if (ticks) --ticks;
-        state.variables[0x3a] = 0.0f;
-        apply(moves.scripts.at(move));
-        if (const auto& tick = moves.tick_overrides.at(move); tick) {
-            const auto& frame = tick->frame;
-            const auto execute = [&](const auto& data) {
-                FoitAnimationFrame events{};
-                events.script = data.script; events.sounds = data.sounds;
-                visual.enter(events, state, inputs, facing_right);
-                for (const auto& spawn : data.spawns)
-                    visual.pending.push_back({0, &spawn, 0, 0, 1, false, state});
-                apply(data.script);
-                if (data.clear_hit) hit = nullptr;
-                if (data.hit) { hit = &*data.hit; hit_resolved = false; }
-            };
-            if (match_foit_condition(tick->condition, inputs, facing_right, state)) execute(frame);
-            for (const auto& variant : frame.variants) {
-                if (!match_foit_condition(variant.condition, inputs, facing_right, state)) continue;
-                execute(variant);
-            }
+        if (held) {
+            apply(moves.scripts.at(move));
+            apply_tick_override(moves);
         }
+        if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }

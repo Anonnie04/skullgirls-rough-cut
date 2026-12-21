@@ -6,6 +6,8 @@
 #include <deque>
 #include <iostream>
 #include <sstream>
+#include <thread>
+#include <cstdlib>
 
 namespace {
 void require(bool b,const char* text){if(!b)throw std::runtime_error(text);}
@@ -75,7 +77,27 @@ struct PacketPipe:skullgirls::NetplayPacketTransport {
         return false;
     }
 };
+void connection_menu(){
+    auto m=std::make_unique<Menu>();
+    m->open_online();
+    m->online_fields[1]="4294991813";
+    m->connect_online(1);
+    require(!m->online_connection.valid() && m->online_error.find("port")!=std::string::npos,"Reject overflowing ports before connecting");
+    m->online_fields[1]="24517";m->online_fields[3]="   ";
+    m->connect_online(1);
+    require(!m->online_connection.valid() && m->online_error.find("name")!=std::string::npos,"Reject blank names");
+    std::promise<Menu::OnlineConnection> pending;
+    m->online_connection=pending.get_future();
+    m->online_input(VK_ESCAPE,false);
+    pending.set_exception(std::make_exception_ptr(std::runtime_error("Delayed failure")));
+    m->online_tick();
+    require(!m->online_open && !m->online_connection.valid(),"A cancelled connection cannot reopen the menu");
+    m->online_chatting=true;m->online_chat_draft="HELLO";
+    m->fail_online(std::runtime_error("Lost connection"));
+    require(!m->online_chatting && m->online_chat_draft.empty(),"Disconnect clears the chat editor");
+}
 void run(const std::filesystem::path& data){
+    connection_menu();
     auto baseline=std::make_unique<Menu>();prepare(*baseline,data);
     std::vector<std::array<unsigned,2>> inputs;
     const auto tick=[&](unsigned p1,unsigned p2=0){inputs.push_back({p1,p2});baseline->advance_netplay_frame(decode({fixture(p1),fixture(p2)}),false);};
@@ -151,23 +173,65 @@ void online_preview(const Menu& menu,const std::string& name){
 }
 void online_peer(const std::filesystem::path& data,unsigned port,unsigned role,bool rematch){
     auto menu=std::make_unique<Menu>();menu->load(data);menu->title_visible=false;
-    menu->online_compatibility="online-fixture-3";menu->online_fields[1]=std::to_string(port);
-    menu->online_fields[2]="ONLINE-TEST-ROOM-01";menu->online_fields[3]="PEER-"+std::to_string(role);
+    const auto* test_room=std::getenv("ROUGH_CUT_TEST_ROOM");
+    const std::string room=test_room?test_room:"ONLINE-TEST-ROOM-01";
+    menu->online_fields[1]=std::to_string(port);
+    if(const auto* host=std::getenv("ROUGH_CUT_TEST_TLS"))menu->online_fields[0]=host;
+    if(test_room){
+        // Let the Internet driver start all three archive scans together, then
+        // release each peer when the room is ready for that role.
+        menu->online_security=skullgirls::NetSecurity::tls;
+        menu->online_compatibility=skullgirls::online_asset_fingerprint(data);
+        std::cout<<"ONLINE_PREPARED "<<menu->online_compatibility<<std::endl;
+        require(std::cin.get()=='\n',"Internet test cancelled");
+    }else menu->online_compatibility="online-fixture-3";
+    menu->online_fields[2]=room;menu->online_fields[3]="PEER-"+std::to_string(role);
     menu->online_spectator_budget=1;
     menu->online_local_selection.team.fighters[0]=role==2?17:9;
     if(rematch && role==1){menu->online_local_selection.team.count=2;menu->online_local_selection.team.fighters[1]=17;}
-    menu->open_online();if(role==1)online_preview(*menu,"connection");menu->connect_online(role);
+    menu->open_online();if(role==1)online_preview(*menu,"connection");
+    if(role==1 && !rematch){
+        menu->connect_online(2);
+        require(menu->online_connection.wait_for(std::chrono::seconds(8))==std::future_status::ready,"Missing lobby should respond promptly");
+        menu->online_tick();
+        require(menu->online_open && !menu->online_lobby && menu->online_error.find("Lobby not found")!=std::string::npos,
+            "Report missing room and keep the connection menu available for retry");
+    }
+    if(role==3){
+        menu->online_fields[2].clear();
+        menu->connect_online(5);
+    }else menu->connect_online(role);
     bool ready=false,changed_rules=false,second_ready=false,finished=false,devices_checked=false;
     std::uint32_t first_epoch=0;
     const unsigned checksum_frame=rematch?120:300;
-    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(75);
+    bool joined=false,started=false;
+    auto next_tick=std::chrono::steady_clock::now();
+    const auto deadline=next_tick+std::chrono::seconds(75);
     for(;;){
         if(std::chrono::steady_clock::now()>deadline)throw std::runtime_error("Online combat peer timed out: "+menu->online_error);
         menu->online_tick();
+        if(menu->online_screen==Menu::OnlineScreen::browser && !menu->online_lobby->rooms().empty()){
+            const auto& rooms=menu->online_lobby->rooms();
+            const auto found=std::find_if(rooms.begin(),rooms.end(),[&](const auto& r){return r.key==room;});
+            require(found!=rooms.end(),"Test room missing from compatible room listing");
+            menu->online_cursor=unsigned(found-rooms.begin());
+            online_preview(*menu,"browser");
+            menu->online_input('S',false);
+            require(menu->online_connection.valid() && menu->online_fields[2]==room,"Spectate directly from compatible room listing");
+        }
         if(!menu->online_error.empty() && !menu->online_lobby && !menu->online_connection.valid())throw std::runtime_error(menu->online_error);
         if(menu->online_lobby && !menu->online_lobby->notice().empty())throw std::runtime_error(menu->online_lobby->notice());
+        if(test_room && !joined && menu->online_lobby && menu->online_lobby->state().role==role){
+            joined=true;std::cout<<"ONLINE_JOINED"<<std::endl;
+        }
+        if(test_room && !started && role==1 && menu->online_session && menu->online_session->stats().frame>=60){
+            started=true;std::cout<<"ONLINE_RUNNING"<<std::endl;
+        }
         if(menu->online_rules && !first_epoch)first_epoch=menu->online_rules->epoch;
-        if(menu->online_lobby && menu->online_lobby->final_result())finished=true;
+        if(menu->online_lobby && menu->online_lobby->final_result() && !menu->online_rules && !finished){
+            finished=true;
+            if(role==3 && rematch)menu->online_lobby->chat("REPLAY COMPLETE");
+        }
         if(menu->online_lobby && role!=3 && menu->online_lobby->selections()[0] && menu->online_lobby->selections()[1]){
             if(rematch && role==1 && !changed_rules){
                 menu->online_local_selection.time=1;menu->online_local_selection.rounds=menu->online_local_selection.team_rounds=1;
@@ -175,7 +239,8 @@ void online_peer(const std::filesystem::path& data,unsigned port,unsigned role,b
             }else if(!ready && (!rematch || menu->online_lobby->selections()[0]->time==1)){
                 if(role==1)online_preview(*menu,rematch?"lobby-rematch":"lobby");
                 menu->online_lobby->ready(true);ready=true;
-            }else if(rematch && finished && !second_ready && menu->online_lobby->state().phase==3){
+            }else if(rematch && finished && !second_ready && menu->online_lobby->state().phase==3 &&
+                     !menu->online_lobby->chat_log().empty() && menu->online_lobby->chat_log().back()=="PEER-3: REPLAY COMPLETE"){
                 menu->online_lobby->ready(true);second_ready=true;
             }
         }
@@ -204,13 +269,20 @@ void online_peer(const std::filesystem::path& data,unsigned port,unsigned role,b
             if((!rematch || (finished && menu->online_epoch!=first_epoch)) && menu->online_session->confirmed_checksum(int(checksum_frame))){
                 const auto checksum=menu->online_session->confirmed_checksum(int(checksum_frame));
                 if(role==1)online_preview(*menu,rematch?"match-rematch":"match");
-                std::cout<<"ONLINE_PASS "<<role<<' '<<*checksum<<std::endl;std::cin.get();return;
+                std::cout<<"ONLINE_PASS "<<role<<' '<<*checksum;
+                if(test_room)std::cout<<" peer_ms="<<menu->online_protocol->stats().round_trip_ms
+                                      <<" rollbacks="<<menu->online_session->stats().rollbacks;
+                std::cout<<std::endl;std::cin.get();return;
             }
         }else if(role==3 && menu->online_spectator_frame==checksum_frame && (!rematch || (finished && menu->online_epoch!=first_epoch))){
             online_preview(*menu,rematch?"spectator-rematch":"spectator");
             std::cout<<"ONLINE_PASS "<<role<<' '<<Menu::online_state_checksum(menu->capture_netplay_state())<<std::endl;std::cin.get();return;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        if(test_room){
+            next_tick=std::max(next_tick+std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(1.0/60)),std::chrono::steady_clock::now());
+            std::this_thread::sleep_until(next_tick);
+        }else std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
 }
 }
