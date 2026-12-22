@@ -21,7 +21,7 @@ SpriteBytes SpriteArchive::read(const std::string& name)
     return std::move(*data);
 }
 
-std::optional<SpriteBytes> SpriteArchive::read_if_present(const std::string& name)
+const ArchiveEntry* SpriteArchive::find_entry(const std::string& name) const
 {
     // Older archives put the same sprite names under temp/ and spell Boss Marie differently.
     auto legacy_name = "temp/" + name.substr(name.find('/') + 1);
@@ -34,17 +34,27 @@ std::optional<SpriteBytes> SpriteArchive::read_if_present(const std::string& nam
     if (legacy != by_name_.end() && (found == by_name_.end() || legacy->second < found->second)) {
         found = legacy;
     }
-    if (found == by_name_.end()) {
-        return std::nullopt;
-    }
-    const auto& entry = entries_[found->second];
-    if (entry.size > SpriteBytes{}.max_size() ||
-        entry.size > std::numeric_limits<std::streamsize>::max()) {
+    return found == by_name_.end() ? nullptr : &entries_[found->second];
+}
+
+std::optional<SpriteBytes> SpriteArchive::read_if_present(const std::string& name)
+{
+    const auto* entry = find_entry(name);
+    if (!entry) return std::nullopt;
+    if (entry->size > SpriteBytes{}.max_size()) throw std::runtime_error("Oversized asset: " + name);
+    return read_range(name, 0, static_cast<std::size_t>(entry->size));
+}
+
+SpriteBytes SpriteArchive::read_range(const std::string& name, std::size_t offset, std::size_t length)
+{
+    const auto* entry = find_entry(name);
+    if (!entry || offset > entry->size || length > entry->size - offset ||
+        length > SpriteBytes{}.max_size() || length > std::numeric_limits<std::streamsize>::max()) {
         throw std::runtime_error("Oversized asset: " + name);
     }
-    SpriteBytes data(static_cast<std::size_t>(entry.size));
+    SpriteBytes data(length);
     input_.clear();
-    if (!input_.seekg(static_cast<std::streamoff>(entry.offset)) ||
+    if (!input_.seekg(static_cast<std::streamoff>(entry->offset + offset)) ||
         (!data.empty() && !input_.read(reinterpret_cast<char*>(data.data()),
                                        static_cast<std::streamsize>(data.size())))) {
         throw std::runtime_error("Cannot read asset: " + name);

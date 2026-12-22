@@ -30,7 +30,8 @@ struct CombatScene {
         Transform transform;
         std::vector<Node> children;
         bool flip_x = false, flip_y = false;
-        unsigned font=0, alignment=0;
+        unsigned font=0, alignment=0, vertical_alignment=0, text_fit=0;
+        int text_tracking=0;
         std::uint32_t text_color=0xffffffff;
         float text_scale_x=1, text_scale_y=1;
         std::string text;
@@ -42,8 +43,9 @@ struct CombatScene {
     struct Font {
         std::string name;
         unsigned width=0,height=0,pages=0;
-        int top=0;
+        int top=0,line_height=0;
         std::map<unsigned,Glyph> glyphs;
+        std::map<unsigned,Glyph> named_glyphs;
     };
     struct Tile {
         unsigned page = 0;
@@ -144,16 +146,16 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
             const auto end=end_record(at,100,bytes.size());
             CombatScene::Font font;
             font.name=name(at+12,64);font.width=word(at+80);font.height=word(at+84);
-            font.top=int(word(at+88));font.pages=word(at+92);
+            font.line_height=int(word(at+76));font.top=int(word(at+88));font.pages=word(at+92);
             if(!font.width||!font.height||!font.pages||font.pages>64||word(at+96)>(end-at-100)/40)
                 throw std::runtime_error("Invalid combat font table");
             for(unsigned j=0;j<word(at+96);++j) {
                 const auto g=at+100+j*40;
-                if(word(g+4))continue;
                 CombatScene::Glyph glyph{word(g+8),word(g+12),word(g+16),word(g+20),word(g+36),int(word(g+24)),int(word(g+28)),int(word(g+32))};
                 if(glyph.page>=font.pages||glyph.x>font.width||glyph.width>font.width-glyph.x||glyph.y>font.height||glyph.height>font.height-glyph.y)
                     throw std::runtime_error("Invalid combat font glyph");
-                font.glyphs.emplace(word(g),glyph);
+                if(word(g+4))font.named_glyphs.emplace(word(g),glyph);
+                else font.glyphs.emplace(word(g),glyph);
             }
             scene.fonts.emplace(word(at+8),std::move(font));at=end;
         }
@@ -197,14 +199,16 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
                 if(end-at<160||word(at+156)>end-at-160)throw std::runtime_error("Truncated combat label");
                 node.font=word(at+112);node.text_color=word(at+116);
                 node.text_scale_x=real(at+120);node.text_scale_y=real(at+124);
-                node.alignment=word(at+136);node.text=name(at+160,word(at+156));
+                node.alignment=word(at+136);node.vertical_alignment=word(at+140);
+                node.text_tracking=int(word(at+148));node.text_fit=word(at+152);
+                node.text=name(at+160,word(at+156));
             }
             result.push_back(std::move(node));
             at = end;
         }
         return result;
     };
-    auto view = 56ull + word(44);
+    auto view = 56ull + word(48);
     for (unsigned i=0;i<word(28);++i) {
         const auto end = end_record(view,140,bytes.size());
         if (name(view+12,64) == view_name) {

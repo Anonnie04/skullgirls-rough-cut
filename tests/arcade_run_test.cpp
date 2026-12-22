@@ -8,6 +8,18 @@ int main(int argc,char** argv) try {
     const auto check=[](bool ok,const char* what){if(!ok)throw std::runtime_error(what);};
     skullgirls::SpriteArchive core(std::filesystem::path(argv[1])/"core.gfs");
     const auto read=[&](const auto& path){return core.read(path);};
+    // The Win32 loader reads compressed layers in slices. A slice must never
+    // spill into the next archive entry, even if the archive has more bytes.
+    const auto& entry=core.entries().at(0);
+    const auto full=read(entry.name);
+    const auto middle=full.size()/2;
+    check(core.read_range(entry.name,middle,full.size()-middle)==
+          skullgirls::SpriteBytes(full.begin()+middle,full.end()),"Archive slice differs from full read");
+    check(core.read_range(entry.name,full.size(),0).empty(),"Empty slice at end");
+    bool rejected=false;
+    try { core.read_range(entry.name,full.size(),1); }
+    catch(const std::runtime_error&) { rejected=true; }
+    check(rejected,"Archive slice exceeded entry");
     skullgirls::ArcadeRun run;run.load(read,skullgirls::ArcadeRun::Mode::arcade,1);
     check(run.route.size()==9,"Arcade must have eight fights and Boss Marie");
     check(run.route.back().fighter=="BossMarie"&&run.route.back().world=="Falling_Wreckage","Wrong Arcade boss");

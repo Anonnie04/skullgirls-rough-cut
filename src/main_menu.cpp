@@ -1,5 +1,6 @@
 // Shared preview screens and Training Room simulation, with native platform backends.
 
+#include "progress.hpp"
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
@@ -64,6 +65,7 @@
 #include "resource_hud.hpp"
 #include "round_end.hpp"
 #include "story_scene.hpp"
+#include "original_credits_scene.hpp"
 #include "original_ai.hpp"
 #include "lesson.hpp"
 #include "stage_select.hpp"
@@ -4669,8 +4671,23 @@ struct Menu {
                                  std::vector<skullgirls::SelectFrame>& frames,
                                  std::map<unsigned, skullgirls::SelectFrame>& layer_overlays) {
         if (!frames.empty()) return;
+#if defined(_WIN32) && !defined(_WIN64)
+        // Avoid large contiguous bank allocations in the Win32 address space.
+        const auto prefix = "characters/" + name;
+        const auto main_key = prefix + ".art", alt_key = prefix + ".art-pt";
+        skullgirls::SpriteArchive main_bank(game_data / "characters-art.gfs");
+        const auto* main_entry = main_bank.find_entry(main_key);
+        if (!main_entry || main_entry->size > SIZE_MAX) throw std::runtime_error("Invalid art bank: " + name);
+        auto data = skullgirls::read_foit_animation_asset(
+            skullgirls::read_sprite_asset(game_data / "characters-foits.gfs", prefix + ".foit"),
+            static_cast<std::size_t>(main_entry->size), true);
+        std::optional<skullgirls::SpriteArchive> alternate;
+        const auto alt_path = game_data / "characters-art-pt.gfs";
+        if (std::filesystem::exists(alt_path)) alternate.emplace(alt_path);
+#else
         skullgirls::CharacterAssets assets(game_data, name);
         auto data = assets.read_animations(true);
+#endif
         std::vector<skullgirls::SelectFrame> decoded(data.sprites.size() + 1);
         std::map<unsigned, skullgirls::SelectFrame> overlays;
         for (unsigned ref = 2; ref < decoded.size(); ++ref) {
@@ -4678,20 +4695,40 @@ struct Menu {
             const unsigned layer_index = name=="msfortune" && source.layers[2] && source.layers[2]->used_tiles ? 2 : 0;
             const auto& layer = source.layers[layer_index];
             if (!layer || !layer->used_tiles) continue;
+#if defined(_WIN32) && !defined(_WIN64)
+            auto* bank = source.art_bank == 5 ? &main_bank :
+                source.art_bank == 4 && alternate ? &*alternate : nullptr;
+            if (!bank) continue;
+            const auto& key = source.art_bank == 5 ? main_key : alt_key;
+            const auto* entry = bank->find_entry(key);
+            if (!entry || !entry->size) continue;
+            const auto decode = [&](skullgirls::SpriteLayer part) {
+                std::size_t length = 0;
+                for (auto bytes : part.channel_sizes) {
+                    if (bytes > SIZE_MAX - length) throw std::runtime_error("Oversized sprite layer");
+                    length += bytes;
+                }
+                auto bytes = bank->read_range(key, part.art_offset, length);
+                part.art_offset = 0;
+                return skullgirls::decode_sprite_layer(part, bytes);
+            };
+#else
             const auto* bank = assets.find_art(source.art_bank);
             if (!bank) continue;
+            const auto decode = [&](const auto& part) { return skullgirls::decode_sprite_layer(part, *bank); };
+#endif
             auto& frame = decoded[ref];
             frame.width = layer->tile_columns * 16;
             frame.height = layer->tile_rows * 16;
             frame.origin_x = float(source.origin[0]) - float(source.layer_offsets[layer_index][0]);
             frame.origin_y = float(source.origin[1]) - float(source.layer_offsets[layer_index][1]);
-            frame.pixels = skullgirls::decode_sprite_layer(*layer, *bank);
+            frame.pixels = decode(*layer);
             if (const auto& overlay = source.layers[layer_index+1]; overlay && overlay->used_tiles &&
                 overlay->tile_columns == layer->tile_columns && overlay->tile_rows == layer->tile_rows) {
                 auto& effect = overlays[ref];
                 effect.width = frame.width;
                 effect.height = frame.height;
-                effect.pixels = skullgirls::decode_sprite_layer(*overlay, *bank);
+                effect.pixels = decode(*overlay);
             }
         }
         destination = std::move(data);
@@ -7802,6 +7839,7 @@ struct Menu {
     std::optional<PauseOption> pause_page;
     enum class CommandPage { menu, characters, moves };
     CommandPage command_page = CommandPage::menu;
+    bool main_menu_commands_open = false;
     struct CommandRow { std::wstring name, input; };
     struct CommandList { std::string key; std::wstring title; std::vector<CommandRow> moves; };
     std::vector<CommandList> command_lists;
@@ -9827,6 +9865,19 @@ struct Menu {
     template<class Emit>
     void controller_frame(const std::array<skullgirls::ControllerSample,2>& samples,bool focused,Emit emit){
         if(audio_focused!=focused)set_audio_focus(focused);
+        if(credits_open()) {
+            std::array<skullgirls::ControllerFrame,2> frames{};
+            for(unsigned side=0;side<2;++side) {
+                frames[side]=controller_mappers[side].update(samples[side],focused);
+                credits_pad_held[side]=(frames[side].held&~15u)!=0;
+            }
+            // FUN_0060ae10 consumes the first side's pause/cancel edge and
+            // returns; simultaneous edges must not toggle twice.
+            for(const auto& frame:frames)
+                if(frame.buttons_pressed&((1u<<1)|(1u<<4))){credits_input(VK_ESCAPE,false);return;}
+                else if(frame.buttons_pressed&(1u<<6)){credits_input(VK_RETURN,false);return;}
+            return;
+        }
         if(network_mode && online_lobby){
             auto frame=controller_mappers[0].update(samples[0],focused);
             if(online_command_list){
@@ -9904,6 +9955,7 @@ struct Menu {
         }
     }
     void release_practice_inputs(){
+        credits_keys.clear();credits_pad_held={};
         intro_loading_keys = {};
         intro_loading_pads = {};
         if(network_mode && online_lobby){
@@ -18457,6 +18509,30 @@ struct Menu {
         }
     }
 
+    // FUN_005d5440 opens movelists.ini directly; FUN_0066fbb0 opens
+    // MovelistAll for its selected character. Reuse the recovered list reader
+    // and command pages, retaining the main-menu parent instead of a fight.
+    void open_main_menu_commands() {
+        if (command_lists.empty()) { unavailable=true; return; }
+        main_menu_commands_open=true;
+        unavailable=false;
+        command_page=CommandPage::characters;
+        command_menu_cursor=2;
+        command_character_cursor=command_move_cursor=command_list=0;
+    }
+
+    bool main_menu_commands_input(WPARAM key,bool repeated) {
+        if (!main_menu_commands_open) return false;
+        if (repeated && key!=VK_UP && key!=VK_DOWN) return true;
+        const bool back=key==VK_ESCAPE || key=='X' || key=='S';
+        if (back && command_page==CommandPage::characters) {
+            main_menu_commands_open=false;
+            return true;
+        }
+        command_input(key,key=='A' || key=='Z' || key==VK_RETURN,back);
+        return true;
+    }
+
     bool command_input(WPARAM key, bool accept, bool back) {
         if (back) {
             if (command_page == CommandPage::moves)
@@ -19362,6 +19438,7 @@ struct Menu {
         submenu_started = now;
         submenu = open;
     }
+    #include "credits_menu.inc"
     bool story_select=false;
     bool story_selection_unavailable=false;
     std::unique_ptr<skullgirls::StoryPlayback> story;
@@ -19434,6 +19511,7 @@ struct Menu {
         story_voice_serial=0;story_update_assets();story_audio_update();
     }
     void leave_story() {
+        if(credits_from_story)close_credits(false);
         story_select=false;story_selection_unavailable=false;
         training=TrainingView::none;practice_paused=false;pause_page.reset();
         practice_keys_held={};practice_keys_previous={};practice_attack_edges={};
@@ -19446,6 +19524,10 @@ struct Menu {
     void story_update_assets() {
         if(!story||story_loaded_revision==story->revision)return;
         if(story_loaded_node!=story->route_index){story_art.clear();story_loaded_node=story->route_index;}
+        if(story->phase==skullgirls::StoryPlayback::Phase::credits) {
+            if(!credits_open())open_credits(false,true);
+            story_loaded_revision=story->revision;return;
+        }
         skullgirls::SpriteArchive art(game_data/"story_art.gfs");
         std::vector<std::string> wanted;
         for(const auto& [slot,path]:story->shots)if(!path.empty())wanted.push_back(path);
@@ -19457,11 +19539,6 @@ struct Menu {
             auto bytes=skullgirls::read_story_art(art,path);
             auto texture=std::make_unique<Texture>();if(bytes)texture->load(*bytes,Texture::Encoding::rgba,2048,8192);
             story_art.emplace(path,std::move(texture));
-        }
-        if(story->phase==skullgirls::FiliaStory::Phase::credits && story->credit_page<story->credit_images.size()) {
-            const auto& path=story->credit_images[story->credit_page];
-            story_art.clear();
-            if(!path.empty()){skullgirls::SpriteArchive win(game_data/"ui-win.gfs");auto texture=std::make_unique<Texture>();texture->load(win.read(path));story_art.emplace(path,std::move(texture));}
         }
         story_loaded_revision=story->revision;
     }
@@ -19514,6 +19591,7 @@ struct Menu {
     }
     void story_continue() {
         if(!story)return;
+        if(credits_from_story&&credits_open()){close_credits();return;}
         if(story->phase==skullgirls::FiliaStory::Phase::complete){leave_story();return;}
         const bool fight=story->phase==skullgirls::FiliaStory::Phase::fight;
         if(fight){training=TrainingView::none;practice_paused=false;practice_keys_held={};practice_attack_edges={};practice_effects.clear();practice_presentation={};
@@ -20007,7 +20085,7 @@ struct Menu {
         if(cursor>=entries.size())return;
         const auto& option=entries[cursor];
         if(cursor+1==entries.size())set_submenu(false);
-        else if(selected==3&&option.keyword=="Credits")begin_story("filia",true);
+        else if(selected==3&&(option.keyword=="Credits"||option.keyword=="Contributors"))open_credits(option.keyword=="Contributors");
         else if(selected==3&&option.keyword=="Marie300%"){
             skullgirls::SpriteArchive core(game_data/"core.gfs");
             begin_challenge(skullgirls::ArcadeRun::marie_extra(core.read("core/arcade/extras/SquiglyvsTrollMarie.ini")));
@@ -20021,6 +20099,7 @@ struct Menu {
         else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
         else if(selected==7&&option.keyword=="VideoSettings"){open_video_settings();}
+        else if(selected==7&&option.keyword=="Movelist"){open_main_menu_commands();}
         else if(selected==6&&(option.keyword=="Tutorials"||option.keyword=="Trials"))
             open_lessons(option.keyword=="Trials");
         else if(selected==6&&cursor==0){local_versus=false;network_mode=false;training=TrainingView::options;}
@@ -20553,9 +20632,16 @@ struct Menu {
         if(video_settings_open){paint_video_settings(dc);return;}
         if(audio_settings){paint_audio_settings(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
+        if(main_menu_commands_open){
+            if(background)dc.DrawImage(background.get(),0,0,1280,720);
+            training_frame.draw(dc,352,184,576,404);
+            paint_command_list(dc);
+            return;
+        }
         if(online_open){paint_online(dc);return;}
         dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
         dc.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+        if(credits_open()){paint_credits(dc);return;}
         if (!story_error.empty() || (story && training != TrainingView::practice)) {paint_story(dc);return;}
         if (training == TrainingView::practice) {
             dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
@@ -20788,6 +20874,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         InvalidateRect(window,nullptr,FALSE);
         break;
     case WM_KEYUP:
+        if(menu.credits_input(wparam,false,false))return 0;
         if (menu.practice_load.valid()) {
             menu.intro_loading_key(wparam, false);
             return 0;
@@ -20799,6 +20886,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         }
         break;
     case WM_KEYDOWN: {
+        if(menu.credits_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.practice_load.valid()) {
             if (!(lparam & (1L << 30))) menu.intro_loading_key(wparam, true);
             return 0;
@@ -20806,6 +20894,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if(menu.online_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.video_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.original_settings_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
+        if(menu.main_menu_commands_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.audio_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.story_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.training == Menu::TrainingView::practice) {
@@ -21130,6 +21219,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
             if(was_paused!=menu.practice_paused)InvalidateRect(window,nullptr,FALSE);
             menu.tick_audio();
             menu.story_tick();
+            menu.credits_tick();
             menu.online_tick();
             if (menu.training == Menu::TrainingView::practice && (!menu.practice_paused || menu.network_mode)) {
                 // Bound catch-up after suspension or a long stall. Keep the simulation

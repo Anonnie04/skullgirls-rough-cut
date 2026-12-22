@@ -95,8 +95,10 @@ int main(int argc,char** argv)
     check_encounter(*m,false);
     m->story_continue();continue;
    }
-   if(s.phase==skullgirls::StoryPlayback::Phase::credits)sawcredits=true;
    s.tick();m->story_update_assets();
+   // A scene tick can enter Credits. Observe that transition before the
+   // handler is dismissed below and advances directly to the next route node.
+   if(s.phase==skullgirls::StoryPlayback::Phase::credits)sawcredits=true;
 #ifdef _WIN32
    if(!captured&&s.phase==skullgirls::StoryPlayback::Phase::scene&&(!s.text.empty()||s.frame>=60)){snapshot(*m,c.id);captured=true;}
    if(!hungern&&s.text.rfind("{hn",0)==0){snapshot(*m,"hungern-symbols");hungern=true;}
@@ -110,7 +112,9 @@ int main(int argc,char** argv)
   std::cout<<c.id<<" rendered through completion\n";
  }
 #ifdef _WIN32
- check(hungern&&multiple&&postcredit,"Hungern, parallel layers and post-credits rendered");
+ check(hungern,"Hungern symbols rendered");
+ check(multiple,"Parallel story layers rendered");
+ check(postcredit,"Post-credits story scene rendered");
 #endif
  // Check a protagonist replacement, a scripted solo and a mixed-health team.
  const auto load_fight=[&](const char* id,const std::string& file){

@@ -21,9 +21,7 @@ std::filesystem::path challenge_file() const {
 void save_challenge_win() {
     const auto& key=arcade->current().challenge;
     if(cleared_challenges.count(key))return;
-    std::ofstream out(challenge_file(),std::ios::app);
-    out<<key<<'\n';out.close();
-    challenge_save_failed=!out;
+    challenge_save_failed=!skullgirls::save_progress(challenge_file(),key);
     if(!challenge_save_failed)cleared_challenges.insert(key);
 }
 void add_encounter_member(unsigned side,const std::string& name,unsigned number) {
@@ -57,9 +55,7 @@ void open_challenges() {
     skullgirls::SpriteArchive ui(game_data/"ui.gfs");
     challenge_list=skullgirls::ArcadeRun::challenges(ui.read("ui/config/MainMenu/challenges.ini"));
     if(challenge_list.empty()){unavailable=true;return;}
-    cleared_challenges.clear();
-    std::ifstream saved(challenge_file());
-    for(std::string key;std::getline(saved,key);)cleared_challenges.insert(key);
+    challenge_save_failed=!skullgirls::load_progress(challenge_file(),cleared_challenges);
     challenge_cursor=0;training=TrainingView::challenges;
 }
 std::wstring challenge_rules(const skullgirls::ArcadeEncounter& e) const {
@@ -104,7 +100,8 @@ void paint_challenges(Gdiplus::Graphics& dc)const {
     }
     const auto& selected=challenge_list.at(challenge_cursor);
     draw_text(dc,challenge_rules(selected).c_str(),{235,519,810,58},19,Gdiplus::StringAlignmentCenter);
-    draw_text(dc,L"Up / Down   Choose      Enter   Start      Esc   Back",{220,590,840,40},21,Gdiplus::StringAlignmentCenter);
+    if(challenge_save_failed)draw_text(dc,L"Progress unavailable. Check your save folder.",{220,577,840,30},18,Gdiplus::StringAlignmentCenter);
+    draw_text(dc,L"Up / Down   Choose      Enter   Start      Esc   Back",{220,607,840,40},21,Gdiplus::StringAlignmentCenter);
 }
 void leave_arcade() {
     arcade.reset();versus_match={};

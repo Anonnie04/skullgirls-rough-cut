@@ -14,6 +14,8 @@ public:
     explicit SpriteArchive(const std::filesystem::path& path);
 
     const std::vector<ArchiveEntry>& entries() const { return entries_; }
+    const ArchiveEntry* find_entry(const std::string& name) const;
+    SpriteBytes read_range(const std::string& name, std::size_t offset, std::size_t length);
     SpriteBytes read(const std::string& name);
     std::optional<SpriteBytes> read_if_present(const std::string& name);
 

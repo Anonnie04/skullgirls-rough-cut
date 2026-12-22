@@ -158,7 +158,8 @@ int main(int argc,char** argv)
         m.practice_input(VK_RETURN,false);
         check(m.challenge_match()&&m.hud_stats[1].life==75000&&!m.versus_match.match_over,"Challenge rematch");
         m.leave_arcade();activate("Credits");
-        check(m.story&&m.story->phase==skullgirls::StoryPlayback::Phase::credits,"Extras credits");
+        check(m.credits_open()&&m.credits_playback&&!m.story&&!m.credits_from_story,
+              "Extras credits opens its recovered handler without creating a story session");
         std::cout<<"Live lessons, progress, trials, Quick Match, challenges and credits passed\n";
 
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}

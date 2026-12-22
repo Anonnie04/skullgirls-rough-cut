@@ -55,10 +55,27 @@ inline std::array<unsigned,2> read_video_resolution(const std::string& text) {
     return {unsigned(width),unsigned(height)};
 }
 struct SettingsViewport {float x,y,width,height;};
-// FUN_005b4c70: clamp screen percent to .7..1 and center a 16:9 viewport.
+// FUN_005b4c70 (output/SkullGirls.cpp): retain the original aspect branches
+// and operation order; fitting first changes rounding at odd resolutions.
 inline SettingsViewport settings_viewport(float width,float height,float percent) {
-    const float scale=std::clamp(percent/100.f,.7f,1.f);
-    const float w=std::min(width,height*16/9)*scale,h=w*9/16;
+    const float requested=percent/100.f;
+    float scale=.7f;
+    if (.7f<=requested) {
+        scale=1.f;
+        if (requested<=1.f) scale=requested;
+    }
+    constexpr float aspect=1.7777778f;
+    float w,h;
+    if (aspect<width/height) {
+        h=scale*height;
+        w=h*aspect;
+    } else if (width/height<aspect) {
+        w=scale*width;
+        h=w/aspect;
+    } else {
+        w=scale*width;
+        h=scale*height;
+    }
     return {(width-w)*.5f,(height-h)*.5f,w,h};
 }
 inline std::string settings_language_code(const std::string& language,std::string system="en") {

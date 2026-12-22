@@ -7,6 +7,87 @@ only the situations it exercises.
 
 ## Current work
 
+**Non-gameplay completion.** The [acceptance queue](docs/non-gameplay-completion.md)
+tracks the task to finish all non-gameplay checklist requirements. Work is
+paused at the user's request for a GitHub checkpoint and break; remaining
+requirements are still open.
+The [checkpoint validation](docs/non-gameplay-completion.md#github-checkpoint-validation)
+records a successful full Windows Release build, two corrected credits-test
+expectations and 25 unresolved gameplay-related failures from the full suite.
+Always copy the original functors and retain reference provenance. Gameplay
+requirements remain deferred; mixed checklist items must not be checked off
+until their full requirements are met. The queue records the copied screen-size
+functor branches and passing Windows x64 settings-data regression.
+
+**Help Movelist.** The previously unavailable Help action now opens the authored
+character index and command pages without loading a match. All 19 lists passed
+Windows x64 navigation checks, with controller open/back checks and inspected
+renders. See the [menu inventory and evidence](docs/non-gameplay-completion.md#main-menu-action-inventory).
+Full M07 presentation/platform acceptance and the other unavailable actions remain open.
+
+**Credits and Contributors.** The original catalog, templates, page rotation,
+animation callbacks, pause/acceleration and font-fitting paths are now connected
+to Extras and story credits. Both installed catalogs contain 422 pages total.
+The expanded comparison matches 1,148 original-code cases, including token
+fallback/escapes, bounded UTF-8 decoding and one-based animation start ranges.
+See the [text and timing correction](docs/non-gameplay-completion.md#credits-text-and-frame-conventions)
+and [runtime integration](docs/non-gameplay-completion.md#credits-runtime-integration).
+Full Otter scheduling, original device remapping, notification/audio presentation
+and independent platform timing checks remain open; M07/M10 are not complete.
+
+**Help Controls (open).** Traced `ACT_BUTTONCONFIG` through the original menu
+dispatcher and options handler to the two-player desktop configuration. Copied
+the keyboard/gamepad capture eligibility, selection and duplicate-rejection
+functors; 36,597 cases match execution of the pinned original, including capture
+history mutations before assignment. Keyboard/gamepad assignment and keyboard
+defaults match 10,205 original executions, including ordered settings reads and
+writes. The pad-defaults orchestration and native table resets also match 3,280
+original executions, including cross-player keyboard conflicts and apply-call
+order. Table/settings publication and reload now match 1,514 original executions,
+including the complete reset call chain and missing-setting carryover. Optional
+binding skips match 117,216 original executions, covering direction aliases,
+pad priority and mapped keyboard slots while preserving device flags. Native
+keyboard/pad table mutation now matches 17,096 original executions, including
+ownership checks, partial swaps and mapper-specific input selection. The combined
+capture-to-assignment path matches 4,704 full original-function executions,
+including history retention after mapping failure and keyboard-slot indirection.
+The outer sequence's distinct key selector and release predicate match 64,594
+original executions. Active single-bind/Config All advancement and completion
+match 10,336 original-handler cases from initialized prompts, including the
+distinct single-bind keyboard rescan and publication on completion. Capture
+prompt entry matches 2,432 original-handler cases, including row-keyword
+selection, history clearing, exact title requests and both layout variants.
+Binding captions/glyphs and the 16-row label refresh match 6,159 original
+executions, including Unicode localization inputs and original formatting quirks.
+Glyph-style override selection and its complete label-refresh call chain match
+11,905 original executions, including all ASCII casing variants, unsigned device
+bounds, untrimmed fallback and per-row settings reads. Physical device detection
+and settings-service conversion remain separate acceptance work.
+Original choice lookup and the pane's selection-refresh pass match 6,984 native
+executions, preserving the exact player-suffix keyword list, PAD suffix order,
+settings-store flag, duplicate-choice priority and unchanged indices on failure.
+Glyph Set/Right Stick Assist changes now match 3,216 original callback executions,
+including invalid/unchanged requests, ordered scene/audio requests, string writes
+and dirty flags. Shortcut remap callbacks and actual playback remain open.
+Explicit-code keyboard/pad remapping helpers match 18,104 original executions,
+including all non-direction pad collisions, partial keyboard swaps on ownership
+rejection, original availability checks and distinct return sentinels.
+The combined binding-choice callback now matches 5,704 original executions:
+classification/action conversion, remapping, ordered publication and calls to
+settings application/row refresh. An initial store-routing mismatch was corrected;
+table publication always uses game+2afc. Actual service effects remain open.
+Shortcut combination parsing/serialization match 4,144 native cases, preserving
+the original permissive token boundaries, exact lowercase names, deduplication
+and sorted button order. The selected-shortcut edit branch also copies
+FUN_00684a50 and its FUN_004560c0 publication behavior: first-press replacement,
+continued accumulation, clear requests, defaults, animation and dirty/wait flags.
+All 6,912 native comparisons match, including pad replacement and keyboard
+append behavior. Navigation/commit flow remains open.
+Menu activation, scene presentation and simultaneous-pane acceptance remain open. Native-slot
+adapters, persistence, remaining capture behavior and screen integration remain
+open before enabling the action.
+See the [Controls reference trace](docs/non-gameplay-completion.md#controls-reference-trace).
+
 **15 December roster checks.** See [Character parity](CHARACTER_PARITY.md)
 for measured coverage, [deferred matchups](DEFERRED_MATCHUPS.md) for
 opponent eligibility and [roster comparisons](docs/roster-comparison.md)

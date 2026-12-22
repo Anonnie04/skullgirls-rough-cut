@@ -16,6 +16,8 @@ The goal is the original game's supported observable behavior on Windows and Lin
 
 ### Delivered milestones
 
+- [x] Local Windows development build: Credits and Contributors use recovered functors, layouts and font atlases, with menu/story return checks on both installed data layouts. [Verification scope and remaining timing/platform work](docs/non-gameplay-completion.md#credits-runtime-integration). This is not a published preview update.
+
 - [x] Load the user's GFS/FOIT, sprite, palette, stage and audio assets without distributing game content.
 - [x] Native Windows and Linux preview applications, Windows Setup and a Linux AppImage.
 - [x] Original active-character Hunger/ammunition displays and normal/Perfect round-end artwork; [presentation evidence and remaining work](docs/presentation.md).

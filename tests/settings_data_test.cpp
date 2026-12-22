@@ -9,6 +9,13 @@ int main(int argc,char** argv){if(argc<2)return 2;try{
  check(wide.width==1440&&wide.height==810&&wide.x==240&&wide.y==135,"Native screen percent and centered widescreen viewport");
  check(tall.width==750&&tall.height==421.875f&&tall.x==125,"Native aspect fit on square display");
  check(settings_viewport(1280,720,1).width==896,"Native minimum screen percent clamp");
+ // Binary32 values from the original FUN_005b4c70 wide-aspect arithmetic.
+ // Reconstructing height from the fitted width rounds to 597.60003662109375.
+ const auto ultrawide=settings_viewport(3441,720,83);
+ check(ultrawide.width==1062.4000244140625f&&ultrawide.height==597.5999755859375f&&
+       ultrawide.x==1189.300048828125f&&ultrawide.y==61.20001220703125f,
+       "Original wide viewport preserves scale-before-aspect arithmetic");
+ check(settings_viewport(1920,1080,101).height==1080,"Native maximum screen percent clamp");
  check(settings_language_code("Default","ja_JP")=="jp"&&settings_language_code("Default","fr_FR")=="fr"&&settings_language_code("Default","xx")=="en","Default language fallback");
  SettingsInputDelay<unsigned> delay;check(delay.sample(16,2)==0&&delay.sample(0,2)==0&&delay.sample(0,2)==16,"Short input taps survive delay");
  check(delay.sample(0,2)==0,"Delayed input edge is emitted once");delay.sample(32,2);delay.reset();check(delay.sample(0,2)==0,"Focus reset discards queued attacks");

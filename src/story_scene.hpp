@@ -1,5 +1,6 @@
 #pragma once
 #include "combat_scene.hpp"
+#include "original_credits.hpp"
 #include "encounter.hpp"
 #include "stage_select.hpp"
 #include <sstream>
@@ -201,16 +202,16 @@ public:
             else if(c.type=="NodeType")route.back().type=c.value;
             else if(c.type=="FileName")route.back().file="core/"+c.value;
         }
-        // Preserve the installed credits' page boundaries and literal staff names.
+        // Use the same recovered FUN_0060c590/0060d8a0 catalog as CreditsNormal.
+        // These projections remain available to route-only clients; the runtime
+        // presents the typed catalog through OriginalCreditsPlayback.
         credits.clear();credit_images.clear();credit_layouts.clear();
-        for(auto c:read_story_commands(story_text(ui("ui/config/Credits/credits_2021.ini")),false)) {
-            if(c.type=="CreditsPage:"){credits.push_back({});credit_images.push_back("");credit_layouts.push_back(c.value);}
-            else if(c.type=="Credit:"||c.type=="Header:"||c.type=="Image:"||c.type=="Anim:"||c.type=="Text:") {
-                if(c.type=="Image:"&&!credits.empty()) {
-                    auto path=c.value;if(path.size()>4&&path.substr(path.size()-4)==".png")path=path.substr(0,path.size()-4)+".dds";
-                    credit_images.back()="ui/Win/"+path;
-                }else if(c.value=="Blank"&&!credits.empty())credits.back().push_back("");
-            }else if(!credits.empty())credits.back().push_back(c.type+(c.value.empty()?"":" "+c.value));
+        for(const auto& page:read_original_credits(story_text(ui("ui/config/Credits/credits_2021.ini")))) {
+            credits.push_back({});credit_layouts.push_back(page.layout);
+            auto path=page.image;
+            if(!path.empty()){path.replace(path.size()-4,4,".dds");path="ui/Win/"+path;}
+            credit_images.push_back(path);
+            for(const auto& row:page.rows)credits.back().push_back(row.kind==CreditKind::paired?row.role+" "+row.text:row.text);
         }
         audio_cues.clear();line_serial=0;route_index=0;enter();
     }

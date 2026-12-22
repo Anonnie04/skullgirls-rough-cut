@@ -15,10 +15,8 @@ void open_lessons(bool trials) {
     skullgirls::SpriteArchive core(game_data/"core.gfs");
     lessons=skullgirls::Lesson::catalog(core,trials);
     if(lessons.empty()){unavailable=true;return;}
-    completed_lessons.clear();
-    std::ifstream saved(lesson_file());
-    for(std::string id;std::getline(saved,id);)completed_lessons.insert(id);
-    lesson_cursor=0;lesson_trials=trials;lesson_save_failed=false;
+    lesson_save_failed=!skullgirls::load_progress(lesson_file(),completed_lessons);
+    lesson_cursor=0;lesson_trials=trials;
     dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
     local_versus=false;network_mode=false;player=0;
     training=TrainingView::lessons;
@@ -103,11 +101,9 @@ void lesson_inputs(std::array<PracticeInput,2>& inputs) {
     }
     if(status.finished && tutor->error().empty() && tutor->diagnostic().empty()) {
         const auto& id=lessons[lesson_cursor].script;
-        if(completed_lessons.insert(id).second) {
-            std::ofstream out(lesson_file(),std::ios::app);
-            out<<id<<'\n';out.close();
-            lesson_save_failed=!out;
-            if(lesson_save_failed)completed_lessons.erase(id);
+        if(!lesson_save_failed && !completed_lessons.count(id)) {
+            lesson_save_failed=!skullgirls::save_progress(lesson_file(),id);
+            if(!lesson_save_failed)completed_lessons.insert(id);
         }
     }
 }
@@ -135,6 +131,7 @@ void paint_lessons(Gdiplus::Graphics& dc) const {
         }
         const auto footer=std::to_wstring(lesson_cursor+1)+L" / "+std::to_wstring(lessons.size())+
             L"     Up / Down   Choose     Enter   Start     Esc   Back";
+        if(lesson_save_failed)draw_text(dc,L"Progress unavailable. Check your save folder.",{230,564,820,34},19,center);
         draw_text(dc,footer.c_str(),{230,604,820,40},20,center);
         return;
     }

@@ -6,7 +6,8 @@
 namespace {
 struct SettingsAudioProbe final:skullgirls::AudioOutput {
  skullgirls::AudioPreferences preferences;skullgirls::StoryVoiceStatus voice;bool focused=true;unsigned opponent_side=9;
- void ui(const std::string&)override{} void music(const std::string&,const std::string&)override{} void stage_music(const std::string&,const std::string&)override{}
+ std::string music_intro,music_loop;
+ void ui(const std::string&)override{} void music(const std::string& intro,const std::string& loop)override{music_intro=intro;music_loop=loop;} void stage_music(const std::string&,const std::string&)override{}
  void prepare_character(const std::string&)override{} void volumes(float,float,float)override{} void pause_combat(bool)override{} void stop_combat()override{} void tick()override{}
  skullgirls::AudioEventResult event(const std::string&,std::uint32_t,const skullgirls::FoitScriptState&,float,unsigned,const skullgirls::AudioEventNames&)override{return {};}
  void configure(const skullgirls::AudioPreferences& p)override{preferences=p;}
@@ -33,6 +34,33 @@ int main(int argc,char** argv)
   auto m=std::make_unique<Menu>();m->load(argv[1],prefs);m->title_visible=false;m->entering_menu=false;
   check(m->original_settings_rows.size()==16,"Native options.ini row count, commented entries excluded");
   check(m->original_voice_rows.size()==19,"Native voice page loaded");
+  // Help's original movelists.ini route is available without starting a match.
+  m->selected=7;m->submenu=true;
+  const auto movelist=std::find_if(m->options[7].begin(),m->options[7].end(),[](const auto& r){return r.keyword=="Movelist";});
+  check(movelist!=m->options[7].end(),"Help has the authored Movelist action");
+  m->cursor=movelist-m->options[7].begin();const auto help_cursor=m->cursor;
+  m->activate_menu_option();
+  check(m->main_menu_commands_open&&!m->unavailable&&m->command_page==Menu::CommandPage::characters,
+        "Help opens original character list directly");
+  check(m->training==Menu::TrainingView::none&&!m->practice_load.valid(),"Movelist does not load a fight");
+  m->main_menu_commands_input(VK_UP,false);
+  check(m->command_character_cursor+1==m->command_lists.size(),"Main-menu character list wraps upward");
+  m->main_menu_commands_input(VK_DOWN,false);
+  for(std::size_t character=0;character<m->command_lists.size();++character){
+   check(m->command_character_cursor==character,"Authored character ordering retained");
+   m->main_menu_commands_input(VK_RETURN,false);
+   check(m->command_page==Menu::CommandPage::moves&&m->command_list==character,"Every authored command page opens");
+   m->main_menu_commands_input(VK_ESCAPE,true);
+   check(m->command_page==Menu::CommandPage::moves,"Held back does not skip a page");
+   m->main_menu_commands_input(VK_ESCAPE,false);
+   check(m->main_menu_commands_open&&m->command_page==Menu::CommandPage::characters&&m->command_character_cursor==character,
+         "Back retains the selected character");
+   m->main_menu_commands_input(VK_DOWN,false);
+  }
+  m->main_menu_commands_input('S',false);
+  check(!m->main_menu_commands_open&&m->submenu&&m->selected==7&&m->cursor==help_cursor,
+        "Back returns to the same Help action");
+  check(!m->main_menu_commands_input(VK_DOWN,false),"Closed movelist releases input to the main menu");
   m->selected=7;m->cursor=0;const auto settings=std::find_if(m->options[7].begin(),m->options[7].end(),[](const auto& r){return r.keyword=="Settings";});
   check(settings!=m->options[7].end(),"Main menu has Settings");m->cursor=settings-m->options[7].begin();m->activate_menu_option();
   check(m->original_settings_open&&!m->audio_settings,"Settings opens original root page");
@@ -124,7 +152,82 @@ int main(int argc,char** argv)
   for(unsigned tick=0;tick<100;++tick)m->story_tick();check(m->story->line_serial==serial,"Autoplay waits for actual speech completion");
   probe->voice.playing=false;for(unsigned tick=0;tick<39;++tick)m->story_tick();check(m->story->line_serial==serial,"Native English post-speech pause is retained");
   for(unsigned tick=0;tick<120&&m->story->line_serial==serial;++tick)m->story_tick();check(m->story->line_serial!=serial||m->story->text.empty(),"Autoplay advances after speech and pause");m->leave_story();
-  std::cout<<"Original settings tests passed\n";
+  m->open_main_menu_commands();
+#ifdef _WIN32
+  render(L"help-movelist-characters.png");
+#endif
+  std::array<skullgirls::ControllerSample,2> pads{};pads[0].connected=true;
+  const auto command_key=[&](WPARAM key){m->main_menu_commands_input(key,false);};
+  m->controller_frame(pads,true,command_key);
+  pads[0].buttons=1;m->controller_frame(pads,true,command_key);
+  check(m->command_page==Menu::CommandPage::moves,"Controller opens a main-menu command page");
+#ifdef _WIN32
+  render(L"help-movelist-moves.png");
+#endif
+  pads[0].buttons=0;m->controller_frame(pads,true,command_key);
+  pads[0].buttons=2;m->controller_frame(pads,true,command_key);
+  check(m->main_menu_commands_open&&m->command_page==Menu::CommandPage::characters,"Controller Back returns to character list");
+  pads[0].buttons=0;m->controller_frame(pads,true,command_key);
+  pads[0].buttons=2;m->controller_frame(pads,true,command_key);
+  check(!m->main_menu_commands_open,"Controller Back exits to Help");
+  m->selected=3;m->submenu=true;
+  for(const auto* action:{"Credits","Contributors"}) {
+   const auto entry=std::find_if(m->options[3].begin(),m->options[3].end(),[&](const auto& row){return row.keyword==action;});
+   check(entry!=m->options[3].end(),"Original Extras credits action exists");
+   m->cursor=entry-m->options[3].begin();const auto cursor=m->cursor;m->activate_menu_option();
+   if(!m->credits_error.empty())throw std::runtime_error(m->credits_error);
+   check(m->credits_playback&&!m->story&&!m->practice_load.valid(),"Credits opens its own original handler without a story or fight");
+   check(m->credits_playback->pages.size()==(std::string(action)=="Credits"?64:358),"Correct original catalog selected");
+   check(probe->music_intro=="skull_end_InJustAMomentsTime"&&probe->music_loop=="sg_s3_extracredit","Original credits music route starts");
+   for(unsigned tick=0;tick<30;++tick)m->credits_tick();
+#ifdef _WIN32
+   render(std::string(action)=="Credits"?L"credits-intro.png":L"contributors-intro.png");
+#endif
+   m->credits_input(VK_RETURN,false);const auto frame=m->credits_playback->frame;
+   m->credits_tick();check(m->credits_playback->paused&&m->credits_playback->frame==frame,"Start pauses scrolling");
+   m->credits_input(VK_ESCAPE,false);check(!m->credits_playback->paused,"Cancel resumes paused credits before exiting");m->credits_tick();
+   m->credits_input('Z',false);m->credits_tick();check(m->credits_playback->frame==frame+10,"Held action uses the original one-based restart conversion");
+   m->credits_input('Z',false,false);m->credits_tick();check(!m->credits_playback->accelerated,"Key release clears acceleration");
+   pads={};pads[1].connected=true;m->controller_frame(pads,true,command_key);
+   pads[1].buttons=1;m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_playback->accelerated,"Second controller can accelerate credits");
+   m->controller_frame(pads,false,command_key);m->credits_tick();check(!m->credits_playback->accelerated,"Focus loss clears held controller action");
+   pads={};pads[0].connected=pads[1].connected=true;m->controller_frame(pads,true,command_key);
+   pads[0].buttons=pads[1].buttons=(1u<<6)|1u;m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_playback->paused,"Simultaneous Start edges toggle once and held attack cannot undo pause in the same update");
+   pads[0].buttons=pads[1].buttons=0;m->controller_frame(pads,true,command_key);m->credits_tick();
+   pads[0].buttons=pads[1].buttons=2;m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_open()&&!m->credits_playback->paused,"Simultaneous cancel resumes once without also exiting");
+   pads[0].buttons=pads[1].buttons=0;m->controller_frame(pads,true,command_key);m->credits_tick();
+   bool captured_bulk=false;
+   // Visit every prepared page and image, including the full contributor list.
+   while(m->credits_playback->upcoming!=skullgirls::OriginalCreditsPlayback::absent) {
+    m->credits_playback->frame=593;m->credits_tick();
+    check(m->credits_error.empty()&&m->credits_nodes.size()<=2,"Page rotation loads authored images and retires old pages");
+    const auto& current=m->credits_playback->pages.at(m->credits_playback->current);
+    if(!captured_bulk&&std::any_of(current.rows.begin(),current.rows.end(),[](const auto& row){return row.text.find("{star}")!=std::string::npos;})) {
+     captured_bulk=true;
+#ifdef _WIN32
+     render(L"contributors-bulk.png");
+#endif
+    }
+   }
+   if(std::string(action)=="Contributors")check(captured_bulk,"Contributor bulk rows are visited");
+   m->credits_playback->frame=593;m->credits_tick();
+   check(!m->credits_open()&&m->selected==3&&m->submenu&&m->cursor==cursor,"Natural completion returns to the same Extras action");
+   check(probe->music_intro=="menu_intro"&&probe->music_loop=="menu_loop","Credits exit restores menu music");
+  }
+  m->begin_story("filia",true);
+  check(m->credits_open()&&m->credits_from_story&&m->credits_playback->pages.size()==64,"Story credits use the recovered handler and catalog");
+  // A route can have a post-credits scene. The handler consumes exactly one
+  // route node, rather than ending the story or replaying the credits node.
+  m->story->route.push_back({"Credits",""});
+  m->credits_input(VK_ESCAPE,false);
+  check(m->story&&m->story->route_index==1&&m->credits_open(),"Credits return resumes the enclosing route exactly once");
+  m->credits_input(VK_ESCAPE,false);
+  check(m->story&&m->story->phase==skullgirls::StoryPlayback::Phase::complete&&!m->credits_open(),"Final story credits complete the route");
+  m->leave_story();
+  std::cout<<"Original settings tests passed; "<<m->command_lists.size()<<" main-menu command lists checked\n";
  }catch(const std::exception& error){std::cerr<<error.what()<<'\n';result=1;}
  std::filesystem::remove(prefs);Gdiplus::GdiplusShutdown(token);return result;
 }

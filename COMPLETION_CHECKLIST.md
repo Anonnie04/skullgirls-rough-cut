@@ -136,6 +136,8 @@ On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending 
 | M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. [Active Hunger/ammunition displays and normal/Perfect round-end artwork](docs/presentation.md) are implemented. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |
 
 - [x] **New Meridian Boardwalk spectators** — Background characters render at left, center and right camera positions on Windows hardware and software renderers. [Stage audit](docs/character-follow-up.md#new-meridian-boardwalk-spectators).
+- [x] **Help Movelist navigation, Windows x64** — The Help action opens all 19 installed command lists without starting a fight. Keyboard navigation, controller open/back and return-to-Help checks passed; rendered pages were inspected. [Evidence and remaining presentation/platform scope](docs/non-gameplay-completion.md#movelist-validation).
+- [x] **Credits and Contributors navigation, Windows x64 development build** — Both original catalogs use recovered layouts and scrolling callbacks. Pause/resume, held actions, controller priority, all 422 page preparations, menu return and story-route handoff passed on both installed data layouts. [Evidence and remaining timing/platform scope](docs/non-gameplay-completion.md#credits-runtime-integration).
 - [ ] **New Meridian Boardwalk skeletal scenery** — Verify wheel and other joint-driven scenery placement and animation against retail.
 
 ## Steam-free online play
