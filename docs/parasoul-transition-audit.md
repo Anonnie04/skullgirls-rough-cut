@@ -57,6 +57,18 @@ The 96 new cases are 12 eight-way families covering mirrors, Filia, both player 
 
 ## Scope for signoff
 
+The new [live guard-switch panel](parasoul-live-stunts.md) earns blockstun from a real jab before requesting Stunt Double. Common W57 `887b0298` matches 48 ordinary and 32 late full replays, including visible point moves and poses, with an independent original camera. A separate 128-decision panel proves the corrected guard-counter deadline and hitstop boundary against unchanged original files. All three offline validators and the dedicated `parasoul-counter-deadline` CTest passed. These W57 panels left full continuations for their last three deadline inputs open. The historical W53 point inventory above retains its own build identity.
+
+The later c58 candidate `7310c5c0` matches 64 full standing/crouching
+continuations for requests on ticks 33 and 34 over 5,024 ticks. Its original
+stage availability publisher removes the former fixture's spurious second
+TagOut, and its integer entrance-origin correction resolves the measured
+crouching difference. The full native/host and restoration validator passed
+in `build/agent-parasoul/full64-c58`. Tick 35's ordinary-tag selection and its
+later complete two-actor timeline remain separate. The continuing
+[Parasoul acceptance ledger](parasoul-full-acceptance.md) records those team,
+move and presentation requirements.
+
 The W52 point reports have no outstanding measured frame or rollback differences. Separate W52 team reports verify 64 selectors, 132 named action starts, eight outgoing tags, 12 reserve supers, 48 Stunt Double controls and 372 reserve cases. Twelve reserve attempts agree without the requested action. These reports cover their recorded spans only. A seeded guard switch does not prove the complete sequence from a real match into a switched team.
 
 Resource evidence includes the charge and release boundaries, the 98/99/100 Motor Brigade controls, six successive bike impacts and the combo reset after an earlier s.HP. The W52 pre-contact meter report supplies 64 Parasoul inputs, two team readings per tick over ten ticks each. Separate [projectile checks](parasoul-peacock-projectiles.md) cover particular tears, attachments and camera positions. The [resource harness](../scripts/parasoul_resources.py) separately checks concurrent tear rotation, shot and Egret lockouts, charge thresholds and both team meters. Those checks are outside the point total. Continuous resources across all move pairs, every spawn timing and complete collision-box histories remain outside this sample.

@@ -8,6 +8,24 @@ namespace {
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 bool close_value(float a,float b){return std::abs(a-b)<0.002f;}
 int character(std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());}
+// Keep independent large fight snapshots out of the 1 MiB Windows test
+// stack. A separate capture frame owns the temporary returned by Menu.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
+std::unique_ptr<Menu::PracticeSnapshot> heap_practice_snapshot(Menu& menu) {
+    return std::make_unique<Menu::PracticeSnapshot>(menu.capture_practice_state());
+}
+#if defined(_MSC_VER)
+__declspec(noinline)
+#elif defined(__GNUC__)
+__attribute__((noinline))
+#endif
+std::unique_ptr<Menu::NetplayState> heap_netplay_snapshot(Menu& menu) {
+    return std::make_unique<Menu::NetplayState>(menu.capture_netplay_state());
+}
 void setup(Menu& m) {
     m.load_movement_frames();m.load_robofortune();m.begin_local_versus();
     m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};
@@ -123,16 +141,21 @@ void scene(Menu& m) {
 void combat(Menu& m) {
     m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
     m.local_versus=true;m.training=Menu::TrainingView::practice;
+    const auto old_starts=m.practice_starts;
     for(bool reversed:{false,true}) {
+        // Initialize facing, body history and camera at the measured
+        // positions. Teleporting after reset leaves the old body history.
+        m.practice_starts={reversed?600.0f:500.0f,reversed?500.0f:600.0f};
+        m.practice_keys_held=m.practice_keys_previous=m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
         auto& attacker=m.practice_players[0];auto& victim=m.practice_players[1];
-        attacker.practice_x=reversed?600.0f:500.0f;victim.practice_x=reversed?500.0f:600.0f;
         attacker.set_meter(125.25f);victim.set_meter(125.25f);
         m.practice_key('A',true);m.practice_tick();m.practice_key('A',false);
         for(unsigned i=0;i<45;++i)m.practice_tick();
-        check(m.hud_stats[0].hits>0,"Live versus jab connects in both facings");
+        check(m.hud_stats[0].hits>0,reversed?"Live versus jab connects facing left":"Live versus jab connects facing right");
         check(attacker.exact_meter()>125.25f&&victim.exact_meter()>125.25f,"Live versus hit regenerates both teams' special points");
     }
+    m.practice_starts=old_starts;
     m.reset_practice();m.practice_presentation={};m.practice_players[0].set_meter(125.25f);
     for(unsigned i=0;i<120;++i)m.practice_tick();
     check(close_value(m.practice_players[0].exact_meter(),125.25f),"Versus uses native combat gain rather than idle regeneration");
@@ -198,9 +221,9 @@ void character_resources(Menu& m) {
         check(node.has_value()&&node->transform.x>=0&&node->transform.x<1280,"Dahlia's original Bar_On places both sides on screen");
         check(find(*node,prefix+"_Dahlia_Ammo_06")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Standard_Big01.png"),"Next shot gets the original large icon");
         check(find(*node,prefix+"_Dahlia_Ammo_01")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Lightning_Small01.png"),"Last shot gets its small icon on both sides");
-        const auto saved=m.capture_practice_state();fighter.blackdahlia->state.variables[0x63]=0;
+        const auto saved=heap_practice_snapshot(m);fighter.blackdahlia->state.variables[0x63]=0;
         check(find(*m.character_resource_art(side),prefix+"_Dahlia_Ammo_06")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Empty_Big01.png"),"Spent rounds update the rendered queue immediately");
-        m.load_practice_state(saved);
+        m.load_practice_state(*saved);
         check(find(*m.character_resource_art(side),prefix+"_Dahlia_Ammo_06")->texture==find(*node,prefix+"_Dahlia_Ammo_06")->texture,"Snapshot restores resource art without a separate UI cache");
         fighter.blackdahlia.reset();fighter.umbrella.emplace();
         const auto hungern=std::to_string(side+1)+"P_Hungern_";
@@ -222,6 +245,73 @@ void character_resources(Menu& m) {
         check(pixels>500,"Character resource art renders visible native pixels on both sides");
         fighter.umbrella.reset();check(!m.character_resource_art(side),"Other characters leave no stale resource bar");
     }
+    const auto old_roster=m.fighters;
+    const auto old_state=heap_practice_snapshot(m);
+    for(unsigned side=0;side<2;++side) {
+        m.fighters[side]={character("filia"),character("blackdahlia"),character("blackdahlia")};
+        m.practice_teams[side].active_slot=0;
+        for(unsigned slot=1;slot<3;++slot)m.practice_teams[side].health[slot].reset_life(14300);
+    }
+    for(unsigned kind=0;kind<7;++kind) {
+        static constexpr const char* types[]={"Empty","Standard","Shotgun","Rail","Fire","Ice","Lightning"};
+        for(unsigned side=0;side<2;++side)for(unsigned slot=1;slot<3;++slot)
+            m.practice_teams[side].dahlia_ammunition[slot]=float(2000060+kind);
+        const auto art=m.reserve_ammunition_art();
+        check(art.has_value(),"Original combined reserve ammunition hierarchy is available");
+        for(unsigned side=0;side<2;++side)for(unsigned row=1;row<3;++row) {
+            const auto name="P"+std::to_string(side+1)+"_Dahlia_Eye_Ammo_0"+std::to_string(row);
+            const auto texture="Textures/HUD/Dahlia/Ammo_"+std::string(types[kind])+"_Small01.png";
+            check(find(*art,name)->texture==m.combat_scene.texture_names.at(texture),
+                  "Both reserve rows select the original small texture for the next chamber");
+        }
+    }
+    for(unsigned side=0;side<2;++side) {
+        auto& team=m.practice_teams[side];
+        auto& assist=team.assist.emplace();
+        assist.actor.slot=1;
+        assist.fighter.blackdahlia.emplace().state.variables[0x63]=1000001.f;
+        team.effect_owners[1].emplace().variables[0x63]=2000002.f;
+        assist.phase=Menu::PracticeAssist::Phase::acting;
+        const auto name="P"+std::to_string(side+1)+"_Dahlia_Eye_Ammo_02";
+        check(find(*m.reserve_ammunition_art(),name)->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Standard_Small01.png"),
+              "An acting assist publishes its live ammunition to the eye overlay");
+        assist.phase=Menu::PracticeAssist::Phase::leaving;
+        check(find(*m.reserve_ammunition_art(),name)->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Shotgun_Small01.png"),
+              "Departure reads the persistent owner a reload helper can still update");
+        team.assist.reset();
+        team.effect_owners[1].reset();
+    }
+    const auto saved=heap_practice_snapshot(m);
+    const auto before_ammo=heap_netplay_snapshot(m);
+    auto after_ammo=std::make_unique<Menu::NetplayState>(*before_ammo);
+    after_ammo->simulation.teams[0].dahlia_ammunition[1]=1000001.f;
+    check(Menu::online_state_checksum(*before_ammo)!=Menu::online_state_checksum(*after_ammo),
+          "The shipping desync checksum includes offscreen ammunition without living children");
+    const auto bench_empty_texture=m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Empty_Big01.png");
+    for(unsigned side=0;side<2;++side) {
+        m.practice_teams[side].health[1].reset_life(0);
+        m.fighters[side][2]=character("filia");
+    }
+    const auto cleared=m.reserve_ammunition_art();
+    for(unsigned side=0;side<2;++side)for(unsigned row=1;row<3;++row)
+        check(find(*cleared,"P"+std::to_string(side+1)+"_Dahlia_Eye_Ammo_0"+std::to_string(row))->texture==bench_empty_texture,
+              "Defeated and non-Dahlia reserves clear stale eye overlays with the native big Empty texture");
+    for(unsigned side=0;side<2;++side)m.fighters[side][2]=character("blackdahlia");
+    m.load_practice_state(*saved);
+    const auto restored=m.reserve_ammunition_art();
+    check(find(*restored,"P1_Dahlia_Eye_Ammo_02")->texture==m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Lightning_Small01.png"),
+          "Restoring fight state restores the reserve ammunition art without stale HUD caches");
+    Gdiplus::Bitmap image(1280,180,PixelFormat32bppPARGB);
+    {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color::Transparent);m.paint_character_resources(dc);}
+    for(unsigned side=0;side<2;++side) {
+        unsigned pixels=0;
+        for(int y=50;y<85;++y)for(int x=side?1090:155;x<(side?1130:190);++x) {
+            Gdiplus::Color color;image.GetPixel(x,y,&color);pixels+=color.GetA()!=0;
+        }
+        check(pixels>0,"Original reserve ammunition hierarchy renders on both sides at the authored eye positions");
+    }
+    m.fighters=old_roster;
+    m.load_practice_state(*old_state);
 }
 #ifdef _WIN32
 void preview(Menu& m,const std::filesystem::path& output) {
@@ -257,6 +347,20 @@ void preview(Menu& m,const std::filesystem::path& output) {
         Gdiplus::Bitmap resources(1280,180,PixelFormat32bppPARGB);
         {Gdiplus::Graphics dc(&resources);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
         check(resources.Save((output/(L"character-resources-"+std::to_wstring(level)+L".png")).c_str(),&png)==Gdiplus::Ok,"Render original character resource art");
+    }
+    // Synthetic texture/geometry previews; legal resource continuity is tested separately.
+    m.fighters[0]={character("filia"),character("blackdahlia"),character("blackdahlia")};
+    m.fighters[1]={character("robofortune"),character("blackdahlia"),character("blackdahlia")};
+    m.locked_colors[0]=m.locked_colors[1]={0,0,0};
+    m.reset_practice();m.practice_presentation={};m.prepare_hud_portraits();
+    constexpr unsigned types[2][4]{{1,2,3,4},{5,6,0,1}};
+    for(unsigned sample=0;sample<2;++sample) {
+        for(unsigned side=0;side<2;++side)for(unsigned row=0;row<2;++row)
+            m.practice_teams[side].dahlia_ammunition[row+1]=float(6000000+111111*types[sample][side*2+row]);
+        Gdiplus::Bitmap reserves(1280,180,PixelFormat32bppPARGB);
+        {Gdiplus::Graphics dc(&reserves);dc.Clear(Gdiplus::Color(255,45,45,45));m.paint_practice_hud(dc);}
+        check(reserves.Save((output/(L"reserve-ammunition-"+std::to_wstring(sample)+L".png")).c_str(),&png)==Gdiplus::Ok,
+              "Render both original reserve-ammunition rows on both teams");
     }
 }
 #endif

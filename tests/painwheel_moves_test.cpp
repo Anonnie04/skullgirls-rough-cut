@@ -67,6 +67,53 @@ void training(Menu& menu) {
     }
 }
 
+void takeoff_and_crouch(Menu& menu) {
+    constexpr unsigned attacks[] = {133,136,139,135,138,141};
+    for (bool facing : {false,true}) for (unsigned button=0;button<6;++button) {
+        Menu::PracticeFighter fighter;
+        fighter.practice_x=800;
+        auto& actor=fighter.painwheel.emplace();actor.facing_right=facing;
+        const auto tick=[&](auto& point,unsigned frame) {
+            point.practice_up=frame>=4&&frame<8;
+            const unsigned held=frame==8?1u<<button:0u;
+            point.pressed_punches=held&7u;point.pressed_kicks=held>>3;
+            point.held_attack_buttons=held;
+            menu.tick_painwheel(point,facing?1500.f:100.f,0,1700,facing);
+        };
+        for(unsigned frame=0;frame<8;++frame)tick(fighter,frame);
+        auto restored=fighter;
+        tick(fighter,8);tick(restored,8);
+        check(actor.move==attacks[button]&&int(actor.record)-1==1,
+              "Painwheel accepts the aerial normal on the original takeoff tick, button="+std::to_string(button));
+        check(fighter.jump_height==32.f&&fighter.jump_velocity==30.5f,
+              "Painwheel takeoff consumes the rise exactly once");
+        check(restored.painwheel->move==actor.move&&restored.painwheel->record==actor.record&&
+              restored.painwheel->ticks==actor.ticks&&restored.painwheel->pose==actor.pose&&
+              restored.practice_x==fighter.practice_x&&restored.jump_height==fighter.jump_height&&
+              restored.jump_velocity==fighter.jump_velocity,
+              "Restoring before Painwheel takeoff preserves command and motion");
+    }
+    for (bool facing : {false,true}) {
+        Menu::PracticeFighter fighter;
+        fighter.practice_x=800;
+        auto& actor=fighter.painwheel.emplace();actor.facing_right=facing;
+        fighter.practice_left=facing;fighter.practice_right=!facing;
+        for(unsigned tick=0;tick<51;++tick)
+            menu.tick_painwheel(fighter,facing?1500.f:100.f,0,1700,facing);
+        fighter.practice_left=fighter.practice_right=false;
+        fighter.practice_down=true;
+        auto restored=fighter;
+        menu.tick_painwheel(fighter,facing?1500.f:100.f,0,1700,facing);
+        menu.tick_painwheel(restored,facing?1500.f:100.f,0,1700,facing);
+        check(actor.move==23&&actor.value(0x9e)==-1.f,
+              "Painwheel Crouching preserves walking speed for native friction");
+        check(restored.painwheel->value(0x9e)==actor.value(0x9e)&&restored.practice_x==fighter.practice_x,
+              "Restoring the walk-to-crouch boundary preserves friction");
+        menu.tick_painwheel(fighter,facing?1500.f:100.f,0,1700,facing);
+        check(actor.value(0x9e)==0.f,"Painwheel crouch friction settles on the next tick");
+    }
+}
+
 void movement_and_defense(Menu& menu) {
     for (const bool facing : {false, true}) {
         Menu::PracticeFighter fighter;
@@ -131,6 +178,7 @@ void teams(Menu& menu) {
     check(acted && !team.assist,"Painwheel assist acts and exits move="+std::to_string(team.assist?team.assist->fighter.painwheel->move:0));
 }
 void specials(Menu& menu,bool facing) {
+    menu.practice_width=1700;menu.practice_height=2000;menu.practice_floor=64;
     const auto tick=[&](Menu::PracticeFighter& f,unsigned dir=8,unsigned buttons=0) {
         constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
         f.practice_left=dir>=3 && dir<=5;f.practice_right=dir==0 || dir==1 || dir==7;
@@ -145,7 +193,7 @@ void specials(Menu& menu,bool facing) {
         {{2,1,0},3,222,1},{{2,3,4},24,231,2},{{2,3,4},3,236,3},{{2,1,0},24,225,1,true},
         {{2,1,0},18,247,1},{{2,1,0},36,247,1},{{8},9,146,0},{{8},9,159,0,true},{{2,3,4},8,200,0},{{2,3,4},8,201,0,true}}) {
         Menu::PracticeFighter f; f.practice_x=800;auto& actor=f.painwheel.emplace();actor.facing_right=facing;
-        if(c.air){f.jump_height=1000;actor.start(99);actor.state.variables[0x3b]=2.0f;}
+        if(c.air){f.jump_height=200;actor.start(99);actor.state.variables[0x3b]=2.0f;}
         for(auto i=c.motion.begin();i!=c.motion.end();++i)tick(f,*i,i+1==c.motion.end()?c.buttons:0);
         check(actor.move==c.move,"Command "+menu.painwheel_assets.names[c.move]+" got="+menu.painwheel_assets.names[actor.move]);
         if(c.cost)for(unsigned i=0;i<60&&f.tension==5;++i)tick(f,8);
@@ -190,15 +238,48 @@ void combat(Menu& menu) {
     auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     menu.fighters[0]={id("painwheel")};menu.fighters[1]={id("filia")};menu.locked_colors[0]=menu.locked_colors[1]={0};
     for(bool facing : {false,true})for(unsigned move : {112u,114u,117u,127u,135u,182u,183u,184u,185u,187u,189u,222u,225u,236u,146u,159u}) {
+        menu.practice_starts=facing?std::array<float,2>{760,878}:std::array<float,2>{940,822};
         menu.reset_practice();auto& f=menu.practice_players[0];auto& target=menu.practice_players[1];
-        f.practice_x=facing?760.0f:940.0f;target.practice_x=facing?878.0f:822.0f;
-        f.painwheel->facing_right=facing;f.painwheel->start(move);++f.attack_instance;
+        check(f.painwheel->facing_right==facing,"Declared combat starts initialize Painwheel facing");
+        if(move!=189){f.painwheel->start(move);++f.attack_instance;}
         if(move==159 || move==135 || move==225){f.jump_height=target.jump_height=450;f.painwheel->state.variables[0x3b]=2.0f;}
         unsigned damage=0;bool captured=false;
-        for(unsigned i=0;i<900;++i){menu.practice_tick();damage=std::max(damage,menu.hud_stats[0].damage);captured|=target.throw_phase==Menu::PracticeFighter::ThrowPhase::grabbed;}
+        bool entered=false;
+        for(unsigned i=0;i<900;++i){
+            if(move==189) {
+                // Legal rising-low control: QCF-HK on ticks 4..6,
+                // target jump on 12..17; native capture occurs on tick 19.
+                menu.practice_key(VK_DOWN,i==4 || i==5);
+                menu.practice_key(facing?VK_RIGHT:VK_LEFT,i==5 || i==6);
+                menu.practice_key('C',i==6);menu.practice_key('I',i>=12 && i<18);
+            }
+            menu.practice_tick();entered|=f.painwheel->move==move;
+            damage=std::max(damage,menu.hud_stats[0].damage);
+            captured|=target.throw_phase==Menu::PracticeFighter::ThrowPhase::grabbed;
+        }
+        check(entered,"Combat enters the requested Painwheel move");
         check(damage>0,"Combat "+menu.painwheel_assets.names[move]+" facing="+std::to_string(facing)+" captured="+std::to_string(captured));
-        if(move==146 || move==159)check(captured && target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,"Throw captures and releases");
+        if(move==146 || move==159 || move==189)check(captured && target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,"Throw captures and releases");
         check(!f.painwheel->attacking(),"Combat recovery "+menu.painwheel_assets.names[move]+" stuck="+std::to_string(f.painwheel->move));
+    }
+}
+
+void scythe_grounded_misses(Menu& menu) {
+    for(bool facing : {false,true}) {
+        menu.practice_starts=facing?std::array<float,2>{760,878}:std::array<float,2>{940,822};
+        menu.reset_practice();auto& f=menu.practice_players[0];auto& target=menu.practice_players[1];
+        unsigned damage=0;bool captured=false,entered=false;
+        for(unsigned i=0;i<900;++i) {
+            menu.practice_key(VK_DOWN,i==4 || i==5);
+            menu.practice_key(facing?VK_RIGHT:VK_LEFT,i==5 || i==6);
+            menu.practice_key('C',i==6);
+            menu.practice_tick();entered|=f.painwheel->move==189;
+            damage=std::max(damage,menu.hud_stats[0].damage);
+            captured|=target.throw_phase==Menu::PracticeFighter::ThrowPhase::grabbed;
+        }
+        check(entered && !damage && !captured && !menu.hud_stats[0].total_hits && !menu.hud_stats[0].total_blocks,
+            "Legal high Scythe misses a grounded target without hit confirmation");
+        check(!f.painwheel->attacking(),"Grounded high Scythe miss recovers");
     }
 }
 
@@ -217,9 +298,10 @@ void projectile_regressions(Menu& menu) {
         return false;
     };
     for(bool facing:{false,true})for(const auto& spec : {std::pair{183u,27u},{184u,28u}}) {
-        menu.reset_practice();auto& f=menu.practice_players[0];f.practice_x=facing?300.0f:1400.0f;
-        menu.practice_players[1].practice_x=facing?1550.0f:150.0f;
-        f.painwheel->facing_right=facing;f.painwheel->start(spec.first);++f.attack_instance;
+        menu.practice_starts=facing?std::array<float,2>{300,1550}:std::array<float,2>{1400,150};
+        menu.reset_practice();auto& f=menu.practice_players[0];
+        check(f.painwheel->facing_right==facing,"Declared projectile starts initialize Painwheel facing");
+        f.painwheel->start(spec.first);++f.attack_instance;
         bool painted=false;unsigned first=0;
         for(unsigned t=0;t<200 && !painted;++t){menu.practice_tick();for(const auto& effect:menu.practice_effects)
             if(effect.root==&menu.painwheel_assets && effect.table==&menu.painwheel_assets.children[spec.second] && visible(effect)){
@@ -230,8 +312,10 @@ void projectile_regressions(Menu& menu) {
     }
 
     for(bool facing:{false,true}) {
-        menu.reset_practice();auto& f=menu.practice_players[0];f.practice_x=facing?300.0f:1400.0f;
-        menu.practice_players[1].practice_x=facing?1600.0f:100.0f;f.painwheel->facing_right=facing;f.painwheel->start(183);
+        menu.practice_starts=facing?std::array<float,2>{300,1600}:std::array<float,2>{1400,100};
+        menu.reset_practice();auto& f=menu.practice_players[0];
+        check(f.painwheel->facing_right==facing,"Declared flight starts initialize Painwheel facing");
+        f.painwheel->start(183);
         std::uint64_t nail=0;float x=0;unsigned launch=0;bool travelled=false;
         for(unsigned tick=0;tick<120;++tick) {menu.practice_tick();for(const auto& e:menu.practice_effects)
             if(e.table==&menu.painwheel_assets.children[27] && e.alive && visible(e)) {
@@ -250,14 +334,20 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
-    if(argc!=2) return 2;
+    const bool takeoff_only=argc==3&&std::filesystem::path(argv[2])=="--takeoff";
+    if(argc!=2&&!takeoff_only) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1]; menu.load_painwheel();
         check(menu.painwheel_assets.animations.size()==578 && menu.painwheel_frames[2].width,"Painwheel assets load");
-        commands(menu,true); commands(menu,false); specials(menu,true); specials(menu,false); training(menu); movement_and_defense(menu); teams(menu); charge_and_armor(menu); combat(menu); projectile_regressions(menu);
+        if(takeoff_only) {
+            takeoff_and_crouch(menu);
+            std::cout<<"Fourteen Painwheel takeoff and crouch checks passed\n";
+        } else {
+        commands(menu,true); commands(menu,false); specials(menu,true); specials(menu,false); training(menu); takeoff_and_crouch(menu); movement_and_defense(menu); teams(menu); charge_and_armor(menu); combat(menu); scythe_grounded_misses(menu); projectile_regressions(menu);
         std::cout<<"Painwheel moves, projectiles, throws, and Training integration passed\n";
+        }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }
     Gdiplus::GdiplusShutdown(graphics); return result;
 }

@@ -41,8 +41,9 @@ void commands(Menu& m,bool facing){
 }
 void combat(Menu& m){
  for(bool facing:{true,false})for(unsigned move:{112u,113u,114u,115u,116u,117u,118u,123u,124u,125u,126u,127u,128u,129u,130u,131u,132u,133u,157u,158u,165u,166u,167u,175u,176u,177u,190u,209u}) {
+  m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-  auto& f=m.practice_players[0];auto& a=*f.marie;f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
+  auto& f=m.practice_players[0];auto& a=*f.marie;a.facing_right=facing;
   for(unsigned n=0;n<3;++n)m.practice_tick();a.start(move);++f.attack_instance;
   if(move>=128&&move<=133){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
   unsigned damage=0;bool freeze=false;for(unsigned t=0;t<1500;++t){if((move==166||move==167)&&!damage)m.practice_players[1].practice_x=f.practice_x+(facing?(move==167?850.0f:550.0f):(move==167?-850.0f:-550.0f));m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);freeze|=m.practice_super_frozen();}
@@ -271,6 +272,48 @@ void preview(Menu& m,const std::filesystem::path& output){
  }
 }
 #endif
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{128,130,132,129,131,133};
+ constexpr unsigned poses[]{302,319,339,313,328,350};
+ constexpr unsigned records[]{1,1,1,1,2,1};
+ constexpr unsigned ticks_left[]{1,3,3,1,4,2};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.marie.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&int(a.record)-1==int(records[button])&&
+        a.pose==poses[button]&&a.ticks==ticks_left[button],
+        "Marie accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==30.f&&f.jump_velocity==28.5f,
+        "Marie consumes the original takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.marie;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         b.state.variables==a.state.variables&&b.state.bits==a.state.bits&&
+         b.state.team_variables==a.state.team_variables&&restored.practice_x==f.practice_x&&
+         restored.jump_height==f.jump_height&&restored.jump_velocity==f.jump_velocity&&
+         restored.tension==f.tension,
+         "Marie restores takeoff input and subsequent authored playback");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+ for(bool facing:{true,false}){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.marie.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<51;++frame)tick(m,f,facing,frame>=4?4u:8u);
+  auto restored=f;
+  for(float speed:{-1.f,0.f}){
+   tick(m,f,facing,2);tick(m,restored,facing,2);
+   const auto& b=*restored.marie;
+   check(a.move==23&&a.value(0x9e)==speed,
+         "Marie crouch entry retains walking velocity until original drag consumes it");
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         b.value(0x9e)==a.value(0x9e)&&restored.practice_x==f.practice_x,
+         "Marie restores the walk-to-crouch drag boundary");
+  }
+ }
+}
+
 void basic(Menu& m,bool facing){
  for(unsigned stance=0;stance<3;++stance)for(unsigned button:{1u,2u,4u,8u,16u,32u}){
  Menu::PracticeFighter f;f.practice_x=800;f.marie.emplace().facing_right=facing;
@@ -289,8 +332,10 @@ int main(int argc,char** argv)
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
  const bool bunny=argc>2 && std::filesystem::path(argv[2])=="--dust-bunny";
  const bool actions=argc>2 && std::filesystem::path(argv[2])=="--bunny-actions";
- if(!bunny && !actions)setup(*m);
- if(actions)bunny_actions(*m);
+ const bool takeoff=argc>2 && std::filesystem::path(argv[2])=="--takeoff";
+ if(!bunny && !actions && !takeoff)setup(*m);
+ if(takeoff){m->load_marie();takeoff_inputs(*m);std::cout<<"Fourteen Marie takeoff and crouch checks passed\n";}
+ else if(actions)bunny_actions(*m);
  else if(bunny)dust_bunny(*m);
  else if(argc>2){
 #ifdef _WIN32

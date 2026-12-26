@@ -6,7 +6,7 @@
 
 namespace {
 void check(bool ok,const std::string& text) {if(!ok)throw std::runtime_error(text);}
-int character(std::string_view name) {return int(std::find(roster.begin(),roster.end(),name)-roster.begin());}
+#include "combat_fixture.inc"
 void tick(Menu& menu,Menu::PracticeFighter& fighter,bool facing,unsigned direction=8,unsigned buttons=0) {
     constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};
     if(!facing)direction=mirror[direction];
@@ -17,6 +17,99 @@ void tick(Menu& menu,Menu::PracticeFighter& fighter,bool facing,unsigned directi
     const auto edges=buttons&~fighter.held_attack_buttons;
     fighter.pressed_punches=edges&7;fighter.pressed_kicks=edges>>3;fighter.held_attack_buttons=buttons;
     menu.tick_robofortune(fighter,facing?1500:100,0,1700,facing);
+}
+void takeoff_inputs(Menu& menu) {
+    constexpr unsigned attacks[]{129,133,137,131,135,139};
+    constexpr unsigned poses[]{277,289,307,282,301,316};
+    constexpr unsigned ticks_left[]{1,2,2,1,1,2};
+    for (bool facing : {false,true}) for (unsigned button=0;button<6;++button) {
+        Menu::PracticeFighter fighter;fighter.practice_x=800;
+        auto& actor=fighter.robofortune.emplace();actor.facing_right=facing;
+        for (unsigned frame=0;frame<8;++frame) tick(menu,fighter,facing,frame>=4?6u:8u);
+        auto restored=fighter;
+        tick(menu,fighter,facing,8,1u<<button);tick(menu,restored,facing,8,1u<<button);
+        check(actor.move==attacks[button]&&int(actor.record)-1==1&&
+              actor.pose==poses[button]&&actor.ticks==ticks_left[button],
+              "Robo-Fortune accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+        check(fighter.jump_height==29.f&&fighter.jump_velocity==27.33333396911621f,
+              "Robo-Fortune integrates the original takeoff impulse once");
+        for (unsigned frame=0;frame<32;++frame) {
+            const auto& other=*restored.robofortune;
+            check(other.move==actor.move&&other.record==actor.record&&other.pose==actor.pose&&other.ticks==actor.ticks&&
+                  restored.practice_x==fighter.practice_x&&restored.jump_height==fighter.jump_height&&
+                  restored.jump_velocity==fighter.jump_velocity&&restored.exact_meter()==fighter.exact_meter()&&
+                  other.value(0x68)==actor.value(0x68)&&other.value(0x69)==actor.value(0x69)&&
+                  other.value(0x6a)==actor.value(0x6a)&&other.value(0xa8)==actor.value(0xa8),
+                  "Robo-Fortune restores takeoff playback, meter and head state");
+            tick(menu,fighter,facing);tick(menu,restored,facing);
+        }
+    }
+}
+void circuit_dash(const std::filesystem::path& data) {
+    auto storage=std::make_unique<Menu>();auto& menu=*storage;
+    menu.game_data=data;
+    load_combat_data(menu,"filia");load_combat_data(menu,"robofortune");
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.local_versus=true;menu.training_options.clear();
+    menu.fighters[0]={character("robofortune")};menu.fighters[1]={character("filia")};
+    menu.locked_colors[0]=menu.locked_colors[1]={0};
+    for(bool facing:{true,false})for(bool backward:{false,true})for(bool chord:{false,true}) {
+        const auto run=[&](bool restore) {
+            menu.practice_starts=facing?std::array<float,2>{1200,2500}:std::array<float,2>{2550,1250};
+            menu.practice_keys_held=menu.practice_keys_previous=menu.practice_attack_edges={};
+            menu.practice_stage_tick=0;menu.next_effect_id=1;
+            menu.training_rng_state=1;menu.training_random.seed(1);menu.versus_match={};
+            menu.reset_practice();
+            menu.practice_players[0].set_meter(500);menu.practice_players[1].set_meter(500);
+            std::array<std::uint64_t,430> checksums{};
+            for(unsigned frame=0;frame<checksums.size();++frame) {
+                if(restore&&frame==311) {
+                    const auto saved=menu.capture_netplay_state();
+                    for(unsigned prediction=0;prediction<6;++prediction) {
+                        menu.practice_keys_held={prediction?2u:18u,prediction?5u:129u};
+                        menu.practice_tick();
+                    }
+                    menu.load_netplay_state(saved);
+                }
+                unsigned keys=frame==4?4u:frame==5?5u:frame==6?49u:
+                    frame>=307&&frame<=310?8u:0u;
+                const unsigned direction=backward?1u:2u;
+                if(chord&&frame==311)keys=direction|48u;
+                else if(!chord&&frame>=309&&frame<=311)keys=frame==310?0u:direction;
+                if(!facing)keys=(keys&~3u)|((keys&1u)<<1)|((keys&2u)>>1);
+                menu.practice_keys_held={keys,0};menu.practice_tick();
+                const auto& fighter=menu.practice_players[0];const auto& actor=*fighter.robofortune;
+                const auto timer=[&]()->const skullgirls::FoitEffectPlayback* {
+                    for(const auto& effect:menu.practice_effects)
+                        if(effect.table==&menu.robofortune_assets.children[57])return &effect;
+                    return nullptr;
+                };
+                if(frame==6)check(actor.move==195,
+                    "Real Circuit Breaker input enters its authored super");
+                if(frame==10)check(actor.move==195&&int(actor.record)-1==3&&fighter.exact_meter()==200,
+                    "Circuit Breaker spends three bars at its original startup record");
+                if(frame==150)check(!timer()&&!actor.state.bits[29].value_or(false),
+                    "Circuit Breaker mode is absent before the authored timer spawn");
+                if(frame==151)check(timer()&&timer()->value(0xa8)==900&&actor.state.bits[29].value_or(false),
+                    "The actual Circuit Breaker timer child enables air dashes");
+                if(frame==311)check(actor.move==(backward?100u:97u)&&int(actor.record)-1==1&&actor.ticks==29&&
+                    fighter.jump_height==29&&fighter.jump_velocity==27.33333396911621f&&
+                    actor.value(0x7d)==1&&timer()&&timer()->value(0xa8)>0,
+                    "First-airborne input enters the original buffered air dash without spending its resource early");
+                if(frame==318)check(actor.move==(backward?100u:97u)&&actor.ticks==22&&actor.value(0x7d)==1,
+                    "Immediate takeoff handoff preserves the original air-dash lockout through tick 318");
+                if(frame==319)check(actor.move==(backward?101u:99u)&&int(actor.record)-1==0&&actor.ticks==0&&
+                    actor.value(0x7d)==0&&fighter.jump_velocity==0&&fighter.jump_height==185.33335876464844f,
+                    "The original visible air dash begins and spends its resource on tick 319");
+                if(frame==429)check(actor.move==21&&fighter.jump_height==0,
+                    "Circuit Breaker air dash finishes recovery to Stand");
+                checksums[frame]=Menu::online_state_checksum(menu.capture_netplay_state());
+            }
+            return checksums;
+        };
+        const auto ordinary=run(false),restored=run(true);
+        check(ordinary==restored,"Restoring before Circuit Breaker takeoff preserves the entire continuation");
+    }
 }
 void commands(Menu& menu,bool facing) {
     struct Command {std::initializer_list<unsigned> motion;unsigned buttons,entry,cost=0;bool air=false;};
@@ -65,10 +158,10 @@ void setup(Menu& menu) {
 }
 void combat(Menu& menu,bool facing) {
     for(unsigned move:{162u,163u,164u,165u,166u,167u,176u,177u,179u,180u,189u,195u}) {
+        menu.practice_starts=facing?std::array<float,2>{700,1000}:std::array<float,2>{1000,700};
+        if(move==176)menu.practice_starts[1]=menu.practice_starts[0]+(facing?100:-100);
         menu.reset_practice();auto& fighter=menu.practice_players[0];auto& actor=*fighter.robofortune;
-        fighter.practice_x=facing?700:1000;menu.practice_players[1].practice_x=facing?1000:700;
         actor.facing_right=facing;actor.start(move);++fighter.attack_instance;
-        if(move==176)menu.practice_players[1].practice_x=fighter.practice_x+(facing?100:-100);
         if(move>=165 && move<=167){fighter.jump_height=450;actor.state.variables[0x3b]=2.0f;}
         unsigned damage=0;bool freeze=false,exploded=false,captured=false;std::set<unsigned> children;
         for(unsigned t=0;t<1600;++t) {
@@ -93,8 +186,8 @@ void combat(Menu& menu,bool facing) {
 }
 void headrones(Menu& menu,bool facing) {
     for(unsigned command:{169u,171u,173u}) {
+        menu.practice_starts=facing?std::array<float,2>{700,1000}:std::array<float,2>{1000,700};
         menu.reset_practice();auto& fighter=menu.practice_players[0];auto& actor=*fighter.robofortune;
-        fighter.practice_x=facing?700:1000;menu.practice_players[1].practice_x=facing?1000:700;
         actor.facing_right=facing;
         for(unsigned i=0;i<3;++i) {
             actor.start(125);++fighter.attack_instance;
@@ -121,6 +214,7 @@ void headrones(Menu& menu,bool facing) {
 }
 void circuit_recharge(Menu& menu,bool facing) {
     for(unsigned button:{1u,2u,4u}) {
+        menu.practice_starts=facing?std::array<float,2>{700,1000}:std::array<float,2>{1000,700};
         menu.reset_practice();auto& fighter=menu.practice_players[0];auto& actor=*fighter.robofortune;
         actor.facing_right=facing;
         for(unsigned i=0;i<3;++i){actor.start(125);++fighter.attack_instance;for(unsigned t=0;t<140;++t)menu.practice_tick();}
@@ -193,16 +287,30 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {
-    if(argc!=2)return 2;
+    const bool takeoff_only=argc==3&&std::filesystem::path(argv[2])=="--takeoff";
+    const bool circuit_only=argc==3&&std::filesystem::path(argv[2])=="--circuit-dash";
+    if(argc!=2&&!takeoff_only&&!circuit_only)return 2;
     Gdiplus::GdiplusStartupInput input;ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok)return 2;
     int result=0;
     try {
-        auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage;menu.game_data=argv[1];menu.load_robofortune();
+        auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage;menu.game_data=argv[1];
+        if(circuit_only) {
+            circuit_dash(menu.game_data);
+            std::cout<<"Eight real Circuit Breaker dash, lockout and restoration checks passed\n";
+        } else {
+        menu.load_robofortune();
         check(menu.robofortune_assets.animations.size()==545,"Robo-Fortune move table loads");
+        if (takeoff_only) {
+            takeoff_inputs(menu);
+            std::cout<<"Twelve Robo-Fortune takeoff and restoration checks passed\n";
+        } else {
+        takeoff_inputs(menu);
         commands(menu,true);commands(menu,false);setup(menu);beam_targets(menu);
         combat(menu,true);combat(menu,false);headrones(menu,true);headrones(menu,false);circuit_recharge(menu,true);circuit_recharge(menu,false);beam_range(menu,true);beam_range(menu,false);
         std::cout<<"Robo-Fortune specials, 1/3/5-bar beams, magnetic catch/slam, Circuit Breaker, three headrones and both facings passed\n";
+        }
+        }
     } catch(const std::exception& error){std::cerr<<error.what()<<'\n';result=1;}
     Gdiplus::GdiplusShutdown(graphics);return result;
 }

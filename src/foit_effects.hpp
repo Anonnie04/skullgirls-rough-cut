@@ -229,6 +229,10 @@ struct FoitEffectPlayback {
     // Fighter adapters integrate separately after their input/collision work.
     bool authored_timeline = false;
     unsigned movement_first = 0, movement_end = 0;
+    static constexpr std::array<unsigned,5> timer_slots{0x80,0x81,0x82,0x89,0x8a};
+    // Transient clock input for an immediate point-command handoff. The
+    // next authored update overwrites it before another handoff can use it.
+    std::array<float,5> before_timer_tick{};
     bool combat_entity = false;
     // Inherited from the actual spawner for the current super flash only.
     bool spawned_during_caster_flash = false;
@@ -990,7 +994,8 @@ struct FoitEffectPlayback {
         }
         // The capped immediate record already paid its timer tick.
         if (ticks && !(authored_timeline && timed_prop && immediate == immediate_limit)) --ticks;
-        if (entry != MotionEntry::recovery_after_timers) for (auto i : {0x80, 0x81, 0x82, 0x89, 0x8a}) {
+        for (unsigned i=0;i<timer_slots.size();++i) before_timer_tick[i]=value(timer_slots[i]);
+        if (entry != MotionEntry::recovery_after_timers) for (auto i : timer_slots) {
             const int timer = int(value(i));
             state.variables[i] = float(timer > 0 ? timer - 1 : timer < 0 ? timer + 1 : 0);
         }

@@ -93,6 +93,10 @@ static std::uint32_t online_state_checksum(const NetplayState& state){
             s.inputs[side].entries,s.inputs[side].count,s.inputs[side].last);
         for(const auto& health:team.health)h.fields(health.life,health.life_remainder,health.recoverable_life);
         for (const auto flags : team.reserve_commands) h.add(flags);
+        h.add(team.dahlia_ammunition);
+        h.add(team.valentine_vials);
+        h.add(team.squigly_charges);
+        h.add(team.beowulf_hype);
         for(const auto& owner:team.effect_owners) {
             h.add(bool(owner));
             if(owner)h.script(*owner);

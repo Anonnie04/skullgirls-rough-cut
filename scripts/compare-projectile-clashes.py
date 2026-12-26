@@ -701,7 +701,8 @@ def main():
     kicks = {}
     if args.kick_trace:
         kicks = compare_kicks(args.kick_trace, load, cpu, a, b, stack, put, read, entity, contact, failures)
-    report = dict(sha256=VERIFIED, kicks=kicks, pairs=len(seen), ordered_checks=2 * len(seen), trials=36,
+    report = dict(sha256=VERIFIED, kicks=kicks, pairs=len(seen), ordered_checks=2 * len(seen),
+                  trials=0 if roster_only else 36,
                   wish_trials=wishes, wish_captures=captures,
                   lenny_contacts=len(lenny_inputs), bubble_samples=len(bubble_samples), bubble_hits=bubble_hits,
                   helper_pairs=len(guards), interceptions=interceptions, protected_points=protected_points,
@@ -713,6 +714,9 @@ def main():
                   clashes=len(clashes), mismatches=len(failures), examples=failures[:8])
     if roster_only:
         report["scope"] = "Parasoul mirror and Filia helper contacts"
+        report["helper_trials"] = len({trial for trial, *_ in guards})
+        report["runner_sha256"] = hashlib.sha256(args.runner.read_bytes()).hexdigest()
+        report["trace_sha256"] = hashlib.sha256(args.roster_interception_trace.read_bytes()).hexdigest()
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))

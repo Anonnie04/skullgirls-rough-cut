@@ -17,6 +17,87 @@ In Parasoul's ground throws both teams gain 5 on tick 11 and reach 15 on tick 69
 
 The initial point capture occurs after the usual actor write pass. A grant through `11:42` in that first marker must reach the opponent in the same update. Parasoul's aerial entry also writes the owner's team through `19:42`. The held record must preserve the initial award so that the release adds to the correct balance. Equal grants in these examples are specific to their records. Peacock's aerial throw awards the owner roughly 1.42857146 per hit and the victim 2.
 
+### Owner publication review
+
+The original `0048BEC0` resolves `19` through the opponent and then that
+opponent's point actor. `0048C150` writes slot `42` at the resolved actor's
+`+108`. For an active point, `1:42` and `19:42` therefore address the same live
+meter. For a reserve, `19:42` addresses its active teammate. Twelve independent
+sequences through the original `0048C260` dispatcher confirmed the point alias
+in both player assignments and both expression orders at three starting
+balances. A separate reserve setup confirmed that `19:42` updates the active
+point without changing either the reserve's local slot or the opposing meter.
+See `build/agent-cerebella/meter-native-alias.json`.
+
+The capture host must publish an authored team balance for every fighter.
+Cerebella's ground successes 139/140 grant five on their first record and ten
+later; aerial success 149 grants through the same destination. Valentine's
+153/163 and Painwheel's 164/166 landing records also use `19:42`, independently
+of their `11:42` victim grants. A prior character allowlist omitted these owner
+awards. The zero-meter comparison exposes the omission instead of hiding it
+at the five-bar cap.
+
+An enabled team snapshot alone does not establish that a record wrote it.
+The stale-value concern was checked against all 17 installed root tables:
+their 102 assignments directly to `1:42` occur exclusively in PushBlock and
+PushBlock_End tick overrides or variants, with none in capture records. There
+are also no individual scripts combining `19:42` assignments with `1:42`
+reads. The exact expressions and locations are retained in
+`build/agent-cerebella/direct-meter-writes.json`. The publication change still
+requires the complete zero-meter bank and separate command-grab comparisons
+on its rebuilt executable; this inventory review does not substitute for
+those replays.
+
+The frozen supplemental command-grab replay on pilot `88fe3737` retained all
+48 inputs, references and action grades: 32 confirmed commands and 16
+identical misses over 19,128 ticks. The independent validator passed, including
+4,840 earlier original-prefix ticks and the historical 344-row Fukua floor
+control. It also checked release, follow-up hit timing and restored execution.
+These historical references contain no meter fields, so that replay alone
+does not establish exact command-grab meter awards. See
+`build/roster-first56/commands` and
+`build/agent-cerebella-commands-verify56.log`.
+
+The separate [`roster_command_meter.py`](../scripts/roster_command_meter.py)
+comparison adds exact team balances to those same 48 inputs in a new private
+original bank. On `88fe3737` all 19,128 ticks and 38,256 settled team-meter
+samples agree, with the same 32 confirmed commands and 16 original misses.
+Every earlier observed field is checked for equality before the added meter
+fields are accepted. Both restored execution and the saved-observation
+verifier pass. See `build/agent-cerebella/command-meter56-stage/summary.json`
+and `build/agent-cerebella-command-meter-verify56.log`.
+
+The observation phase is explicit. Original stage update `00589530` caps the
+actor after animation and before new contacts. The fixture executes its
+actual `00589975..005899A6` block, which loads the installed 500 constant at
+`008081A0`, in that pre-contact phase. After contacts, the observer executes
+the same block on a private copy to report the settled balance exposed by the
+host. It records the raw live-slot transitions separately. Post-contact raw
+slot equality is not claimed, and the scratch observation never alters the
+live actor. An earlier raw-only comparison is retained as a diagnostic,
+separate from the passing stage-aware bank.
+
+The [native cap tests](../tests/roster_command_meter_test.py) execute that
+original block at six boundary balances and verify that private observation
+leaves the live slot unchanged. The frozen-field test rejects truncated or
+changed earlier observations. Reproduce the independent panel and verifier:
+
+```powershell
+python -B scripts/roster_command_meter.py --build build/roster-meter56 --out build/agent-cerebella/command-meter56-stage
+python -B scripts/roster_command_meter.py --build build/roster-meter56 --out build/agent-cerebella/command-meter56-stage --verify-only
+python -B tests/roster_command_meter_test.py --native
+```
+
+The final common W57 trace `887b0298` retains all 408 ordinary throw
+comparisons, all 70,888 ticks and the 16 diagnostic controls. All four bank
+tests pass with `--require-matched`. Its separate 48 command-grab meter
+comparisons retain 19,128 ticks and 38,256 settled team-meter samples, with
+32 confirmed commands and 16 identical misses. The saved verifier passes;
+all supplemental originals were reused unchanged. See
+`build/roster-first57/resources/captures`,
+`build/agent-cerebella/command-meter57/summary.json`,
+`build/roster-captures57.log` and `build/roster-command-meter57.log`.
+
 ## Native baseline
 
 The prepared W54 reference bank contains 408 complete zero-meter throws. Both team balances were sampled over all 70,888 ticks, with 1,216 ticks on which one or both balances changed. Every earlier gameplay observation agreed with the W52 point archive at the same tick. The 16 diagnostic trials preserved their common prefixes and active holds.

@@ -8,6 +8,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
     static constexpr unsigned stand = 21, crouch = 22, normals = 104;
     static constexpr float gravity=1.6666667461395264f;
     static constexpr unsigned first_attack = 106, last_attack = 250;
+    static constexpr float initial_ammunition = 6111111.f;
 
     // TODO(BLACKDAHLIA): validate counter/empower and secondary projectile
     // interactions, ammunition HUD and team/DHC behavior.
@@ -29,7 +30,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         state.variables[0x44]=1.0f;
         state.variables[0x45]=1.350000023841858f;
         state.variables[0x53]=1.0f;
-        state.variables[0x63]=6111111.0f;
+        state.variables[0x63]=initial_ammunition;
         state.variables[0x75]=0.75f;
         state.variables[0x76]=0.30000001192092896f;
         state.variables[0x7c]=1.0f;

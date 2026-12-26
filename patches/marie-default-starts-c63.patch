@@ -1,0 +1,13 @@
+--- a/tests/marie_moves_test.cpp
++++ b/tests/marie_moves_test.cpp
+@@ -41,8 +41,9 @@
+ }
+ void combat(Menu& m){
+  for(bool facing:{true,false})for(unsigned move:{112u,113u,114u,115u,116u,117u,118u,123u,124u,125u,126u,127u,128u,129u,130u,131u,132u,133u,157u,158u,165u,166u,167u,175u,176u,177u,190u,209u}) {
++  m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
+   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+-  auto& f=m.practice_players[0];auto& a=*f.marie;f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
++  auto& f=m.practice_players[0];auto& a=*f.marie;a.facing_right=facing;
+   for(unsigned n=0;n<3;++n)m.practice_tick();a.start(move);++f.attack_instance;
+   if(move>=128&&move<=133){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
+   unsigned damage=0;bool freeze=false;for(unsigned t=0;t<1500;++t){if((move==166||move==167)&&!damage)m.practice_players[1].practice_x=f.practice_x+(facing?(move==167?850.0f:550.0f):(move==167?-850.0f:-550.0f));m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);freeze|=m.practice_super_frozen();}

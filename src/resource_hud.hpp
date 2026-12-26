@@ -17,6 +17,14 @@ inline std::array<unsigned,6> dahlia_hud_ammo(float packed) {
     return result;
 }
 
+// FUN_0063d990, 0063dc6d..0063dd66: a living reserve uses the
+// small texture for its next round. A dead or different fighter resets
+// the eye overlay with the big Empty texture, which is transparent.
+// Values 0..6 identify the small textures; 7 is the big Empty texture.
+inline unsigned dahlia_reserve_hud_ammo(float packed,bool alive,bool dahlia) {
+    return alive && dahlia ? dahlia_hud_ammo(packed).front() : 7u;
+}
+
 struct HungerHud {
     unsigned level=1, teeth=0;
     int solid=1, transparent=1;

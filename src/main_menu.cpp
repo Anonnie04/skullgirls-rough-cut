@@ -4432,6 +4432,14 @@ struct Menu {
         // Offscreen command state survives regular tags independently
         // of any living child entities.
         std::array<std::uint64_t, 3> reserve_commands{};
+        // Ammunition belongs to the team member, including when no child lives.
+        std::array<std::optional<float>, 3> dahlia_ammunition{};
+        // Loaded syringe strength belongs to the member without a living effect.
+        std::array<std::optional<float>, 3> valentine_vials{};
+        // Original stance progress belongs to each Squigly team member.
+        std::array<std::optional<std::array<float,2>>,3> squigly_charges{};
+        // Hype belongs to each Beowulf, including while its point body is absent.
+        std::array<std::optional<float>,3> beowulf_hype{};
         std::array<PracticeLife, 3> health{};
         std::optional<PracticeAssist> assist;
         std::optional<PracticeTag> tag;
@@ -4449,6 +4457,121 @@ struct Menu {
         if(!team.health[slot].life)return -rank;
         const auto other=3-team.active_slot-slot;
         return other<fighters[side].size() && team.health[other].life ? rank : 1.5f;
+    }
+
+    float saved_dahlia_ammunition(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        // A pending reload helper can still write its offscreen owner.
+        const auto& saved=team.effect_owners.at(slot);
+        if(saved && saved->variables[0x63])return *saved->variables[0x63];
+        return team.dahlia_ammunition.at(slot).value_or(skullgirls::BlackDahliaPlayback::initial_ammunition);
+    }
+
+    float practice_dahlia_ammunition(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        if(slot==team.active_slot && practice_players[side].blackdahlia)
+            return practice_players[side].blackdahlia->value(0x63);
+        if(team.assist && team.assist->actor.slot==slot &&
+           team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.blackdahlia)
+            return team.assist->fighter.blackdahlia->value(0x63);
+        return saved_dahlia_ammunition(side,slot);
+    }
+
+    void restore_dahlia_ammunition(std::size_t side,std::size_t slot,PracticeFighter& fighter) const {
+        if(fighter.blackdahlia)
+            fighter.blackdahlia->state.variables[0x63]=saved_dahlia_ammunition(side,slot);
+    }
+
+    std::pair<float,unsigned> practice_valentine_vials(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        const skullgirls::FoitScriptState* state=nullptr;
+        if(slot==team.active_slot && practice_players[side].valentine)
+            state=&practice_players[side].valentine->state;
+        else if(team.assist && team.assist->actor.slot==slot &&
+                team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.valentine)
+            state=&team.assist->fighter.valentine->state;
+        else if(team.effect_owners.at(slot))state=&*team.effect_owners[slot];
+        unsigned type=0;
+        if(state)for(unsigned i=0;i<3;++i)type|=unsigned(state->bits[23+i].value_or(false))<<i;
+        else type=unsigned(team.reserve_commands.at(slot)>>23)&7u;
+        const float strength=state?state->variables[0x63].value_or(0.f):team.valentine_vials.at(slot).value_or(0.f);
+        return {type?strength:0.f,type};
+    }
+
+    float practice_beowulf_hype(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        if(slot==team.active_slot && practice_players[side].beowulf)
+            return practice_players[side].beowulf->value(0x64);
+        if(team.assist && team.assist->actor.slot==slot &&
+           team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.beowulf)
+            return team.assist->fighter.beowulf->value(0x64);
+        if(const auto& saved=team.effect_owners.at(slot))
+            if(saved->variables[0x64])return *saved->variables[0x64];
+        return team.beowulf_hype.at(slot).value_or(0.f);
+    }
+
+    std::array<float,2> practice_squigly_charges(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        if(slot==team.active_slot && practice_players[side].squigly)
+            return {practice_players[side].squigly->value(0x63),practice_players[side].squigly->value(0x64)};
+        if(team.assist && team.assist->actor.slot==slot &&
+           team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.squigly)
+            return {team.assist->fighter.squigly->value(0x63),team.assist->fighter.squigly->value(0x64)};
+        auto charges=team.squigly_charges.at(slot).value_or(std::array<float,2>{});
+        if(const auto& owner=team.effect_owners.at(slot))
+            for(unsigned i=0;i<charges.size();++i)
+                charges[i]=owner->variables[0x63+i].value_or(charges[i]);
+        return charges;
+    }
+
+    unsigned practice_squigly_charge_flags(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        const skullgirls::FoitScriptState* state=nullptr;
+        if(slot==team.active_slot && practice_players[side].squigly)
+            state=&practice_players[side].squigly->state;
+        else if(team.assist && team.assist->actor.slot==slot &&
+                team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.squigly)
+            state=&team.assist->fighter.squigly->state;
+        else if(team.effect_owners.at(slot))state=&*team.effect_owners[slot];
+        unsigned flags=0;
+        constexpr unsigned slots[]{15,16,30};
+        for(unsigned i=0;i<3;++i)
+            flags|=unsigned(state?state->bits[slots[i]].value_or(false):
+                            bool(team.reserve_commands.at(slot)&(1u<<slots[i])))<<i;
+        return flags;
+    }
+
+    std::array<float,4> practice_annie_star_power(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        const skullgirls::FoitScriptState* state=nullptr;
+        if(slot==team.active_slot && practice_players[side].annie)
+            state=&practice_players[side].annie->state;
+        else if(team.assist && team.assist->actor.slot==slot &&
+                team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.annie)
+            state=&team.assist->fighter.annie->state;
+        else if(team.effect_owners.at(slot))state=&*team.effect_owners[slot];
+        constexpr unsigned fields[]{0x63,0x64,0x65,0x8f};
+        std::array<float,4> power{};
+        for(unsigned i=0;i<power.size();++i)
+            power[i]=state?state->variables[fields[i]].value_or(annie_assets.initial_variables[fields[i]]):
+                           annie_assets.initial_variables[fields[i]];
+        power[3]=float(unsigned(power[3])&64u);
+        return power;
+    }
+
+    std::pair<float,bool> practice_robo_head_state(std::size_t side,std::size_t slot) const {
+        const auto& team=practice_teams.at(side);
+        const skullgirls::FoitScriptState* state=nullptr;
+        if(slot==team.active_slot && practice_players[side].robofortune)
+            state=&practice_players[side].robofortune->state;
+        else if(team.assist && team.assist->actor.slot==slot &&
+                team.assist->phase==PracticeAssist::Phase::acting && team.assist->fighter.robofortune)
+            state=&team.assist->fighter.robofortune->state;
+        else if(team.effect_owners.at(slot))state=&*team.effect_owners[slot];
+        // The original constructor starts with four free slots, including
+        // the body head. With no living drones there is no retained owner.
+        return {state?state->variables[0x6a].value_or(4.f):4.f,
+                state?state->bits[23].value_or(false):false};
     }
 
     bool practice_point_snapped(std::size_t side) const {
@@ -5398,7 +5521,11 @@ struct Menu {
             auto* body=contact_fighter(state.last_contact_id);
             if(!body)return;
             auto& fighter=*body;
-            auto& target=fighter.blockbuster_playback?fighter.blockbuster_playback->state:
+            // Related-entity writes target the live actor bank. During a
+            // hit reaction that bank is the running hurt playback, which
+            // later returns its state to the ordinary character adapter.
+            auto& target=fighter.reaction_playback?fighter.reaction_playback->state:
+                fighter.blockbuster_playback?fighter.blockbuster_playback->state:
                 fighter.scripted()?fighter.scripted()->state:fighter.script_state;
             for(const auto& write:writes) {
                 if(write.destination.flags==1 && write.destination.value>0x24 && write.destination.value<target.variables.size() && !target.variables[write.destination.value])
@@ -5907,6 +6034,7 @@ struct Menu {
             if (fortune_head) {
                 effect.combat_entity = true;
                 effect.initialize_before_links = true;
+                effect.rescan_immediate_links = true;
                 effect.native_point_attachments = true;
             }
             // Shadows and linked stance children follow authored owner-category
@@ -6296,6 +6424,11 @@ struct Menu {
 
     void retain_effect_owner(std::size_t side,std::size_t slot,const PracticeFighter& fighter) {
         auto& team = practice_teams[side];
+        if(fighter.blackdahlia)team.dahlia_ammunition.at(slot)=fighter.blackdahlia->value(0x63);
+        if(fighter.valentine)team.valentine_vials.at(slot)=fighter.valentine->value(0x63);
+        if(fighter.beowulf)team.beowulf_hype.at(slot)=fighter.beowulf->value(0x64);
+        if(fighter.squigly)team.squigly_charges.at(slot)=
+            std::array<float,2>{fighter.squigly->value(0x63),fighter.squigly->value(0x64)};
         if (team.active_slot == slot) {
             auto& flags = team.reserve_commands.at(slot);
             flags = 0;
@@ -6331,6 +6464,25 @@ struct Menu {
     void resume_effect_owner(std::size_t side,std::size_t slot,PracticeFighter& fighter) {
         restore_reserve_commands(fighter, practice_teams[side].reserve_commands.at(slot));
         auto& saved=practice_teams[side].effect_owners.at(slot);
+        if(fighter.valentine) {
+            auto& state=fighter.valentine->state;
+            const bool loaded=state.bits[23].value_or(false) || state.bits[24].value_or(false) ||
+                state.bits[25].value_or(false);
+            // A DHC clears the loaded type flags separately from regular TagOut.
+            // Use a live offscreen initializer's latest level when one exists.
+            const auto level=saved && saved->variables[0x63] ? saved->variables[0x63] :
+                practice_teams[side].valentine_vials.at(slot);
+            state.variables[0x63]=loaded ? level.value_or(0.f) : 0.f;
+        }
+        if(fighter.beowulf)
+            fighter.beowulf->state.variables[0x64]=saved && saved->variables[0x64] ?
+                saved->variables[0x64] : std::optional<float>(practice_teams[side].beowulf_hype.at(slot).value_or(0.f));
+        if(fighter.squigly) {
+            const auto charges=practice_teams[side].squigly_charges.at(slot);
+            if(charges)for(unsigned i=0;i<2;++i)
+                fighter.squigly->state.variables[0x63+i]=saved && saved->variables[0x63+i] ?
+                    saved->variables[0x63+i] : std::optional<float>((*charges)[i]);
+        }
         if(!saved)return;
         const auto active=[&](const skullgirls::FoitMoveTable& root,unsigned index) {
             return std::any_of(practice_effects.begin(),practice_effects.end(),[&](const auto& e) {
@@ -6347,11 +6499,24 @@ struct Menu {
             if(active(peacock_assets,32) || active(peacock_assets,33))
                 for(unsigned bit:{23,29,30})bits[bit]=saved->bits[bit];
         }
+        if(fighter.robofortune && active(robofortune_assets,2)) {
+            fighter.robofortune->state.variables[0x6a]=saved->variables[0x6a];
+            fighter.robofortune->state.bits[23]=saved->bits[23];
+        }
         if(fighter.parasoul && (active(parasoul_assets,32) || active(parasoul_assets,33) || active(parasoul_assets,34))) {
             auto& state=fighter.parasoul->state;
             for(unsigned i:{0x63,0x64})state.variables[i]=saved->variables[i];
             state.bits[17]=saved->bits[17];
             for(unsigned i=64;i<=70;++i)state.bits[i]=saved->bits[i];
+        }
+        // Star Power's living manager owns the gauge across regular tags.
+        // Its original initializer also sets owner projectile flag 64.
+        if(fighter.annie && active(annie_assets,23)) {
+            auto& state=fighter.annie->state;
+            for(unsigned i:{0x63,0x64,0x65})state.variables[i]=saved->variables[i];
+            const auto live=unsigned(state.variables[0x8f].value_or(0.f));
+            const auto prior=unsigned(saved->variables[0x8f].value_or(0.f));
+            state.variables[0x8f]=float((live&~64u)|(prior&64u));
         }
         const auto& root=practice_move_table(fighter);
         const auto pending=skullgirls::FoitEffectPlayback::pending_commands(root,*saved);
@@ -6408,8 +6573,8 @@ struct Menu {
             auto* reserve=!on_screen && effect.combat_entity?reserve_effect_owner(effect.side,effect.palette_slot):nullptr;
             auto parent=reserve?*reserve:effect_parent_state(*owner);
             // Anchor_Loop reads 9:A0 before the return step is
-            // committed. Flag 13 gates the reserve's next return scan.
-            if (on_screen && owner->eliza && owner != &practice_players[effect.side] &&
+            // committed. The proximity flag gates the next return scan.
+            if (on_screen && owner->eliza &&
                 effect.root == &eliza_assets && effect.table == &eliza_assets.children[42])
                 parent.variables[0xa0] = owner->eliza->value(0xa0);
             // Crescent Cut records the owner's position at emission. The
@@ -6504,7 +6669,7 @@ struct Menu {
                 effect.state.variables[0x0e] = box[1]<=bottom ? (box[0]<bottom ? -2.f : -1.f) :
                     box[0]>=top ? (box[1]>top ? 2.f : 1.f) : 0.f;
             }
-            if (!on_screen) {
+            if (!on_screen && !reserve) {
                 parent.variables[0xa0] = effect.x - effect.offset_x;
                 parent.variables[0xa1] = effect.y - effect.offset_y;
             }
@@ -6548,6 +6713,9 @@ struct Menu {
                 (effect.table==&peacock_assets.children[22] || effect.table==&peacock_assets.children[33] ||
                  effect.table==&peacock_assets.children[50]) ?
                 &training_rng_state : nullptr;
+            // 0048BE70: Dust Bunny cosmetic idles consume the match stream.
+            if (effect.root == &marie_assets && marie_assets.children.size() > 33 &&
+                effect.table == &marie_assets.children[33]) match_random = &training_rng_state;
             if (effect.authored_timeline && effect.root == &beowulf_assets &&
                 effect.table && !effect.table->names.empty() && effect.table->names.front() == "Camera_Flash")
                 match_random = intro_random(effect.root);
@@ -6788,7 +6956,21 @@ struct Menu {
         for(std::size_t side=0;side<practice_teams.size();++side) {
             auto& owners=practice_teams[side].effect_owners;
             for(std::size_t slot=0;slot<owners.size();++slot)
-                if(owners[slot] && !has_owned_effects(side,slot))owners[slot].reset();
+                if(owners[slot] && !has_owned_effects(side,slot)) {
+                    if(practice_slot_is_blackdahlia(side,slot))
+                        practice_teams[side].dahlia_ammunition[slot]=owners[slot]->variables[0x63];
+                    if(practice_slot_is_valentine(side,slot))
+                        practice_teams[side].valentine_vials[slot]=owners[slot]->variables[0x63];
+                    if(practice_slot_is_beowulf(side,slot))
+                        practice_teams[side].beowulf_hype[slot]=owners[slot]->variables[0x64];
+                    if(practice_slot_is_squigly(side,slot)) {
+                        const auto& variables=owners[slot]->variables;
+                        if(variables[0x63] && variables[0x64])
+                            practice_teams[side].squigly_charges[slot]=
+                                std::array<float,2>{*variables[0x63],*variables[0x64]};
+                    }
+                    owners[slot].reset();
+                }
         }
     }
 
@@ -8741,14 +8923,44 @@ struct Menu {
                     if(touches>0)sprite.hit_id=actor->attack_instance*65536+unsigned(touches);
                     const bool assist_free=!team.assist&&!team.tag&&!team.departing&&!team.assist_cooldown;
                     sprite.state.variables[0x1c]=sprite.state.variables[0x22]=assist_free?1.0f:0.0f;
-                    for(const auto& effect:practice_effects)if(effect.alive&&effect.side==side&&effect.palette_slot==slot&&effect.table) {
-                        skullgirls::AiSprite child;child.id=0x100000000ull+effect.entity_id;
-                        child.name=effect.table->entity_name;child.defaults=effect.table->initial_variables;
-                        child.state=contact_snapshot(effect.state);child.x=effect.x;child.y=practice_floor+effect.y;
-                        child.state.variables[0x38]=effect.facing_right?-1.0f:1.0f;
-                        if(effect.move<effect.table->categories.size())child.tags=effect.table->categories[effect.move];
-                        sprite.children.push_back(std::move(child));
-                    }
+                }
+                // Living objects remain visible to reserve predicates after
+                // their owner's point body leaves the stage.
+                for(const auto& effect:practice_effects)if(effect.alive&&effect.side==side&&effect.palette_slot==slot&&effect.table) {
+                    skullgirls::AiSprite child;child.id=0x100000000ull+effect.entity_id;
+                    child.name=effect.table->entity_name;child.defaults=effect.table->initial_variables;
+                    child.state=contact_snapshot(effect.state);child.x=effect.x;child.y=practice_floor+effect.y;
+                    child.state.variables[0x38]=effect.facing_right?-1.0f:1.0f;
+                    if(effect.move<effect.table->categories.size())child.tags=effect.table->categories[effect.move];
+                    sprite.children.push_back(std::move(child));
+                }
+                // Publish retained member resources to the original predicates.
+                if(practice_slot_is_blackdahlia(side,slot))
+                    sprite.state.variables[0x63]=practice_dahlia_ammunition(side,slot);
+                if(practice_slot_is_valentine(side,slot)) {
+                    const auto [strength,type]=practice_valentine_vials(side,slot);
+                    sprite.state.variables[0x63]=strength;
+                    for(unsigned i=0;i<3;++i)sprite.state.bits[23+i]=bool(type&(1u<<i));
+                }
+                if(practice_slot_is_beowulf(side,slot))
+                    sprite.state.variables[0x64]=practice_beowulf_hype(side,slot);
+                if(practice_slot_is_robofortune(side,slot)) {
+                    const auto [free,rotation]=practice_robo_head_state(side,slot);
+                    sprite.state.variables[0x6a]=free;
+                    sprite.state.bits[23]=rotation;
+                }
+                if(practice_slot_is_annie(side,slot)) {
+                    const auto power=practice_annie_star_power(side,slot);
+                    for(unsigned i=0;i<3;++i)sprite.state.variables[0x63+i]=power[i];
+                    const auto flags=unsigned(sprite.state.variables[0x8f].value_or(sprite.defaults[0x8f]));
+                    sprite.state.variables[0x8f]=float((flags&~64u)|unsigned(power[3]));
+                }
+                if(practice_slot_is_squigly(side,slot)) {
+                    const auto charges=practice_squigly_charges(side,slot);
+                    for(unsigned i=0;i<charges.size();++i)sprite.state.variables[0x63+i]=charges[i];
+                    const auto flags=practice_squigly_charge_flags(side,slot);
+                    constexpr unsigned slots[]{15,16,30};
+                    for(unsigned i=0;i<3;++i)sprite.state.bits[slots[i]]=bool(flags&(1u<<i));
                 }
                 sprite.state.variables[0x40]=float(life.life);sprite.state.variables[0x41]=life.recoverable_life;
                 const auto* command=configured_assist(side,slot);
@@ -9514,6 +9726,7 @@ struct Menu {
             if (guard_tag) ++incoming.attack_instance;
         } else if (practice_slot_is_blackdahlia(side, slot)) {
             auto& actor = incoming.blackdahlia.emplace();
+            restore_dahlia_ammunition(side,slot,incoming);
             actor.facing_right = incoming.normal_facing_right;
             actor.start(guard_tag ? static_cast<unsigned>(practice_assist_move(side, slot).move) :
                 kind == PracticeTag::Kind::regular ? 501u : 43u);
@@ -9616,8 +9829,11 @@ struct Menu {
         auto& vars = entry.state.variables;
         vars[0x1a] = 0.f;
         vars[0x1b] = 1.f;
-        vars[0x1f] = entry.x;
-        vars[0x20] = entry.y + practice_floor;
+        // 0058CF20 publishes the point's integer world origin to each
+        // reserve before DHC_OffscreenIdleEnd copies 1F/20 to A0/A1.
+        // The point itself retains its fractional collision coordinate.
+        vars[0x1f] = float(int(entry.x));
+        vars[0x20] = float(int(entry.y + practice_floor));
         vars[0x21] = vars[0x38] = facing ? 1.f : -1.f;
         vars[0x40] = state.variables[0x40] = hud_stats[side].exact_life();
         vars[0x42] = point.exact_meter();
@@ -9763,9 +9979,21 @@ struct Menu {
 
             const bool facing_right = practice_facing_right(side);
             const int x = int(point.practice_right) - int(point.practice_left);
-            const bool guard_tag = tag && (point.blockstun || bursting) && point.tension &&
+            // Scripted defense keeps its final displayed stun tick in
+            // blockstun, then dispatches recovery on the next update.
+            // The original decrements slot35 on the last frozen update
+            // (00498EFF), so its offscreen selector already sees zero
+            // on that final unfrozen display. It cannot Alpha Counter.
+            // Filia's separate legacy clock retains its existing gate.
+            const bool final_scripted_guard_display = point.scripted() && !point.hit_stop &&
+                point.guard_phase == PracticeFighter::GuardPhase::stun && point.blockstun == 1;
+            const bool guard_tag = tag && ((point.blockstun && !final_scripted_guard_display) || bursting) && point.tension &&
                 x == (facing_right ? 1 : -1);
-            if ((!guard_tag && (bursting || point.guard_locked() || point.hit_stop)) ||
+            // The point scans after the reserve counter selector. On the
+            // final scripted guard display its native slot35 is already
+            // zero, so the point may still select an ordinary TagOut.
+            const bool recovered_tag = tag && !guard_tag && final_scripted_guard_display;
+            if ((!guard_tag && (bursting || (point.guard_locked() && !recovered_tag) || point.hit_stop)) ||
                 (tag && point.active_normal >= 0) || (!tag && team.assist_cooldown)) continue;
             if (tag && !guard_tag) {
                 // Quarter-circle back plus a tag chord is Valentine's AED.
@@ -9837,6 +10065,7 @@ struct Menu {
                 }
             if (practice_slot_is_blackdahlia(side, slot)) {
                     auto& actor=fighter.blackdahlia.emplace();actor.facing_right=facing_right;
+                    restore_dahlia_ammunition(side,slot,fighter);
                     actor.state.variables[0x1b]=0.0f;
                 }
             if (practice_slot_is_valentine(side, slot)) {
@@ -9851,6 +10080,16 @@ struct Menu {
                 hud_stats[side].notice = L"Assist";
                 hud_stats[side].notice_ticks = 45;
             } else {
+                if (recovered_tag) {
+                    // Selection replaces the expired guard instead of
+                    // dispatching BlockIdle before the TagOut record.
+                    point.blockstun = 0;
+                    point.guard_phase = PracticeFighter::GuardPhase::none;
+                    point.recoil_x = 0.f;
+                    auto* actor = point.scripted();
+                    actor->reacting = false;
+                    actor->state.variables[0x35] = 0.f;
+                }
                 begin_practice_tag(side, slot, guard_tag ? PracticeTag::Kind::guard : PracticeTag::Kind::regular);
                 if (bursting) {
                     // Burst_ForReal and Burst_Fall can branch to DHC_Out on the switch.
@@ -10091,7 +10330,10 @@ struct Menu {
         if (practice_slot_is_annie(side, slot)) fighter.annie.emplace();
         if (practice_slot_is_umbrella(side, slot)) fighter.umbrella.emplace();
         if (practice_slot_is_marie(side, slot)) fighter.marie.emplace();
-        if (practice_slot_is_blackdahlia(side, slot)) fighter.blackdahlia.emplace();
+        if (practice_slot_is_blackdahlia(side, slot)) {
+            fighter.blackdahlia.emplace();
+            restore_dahlia_ammunition(side,slot,fighter);
+        }
         if (practice_slot_is_valentine(side, slot)) fighter.valentine.emplace();
         if (practice_slot_is_parasoul(side, slot)) fighter.parasoul.emplace();
         if (practice_slot_is_msfortune(side, slot)) fighter.msfortune.emplace();
@@ -11007,10 +11249,11 @@ struct Menu {
                         playback.visual.pending.push_back({0,&spawn,0,0,1,false,playback.state});
                 }
             }
-            if (!choice && !network_mode && (side == 0 || !(story || arcade || cpu_quick_match)) &&
-                skullgirls::filia_intro_held(playback, held[side])) {
+            const auto start = !choice && !network_mode && (side == 0 || !(story || arcade || cpu_quick_match))
+                ? skullgirls::intro_choice_start(playback, held[side]) : 0;
+            if (start) {
                 actor.intro_buttons = held[side];
-                skullgirls::start_filia_choice(playback, unsigned(side), training_rng_state);
+                skullgirls::start_filia_choice(playback, unsigned(side), training_rng_state, start);
             } else {
                 playback.start(entries[actor.variant % entries.size()]);
             }
@@ -11149,10 +11392,18 @@ struct Menu {
                 if (!actor.intro) continue;
                 auto& playback = *actor.intro;
                 playback.opponent = effect_parent_state(practice_players[1 - side]);
-                if (actor.intro_buttons)
+                if (actor.intro_buttons && !practice_players[side].scripted())
                     advance_filia_choice(playback, tick,
                                          playback.move >= 516 && playback.move <= 518 ? actor.intro_buttons : 0);
-                else
+                else if (actor.intro_buttons) {
+                    const auto& names = playback.table->names;
+                    const bool incoming = playback.move < names.size() &&
+                        (names[playback.move] == "IntroPose" || names[playback.move] == "IntroPose_GetInput" ||
+                         names[playback.move] == "IntroPose_Choice");
+                    advance_filia_choice(playback, tick, incoming ? actor.intro_buttons : 0,
+                        practice_players[side].cerebella || practice_players[side].robofortune ? practice_floor : 0.f);
+                    if (playback.value(0x87) == 2.f) actor.intro_buttons = 0;
+                } else
                     playback.advance({}, true, false, practice_players[side].cerebella ||
                         practice_players[side].robofortune ? practice_floor : 0.f,
                         playback.root == &beowulf_assets || playback.root == &marie_assets ?
@@ -11676,23 +11927,40 @@ struct Menu {
         actor.start(Actor::stand);
     }
 
-    // Opt in only at the two point drivers that can route the immediate
-    // jump-rise command into an authored attack before integrating motion.
-    template<class Actor, class Command, class Enter, class Rescan>
-    static void animate_with_takeoff(Actor& actor, const skullgirls::FoitMoveTable& moves,
-                                     unsigned old, Command command, Enter enter, Rescan rescan) {
-        actor.animate(moves, rescan);
+    // Point drivers can route the immediate jump-rise command into an
+    // authored attack before integrating motion. Preserve their extra
+    // animation context on both sides of that handoff.
+    template<class Actor, class Command, class Enter, class Animate>
+    static void finish_takeoff(Actor& actor, const skullgirls::FoitMoveTable& moves,
+                               unsigned old, Command command, Enter enter, Animate animate) {
         // The launch marker publishes the airborne stance and requests
         // another link scan. The movement player already checks air guard.
-        // Transfer any authored attack before integrating the rise.
+        // Transfer the authored command before integrating the rise.
         if (actor.move != old && moves.names[old].rfind("Jump_Start", 0) == 0 &&
             moves.names[actor.move].rfind("JumpRise_", 0) == 0) {
-            const auto attack = command();
-            if (attack >= actor.first_attack && attack <= actor.last_attack) {
-                enter(attack);
-                if (actor.attacking()) actor.animate(moves, rescan);
+            constexpr auto slots=skullgirls::FoitEffectPlayback::timer_slots;
+            std::array<std::optional<float>,slots.size()> finished_timers;
+            for(unsigned i=0;i<slots.size();++i) {
+                finished_timers[i]=actor.state.variables[slots[i]];
+                if(actor.movement) actor.state.variables[slots[i]]=actor.movement->before_timer_tick[i];
             }
+            const auto next = command();
+            const auto previous = actor.move;
+            const auto previous_record = actor.record;
+            const auto previous_ticks = actor.ticks;
+            enter(next);
+            const bool restarted = actor.record==0 && actor.ticks==0 && (previous_record || previous_ticks);
+            if (actor.move != previous || restarted) animate();
+            else for(unsigned i=0;i<slots.size();++i) actor.state.variables[slots[i]]=finished_timers[i];
         }
+    }
+
+    template<class Actor, class Command, class Enter, class Rescan, class... Args>
+    static void animate_with_takeoff(Actor& actor, const skullgirls::FoitMoveTable& moves,
+                                     unsigned old, Command command, Enter enter, Rescan rescan, Args... args) {
+        const auto animate = [&] { actor.animate(moves, rescan, args...); };
+        animate();
+        finish_takeoff(actor, moves, old, command, enter, animate);
     }
 
     void tick_peacock(PracticeFighter& fighter, float opponent_x, float left, float right, bool tie_right) {
@@ -11783,7 +12051,9 @@ struct Menu {
         enter(next);
         // A reaction can already be on a visible Stand record with
         // residual speed. Let that record apply its authored drag.
-        if (actor.move >= 20 && actor.move <= 25 && grounded && (actor.move != actor.stand || !actor.record))
+        // Crouching also consumes the incoming walk impulse before drag.
+        if (actor.move >= 20 && actor.move <= 25 && grounded && actor.move != 22 &&
+            (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         const auto rescan = [&] {
             // Bang's marker credits the team before the same-tick scan.
@@ -11824,8 +12094,8 @@ struct Menu {
     // The fighter and queued spawn snapshots both store floor-relative Y.
     // Only convert requests emitted by this scan, never older queued ones.
     template<class Actor>
-    std::optional<std::size_t> begin_point_motion(Actor& actor, float height) const {
-        if (!actor.attacking()) return std::nullopt;
+    std::optional<std::size_t> begin_point_motion(Actor& actor, float height, bool authored_motion = false) const {
+        if (!actor.attacking() && !authored_motion) return std::nullopt;
         actor.state.variables[0xa1] = height + practice_floor;
         return actor.visual.pending.size();
     }
@@ -11929,20 +12199,35 @@ struct Menu {
             }
         };
         enter(next);
-        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
+        // The original Crouching entry keeps the incoming walking velocity
+        // until the authored friction pass consumes it.
+        if (actor.move >= 21 && actor.move <= 26 && grounded && actor.move != 23 &&
+            (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         // Hatred Install distinguishes an opponent in Throw_Stun from
         // an ordinary point when extending the opponent's pause.
         std::optional<std::vector<std::uint32_t>> opponent_tags;
         if (actor.move == 231)
             opponent_tags = effect_parent_state(practice_players[tie_right ? 1 : 0], true).move_categories;
-        const auto world_motion = begin_point_motion(actor, fighter.jump_height);
-        actor.animate(moves,[&] {
+        // 004981D0 and the opponent entity expose absolute stage Y to
+        // Flight's authored ceiling check, just as they do to attacks.
+        actor.state.variables[0x11]=practice_ceiling()+practice_floor;
+        const auto opponent_position=actor.state.opponent_variables;
+        if(actor.flying()) {
+            auto world=std::make_shared<std::array<std::optional<float>,0xb1>>();
+            if(opponent_position)*world=*opponent_position;
+            auto& y=(*world)[0xa1];y=y.value_or(0.f)+practice_floor;
+            actor.state.opponent_variables=std::move(world);
+        }
+        const auto world_motion = begin_point_motion(actor, fighter.jump_height, actor.flying());
+        const auto rescan=[&] {
             actor.publish_meter(fighter.tension);
-            // The flight loop increments its duration on the immediate
-            // dispatcher. The reserve can leave before the next display.
-            if(actor.attacking() || (reserve && actor.flying()))enter(command());
-        }, opponent_tags ? &*opponent_tags : nullptr, &fighter.trailing_threat);
+            // Flight checks its duration and buffered exits on immediate
+            // markers, before the next visible record, for points and reserves.
+            enter(command());
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan,
+            opponent_tags ? &*opponent_tags : nullptr, &fighter.trailing_threat);
 
         actor.publish_meter(fighter.tension);
         fighter.hit_stop = unsigned(std::max(0.f, actor.value(0x34)));
@@ -11958,11 +12243,14 @@ struct Menu {
         // Both attack and movement playback have applied their own facing.
         fighter.practice_x = std::clamp(actor.value(0xa0), left, right);
         if (world_motion) finish_point_motion(actor, *world_motion, fighter.jump_height);
+        actor.state.opponent_variables=opponent_position;
         actor.integrate(fighter.practice_x, fighter.jump_height, fighter.jump_velocity, left, right, practice_floor);
         if (fighter.air_attack_landed(actor, moves)) return;
         if (actor.move==163 && fighter.ground_clearance()<=0) actor.start(164);
         else if (actor.move==228 && fighter.ground_clearance()<=0) actor.start(229);
-        else if (fighter.ground_clearance()<=0 && (before > 0 || (actor.move >= 98 && actor.move <= 106))) actor.start(41);
+        // 004981D0 publishes floor contact; Flying's authored selector
+        // retains its current move there until an exit condition accepts.
+        else if (!actor.flying() && fighter.ground_clearance()<=0 && (before > 0 || (actor.move >= 98 && actor.move <= 106))) actor.start(41);
         fighter.active_normal = actor.attacking() ? static_cast<int>(actor.move) : -1;
         fighter.normal_facing_right = actor.facing_right;
     }
@@ -12026,13 +12314,17 @@ struct Menu {
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            // Raging Dragon still needs its child capture/counter lifecycle.
-            if(target==289)return false;
-            return teching ? target == 151 || target == 160 || target == 298 || target == 302 : (target >= 21 && target <= 297) || skullgirls::guard_motion(moves, target);
-        }, oldest);
-        if (next == actor.normals)
-            next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 115 && target <= 153; });
+        const auto command = [&] {
+            auto target = actor.transition(moves, actor.move, [&](unsigned target) {
+                // Raging Dragon still needs its child capture/counter lifecycle.
+                if(target==289)return false;
+                return teching ? target == 151 || target == 160 || target == 298 || target == 302 : (target >= 21 && target <= 297) || skullgirls::guard_motion(moves, target);
+            }, oldest);
+            if (target == actor.normals)
+                target = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 115 && target <= 153; });
+            return target;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 53;
         if (free_ground && next < actor.first_attack) {
@@ -12054,11 +12346,12 @@ struct Menu {
         // The ground records clear vertical speed and select friction.
         // Keep the previous horizontal step when walking into a crouch.
         const auto world_motion = begin_point_motion(actor, fighter.jump_height);
-        actor.animate(moves,[&] {
+        const auto rescan = [&] {
             actor.publish_meter(fighter.tension);
             enter(actor.transition(moves,actor.move,[](unsigned id){return id>=282 && id<=288;},
                                    actor.age ? actor.age-1 : 63));
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 147 && actor.move <= 151) && !(actor.move >= 156 && actor.move <= 160))
@@ -12152,12 +12445,16 @@ struct Menu {
         const auto old = actor.move;
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
-        const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            return teching ? target == 132 || target == 143 || target == 201 || target == 205 : (target >= 21 && target <= 200) || skullgirls::guard_motion(moves, target);
-        }, oldest);
-        if (next == actor.normals)
-            next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 91 && target <= 134; });
+        const auto command = [&] {
+            const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
+            auto target = actor.transition(moves, actor.move, [&](unsigned id) {
+                return teching ? id == 132 || id == 143 || id == 201 || id == 205 : (id >= 21 && id <= 200) || skullgirls::guard_motion(moves, id);
+            }, oldest);
+            if (target == actor.normals)
+                target = actor.transition(moves, actor.normals, [](unsigned id) { return id >= 91 && id <= 134; });
+            return target;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) {
             actor.state.variables[0x34] = float(fighter.hit_stop);
             return;
@@ -12169,20 +12466,23 @@ struct Menu {
                 if (old <= 41) next = relative < 0 ? 41 : 38;
             } else if (next == 34) next = relative < 0 ? 41 : 38;
         }
-        if (next != old && next != actor.normals) {
-            const unsigned cost=next==168?5:next==191?3:next==172||(next>=173&&next<=175)||next==177||next==178||next==181||next==187?1:next>=196&&next<=199?1:0;
+        const auto enter = [&](unsigned target) {
+            if (target == actor.move || target == actor.normals) return;
+            const unsigned cost=target==168?5:target==191?3:target==172||(target>=173&&target<=175)||target==177||target==178||target==181||target==187?1:target>=196&&target<=199?1:0;
             if(fighter.tension>=cost) {
-                if(next>=196&&next<=199)fighter.snapback_reserve=next>=198?1:0;
-                actor.start(next);
+                if(target>=196&&target<=199)fighter.snapback_reserve=target>=198?1:0;
+                actor.start(target);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
+        };
+        enter(next);
         const auto world_motion = begin_point_motion(actor, fighter.jump_height);
-        actor.animate(moves,[&] {
+        const auto rescan = [&] {
             actor.publish_meter(fighter.tension);
             return actor.transition(moves,actor.move,[](unsigned id){return id==177 || id==178 || id==181 || id==187;},
                                     actor.age ? actor.age-1 : 63);
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         actor.publish_meter(fighter.tension);
 
         fighter.hit_stop = unsigned(std::max(0.f, actor.value(0x34)));
@@ -12278,13 +12578,17 @@ struct Menu {
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            // The mode's own links select its landing, firing and exit records.
-            if(old>=483&&old<=487&&target>=483&&target<=487)return true;
-            return teching ? target == 143 || target == 151 || target == 236 || target == 240 : (target >= 21 && target <= 235) || skullgirls::guard_motion(moves, target);
-        }, oldest);
-        if (next == actor.normals)
-            next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 111 && target <= 145; });
+        const auto command = [&] {
+            auto target = actor.transition(moves, actor.move, [&](unsigned target) {
+                // The mode's own links select its landing, firing and exit records.
+                if(old>=483&&old<=487&&target>=483&&target<=487)return true;
+                return teching ? target == 143 || target == 151 || target == 236 || target == 240 : (target >= 21 && target <= 235) || skullgirls::guard_motion(moves, target);
+            }, oldest);
+            if (target == actor.normals)
+                target = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 111 && target <= 145; });
+            return target;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 49;
         if (free_ground && next < actor.first_attack) {
@@ -12293,19 +12597,23 @@ struct Menu {
                 if (old <= 39) next = relative < 0 ? 39 : 37;
             } else if (next == 33) next = relative < 0 ? 39 : 37;
         }
-        if (next != old && next != actor.normals) {
-            const unsigned cost=next==185||next==230?1:next==188?2:next==189?3:next==218||next==219?5:next>=231&&next<=234?1:0;
+        const auto enter = [&](unsigned target) {
+            if (target == actor.move || target == actor.normals) return;
+            const unsigned cost=target==185||target==230?1:target==188?2:target==189?3:target==218||target==219?5:target>=231&&target<=234?1:0;
             if(fighter.tension>=cost) {
-                if(next>=231&&next<=234)fighter.snapback_reserve=next>=233?1:0;
-                actor.start(next);
+                if(target>=231&&target<=234)fighter.snapback_reserve=target>=233?1:0;
+                actor.start(target);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
+        };
+        enter(next);
         // Moai_Explode subtracts the attack-scaled cost and clamps life
         // to one. Do not charge it again while hitstop holds this pose.
         auto& health=hud_stats[tie_right?0:1];
         if(actor.moai())actor.state.variables[0x40]=health.exact_life();
-        const auto pending=actor.animate(moves,practice_floor);
+        auto pending=actor.animate(moves,practice_floor);
+        finish_takeoff(actor, moves, old, command, enter,
+                       [&] { pending=actor.animate(moves,practice_floor); });
         if(actor.move==228 && actor.value(0x40)!=health.exact_life())
             health.set_exact_life(PracticeLife::settled(actor.value(0x40)));
         if(const auto meter=actor.state.team_variables[0x42])
@@ -12402,16 +12710,21 @@ struct Menu {
         const auto old = actor.move;
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
-        const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            // Parry links run only at contact.
-            if(!skullgirls::BigBandPlayback::supported_entry(target))return false;
-            if(old>=495&&old<=498&&target>=495&&target<=498)return true;
-            if((old==138||old==302||old==460||old==461)&&(target==302||target==460||target==461))return true;
-            return teching ? target == 150 || target == 159 || target == 245 || target == 249 : (target >= 21 && target <= 244) || skullgirls::guard_motion(moves, target);
-        }, oldest);
-        if (next == actor.normals)
-            next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 111 && target <= 152; });
+        const auto command = [&] {
+            const auto source = actor.move;
+            const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
+            auto target = actor.transition(moves, source, [&](unsigned entry) {
+                // Parry links run only at contact.
+                if(!skullgirls::BigBandPlayback::supported_entry(entry))return false;
+                if(source>=495&&source<=498&&entry>=495&&entry<=498)return true;
+                if((source==138||source==302||source==460||source==461)&&(entry==302||entry==460||entry==461))return true;
+                return teching ? entry == 150 || entry == 159 || entry == 245 || entry == 249 : (entry >= 21 && entry <= 244) || skullgirls::guard_motion(moves, entry);
+            }, oldest);
+            if (target == actor.normals)
+                target = actor.transition(moves, actor.normals, [](unsigned entry) { return entry >= 111 && entry <= 152; });
+            return target;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 49;
         if (free_ground && next < actor.first_attack) {
@@ -12420,17 +12733,22 @@ struct Menu {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
-        if (next != old && next != actor.normals) {
-            const unsigned cost=next==203||next==210?1:next==218?3:next==219||next==220?5:next>=240&&next<=243?1:0;
+        const auto enter = [&](unsigned target) {
+            if (target == actor.move || target == actor.normals) return;
+            const unsigned cost=target==203||target==210?1:target==218?3:target==219||target==220?5:target>=240&&target<=243?1:0;
             if(fighter.tension>=cost) {
-                if(next>=240&&next<=243)fighter.snapback_reserve=next>=242?1:0;
-                actor.start(next);
+                if(target>=240&&target<=243)fighter.snapback_reserve=target>=242?1:0;
+                actor.start(target);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
-        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
+        };
+        enter(next);
+        // Crouching consumes the incoming walk velocity through native drag.
+        if (actor.move >= 21 && actor.move <= 26 && grounded && actor.move != 23 &&
+            (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         actor.animate(moves);
+        finish_takeoff(actor, moves, old, command, enter, [&] { actor.animate(moves); });
         for(auto& request:actor.visual.pending)
             if(request.spawn && request.spawn->child==55)
                 request.spawn_position=std::array{fighter.practice_x,fighter.jump_height};
@@ -12526,7 +12844,8 @@ struct Menu {
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
+        const auto command = [&] {
+        auto next = actor.transition(moves, actor.move, [&](unsigned target) {
             // SuperReload's entry clears A9 before the first test of
             // the flick link, including when a DHC supplied a branch ID.
             if (old == 236 && !actor.record && target == 237) return false;
@@ -12541,6 +12860,9 @@ struct Menu {
             if (!fighter.hit_stop) actor.enter_normal_dispatch(moves);
             next = actor.transition(moves, actor.normals, [](unsigned target) { return target>=106&&target<=150; });
         }
+        return next;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 50;
         if (free_ground && next < actor.first_attack) {
@@ -12549,20 +12871,23 @@ struct Menu {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
-        if (next != old && next != actor.normals) {
+        const auto enter = [&](unsigned next) {
+            if (next == actor.move || next == actor.normals) return;
             const unsigned cost=next==239?3:next>=225&&next<=232?1:next==236?1:next>=246&&next<=249?1:0;
             if(fighter.tension>=cost) {
                 if(next>=246&&next<=249)fighter.snapback_reserve=next>=248?1:0;
                 actor.start(next);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
-        actor.animate(moves,[&] {
+        };
+        enter(next);
+        const auto rescan = [&] {
             actor.publish_meter(fighter.tension);
             return actor.transition(moves,actor.move,[](unsigned id){
                 return id==213 || (id>=225 && id<=230) || id==236 || id==239;
             }, actor.age ? actor.age-1 : 63);
-        }, &fighter.trailing_threat);
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan, &fighter.trailing_threat);
         actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 144 && actor.move <= 148) && !(actor.move >= 156 && actor.move <= 160))
@@ -12740,12 +13065,15 @@ struct Menu {
             }
         };
         enter(next);
-        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
+        // Crouching consumes the incoming walk impulse before its authored drag.
+        if (actor.move >= 21 && actor.move <= 26 && grounded && actor.move != 23 &&
+            (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
-        actor.animate(moves,[&] {
+        const auto rescan=[&] {
             actor.publish_meter(fighter.tension);
             if(actor.attacking())enter(command());
-        }, practice_floor);
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan, practice_floor);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -12883,15 +13211,21 @@ struct Menu {
             }
         };
         enter(next);
-        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
+        // Crouching preserves the incoming walk speed until the original
+        // movement drag consumes it. Clearing it here drops the last step.
+        if (actor.move >= 21 && actor.move <= 26 && actor.move != 23 && grounded &&
+            (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
         fighter.trailing_threat = false;
-        actor.animate(moves,[&] {
+        const auto rescan = [&] {
             const auto& marker = moves.animations[actor.move][actor.record - 1];
             fighter.trailing_threat |= (marker.serialized_flags & 0x100000u) != 0;
             actor.publish_meter(fighter.tension);
             if(actor.attacking() || actor.move == 120 || (actor.move >= 111 && actor.move <= 115))enter(command());
-        });
+        };
+        // Jump_Start_EndBranch publishes the airborne stance before its
+        // same-tick command scan. Preserve an attack on that first rise tick.
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -13038,10 +13372,11 @@ struct Menu {
         enter(next);
         const bool world_height = actor.move == 237;
         if (world_height) actor.state.variables[0xa1] = fighter.jump_height + practice_floor;
-        actor.animate(moves,[&] {
+        const auto rescan=[&] {
             actor.publish_meter(fighter.tension);
             if(actor.attacking())enter(command());
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -13146,14 +13481,20 @@ struct Menu {
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
         bool selected=false;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            if(old==400&&target==558)return true;
-            if(old>=592&&old<=594&&target>=592&&target<=594)return true;
-            if((old==139||old==140||old==543||old==544)&&(target==140||target==543||target==544))return true;
-            return teching?target==175||target==183||target==343||target==347:(target>=21&&target<=342) || skullgirls::guard_motion(moves, target);
-        }, oldest, &selected);
-        if (next == actor.normals)
-            next = actor.transition(moves, actor.normals, [](unsigned target) { return target>=112&&target<=177; });
+        const auto command=[&] {
+            selected=false;
+            const auto source=actor.move;
+            auto target = actor.transition(moves, source, [&](unsigned target) {
+                if(source==400&&target==558)return true;
+                if(source>=592&&source<=594&&target>=592&&target<=594)return true;
+                if((source==139||source==140||source==543||source==544)&&(target==140||target==543||target==544))return true;
+                return teching?target==175||target==183||target==343||target==347:(target>=21&&target<=342) || skullgirls::guard_motion(moves, target);
+            }, oldest, &selected);
+            if (target == actor.normals)
+                target = actor.transition(moves, actor.normals, [](unsigned target) { return target>=112&&target<=177; });
+            return target;
+        };
+        auto next=command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 49;
         if (free_ground && next < actor.first_attack) {
@@ -13162,23 +13503,30 @@ struct Menu {
                 if (old <= 40) next = relative < 0 ? 40 : 37;
             } else if (next == 33) next = relative < 0 ? 40 : 37;
         }
-        if ((next != old || selected) && next != actor.normals) {
-            const unsigned cost=next==234||next==237?1:next==241||next==254?3:next>=338&&next<=341?1:0;
-            if(fighter.tension>=cost) {
-                if(next>=338&&next<=341)fighter.snapback_reserve=next>=340?1:0;
-                actor.start(next);
-                if (actor.attacking()) ++fighter.attack_instance;
+        const auto enter=[&](unsigned target) {
+            if ((target != actor.move || selected) && target != actor.normals) {
+                const unsigned cost=target==234||target==237?1:target==241||target==254?3:target>=338&&target<=341?1:0;
+                if(fighter.tension>=cost) {
+                    if(target>=338&&target<=341)fighter.snapback_reserve=target>=340?1:0;
+                    actor.start(target);
+                    if (actor.attacking()) ++fighter.attack_instance;
+                }
             }
-        }
-        if (actor.move >= 21 && actor.move <= 26 && grounded && (actor.move != actor.stand || !actor.record))
+        };
+        enter(next);
+        // Crouching consumes the incoming walk impulse before authored drag.
+        if (actor.move >= 21 && actor.move <= 26 && grounded && actor.move != 23 &&
+            (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
-        actor.animate(moves,[&]{
+        const auto animate=[&] { actor.animate(moves,[&]{
             const std::size_t side=tie_right?0u:1u;
             record_capture_damage(side,actor.throw_damage,actor.throw_damage_requests,moves,
                 actor.state,actor.target_state,actor.hit);
             actor.target_state.variables[0x40]=float(hud_stats[1-side].life);
             actor.target_state.variables[0x41]=hud_stats[1-side].recoverable_life;
-        }, &fighter.trailing_threat);
+        }, &fighter.trailing_threat); };
+        animate();
+        finish_takeoff(actor, moves, old, command, enter, animate);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -13337,18 +13685,22 @@ struct Menu {
         enter(next);
         bool drained=false;
         const auto world_motion = begin_point_motion(actor, fighter.jump_height);
-        actor.animate(moves,[&]{
-            if(!point)return;
-            record_capture_damage(side,actor.throw_damage,actor.throw_damage_requests,moves,
-                actor.state,actor.target_state,actor.hit);
-            actor.target_state.variables[0x40]=float(hud_stats[1-side].life);
-            drained=true;
-        },[&] {
-            actor.publish_meter(fighter.tension);
-            // Sekh_Stand's opening marker scans the reserve return
-            // link before the team can remove the finished attack.
-            if(actor.attacking() || (!point && actor.move == 259)) enter(command());
-        });
+        const auto animate=[&] {
+            actor.animate(moves,[&]{
+                if(!point)return;
+                record_capture_damage(side,actor.throw_damage,actor.throw_damage_requests,moves,
+                    actor.state,actor.target_state,actor.hit);
+                actor.target_state.variables[0x40]=float(hud_stats[1-side].life);
+                drained=true;
+            },[&] {
+                actor.publish_meter(fighter.tension);
+                // Sekh_Stand's opening marker scans the reserve return
+                // link before the team can remove the finished attack.
+                if(actor.attacking() || (!point && actor.move == 259)) enter(command());
+            });
+        };
+        animate();
+        finish_takeoff(actor, moves, old, command, enter, animate);
         // Commit the point's scripted Sekhmet cost before the live
         // summon controller applies its own per-tick owner drain.
         if(point && !drained && actor.sekhmet() && hud_stats[side].life &&
@@ -13461,7 +13813,10 @@ struct Menu {
         const auto command=[&]() {
             const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
             auto next = actor.transition(moves, actor.move, [&](unsigned target) {
-                return teching ? target == 159 || target == 169 || target == 256 || target == 260 : (target >= 20 && target <= 255) || skullgirls::guard_motion(moves, target);
+                const bool tag_link=actor.move<moves.names.size() && target<moves.names.size() &&
+                    moves.names[actor.move].rfind("TagIn_",0)==0 && moves.names[target].rfind("TagIn_",0)==0;
+                return teching ? target == 159 || target == 169 || target == 256 || target == 260 :
+                    (target >= 20 && target <= 255) || skullgirls::guard_motion(moves, target) || tag_link;
             }, oldest);
             if (next == actor.normals)
                 next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 119 && target <= 162; });
@@ -13487,10 +13842,11 @@ struct Menu {
             }
         };
         enter(next);
-        actor.animate(moves,[&] {
+        const auto rescan=[&] {
             actor.publish_meter(fighter.tension);
             if(actor.attacking())enter(command());
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         if(const auto meter=actor.state.team_variables[0x42])
             actor.publish_meter(fighter.tension);
 
@@ -14020,24 +14376,28 @@ struct Menu {
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            return teching ? target == 152 || target == 161 || target == 218 || target == 222 :
-                (target >= 21 && target <= 217) || skullgirls::guard_motion(moves, target);
-        }, oldest);
-        if (next == actor.normals) {
-            // A normal can pass through a threatening dispatcher and
-            // display a non-threatening move on the same tick.
-            const auto& dispatch = moves.animations.at(actor.normals);
-            fighter.trailing_threat = !dispatch.empty() && (dispatch.front().serialized_flags & 0x100000u);
-            // The Normals marker publishes whether the point is rising.
-            // j.HK reads that latch in the same tick's first override.
-            if (!dispatch.empty()) actor.apply(dispatch.front().script);
-            // The normal dispatcher also carries the ground throw markers
-            // (141/142) and the air throw (153), before the jab link.
-            next = actor.transition(moves,actor.normals,[&](unsigned target) {
-                return target>=actor.first_attack && target<=actor.last_attack;
-            });
-        }
+        const auto command = [&] {
+            auto target = actor.transition(moves, actor.move, [&](unsigned id) {
+                return teching ? id == 152 || id == 161 || id == 218 || id == 222 :
+                    (id >= 21 && id <= 217) || skullgirls::guard_motion(moves, id);
+            }, oldest);
+            if (target == actor.normals) {
+                // A normal can pass through a threatening dispatcher and
+                // display a non-threatening move on the same tick.
+                const auto& dispatch = moves.animations.at(actor.normals);
+                fighter.trailing_threat = !dispatch.empty() && (dispatch.front().serialized_flags & 0x100000u);
+                // The Normals marker publishes whether the point is rising.
+                // j.HK reads that latch in the same tick's first override.
+                if (!dispatch.empty()) actor.apply(dispatch.front().script);
+                // The normal dispatcher also carries the ground throw markers
+                // (141/142) and the air throw (153), before the jab link.
+                target = actor.transition(moves,actor.normals,[&](unsigned id) {
+                    return id>=actor.first_attack && id<=actor.last_attack;
+                });
+            }
+            return target;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 54;
         if (free_ground && next < actor.first_attack) {
@@ -14046,23 +14406,26 @@ struct Menu {
                 if (old <= 41) next = relative < 0 ? 41 : 38;
             } else if (next == 34) next = relative < 0 ? 41 : 38;
         }
-        if (next != old && next != actor.normals) {
-            const unsigned cost = next == 195 ? 3 : next == 180 || next == 189 || (next >= 213 && next <= 216) ? 1 : 0;
+        const auto enter = [&](unsigned target) {
+            if (target == actor.move || target == actor.normals) return;
+            const unsigned cost = target == 195 ? 3 : target == 180 || target == 189 || (target >= 213 && target <= 216) ? 1 : 0;
             if (fighter.tension >= cost) {
                 // Blockbusters spend the authored amount on their startup record.
                 // SuperLaser selects its 1/3/5-bar version before that write.
-                if (next >= 213 && next <= 216) fighter.snapback_reserve = next >= 215 ? 1 : 0;
-                actor.start(next);
+                if (target >= 213 && target <= 216) fighter.snapback_reserve = target >= 215 ? 1 : 0;
+                actor.start(target);
                 if (actor.attacking()) ++fighter.attack_instance;
             }
-        }
+        };
+        enter(next);
         if (actor.move >= 21 && actor.move <= 27 && grounded && (actor.move != actor.stand || !actor.record))
             actor.state.variables[0x9e] = actor.state.variables[0x9f] = 0.0f;
-        actor.animate(moves,[&] {
+        const auto rescan = [&] {
             actor.publish_meter(fighter.tension);
             return actor.transition(moves,actor.move,[](unsigned id){return id==180 || id==189;},
                                     actor.age ? actor.age-1 : 63);
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
         actor.publish_meter(fighter.tension);
 
         if (teching && !(actor.move >= 148 && actor.move <= 152) && !(actor.move >= 157 && actor.move <= 161))
@@ -14143,13 +14506,17 @@ struct Menu {
         const bool teching = fighter.throw_phase == PracticeFighter::ThrowPhase::tech;
         // Authored links handle commands and contact-dependent cancels.
         const auto oldest = actor.attacking() && actor.age ? actor.age - 1 : 63;
-        auto next = actor.transition(moves, old, [&](unsigned target) {
-            return teching ? target == 147 || target == 156 || target == 219 || target == 223 :
-                (target >= 21 && target <= 218) || skullgirls::guard_motion(moves, target) ||
-                ((old == 430 || old == 431) && target == 424);
-        }, oldest);
-        if (next == actor.normals)
-            next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 107 && target <= 149; });
+        const auto command = [&] {
+            auto next = actor.transition(moves, actor.move, [&](unsigned target) {
+                return teching ? target == 147 || target == 156 || target == 219 || target == 223 :
+                    (target >= 21 && target <= 218) || skullgirls::guard_motion(moves, target) ||
+                    ((actor.move == 430 || actor.move == 431) && target == 424);
+            }, oldest);
+            if (next == actor.normals)
+                next = actor.transition(moves, actor.normals, [](unsigned target) { return target >= 107 && target <= 149; });
+            return next;
+        };
+        auto next = command();
         if (freeze_cancel(fighter, actor, buttons, next)) return;
         const bool free_ground = grounded && old >= 21 && old <= 54;
         if (free_ground && next < actor.first_attack) {
@@ -14168,7 +14535,7 @@ struct Menu {
             }
         };
         enter(next);
-        actor.animate(moves, [&] {
+        const auto rescan = [&] {
             // Axe Kick and Rekka can fund the super on their immediate
             // startup record. TailDive_Land chooses its own whiff branch.
             if (actor.move != 168 && actor.move != 182 && actor.move != 203) return;
@@ -14176,7 +14543,8 @@ struct Menu {
             enter(actor.transition(moves, actor.move, [](unsigned id) {
                 return id == 201 || id == 205 || id == 209 || id == 204;
             }));
-        });
+        };
+        animate_with_takeoff(actor, moves, old, command, enter, rescan);
 
         actor.publish_meter(fighter.tension);
         if (teching && !(actor.move >= 143 && actor.move <= 147) && !(actor.move >= 152 && actor.move <= 156))
@@ -14930,6 +15298,10 @@ struct Menu {
                 // Dahlia's preliminary c.HP descriptor tests a specific
                 // team and move category before the actual rising strike.
                 if (player.blackdahlia && !descriptor_eligible(*actor.hit,opponent,player)) continue;
+                // FUN_0049e470 selects the authored response before contact.
+                // A rising target uses the airborne response even at floor contact.
+                if (player.painwheel && !actor.hit->responses[
+                    (opponent.ground_clearance() > 0 || opponent.jump_velocity > 0) ? 0 : 2]) continue;
                 // Both grounded responses are absent on Umbrella's
                 // anti-air strike. Its boxes still become active.
                 if (player.umbrella && !actor.hit->responses[2] && !actor.hit->responses[3] &&
@@ -15910,12 +16282,11 @@ struct Menu {
         victim.update_script_inputs(skullgirls::filia_input_direction(
             int(victim.practice_right)-int(victim.practice_left),int(victim.practice_up)-int(victim.practice_down)),edges);
         reaction.inputs=victim.script_inputs;
-        const bool flying_to_wall = ordinary && reaction.value(0x34) == 0 &&
-            reaction.table->names[reaction.move] == "Wallsplat_Fly";
         const float stun=reaction.value(0x35);
         if(!authored && stun>0)reaction.state.variables[0x35]=std::max(0.0f,stun-1);
         const auto& flight = reaction.table->names[reaction.move];
         const bool floor_flight = flight == "Tripped_Fall" || flight == "Sliding_Fly" ||
+                                  flight == "Sliding_Loop" || flight == "Sliding_Loop_NoTech" ||
                                   flight == "OnFloor_Front_Bounce_Loop" ||
                                   (flight == "Wallbounce_Fly" && reaction.y > -reaction.value(0x8e) &&
                                    reaction.y + reaction.value(0x9f) <= -reaction.value(0x8e));
@@ -15929,9 +16300,10 @@ struct Menu {
             reaction.advance_authored({},true,practice_floor,std::array{
                 reaction.x+float(limits.first-box[2]),reaction.x+float(limits.second-box[3])});
         } else reaction.advance({},true,false,practice_floor);
-        // Wallsplat_Impact sets the pause before its immediate link
-        // to Hit_Tripped. The first frozen scan is on the next tick.
-        if (flying_to_wall && reaction.value(0x34) > 0)
+        // Immediate reaction records can request a new pause, including
+        // Throw_Stun_Exit copying its authored AE delay into 34. Publish
+        // that request before the next tick's first frozen scan.
+        if (ordinary && reaction.value(0x34) > 0)
             victim.hit_stop = unsigned(reaction.value(0x34));
         if(authored) {
             // The dispatcher reads the current timer before the host decrements it.
@@ -16643,13 +17015,15 @@ struct Menu {
         const bool special = player.umbrella && command == "s.HK_Loop" && caught == "s.HK_Grabbed";
         const bool lunge = player.eliza && command == "s.Sek_SuperLunge" && caught == "Sek_SuperLunge_Hit";
         const bool rush = player.beowulf && command == "s.RushGrab" && caught == "s.RushGrab_Catch";
+        const bool scythe = player.painwheel && command == "s.Scythe_H" && caught == "s.Scythe_H_Hit";
         const bool toss = player.valentine && command == "Operation_GrabAttempt" && caught == "Operation_Toss";
         const bool recapture = player.valentine && command == "Operation_TeleportGrab" && caught == "Operation_AirCatch";
         const bool command_grab =
-            (player.cerebella && command == "s.SuperThrow" && caught == "SuperThrow_Throw1") ||
+            (player.cerebella && ((command == "s.SuperThrow" && caught == "SuperThrow_Throw1") ||
+                (command == "s.GorillaThrow" && caught == "Gorilla_Pull"))) ||
             (player.fukua && ((command == "s.SuperThrow" && caught == "SuperThrowSuccess") ||
                 ((command == "s.CmdThrow" || command == "s.ArmoredCmdThrow_ForReal") && caught == "CmdThrowSuccess")));
-        if ((!ground && !air && !special && !lunge && !rush && !toss && !recapture && !command_grab) ||
+        if ((!ground && !air && !special && !lunge && !rush && !toss && !recapture && !scythe && !command_grab) ||
             !captured_victim_frame(opponent, 1)) return false;
         player.throw_phase = PracticeFighter::ThrowPhase::capture;
         player.throw_tick = 0;
@@ -16819,9 +17193,9 @@ struct Menu {
         owner.jump_velocity = p.value(0x9f);
         owner.movement_sprite = p.pose;
         owner.normal_facing_right = owner.throw_facing_right = p.facing_right;
-        // Beatdown spends team meter through 19:42. Parasoul's throw
-        // grants it through the same slot, including the held entry record.
-        if ((owner.peacock || owner.parasoul) && p.state.team_variables[0x42])
+        // Authored 19:42 writes address the owner's team for every fighter.
+        // Commit that balance before the point copy is published below.
+        if (p.state.team_variables[0x42])
             p.state.variables[0x42] = p.state.team_variables[0x42];
         owner.script_state = p.state;
         owner.set_meter(p.value(0x42));
@@ -17307,10 +17681,47 @@ struct Menu {
         return node;
     }
 
+    std::optional<skullgirls::CombatScene::Node> reserve_ammunition_art() const {
+        const auto* source=combat_scene.find("P1+P2_Dahlia_Eye_Ammo_GRP");
+        if(!source)return std::nullopt;
+        auto node=*source;
+        skullgirls::apply_hud_animation(node,combat_scene,"OnActivate",0);
+        static constexpr const char* types[]={"Empty","Standard","Shotgun","Rail","Fire","Ice","Lightning"};
+        for(std::size_t side=0;side<2;++side) {
+            const auto& team=practice_teams[side];
+            std::array<std::size_t,2> reserves{std::size_t(-1),std::size_t(-1)};
+            unsigned count=0;
+            for(std::size_t slot=0;slot<fighters[side].size()&&count<reserves.size();++slot)
+                if(slot!=team.active_slot)reserves[count++]=slot;
+            for(unsigned row=0;row<reserves.size();++row) {
+                const auto slot=reserves[row];
+                const bool present=slot<fighters[side].size();
+                const bool dahlia=present && practice_slot_is_blackdahlia(side,slot);
+                const bool alive=present && team.health[slot].life>0;
+                const auto texture=skullgirls::dahlia_reserve_hud_ammo(
+                    dahlia?practice_dahlia_ammunition(side,slot):0.f,alive,dahlia);
+                const auto path=std::string("Textures/HUD/Dahlia/Ammo_")+
+                    (texture==7?"Empty":types[texture])+(texture==7?"_Big01.png":"_Small01.png");
+                const auto found=combat_scene.texture_names.find(path);
+                if(found==combat_scene.texture_names.end())continue;
+                // Eye 02 follows the middle life bar; Eye 01 follows the
+                // upper life bar. Preserve the original combined hierarchy.
+                const auto name="P"+std::to_string(side+1)+"_Dahlia_Eye_Ammo_0"+std::to_string(2-row);
+                const auto replace=[&](auto&& self,auto& part)->void {
+                    if(part.name==name)part.texture=found->second;
+                    for(auto& child:part.children)self(self,child);
+                };
+                replace(replace,node);
+            }
+        }
+        return node;
+    }
+
     void paint_character_resources(Gdiplus::Graphics& dc) const {
         static const skullgirls::CombatScene::Animation still;
         for(std::size_t side=0;side<2;++side)
             if(const auto node=character_resource_art(side))draw_combat_node(dc,*node,still,0,side);
+        if(const auto node=reserve_ammunition_art())draw_combat_node(dc,*node,still,0,0);
     }
 
     void paint_practice_hud_overlay(Gdiplus::Graphics& dc, const HudOverlayState& overlay) const {

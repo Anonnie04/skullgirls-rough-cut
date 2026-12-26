@@ -2,15 +2,28 @@
 #include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string_view>
 
 void check(bool value,const char* message) { if(!value)throw std::runtime_error(message); }
-int main() {
+int main(int argc,char** argv) {
     using namespace skullgirls;
     try {
+        if(argc==2 && std::string_view(argv[1])=="--reserve-ammo") {
+            float packed;bool alive,dahlia;
+            while(std::cin>>packed>>alive>>dahlia)
+                std::cout<<dahlia_reserve_hud_ammo(packed,alive,dahlia)<<'\n';
+            if(!std::cin.eof())throw std::runtime_error("Invalid reserve ammunition input");
+            return 0;
+        }
         check(dahlia_hud_ammo(6654321)==std::array<unsigned,6>{1,2,3,4,5,6},"Native ammunition type ordering");
         check(dahlia_hud_ammo(2111111)==std::array<unsigned,6>{1,1,0,0,0,0},"Count truncates stale chamber digits");
         for(float invalid:{-1.f,0.f,999999.f,10000000.f,std::numeric_limits<float>::infinity(),std::numeric_limits<float>::quiet_NaN()})
             check(dahlia_hud_ammo(invalid)==std::array<unsigned,6>{},"Invalid/empty magazine is safe to draw");
+        check(dahlia_reserve_hud_ammo(6654321,true,true)==1 &&
+              dahlia_reserve_hud_ammo(0,true,true)==0 &&
+              dahlia_reserve_hud_ammo(6654321,false,true)==7 &&
+              dahlia_reserve_hud_ammo(6654321,true,false)==7,
+              "Reserve eyes select next small round or reset with the native big Empty texture");
         const auto low=hunger_hud(1,0,0),full=hunger_hud(1,1000,0),other=hunger_hud(2,1000,0);
         check(low.solid==1000&&!low.full&&full.solid==1000&&full.full&&other.solid==1&&!other.full,"Original full-gauge level exception");
         check(hunger_hud(3,110,0).transparent==1000&&hunger_hud(3,111,0).transparent==889,"Native transparent-cover boundary");

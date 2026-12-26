@@ -16,6 +16,28 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_fukua(f,facing?1500:100,0,1700,facing);}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{107,109,111,108,110,113};
+ constexpr unsigned poses[]{327,340,365,335,350,355};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.fukua.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&int(a.record)-1==1&&a.ticks==1&&a.pose==poses[button],
+        "Fukua accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==32.f&&f.jump_velocity==30.5f,"Fukua consumes the original takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.fukua;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension&&
+         b.state.team_variables[0x42]==a.state.team_variables[0x42]&&b.value(0x34)==a.value(0x34),
+         "Fukua restores the accepted takeoff command, motion and meter");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+}
 void commands(Menu& m,bool facing){
  struct Command{bool air,back;unsigned buttons,first,last,cost;};
  for(const auto c:{Command{false,false,1,158,161,0},{false,false,2,158,161,0},{false,false,4,158,161,0},
@@ -27,9 +49,10 @@ void commands(Menu& m,bool facing){
   {false,true,24,177,179,1},{false,false,24,181,182,1},{true,false,24,187,188,1},{false,true,3,191,192,3}}){
   for(bool enough:{true,false}){
    if(!c.cost&&!enough)continue;
+   m.practice_starts={800.f,facing?1400.f:200.f};
    m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-   auto& f=m.practice_players[0];auto& a=*f.fukua;f.practice_x=800;a.facing_right=facing;
-   m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?std::max(1u,c.cost):0;
+   auto& f=m.practice_players[0];auto& a=*f.fukua;a.facing_right=facing;
+   f.tension=enough?std::max(1u,c.cost):0;
    if(c.air){a.start(78);f.jump_height=800;a.state.variables[0x3b]=2.0f;}
    const auto input=[&](unsigned dir,unsigned buttons){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
     unsigned mask=buttons<<4;if(dir>=3&&dir<=5)mask|=1;if(dir==0||dir==1||dir==7)mask|=2;
@@ -47,9 +70,9 @@ void commands(Menu& m,bool facing){
 }
 void held_shadow(Menu& m,bool facing){
  for(unsigned button:{8u,16u,32u}){
+  m.practice_starts={800.f,facing?920.f:680.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-  auto& f=m.practice_players[0];f.practice_x=800;f.fukua->facing_right=facing;
-  m.practice_players[1].practice_x=facing?920:680;
+  auto& f=m.practice_players[0];f.fukua->facing_right=facing;
   const auto input=[&](unsigned direction,unsigned press){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)direction=mirror[direction];
    unsigned mask=press<<4;if(direction>=3&&direction<=5)mask|=1;if(direction==0||direction==1||direction==7)mask|=2;
    if(direction>=1&&direction<=3)mask|=4;m.practice_keys_held[0]=mask;m.practice_tick();};
@@ -64,8 +87,8 @@ void held_shadow(Menu& m,bool facing){
 }
 void combat(Menu& m,bool facing){
  for(unsigned move:{91u,93u,95u,96u,97u,98u,99u,101u,103u,104u,105u,106u,107u,108u,109u,110u,111u,113u,144u,145u,146u,148u,149u,150u,158u,159u,160u,162u,163u,164u,172u,176u,177u,181u,187u}){
+  m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.fukua;
-  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
   a.facing_right=facing;a.start(move);++f.attack_instance;
   bool air=(move>=107&&move<=119)||(move>=162&&move<=165)||move==176||move==187;
   if(air){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
@@ -83,8 +106,9 @@ void combat(Menu& m,bool facing){
 }
 void grabs(Menu& m){
  for(unsigned move:{120u,121u,133u,152u,155u,192u}){
+  m.practice_starts={700.f,800.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.fukua;
-  f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move);++f.attack_instance;
+  a.start(move);++f.attack_instance;
   if(move==133){f.jump_height=300;m.practice_players[1].jump_height=300;a.state.variables[0x3b]=2.0f;}
   bool caught=false;unsigned damage=0;
   for(unsigned n=0;n<1000;++n){m.practice_tick();caught|=a.captured_target;damage=std::max(damage,m.hud_stats[0].damage);}
@@ -93,9 +117,9 @@ void grabs(Menu& m){
  }
 }
 void throw_replay(Menu& m,bool right) {
+    m.practice_starts={right?700.f:1000.f,right?820.f:880.f};
     m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
     auto& f=m.practice_players[0];auto& d=m.practice_players[1];
-    f.practice_x=right?700.f:1000.f;d.practice_x=right?820.f:880.f;
     f.tension=5;d.tension=0;f.fukua->facing_right=right;
     for(int i=0;i<6;++i)m.practice_tick();
     for(unsigned key:{right?2u:1u,4u,right?1u:2u,8u|(9u<<4)}) {
@@ -168,8 +192,10 @@ void teams(Menu& m){
 }
 void chain_at(Menu& m,bool facing,int distance){
  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+ const float start=facing?700.f:1000.f;
+ m.practice_starts={start,start+(facing?float(distance):-float(distance))};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.fukua;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=f.practice_x+(facing?distance:-distance);a.facing_right=facing;
+ a.facing_right=facing;
  const float origin=f.practice_x,sign=facing?1.0f:-1.0f;
  auto& target=m.practice_players[1];
  bool medium=false,launcher=false;
@@ -254,13 +280,16 @@ int wmain(int argc,wchar_t** argv)
 #else
 int main(int argc,char** argv)
 #endif
-{if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+{if(argc<2)return 2;const bool takeoff_only=argc==3&&std::filesystem::path(argv[2])=="--takeoff";
+Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(takeoff_only){m->load_fukua();takeoff_inputs(*m);std::cout<<"Twelve Fukua takeoff and restoration checks passed\n";}
+else{setup(*m);if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/fukua-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);held_shadow(*m,true);held_shadow(*m,false);combat(*m,true);combat(*m,false);grabs(*m);throw_replay(*m,true);throw_replay(*m,false);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Fukua movement, normals, specials, super meter/presentation, combat, throws, shadow and projectile, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);held_shadow(*m,true);held_shadow(*m,false);combat(*m,true);combat(*m,false);grabs(*m);throw_replay(*m,true);throw_replay(*m,false);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);takeoff_inputs(*m);std::cout<<"Fukua movement, normals, specials, super meter/presentation, combat, throws, shadow and projectile, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

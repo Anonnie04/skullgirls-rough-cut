@@ -31,15 +31,41 @@ def require(ok, detail):
         raise ValueError(detail)
 
 
-def controls(path):
+def controls(path, *, roster_scope=False):
     log = path.read_text(encoding="utf-8-sig")
     passed = re.findall(r"Test\s+#\d+:\s+(\S+).*?Passed", log)
-    require(Counter(passed) == Counter(SELECTED) and
+    selected = (SELECTED - {"peacock-interceptions"}) | {"roster-interceptions"} if roster_scope else SELECTED
+    require(Counter(passed) == Counter(selected) and
             "100% tests passed, 0 tests failed out of 30" in log, f"Incorrect test selection or failures in {path}")
     return sorted(passed)
 
 
-def verify(n, release):
+def interceptions(report, trace, runner):
+    row = json.loads(report.read_bytes())
+    require(row.get("scope") == "Parasoul mirror and Filia helper contacts", report)
+    require((row.get("trials"), row.get("helper_trials"), row.get("helper_pairs"),
+             row.get("interceptions"), row.get("protected_points"), row.get("mismatches"))
+            == (0, 38, 584, 260, 160, 0), "Incorrect scoped helper comparison")
+    require(row.get("sha256") == "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509"
+            and row.get("runner_sha256") == sha(runner)
+            and row.get("trace_sha256") == sha(trace), "Unbound scoped helper comparison")
+    require(not row.get("examples") and all(row.get(key) == 0 for key in
+            ("pairs", "ordered_checks", "wish_trials", "wish_captures", "lenny_contacts", "bubble_samples",
+             "life_cases", "filia_scenarios", "filia_pairs", "filia_trials", "assist_scenarios",
+             "attacker_scenarios", "strike_scenarios", "clashes")), "Mixed helper comparison")
+    expected = {(t, i) for t in (0, 5) for i in range(31, 35)}
+    expected.update((t, i) for t in range(10, 46) for i in range(16))
+    samples = []
+    for line in trace.read_text(encoding="utf-8-sig").splitlines():
+        trial, kind, tick = map(int, line.split()[:3])
+        require(kind == (210 if trial in (0, 5) else (trial - 10) % 3), "Wrong scoped projectile")
+        samples.append((trial, tick))
+    require(len(samples) == len(expected) and set(samples) == expected, "Incomplete scoped helper trace")
+    return {"report_sha256": sha(report), "trace_sha256": sha(trace),
+            "runner_sha256": sha(runner), "deferred": "peacock-interceptions"}
+
+
+def verify(n, release, *, roster_scope=False):
     base = ROOT / "build"
     snapshot = base / f"roster-w{n}"
     host = sha(snapshot / "filia-trace.exe")
@@ -49,7 +75,10 @@ def verify(n, release):
     require(host == sha(release / "filia-trace.exe") and intro == sha(release / "intro-moves-test.exe"),
             "Release and trace snapshot differ")
     log = base / f"roster-windows{n}.log"
-    suite = controls(log)
+    suite = controls(log, roster_scope=roster_scope)
+    scoped = interceptions(base / f"roster-p10-dev/guards{n}.json",
+                           base / f"roster-p10-dev/guards{n}.trace",
+                           release / "peacock-moves-test.exe") if roster_scope else None
     filia = base / f"filia-parity/roster-w{n}/summary.json"
     summary = json.loads(filia.read_bytes())
     items = summary["comparisons"]
@@ -87,8 +116,12 @@ def verify(n, release):
                                      evidence=path.as_posix(), report_sha256=sha(path),
                                      simulator_sha256=host, gaps=[]))
     require((total, ticks) == (1208, 147464), "Changed regression inventory")
-    return dict(simulator_sha256=host, intro_sha256=intro, playable_sha256=app, selected=suite,
-                controls=checks, characters=data)
+    result = dict(simulator_sha256=host, intro_sha256=intro, playable_sha256=app, selected=suite,
+                  controls=checks, characters=data)
+    if scoped:
+        result["scope"] = "29 historical Windows tests and roster-interceptions"
+        result["interceptions"] = scoped
+    return result
 
 
 if __name__ == "__main__":
@@ -96,8 +129,10 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint", required=True, type=int)
     parser.add_argument("--release", default=ROOT / "build/parity-release", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--roster-scope", action="store_true",
+                        help="Verify 29 historical checks plus independently compared roster-interceptions; defer the mixed test")
     args = parser.parse_args()
-    result = verify(args.checkpoint, args.release)
+    result = verify(args.checkpoint, args.release, roster_scope=args.roster_scope)
     args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("Verified 30 Windows tests, Filia, 1,208 roster regressions, damage and cancels on",

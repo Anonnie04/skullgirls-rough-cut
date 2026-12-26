@@ -63,6 +63,11 @@ The [per-character verification queue](CHARACTER_PARITY.md) tracks the
 bounded first pass and outstanding cases. Full character acceptance below
 also requires the remaining engine, presentation and team checks.
 
+The [17-agent character pass](docs/roster-character-agents.md) records the
+December 26 fixes and their original comparisons. Its
+[W57 checkpoint](docs/roster-w57-checkpoint.md) retains the separate combat,
+focused regression and broader acceptance results.
+
 - [x] **Windows x64 live collision and team regression audit** — All 18 character suites and seven shared checks passed. Verified selected live hits, whiffs, captures, tags, assists, reserve entry and rollback. [Coverage and open cases](docs/character-follow-up.md#live-collision-and-team-audit).
 - [x] **Simultaneous grounded jab trade** — Both Filias take damage on the same tick in both orientations. Lethal trades eliminate both fighters.
 - [x] **Counter damage and trade replay** — [648 standing attack sequences](docs/projectiles-and-menu-2026-12-14.md#counter-hits-and-trades) cover all 18 mirror matches in both directions. Check full match timing separately.

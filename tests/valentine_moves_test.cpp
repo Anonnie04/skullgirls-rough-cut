@@ -35,9 +35,10 @@ void commands(Menu& m,bool facing){
  }
 }
 void combat(Menu& m,bool facing){
+ const auto starts=m.practice_starts;
  for(unsigned move:{119u,127u,128u,130u,131u,132u,135u,136u,138u,139u,140u,141u,142u,143u,144u,145u,146u,147u,170u,177u,198u,204u,214u,215u,219u,223u}){
+  m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.valentine;
-  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
   a.facing_right=facing;a.start(move);++f.attack_instance;
   bool air=(move>=142&&move<=147)||move==177||move==204||move==215||move==223;
   if(air){f.jump_height=move==143?150.0f:300.0f;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=move==143?0.0f:300.0f;}
@@ -51,6 +52,7 @@ void combat(Menu& m,bool facing){
   if(move>=214)check(freeze && f.tension==4,"Blockbuster has freeze and one meter debit");
   if(move==170||move==177)check(children.count(34),"Dead Cross creates authored projectile");
  }
+ m.practice_starts=starts;
 }
 void grabs(Menu& m){
  for(unsigned move:{152u,161u}){
@@ -64,15 +66,18 @@ void grabs(Menu& m){
  }
 }
 void surgical_grabs(Menu& m){
+ const auto starts=m.practice_starts;
  for(unsigned move:{187u,237u})for(bool facing:{true,false}){
+  m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.valentine;auto& victim=m.practice_players[1];
-  f.practice_x=facing?700:1000;victim.practice_x=facing?800:900;a.facing_right=facing;a.start(move);++f.attack_instance;
+  a.facing_right=facing;a.start(move);++f.attack_instance;
   bool caught=false,released=false;unsigned damage=0;
   for(unsigned n=0;n<1500;++n){m.practice_tick();
    caught|=a.captured_target;released|=caught&&!a.captured_target;damage=std::max(damage,m.hud_stats[0].damage);}
   std::cout<<"SURGERY "<<move<<" facing "<<facing<<" caught "<<caught<<" damage "<<damage<<" released "<<released<<" end "<<a.move<<'\n';
   check(caught&&damage==(move==187?1200u:5000u)&&released&&!a.attacking(),"Native surgical throw captures, damages and releases");
  }
+ m.practice_starts=starts;
 }
 void vials(Menu& m){
  for(unsigned type=0;type<3;++type){m.reset_practice();m.practice_presentation={};m.practice_keys_held={};auto& f=m.practice_players[0];auto& a=*f.valentine;
@@ -217,7 +222,7 @@ void revival_edges(Menu& m) {
  m.local_versus=true;
  m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"},{L"Death",{},1,"OPT_STR_DEATHALLOWED"}};
  m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
- for(bool right:{true,false})for(unsigned chord:{18u,36u})for(int mode=0;mode<3;++mode) {
+ for(bool right:{true,false})for(unsigned chord:{18u,36u})for(int mode=0;mode<4;++mode) {
   const float sign=right?1.f:-1.f;
   m.fighters[0]={character("valentine")};m.locked_colors[0]={0};
   if(mode==2){m.fighters[0].push_back(character("filia"));m.locked_colors[0].push_back(0);}
@@ -237,14 +242,20 @@ void revival_edges(Menu& m) {
    check(!team.assist && team.fallen[1],"An eliminated assist remains on the floor");
    f.practice_x=team.fallen[1]->playback.x-sign*100.f;
   }
-  f.set_meter(mode==0?499.75f:500.f);
+  f.set_meter(mode==0?499.75f:mode==3?497.f:500.f);
   const unsigned back=right?1:2;
   for(unsigned key:{4u,4u|back,back|(chord<<4)}) {m.practice_keys_held[0]=key;m.practice_tick();}
   m.practice_keys_held[0]=0;
+  if(mode==3) {
+   // The immediate vial grant remains below the AED threshold here.
+   check(f.valentine->move==(chord==18?184u:185u) && f.exact_meter()==499.5f,
+         "Below the grant-adjusted threshold, the appropriate vial load wins");
+   continue;
+  }
   if(!mode) {
-   // Below five bars the same punch loads a vial and earns 2.5 meter.
-   check(f.valentine->move==(chord==18?184u:185u) && f.exact_meter()==500.f,
-         "Just below five bars, the appropriate vial load wins");
+   // The original rescans the same command after the vial's 2.5 grant.
+   check(f.valentine->move==250 && f.exact_meter()==500.f,
+         "The immediate vial grant enables AED on the same input");
    continue;
   }
   check(f.valentine->move==250,"Five-bar AED entry");
@@ -264,10 +275,12 @@ void revival_edges(Menu& m) {
  m.fighters[0]={character("valentine")};m.locked_colors[0]={0};m.reset_practice();
 }
 void counters(Menu& m){
+ const auto starts=m.practice_starts;
  for(bool facing:{true,false})for(int type:{-1,0,1,2}) {
+  m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.valentine;auto& enemy=m.practice_players[1];
-  f.practice_x=facing?700:1000;enemy.practice_x=facing?800:900;a.facing_right=facing;enemy.parasoul->facing_right=!facing;
+  a.facing_right=facing;enemy.parasoul->facing_right=!facing;
   if(type>=0){a.state.bits[23+type]=true;a.state.variables[0x63]=3;}
   a.start(227);enemy.parasoul->start(112);++f.attack_instance;++enemy.attack_instance;
   bool caught=false,poisoned=false;unsigned returned=0,incoming=0;
@@ -279,12 +292,17 @@ void counters(Menu& m){
   check(caught&&incoming==0&&!a.attacking(),"Countervenom intercepts the strike and completes its native follow-up");
   if(type>=0)check(returned>0&&poisoned,"A loaded counter retaliates and applies its native status callback");
  }
+ m.practice_starts=starts;
 }
 void poison(Menu& m){
+ const auto options=m.training_options;
+ const auto starts=m.practice_starts;
+ m.training_options={{L"Life",{},1,"OPT_STR_LIFEBAR_SETTING"}};
  for(bool facing:{true,false})for(unsigned type=0;type<3;++type){
+  m.practice_starts={facing?700.f:1000.f,850.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.valentine;auto& victim=m.practice_players[1];
-  f.practice_x=facing?700:1000;victim.practice_x=facing?850:850;a.facing_right=facing;
+  a.facing_right=facing;
   a.state.bits[23+type]=true;a.state.variables[0x63]=3.0f;m.practice_keys_held[0]=16;
   a.start(170);++f.attack_instance;
   bool spawned=false,registered=false,needle=false;unsigned first_life=0,last_life=0,max_stun=0;float delay=0,undizzy=0;
@@ -309,6 +327,7 @@ void poison(Menu& m){
   if(type==2)check(victim.parasoul->value(0x8d)==0,"Type C clears its input delay on expiration");
   if(type==2)check(delay==7,"Level-three Type C authors seven frames of input delay");
  }
+ m.training_options=options;m.practice_starts=starts;
 }
 void snapshot(Menu& m){
  for(unsigned entry:{214u,187u,237u,170u}){
@@ -350,8 +369,10 @@ void teams(Menu& m){
  m.fighters[0]={character("valentine")};m.locked_colors[0]={0};m.reset_practice();
 }
 void chain(Menu& m,bool facing){
+ const auto starts=m.practice_starts;
+ m.practice_starts={facing?700.f:1000.f,facing?880.f:820.f};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.valentine;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?880:820;a.facing_right=facing;
+ a.facing_right=facing;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
   if(!stage){mask=16;stage=1;}
@@ -368,6 +389,7 @@ void chain(Menu& m,bool facing){
  }
  std::cout<<"CHAIN "<<stage<<" hits "<<max_hits<<" launch "<<launch<<" air "<<air_attack<<'\n';
  check(max_hits>=4 && launch>100 && air_attack,"Ground chain launches and follows with air normals");
+ m.practice_starts=starts;
 }
 void movement(Menu& m,bool facing){
  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.valentine.emplace();a.facing_right=facing;
@@ -379,6 +401,28 @@ void movement(Menu& m,bool facing){
  check(f.jump_height>before,"Double jump rises again");
  for(unsigned n=0;n<250;++n)tick(m,f,facing);
  check(f.jump_height==0 && a.move==20,"Jump/double jump lands and recovers to idle");
+}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{142,144,146,143,145,147};
+ constexpr unsigned poses[]{368,390,410,380,401,422};
+ constexpr unsigned ticks_left[]{0,3,3,1,2,4};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.valentine.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&int(a.record)-1==1&&a.ticks==ticks_left[button]&&a.pose==poses[button],
+        "Valentine accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==31.f&&f.jump_velocity==29.5f,"Valentine integrates the native takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.valentine;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension,
+         "Valentine restores the takeoff input and subsequent aerial playback");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
 }
 #ifdef _WIN32
 void preview(Menu& m,const std::filesystem::path& output){
@@ -412,13 +456,17 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(argc==3&&std::filesystem::path(argv[2])=="--takeoff"){
+ m->valentine_assets=skullgirls::CharacterAssets(m->game_data,"valentine").read_animations(true);
+ takeoff_inputs(*m);std::cout<<"Twelve Valentine takeoff and restored-playback checks passed\n";
+}else{setup(*m);if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--counters")counters(*m);else if(std::filesystem::path(argv[2])==L"--poison")poison(*m);else if(std::filesystem::path(argv[2])==L"--surgery")surgical_grabs(*m);else if(std::filesystem::path(argv[2])==L"--vials")vials(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/valentine-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);surgical_grabs(*m);vials(*m);poison(*m);counters(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);
- counter_dummy(*m);revival_flow(*m);revival_edges(*m);std::cout<<"Valentine movement, normals, specials, super meter/presentation, combat, throws, vials, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);takeoff_inputs(*m);combat(*m,true);combat(*m,false);grabs(*m);surgical_grabs(*m);vials(*m);poison(*m);counters(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);
+ counter_dummy(*m);revival_flow(*m);revival_edges(*m);std::cout<<"Valentine movement, normals, specials, super meter/presentation, combat, throws, vials, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

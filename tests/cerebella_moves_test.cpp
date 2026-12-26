@@ -7,9 +7,122 @@
 
 namespace {
 
+#include "combat_fixture.inc"
+
 void check(bool ok, const std::string& what)
 {
     if (!ok) throw std::runtime_error(what);
+}
+
+void verify_takeoff(Menu& menu, bool facing_right)
+{
+    using Fighter = Menu::PracticeFighter;
+    const auto ready = [&] {
+        Fighter fighter;
+        fighter.practice_x = 800;
+        fighter.cerebella.emplace().facing_right = facing_right;
+        return fighter;
+    };
+    const auto tick = [&](Fighter& fighter, bool up, unsigned buttons = 0) {
+        fighter.practice_up = up;
+        fighter.pressed_punches = buttons & 7u;
+        fighter.pressed_kicks = buttons >> 3;
+        fighter.held_attack_buttons = buttons;
+        menu.tick_cerebella(fighter, facing_right ? 1500 : 100, 0, 1700, facing_right);
+    };
+    constexpr unsigned normals[] = {113, 118, 126, 117, 125, 133};
+    for (unsigned button = 0; button < 6; ++button) {
+        auto fighter = ready();
+        for (unsigned i = 0; i < 4; ++i) tick(fighter, false);
+        for (unsigned i = 0; i < 4; ++i) tick(fighter, true);
+        tick(fighter, false, 1u << button);
+        check(fighter.cerebella->move == normals[button], "Fresh Cerebella aerial normal on takeoff");
+    }
+    auto uncaught = ready();
+    auto& actor = *uncaught.cerebella;
+    actor.mirror_script_positions = true;
+    actor.bind_defaults(menu.cerebella_assets);
+    actor.state.variables[0xa0] = 800.f;
+    actor.state.variables[0x38] = facing_right ? 1.f : -1.f;
+    actor.start(209);
+    actor.record = 11;
+    actor.load_frame(menu.cerebella_assets.animations[209][10]);
+    const auto previous = actor.value(0xa0);
+    actor.animate(menu.cerebella_assets);
+    check(actor.value(0xa0) == previous + (facing_right ? 12.f : -12.f),
+          "Uncaught Showtime repeats its approach displacement on held ticks");
+}
+
+void verify_gorilla(Menu& menu)
+{
+    load_combat_data(menu,"filia");
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.local_versus=true;menu.training_options.clear();
+    using Sample=std::array<float,18>;
+    unsigned cases=0;
+    for(const int gap:{95,300,900})for(const std::string other:{"cerebella","filia"})
+    for(unsigned side:{0u,1u})for(bool right:{false,true}) {
+        const bool p1right=right==(side==0);
+        const auto mirror_mask=[](unsigned mask) {return (mask&~3u)|((mask&1u)<<1)|((mask&2u)>>1);};
+        const auto run=[&](bool restored) {
+            menu.fighters[side]={character("cerebella")};menu.fighters[1-side]={character(other)};
+            menu.locked_colors[0]=menu.locked_colors[1]={0};
+            const float x=p1right?1500.f:2250.f;
+            menu.practice_starts={x,x+(p1right?float(gap):-float(gap))};
+            menu.practice_keys_held=menu.practice_keys_previous=menu.practice_attack_edges={};
+            menu.practice_stage_tick=0;menu.next_effect_id=1;menu.training_rng_state=1;
+            menu.training_random.seed(1);menu.versus_match={};menu.reset_practice();
+            menu.practice_players[0].set_meter(0);menu.practice_players[1].set_meter(0);
+            std::vector<Sample> samples;
+            bool caught=false,pull=false,loop=false,finish=false;
+            float quiet_x=0,quiet_enemy_x=0;
+            bool point_control=false,enemy_control=false;
+            for(unsigned tick=0;tick<400;++tick) {
+                if(restored&&(tick==16||tick==50||tick==99||tick==125||tick==155||tick==305)) {
+                    const auto state=menu.capture_netplay_state();
+                    for(unsigned i=0;i<5;++i)menu.practice_tick();
+                    menu.load_netplay_state(state);
+                }
+                unsigned active=tick==4?4u:tick==5?5u:tick==6?145u:tick>=300&&tick<310?1u:0u;
+                unsigned dummy=tick>=300&&tick<310?2u:0u;
+                // right is the tested actor's facing; P2 faces opposite P1.
+                if(!right){active=mirror_mask(active);dummy=mirror_mask(dummy);}
+                menu.practice_keys_held[side]=active;menu.practice_keys_held[1-side]=dummy;
+                menu.practice_tick();
+                const auto& owner=menu.practice_players[side];const auto& victim=menu.practice_players[1-side];
+                const auto& actor=*owner.cerebella;
+                caught|=actor.captured_target;pull|=actor.move==167;loop|=actor.move==168;finish|=actor.move==169;
+                if(gap==300&&tick>=126&&tick<=151)
+                    check(victim.hit_stop==(tick<151?151u-tick:0u),
+                          "GorillaThrow preserves the native release pause through its frozen scans");
+                if(tick==299){
+                    check(owner.throw_phase==Menu::PracticeFighter::ThrowPhase::none&&
+                          victim.throw_phase==Menu::PracticeFighter::ThrowPhase::none&&
+                          owner.hurt_group<0&&victim.hurt_group<0,"GorillaThrow completes natural recovery");
+                    quiet_x=owner.practice_x;quiet_enemy_x=victim.practice_x;
+                }
+                if(tick==310){point_control=owner.practice_x!=quiet_x;enemy_control=victim.practice_x!=quiet_enemy_x;}
+                samples.push_back({float(actor.move),float(actor.record),float(actor.ticks),owner.practice_x,
+                    owner.jump_height,owner.exact_meter(),float(actor.captured_target),float(owner.hit_stop),
+                    victim.practice_x,victim.jump_height,victim.exact_meter(),float(victim.hit_stop),
+                    float(victim.hurt_group),float(menu.hud_stats[side].total_hits),float(menu.hud_stats[1-side].life),
+                    float(victim.scripted()?victim.scripted()->pose:victim.movement_sprite),
+                    float(owner.throw_phase),float(victim.throw_phase)});
+            }
+            check(caught==(gap==300),"GorillaThrow preserves close/far misses and legal midrange capture");
+            if(gap==300)check(pull&&loop&&finish&&menu.hud_stats[side].total_hits==2&&
+                menu.hud_stats[1-side].life==13200,"GorillaThrow completes native pull, spin and2300-damage release");
+            else check(menu.hud_stats[side].total_hits==0&&menu.hud_stats[1-side].life==15500,
+                       "Missed GorillaThrow does not invent damage or capture hits");
+            check(point_control&&enemy_control,"Both actors accept movement after GorillaThrow recovery");
+            check(menu.practice_players[side].cerebella->move==20,"GorillaThrow returns to Stand");
+            return samples;
+        };
+        const auto normal=run(false),restored=run(true);
+        check(normal==restored,"GorillaThrow restores capture, release and recovered movement exactly");
+        ++cases;
+    }
+    check(cases==24,"GorillaThrow full spacing/opponent/slot/facing matrix");
 }
 
 void verify_commands(Menu& menu, bool facing_right)
@@ -488,10 +601,15 @@ void verify_lunge_collisions(Menu& menu)
         menu.practice_tick();
     };
     for(bool versus:{false,true})for(bool facing:{false,true})for(unsigned strength=0;strength<3;++strength)for(bool whiff:{false,true}) {
+        // Reset initializes facing and camera bodies from the starting
+        // positions. A teleport afterward leaves a mirrored motion in the
+        // old facing and can clamp the fighters through each other.
+        const auto saved_starts=menu.practice_starts;
+        menu.practice_starts={facing?(whiff?300.0f:500.0f):(whiff?1400.0f:1200.0f),
+                              facing?(whiff?1600.0f:900.0f):(whiff?100.0f:800.0f)};
         menu.local_versus=versus;menu.reset_practice();menu.practice_presentation={};
+        menu.practice_starts=saved_starts;
         auto& fighter=menu.practice_players[0];auto& target=menu.practice_players[1];
-        fighter.practice_x=facing?(whiff?300.0f:500.0f):(whiff?1400.0f:1200.0f);
-        target.practice_x=facing?(whiff?1600.0f:900.0f):(whiff?100.0f:800.0f);
         direction(facing,2);direction(facing,1);direction(facing,0,1u<<strength);
         check(fighter.cerebella->move==187+strength*2,"Public quarter-circle-forward selects the requested lunge strength");
         bool active=false;
@@ -652,13 +770,14 @@ void verify_deflector(Menu& menu,bool emit=false)
 {
     // Begin the attacker's move directly. The defending player enters
     // forward, down, down-forward + LP through the Versus input path.
-    struct Trial {unsigned move,damage; int first,last; unsigned stage_tick=0,item=0;};
-    // The stage clock contributes to the child RNG. Cover the seven
-    // small items separately, including the different tick 38 outcomes.
-    constexpr Trial shots[]={{210,375,10,29},{211,375,10,29},{212,400,9,24},
+    struct Trial {unsigned move,damage; int first,last; unsigned rng_seed=0,item=0;};
+    // The installed child's random assignment consumes the shared match
+    // stream. These seeds select each of its seven small items through
+    // the original ordered predicates; stage time does not select an item.
+    constexpr Trial shots[]={{210,375,9,29},{211,375,10,29},{212,400,9,24},
         {167,350,9,20},{193,650,38,55},{197,550,50,60},
-        {171,850,20,38,2,4},{171,850,20,38,4,6},{171,850,20,38,0,8},
-        {171,850,20,31,3,10},{171,850,20,38,7,12},{171,850,20,31,23,14},{171,850,20,31,1,16}};
+        {171,850,20,38,0,4},{171,850,20,38,12,6},{171,850,20,38,22,8},
+        {171,850,20,31,21,10},{171,850,20,38,27,12},{171,850,20,31,1,14},{171,850,20,31,9,16}};
     const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     menu.load_peacock();menu.load_parasoul();
     menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
@@ -673,13 +792,14 @@ void verify_deflector(Menu& menu,bool emit=false)
         menu.fighters[1]={id("cerebella")};
         menu.practice_starts={right?1615.f:2135.f,right?2135.f:1615.f};
         menu.practice_keys_previous={};menu.practice_keys_held={};menu.practice_attack_edges={};
-        menu.practice_stage_tick=trial.stage_tick;
+        menu.practice_stage_tick=0;
         menu.next_effect_id=1;
         menu.reset_practice();menu.practice_presentation={};
         auto& point=menu.practice_players[0];auto& bella=menu.practice_players[1];
         point.scripted()->facing_right=right;bella.cerebella->facing_right=!right;
         for(int i=0;i<6;++i)menu.practice_tick();
         point.set_meter(0);bella.set_meter(0);
+        menu.training_rng_state=trial.rng_seed;
         point.scripted()->start(trial.move);++point.attack_instance;
         int entered=-1,reflected=-1,returned=-1;
         unsigned item=0;
@@ -701,7 +821,9 @@ void verify_deflector(Menu& menu,bool emit=false)
                       shot->y==(t==20?34:t==21?30:54) && shot->value(0x9f)==(t==22?24:-24),
                       label+" medium shot bounce");
             }
-            if(entered<0 && bella.cerebella->move==182)entered=t;
+            // A contact on the input tick can scan 182 -> 183 immediately.
+            // Reflect_Success is reachable only through s.Reflect's links.
+            if(entered<0 && (bella.cerebella->move==182 || bella.cerebella->move==183))entered=t;
             if(reflected<0 && bella.cerebella->move==183) {
                 reflected=t;
                 check(bella.cerebella->value(0x3d)==32 && bella.hurt_group<0,label+" success protection");
@@ -743,7 +865,7 @@ void verify_deflector(Menu& menu,bool emit=false)
                   label+" outside window");
         }
     }
-    check(accepted==144 && returned_counters==50 && countered==88,"Deflector trial coverage");
+    check(accepted==146 && returned_counters==52 && countered==86,"Deflector trial coverage");
 }
 
 void verify_visual_effects(Menu& menu)
@@ -884,7 +1006,9 @@ int main(int argc, char** argv)
 #endif
 {
     const bool links=argc==3 && std::filesystem::path(argv[2])=="--deflector-links";
-    if (argc != 2 && !links) return 2;
+    const bool takeoff=argc==3 && std::filesystem::path(argv[2])=="--takeoff";
+    const bool gorilla=argc==3 && std::filesystem::path(argv[2])=="--gorilla";
+    if (argc != 2 && !links && !takeoff && !gorilla) return 2;
     Gdiplus::GdiplusStartupInput input;
     ULONG_PTR graphics = 0;
     if (Gdiplus::GdiplusStartup(&graphics, &input, nullptr) != Gdiplus::Ok) return 2;
@@ -893,6 +1017,20 @@ int main(int argc, char** argv)
         auto& menu = *fixture;
         menu.game_data = argv[1];
         menu.load_cerebella();
+        if(gorilla) {
+            verify_gorilla(menu);
+            fixture.reset();Gdiplus::GdiplusShutdown(graphics);
+            std::cout<<"Cerebella GorillaThrow captures, misses, recovery and restoration passed in24 cases\n";
+            return 0;
+        }
+        verify_takeoff(menu,true);
+        verify_takeoff(menu,false);
+        if(takeoff) {
+            fixture.reset();
+            Gdiplus::GdiplusShutdown(graphics);
+            std::cout << "Cerebella takeoff normals and uncaught Showtime passed in both facings\n";
+            return 0;
+        }
         if(links) {
             deflector_links(menu);
             menu.load_movement_frames();

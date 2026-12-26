@@ -46,7 +46,18 @@ struct MsFortunePlayback : CerebellaPlayback {
             const auto& clip = moves.animations.at(move);
             if (record < clip.size()) {
                 load_frame(clip[record++]);
-                if (value(0x3a)) recheck();
+                if (value(0x3a)) {
+                    // HeadRecall_Loop's immediate record changes A8 from
+                    // -1 to 0. The original scans its ordered attach/cancel
+                    // links again before displaying the following record.
+                    if (move == 161) {
+                        const auto next = transition(moves, move, [](unsigned id) {
+                            return id == 163 || id == 162;
+                        });
+                        if (next != move) { apply(moves.scripts.at(move)); start(next); bind_categories(moves); }
+                    }
+                    recheck();
+                }
             } else {
                 const auto target = transition(moves, move, [&](unsigned id) {
                     return (move >= 55 && move <= 72 && id >= 63 && id <= 84) ||

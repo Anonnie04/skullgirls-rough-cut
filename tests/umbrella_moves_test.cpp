@@ -104,10 +104,11 @@ void heavy_kick_contact(Menu& m) {
   auto& actor=*owner.umbrella;actor.facing_right=right;
   if(victim.scripted())victim.scripted()->facing_right=!right;
   for(int i=0;i<6;++i)m.practice_tick();
-  bool crossed=false,grabbed=false,landed=false;
+  bool crossed=false,grabbed=false,landed=false;unsigned landing_hits=0,previous_damage=0;
   for(int t=0;t<120;++t) {
    m.practice_keys_held[0]=t==0?512u:0u;
    m.practice_tick();
+   if(m.hud_stats[0].damage!=previous_damage){++landing_hits;previous_damage=m.hud_stats[0].damage;}
    crossed|=right?owner.practice_x>victim.practice_x:owner.practice_x<victim.practice_x;
    if(actor.captured_target) {
     check(crossed && !m.hud_stats[0].damage,"Standing HK crosses before capture and deals no midair damage");
@@ -121,7 +122,10 @@ void heavy_kick_contact(Menu& m) {
   }
   check(!actor.captured_target && grabbed==(distance<600) && landed==grabbed,
         std::string("Standing HK capture, release and whiff against ")+name+" at "+std::to_string(distance));
-  if(landed)check(m.hud_stats[0].damage==1200 && m.hud_stats[0].hits==1,"One landing hit per grab");
+  // Original 004978c0 counts the zero-damage grab marker as one hit.
+  // FloorSplat_Hit supplies the second contact and the only damage event.
+  if(landed)check(landing_hits==1 && m.hud_stats[0].damage==1200 && m.hud_stats[0].hits==2,
+                   "Native grab contact plus one landing hit");
  }
 }
 void grabs(Menu& m){

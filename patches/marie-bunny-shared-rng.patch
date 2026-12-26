@@ -1,0 +1,12 @@
+--- a/src/main_menu.cpp
++++ b/src/main_menu.cpp
+@@ -6645,6 +6645,9 @@
+                 (effect.table==&peacock_assets.children[22] || effect.table==&peacock_assets.children[33] ||
+                  effect.table==&peacock_assets.children[50]) ?
+                 &training_rng_state : nullptr;
++            // 0048BE70: Dust Bunny cosmetic idles consume the match stream.
++            if (effect.root == &marie_assets && marie_assets.children.size() > 33 &&
++                effect.table == &marie_assets.children[33]) match_random = &training_rng_state;
+             if (effect.authored_timeline && effect.root == &beowulf_assets &&
+                 effect.table && !effect.table->names.empty() && effect.table->names.front() == "Camera_Flash")
+                 match_random = intro_random(effect.root);

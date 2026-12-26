@@ -129,6 +129,34 @@ void training(Menu& menu) {
         check(menu.practice_players[0].msfortune && menu.practice_players[0].msfortune->move==saved,"Practice state restores Ms. Fortune playback");
     }
 }
+void takeoff_inputs(Menu& menu) {
+    constexpr unsigned attacks[] = {127,129,131,128,130,132};
+    for (bool facing : {false,true}) for (unsigned button=0;button<6;++button) {
+        Menu::PracticeFighter fighter;
+        fighter.practice_x=800;
+        auto& actor=fighter.msfortune.emplace();actor.facing_right=facing;
+        const auto tick=[&](auto& point,unsigned frame) {
+            point.practice_up=frame>=4&&frame<8;
+            const unsigned held=frame==8?1u<<button:0u;
+            point.pressed_punches=held&7u;point.pressed_kicks=held>>3;
+            point.held_attack_buttons=held;
+            menu.tick_msfortune(point,facing?1500.f:100.f,0,1700,facing);
+        };
+        for(unsigned frame=0;frame<8;++frame)tick(fighter,frame);
+        auto restored=fighter;
+        tick(fighter,8);tick(restored,8);
+        check(actor.move==attacks[button]&&int(actor.record)-1==1,
+              "A fresh aerial normal starts on Fortune's original takeoff tick, button="+std::to_string(button));
+        check(fighter.jump_height==32.f&&fighter.jump_velocity==30.5f,
+              "Fortune takeoff integrates the authored rise once");
+        check(restored.msfortune->move==actor.move&&restored.msfortune->record==actor.record&&
+              restored.msfortune->ticks==actor.ticks&&restored.msfortune->pose==actor.pose&&
+              restored.practice_x==fighter.practice_x&&restored.jump_height==fighter.jump_height&&
+              restored.jump_velocity==fighter.jump_velocity,
+              "Restoring before Fortune takeoff preserves the accepted input and motion");
+    }
+}
+
 void movement_and_defense(Menu& menu) {
     check(menu.msfortune_assets.initial_variables[0x36]==1.5f,"Native Fortune gravity is 1.5");
     for (bool facing : {false,true}) for (bool guarding : {false,true}) {
@@ -284,10 +312,9 @@ void head_lifecycle(Menu& menu) {
     };
 
     for (bool facing : {true, false}) {
+        menu.practice_starts={facing?500.0f:1200.0f,facing?1250.0f:450.0f};
         menu.reset_practice();
         auto& fighter = menu.practice_players[0];
-        fighter.practice_x = facing ? 500.0f : 1200.0f;
-        menu.practice_players[1].practice_x = facing ? 1250.0f : 450.0f;
         menu.practice_tick();
         check(head().move == 0, "Reset creates a single attached head");
 
@@ -435,9 +462,9 @@ void head_bite(Menu& menu) {
     menu.locked_colors[0]=menu.locked_colors[1]={0};
     for(bool versus:{false,true}) for(bool facing:{false,true}) for(bool guard:{false,true}) {
         menu.local_versus=versus;
+        menu.practice_starts={facing?300.0f:1400.0f,facing?1000.0f:700.0f};
         menu.reset_practice();menu.practice_presentation={};
         auto& fighter=menu.practice_players[0];auto& target=menu.practice_players[1];
-        fighter.practice_x=facing?300.0f:1400.0f;target.practice_x=facing?1000.0f:700.0f;
         fighter.msfortune->start(164);fighter.msfortune->facing_right=facing;
         for(unsigned i=0;i<180;++i)menu.practice_tick();
         auto head=[&]() -> skullgirls::FoitEffectPlayback& {return *std::find_if(menu.practice_effects.begin(),menu.practice_effects.end(),[](auto& e){return e.persistent_owner&&e.side==0;});};
@@ -503,8 +530,8 @@ void head_and_combat(Menu& menu) {
     menu.practice_key('A',false);
     check(f.msfortune->value(0x8b)==0 && !f.msfortune->attacking(),"Recall headless="+std::to_string(f.msfortune->value(0x8b))+" move="+std::to_string(f.msfortune->move));
     for(bool facing : {false,true})for(unsigned move : {107u,112u,114u,118u,124u,164u,168u,169u,170u,171u,173u,175u,182u,183u,184u,194u,197u,201u,205u,209u,139u,148u}) {
+        menu.practice_starts={facing?760.0f:940.0f,facing?878.0f:822.0f};
         menu.reset_practice();auto& actor=menu.practice_players[0];auto& target=menu.practice_players[1];
-        actor.practice_x=facing?760.0f:940.0f;target.practice_x=facing?878.0f:822.0f;
         actor.msfortune->facing_right=facing;actor.msfortune->start(move);++actor.attack_instance;
         if(move==148 || (move>=168 && move<=170) || move==201){actor.jump_height=target.jump_height=450;actor.msfortune->state.variables[0x3b]=2.0f;}
         if(move==170){actor.jump_height=200;target.jump_height=0;}
@@ -539,6 +566,7 @@ void throw_victim(Menu& menu) {
     }
 }
 }
+#include "msfortune_head_trace.inc"
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv)
 #else
@@ -546,19 +574,32 @@ int main(int argc, char** argv)
 #endif
 {
     const bool offsets_only=argc==3 && std::filesystem::path(argv[2])=="--offsets";
-    if(argc!=2 && !offsets_only) return 2;
+    const bool takeoff_only=argc==3 && std::filesystem::path(argv[2])=="--takeoff";
+    const bool head_cancel=argc==3 && std::filesystem::path(argv[2])=="--head-cancel";
+    const bool head_trace=argc==3 && (std::filesystem::path(argv[2])=="--head-trace" ||
+                                     std::filesystem::path(argv[2])=="--head-trace-restore");
+    if(argc!=2 && !offsets_only && !takeoff_only && !head_trace && !head_cancel) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
-        if(offsets_only) {
+        if(head_cancel) {
+            fortune_head_trace::cancel_regression(menu);
+            std::cout<<"Sixteen legal Ms. Fortune Cat Call checks passed\n";
+        } else if(head_trace) {
+            fortune_head_trace::run(menu,std::filesystem::path(argv[2])=="--head-trace-restore");
+        } else if(takeoff_only) {
+            menu.msfortune_assets=skullgirls::CharacterAssets(menu.game_data,"msfortune").read_animations(true);
+            takeoff_inputs(menu);
+            std::cout<<"Twelve Ms. Fortune takeoff checks passed\n";
+        } else if(offsets_only) {
             menu.msfortune_assets=skullgirls::CharacterAssets(menu.game_data,"msfortune").read_animations(true);
             commands(menu,true,true); commands(menu,false,true);
             std::cout<<"Six Ms. Fortune offset checks passed\n";
         } else {
         load_with_retry(menu);
         check(menu.msfortune_assets.animations.size()==545 && menu.msfortune_frames[2].width,"Ms. Fortune assets load");
-        category_playback(menu);commands(menu,true); commands(menu,false); recall_cancel_timing(menu);specials(menu,true);specials(menu,false);training(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_bite(menu);head_and_combat(menu);
+        category_playback(menu);commands(menu,true); commands(menu,false); recall_cancel_timing(menu);specials(menu,true);specials(menu,false);training(menu);takeoff_inputs(menu); movement_and_defense(menu); teams(menu); throw_victim(menu);head_lifecycle(menu);head_bite(menu);head_and_combat(menu);
         std::cout<<"Ms. Fortune moves, projectiles, throws, and Training integration passed\n";
         }
     } catch(const std::exception& e) { std::cerr<<e.what()<<'\n'; result=1; }

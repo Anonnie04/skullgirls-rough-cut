@@ -16,6 +16,46 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_beowulf(f,facing?1500:100,0,1700,facing);}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{149,151,157,150,152,162};
+ constexpr unsigned poses[]{286,300,311,292,308,325};
+ constexpr unsigned ticks_left[]{0,2,5,1,4,1};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.beowulf.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  // Beowulf decrements this attack clock before the next record update.
+  // The trace's displayed ticks_left is therefore one below the raw clock.
+  check(a.move==attacks[button]&&int(a.record)-1==1&&a.ticks==ticks_left[button]+1&&a.pose==poses[button],
+        "Beowulf accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==33.f&&f.jump_velocity==33.f-skullgirls::BeowulfPlayback::gravity,
+        "Beowulf integrates his original takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.beowulf;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension&&
+         b.value(0x8b)==a.value(0x8b)&&restored.trailing_threat==f.trailing_threat,
+         "Beowulf restores takeoff input, chair state and subsequent aerial playback");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+ for(bool facing:{true,false}){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.beowulf.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<51;++frame)tick(m,f,facing,frame>=4?4u:8u);
+  auto restored=f;
+  for(float speed:{-1.5f,0.f}){
+   tick(m,f,facing,2);tick(m,restored,facing,2);
+   check(a.move==23&&a.value(0x9e)==speed,
+         "Beowulf crouch entry retains walking velocity until original friction consumes it");
+   const auto& b=*restored.beowulf;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         b.value(0x9e)==a.value(0x9e)&&restored.practice_x==f.practice_x,
+         "Beowulf restores the walk-to-crouch friction boundary");
+  }
+ }
+}
 void commands(Menu& m,bool facing){
  struct Command{unsigned motion,buttons,first,last,cost;bool air=false;};
  for(const auto c:{Command{0,1,191,193,0},{0,2,194,198,0},{0,4,195,198,0},
@@ -24,6 +64,7 @@ void commands(Menu& m,bool facing){
   {0,3,234,235,1},{3,24,237,238,1},{3,3,241,242,3}}){
   for(bool enough:{true,false}){
    if(!c.cost&&!enough)continue;
+   m.practice_starts={800.f,facing?1400.f:200.f};
    m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
    auto& f=m.practice_players[0];auto& a=*f.beowulf;f.practice_x=800;a.facing_right=facing;
    m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?std::max(1u,c.cost):0;
@@ -48,6 +89,7 @@ void commands(Menu& m,bool facing){
 }
 void combat(Menu& m,bool facing){
  for(unsigned move:{112u,115u,116u,119u,120u,124u,125u,126u,127u,128u,130u,134u,149u,150u,151u,152u,156u,162u,163u,191u,194u,195u,199u,200u,201u,234u,241u}){
+  m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.beowulf;
   f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
   a.facing_right=facing;a.start(move);++f.attack_instance;
@@ -70,6 +112,7 @@ void combat(Menu& m,bool facing){
 void grabs(Menu& m){
  m.practice_keys_held={};m.practice_keys_previous={};
  for(unsigned move:{169u,176u,229u,238u,254u}){
+  m.practice_starts={700.f,800.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.beowulf;
   f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move==238?237u:move);++f.attack_instance;
   if(move==176){f.jump_height=300;a.state.variables[0x3b]=2.0f;}
@@ -83,6 +126,7 @@ void grabs(Menu& m){
 }
 void chair_and_finishers(Menu& m){
  for(bool facing:{true,false}){
+  m.practice_starts={facing?700.f:1000.f,facing?1300.f:400.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.beowulf;f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?1300:400;a.facing_right=facing;
   for(unsigned n=0;n<8;++n)m.practice_tick();
@@ -103,6 +147,7 @@ void chair_and_finishers(Menu& m){
  }
  struct Finish{unsigned keys,first,last;};
  for(bool facing:{true,false})for(auto finish:{Finish{16,281,282},Finish{128,283,284},Finish{16|2,311,318},Finish{16|1,314,318},Finish{128|2,319,329},Finish{128|1,330,337}}){
+  m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.beowulf;f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
   a.start(169);++f.attack_instance;
@@ -116,6 +161,7 @@ void chair_and_finishers(Menu& m){
  }
 }
 void hype(Menu& m){
+ m.practice_starts={300.f,1300.f};
  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
  m.practice_players[0].practice_x=300;m.practice_players[1].practice_x=1300;
  m.practice_keys_held[0]=16;bool held=false;
@@ -130,6 +176,7 @@ void grab_sequence(Menu& m){
  m.palettes[character("annie")].push_back({0,skullgirls::CharacterAssets(m.game_data,"annie").read_default_palette()});
  m.prepare_practice_bitmaps();m.prepare_combat_art();
  for(bool facing:{true,false}){
+  m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.beowulf;
   f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;
@@ -144,7 +191,8 @@ void grab_sequence(Menu& m){
    std::cout<<"SEQUENCE target "<<move<<" got "<<a.move<<" damage "<<m.hud_stats[0].damage<<" hits "<<m.hud_stats[0].hits<<" captured "<<a.captured_target<<'\n';
    check(a.move==move&&a.captured_target,"Grab sequence retains victim at "+std::to_string(move));
   };
-  wait(267);a.state.variables[0x64]=3.0f;advance(16|32|2);
+  wait(267);check(bool(f.throw_playback),"Grab sequence has its authored owner clock");
+  f.throw_playback->state.variables[0x64]=a.state.variables[0x64]=3.0f;advance(16|32|2);
   check(a.state.bits[16].value_or(false),"Two punches select EX Fisherman Slam");
   wait(318);wait(267);
   advance(16|2);check(a.move==317,"Regrab accepts the final Fisherman Slam");
@@ -204,6 +252,7 @@ void teams(Menu& m){
  m.fighters[0]={character("beowulf")};m.locked_colors[0]={0};m.reset_practice();
 }
 void chain(Menu& m,bool facing){
+ m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.beowulf;
  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
@@ -274,12 +323,15 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(argc==3&&std::filesystem::path(argv[2])=="--takeoff"){
+ m->load_beowulf();takeoff_inputs(*m);std::cout<<"Fourteen Beowulf takeoff, crouch and restoration checks passed\n";
+}else{setup(*m);if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--capture-gameplay"){capture_channels(*m);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);}else if(std::filesystem::path(argv[2])==L"--grab-sequence")grab_sequence(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/beowulf-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);std::cout<<"Beowulf movement, normals, specials, chair pickup, grab finishers, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{takeoff_inputs(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);std::cout<<"Beowulf movement, normals, specials, chair pickup, grab finishers, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

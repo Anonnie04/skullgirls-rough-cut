@@ -1,0 +1,132 @@
+{
+  "scope": "User-agreed bounded first pass: complete default suites for remaining17, frozen combat survey and shared regressions",
+  "bounded_first_pass_complete": true,
+  "full_character_acceptance": false,
+  "source_aggregate": "cd77226fab4eb8cbc22a519ef97529c4d82f64dcff1d6d29ce988abba9ec65a1",
+  "playable_sha256": "3839b11b5b4ab2328d6cc16e082b37cff8149ed54d89fc94e92047e67c73f81d",
+  "trace_sha256": "2f17c3b1ac4181cc8fd34f89ada0e2f30c7bcd653dde972e4f8c74782db83faf",
+  "complete_default_suites": {
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0,
+    "results": {
+      "parasoul-moves": {
+        "exit_code": 0,
+        "binary_sha256": "211be75f0e1e93f64e80097393dd0cbc0793126f3fc5acb3ad8310d043e64583"
+      },
+      "peacock-moves": {
+        "exit_code": 0,
+        "binary_sha256": "5b9843379b11480bfc73b1656299e3607d36a13f7d24208f639e6e54f63388af"
+      },
+      "cerebella-moves": {
+        "exit_code": 0,
+        "binary_sha256": "f1a85d87ea6b0100f97bb2a6b86f32ef158bf3dccb00629d848f9d6a33187296"
+      },
+      "msfortune-moves": {
+        "exit_code": 0,
+        "binary_sha256": "bf161b2c46c7faca1f898df37675caa961cc590e726b9393b2b1f968a970ff7f"
+      },
+      "painwheel-moves": {
+        "exit_code": 0,
+        "binary_sha256": "81b053548a5390c470b7128f2081c4439db8402de2e5eeba232c96b30145d1e6"
+      },
+      "valentine-moves": {
+        "exit_code": 0,
+        "binary_sha256": "651cd108580b6f213138994c5b072bae302af5f0781a205482077813c3fb645d"
+      },
+      "double-moves": {
+        "exit_code": 0,
+        "binary_sha256": "1df0c9c152a61c56f39e113765da4f766090017a34e4bfc7bfa4beda58c0624d"
+      },
+      "squigly-moves": {
+        "exit_code": 0,
+        "binary_sha256": "727a0d617dc1a90f9504f65cab2979a753f94717e62fa06db9a64021d0f1e1c8"
+      },
+      "bigband-moves": {
+        "exit_code": 0,
+        "binary_sha256": "f67d95735706eccf87b22e026127930e4efd2997f18833561d2f2a80b40f1826"
+      },
+      "fukua-moves": {
+        "exit_code": 0,
+        "binary_sha256": "e109e5978d83590beed9e461693c5ed25f0ccd042da7deb8be19f23eae4bae06"
+      },
+      "beowulf-moves": {
+        "exit_code": 0,
+        "binary_sha256": "d62b34783b81c107d427997182b6e75eb00a960b9aa796ac72d55925b1115f79"
+      },
+      "robofortune-moves": {
+        "exit_code": 0,
+        "binary_sha256": "87ada8da602f5760a47eb93cce603ac54af4f2290ba480bc7f80123f89597afc"
+      },
+      "annie-moves": {
+        "exit_code": 0,
+        "binary_sha256": "c613c88453075c6f9914f036e49267b3ca75b2eda95080d3b7bcca5f9e01a278"
+      },
+      "blackdahlia-moves": {
+        "exit_code": 0,
+        "binary_sha256": "469c6d3b701d27e59dda0ac73fd71e8929e7ca7691cbc5f6375485baca8d202e"
+      },
+      "marie-moves": {
+        "exit_code": 0,
+        "binary_sha256": "4467be8babe861bab52769aaa28b03a2bca5e3a5d0c2803b3410fcc3e534aecd"
+      },
+      "eliza-moves": {
+        "exit_code": 0,
+        "binary_sha256": "2a43460a3cd0080caf4dfa9231a93e24bbac742c785c4e894c2962665ffbda03",
+        "log": "build/roster-eliza-default64.log",
+        "log_sha256": "d80e9f93200557872f1baa2fd0d132ca9cb5ee8e0f8024419c52c410dfcf9a89"
+      },
+      "umbrella-moves": {
+        "exit_code": 0,
+        "binary_sha256": "7bdfe963324e3eca6be5c0a26a4032a7d767e6a4cd4193ae9f4f54b335e9ef86",
+        "log": "build/roster-umbrella-default64.log",
+        "log_sha256": "4fe15be21adab45c3f01f36b16918bfb02af96589ee0b04dfabfeeb4c4a0a9ea"
+      }
+    }
+  },
+  "combat": {
+    "cases": 20166,
+    "checked": 3174528,
+    "gameplay_differences": 0,
+    "rollback_differences": 0
+  },
+  "shared_regressions": {
+    "cases": 1208,
+    "checked": 147464,
+    "rollback_differences": 0
+  },
+  "directed": {
+    "flight_cases": 156,
+    "flight_ticks": 66160,
+    "scythe_cases": 20,
+    "scythe_ticks": 11240
+  },
+  "original_action_grades_non_filia": {
+    "matched": 18283,
+    "unreached": 1225,
+    "unsupported": 36
+  },
+  "remaining": [
+    "Full ordered move-route and conditional-window coverage",
+    "Full live teams, mixed handoffs and retained object interactions",
+    "Rendered and audio presentation comparisons",
+    "Candidate24 tag integration and its remaining IPS/captured-tail dependencies; not included in C64"
+  ],
+  "evidence_sha256": {
+    "build/roster-c64-first15.xml": "2deb69e48ccce00aa129b3eb2c91eb6db076485d4a51d277ad8b6214d0562849",
+    "build/roster-c64-first15.log": "2a5e9e413da4caf1a857352bbd001fb632d66645531fb8e3baab7ff18ee27495",
+    "build/roster-eliza-default64.log": "d80e9f93200557872f1baa2fd0d132ca9cb5ee8e0f8024419c52c410dfcf9a89",
+    "build/roster-umbrella-default64.log": "4fe15be21adab45c3f01f36b16918bfb02af96589ee0b04dfabfeeb4c4a0a9ea",
+    "build/roster-full64/summary.json": "9bdd0530dc7103deccbb7cb677a7235786bef3de86e5c7c45fa500e8016fd743",
+    "build/filia-parity/roster-c64/report.json": "289de73396f9346e407fba68bfd34d59f1412e79600f2f2d2729e09d01b1ad5b",
+    "build/roster-flight64/report.json": "9a85585baa91379ea319c96914b7aa9008a4d2d2ac1412edf7abe4d9e27d7fec",
+    "build/roster-scythe64/report.json": "021af7352f904b06e8b70cb0a210d2ae0e8d2339cd505a3ea219373e35286862",
+    "build/roster-source64.json": "3299f03b12986526fdde442859d59ff9993da27a76a87461e82ffeb2fd529573",
+    "build/roster-tests64-firstpass.json": "e0dec2878b6a10db63979cf2f352bcf4fad4064571fe9477cac1307909006ae9",
+    "build/roster-c64-source/raw-inputs.json": "f2e8c5452df37f4286e7f4bcfad972bd4fc37c3e952ca699ba1defd52ef16e89",
+    "build/roster-c64-firstpass/pins.json": "dd5c5122b042309e9343afa421a98b4f5902f6cec1e07b9378751c0e9c4721bd",
+    "docs/roster-first-pass64.md": "bff826b91b970420d2dcd8d1b3248b3e0038da48972714b3140f7d24323a34f3",
+    "build/roster-c64-source/link-inputs.json": "37e99a0d0cae14de2def5c06453244bfdd9673dc5a434dcc3f908f299bb7b978"
+  },
+  "publication_note": "Published summary of the local Windows C64 original-game validation. Build paths identify local evidence archives; release CI separately builds and tests installers without proprietary assets."
+}

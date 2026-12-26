@@ -53,6 +53,7 @@ struct PainwheelPlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves,Recheck recheck,
                  const std::vector<std::uint32_t>* opponent_tags = nullptr, bool* prior_threat = nullptr) {
         bind_defaults(moves);
+        if(move<moves.categories.size())state.move_categories=moves.categories[move];
         if(animate_movement(moves,stand,normals))return;
         for (auto slot : {0x80, 0x82, 0x89, 0x8a})
             if (value(slot) > 0) state.variables[slot] = value(slot) - 1;
@@ -68,6 +69,18 @@ struct PainwheelPlayback : CerebellaPlayback {
             apply(moves.scripts.at(move));
             load_frame(moves.animations[move][record-1], true, opponent_tags);
         }
+        // Armor hitstop can leave s.HP inside a held charge record on
+        // release. Its authored release variants remain live every tick.
+        // Keep this rescan before the attack descriptor is installed.
+        if (continuing && move == 117) {
+            const auto& held = moves.animations[move][record-1];
+            if (!held.variants.empty() && !held.hit &&
+                std::none_of(held.variants.begin(), held.variants.end(),
+                             [](const auto& variant) { return bool(variant.hit); })) {
+                load_frame(held, true, opponent_tags);
+                if (value(0x3a)) ticks = 0;
+            }
+        }
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
             const auto& clip = moves.animations.at(move);
@@ -76,10 +89,11 @@ struct PainwheelPlayback : CerebellaPlayback {
                 // scan, including markers crossed on the same tick.
                 if (move == 237 || move == 240 || (!value(0x1b) && move == 177))
                     apply(moves.scripts.at(move));
+                if(move<moves.categories.size())state.move_categories=moves.categories[move];
                 load_frame(clip[record++], false, opponent_tags);
                 // Crawl's contact override can latch the remaining duration
                 // on a marker before the displayed record decrements it.
-                if (!ticks && value(0x3a) && (move == 223 || move == 237 || move == 240 ||
+                if (!ticks && value(0x3a) && (move == 117 || move == 223 || move == 237 || move == 240 ||
                     (!value(0x1b) && (move == 176 || move == 177))))
                     apply_tick_override(moves);
                 if (!ticks && prior_threat)
@@ -101,6 +115,7 @@ struct PainwheelPlayback : CerebellaPlayback {
         }
         if (ticks) --ticks;
         state.variables[0x3a] = 0.0f;
+        if(move<moves.categories.size())state.move_categories=moves.categories[move];
         if (move != 237 && move != 240) apply(moves.scripts.at(move));
         if (const auto& tick = moves.tick_overrides.at(move); tick) {
             const auto& frame = tick->frame;

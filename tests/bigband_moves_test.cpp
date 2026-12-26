@@ -16,13 +16,50 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_bigband(f,facing?1500:100,0,1700,facing);}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{129,130,131,132,133,135};
+ constexpr unsigned poses[]{256,256,256,276,283,299};
+ constexpr unsigned ticks_left[]{1,2,3,1,3,2};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.bigband.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&int(a.record)-1==1&&a.ticks==ticks_left[button]&&a.pose==poses[button],
+        "Big Band accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==35.f&&f.jump_velocity==35.f-skullgirls::BigBandPlayback::gravity,
+        "Big Band integrates its original takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.bigband;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension,
+         "Big Band restores takeoff input and subsequent aerial playback");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+ for(bool facing:{true,false}){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.bigband.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<51;++frame)tick(m,f,facing,frame>=4?4u:8u);
+  auto restored=f;
+  for(float speed:{-2.5f,-1.f,0.f}){
+   tick(m,f,facing,2);tick(m,restored,facing,2);
+   check(a.move==23&&a.value(0x9e)==speed,
+         "Big Band crouch entry retains walking velocity until original friction consumes it");
+   const auto& b=*restored.bigband;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         b.value(0x9e)==a.value(0x9e)&&restored.practice_x==f.practice_x,
+         "Big Band restores the walk-to-crouch friction boundary");
+  }
+ }
+}
 void parries(Menu& m){
  m.fighters[0]={character("parasoul")};m.fighters[1]={character("bigband")};
  for(bool facing:{true,false})for(unsigned mode:{0u,1u,2u,3u}){
   m.training_options.clear();m.training_options.push_back({L"Parry",{},mode,"OPT_STR_PARRYING"});
+  m.practice_starts=facing?std::array<float,2>{700,800}:std::array<float,2>{1000,900};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& source=m.practice_players[0];auto& target=m.practice_players[1];
-  source.practice_x=facing?700:1000;target.practice_x=facing?800:900;
   source.parasoul->facing_right=facing;target.bigband->facing_right=!facing;
   source.parasoul->start(112);++source.attack_instance;
   bool parried=false;unsigned damage=0,source_stop=0;
@@ -38,10 +75,10 @@ void parries(Menu& m){
 void manual_parries(Menu& m){
  for(unsigned side:{0u,1u})for(bool right:{false,true})for(unsigned input:{0u,1u,2u,3u,4u,5u}) {
   m.fighters[side]={character("bigband")};m.fighters[1-side]={character("parasoul")};
+  m.practice_starts[side]=right?700.f:800.f;m.practice_starts[1-side]=right?800.f:700.f;
   m.local_versus=true;m.reset_practice();m.practice_presentation={};
   m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
   auto& target=m.practice_players[side];auto& source=m.practice_players[1-side];
-  target.practice_x=right?700:800;source.practice_x=right?800:700;
   source.parasoul->facing_right=!right;target.bigband->facing_right=right;
   for(int i=0;i<5;++i)m.practice_tick();
   const unsigned forward=right?2u:1u;
@@ -352,9 +389,10 @@ void commands(Menu& m,bool facing){
   {0,3,203,204,1},{0,24,210,211,1,true},{3,3,218,218,3}}){
   for(bool enough:{true,false}){
    if(!c.cost&&!enough)continue;
+   m.practice_starts=facing?std::array<float,2>{800,1400}:std::array<float,2>{800,200};
    m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-   auto& f=m.practice_players[0];auto& a=*f.bigband;f.practice_x=800;a.facing_right=facing;
-   m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?std::max(1u,c.cost):0;
+   auto& f=m.practice_players[0];auto& a=*f.bigband;a.facing_right=facing;
+   f.tension=enough?std::max(1u,c.cost):0;
    if(c.air){a.start(98);f.jump_height=800;a.state.variables[0x3b]=2.0f;}
    const auto input=[&](unsigned dir,unsigned buttons){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
     unsigned mask=buttons<<4;if(dir>=3&&dir<=5)mask|=1;if(dir==0||dir==1||dir==7)mask|=2;
@@ -376,8 +414,8 @@ void commands(Menu& m,bool facing){
 }
 void combat(Menu& m,bool facing){
  for(unsigned move:{111u,113u,114u,117u,119u,120u,121u,123u,124u,126u,127u,128u,129u,130u,131u,132u,133u,135u,160u,161u,162u,166u,167u,168u,173u,174u,176u,177u,178u,179u,203u,210u,218u}){
+  m.practice_starts=facing?std::array<float,2>{700,820}:std::array<float,2>{1000,880};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.bigband;
-  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
   a.facing_right=facing;a.start(move);++f.attack_instance;
   bool air=(move>=129&&move<=138)||move==173||move==174||move==176||move==210;
   if(air){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
@@ -398,8 +436,9 @@ void combat(Menu& m,bool facing){
 }
 void grabs(Menu& m){
  for(unsigned move:{143u,151u,194u,195u}){
+  m.practice_starts={700,800};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.bigband;
-  f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move);++f.attack_instance;
+  a.start(move);++f.attack_instance;
   if(move==151){f.jump_height=300;a.state.variables[0x3b]=2.0f;}
   if(move==151||move==194)m.practice_players[1].jump_height=300;
   bool caught=false;unsigned damage=0;
@@ -440,8 +479,9 @@ void teams(Menu& m){
  m.fighters[0]={character("bigband")};m.locked_colors[0]={0};m.reset_practice();
 }
 void chain(Menu& m,bool facing){
+ m.practice_starts=facing?std::array<float,2>{700,800}:std::array<float,2>{1000,900};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.bigband;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
+ a.facing_right=facing;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
   if(!stage){mask=16;stage=1;}
@@ -525,8 +565,10 @@ int main(int argc,char** argv)
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
  const bool contacts=argc>2 && std::filesystem::path(argv[2])=="--parry-contacts";
  const bool five=argc>2 && std::filesystem::path(argv[2])=="--level-five";
- if(!contacts && !five)setup(*m);
- if(five)level_five(*m);
+ const bool takeoff=argc>2 && std::filesystem::path(argv[2])=="--takeoff";
+ if(!contacts && !five && !takeoff)setup(*m);
+ if(takeoff){m->load_bigband();takeoff_inputs(*m);std::cout<<"Fourteen Big Band takeoff, crouch and restoration checks passed\n";}
+ else if(five)level_five(*m);
  else if(contacts)contact_parries(*m);
  else if(argc>2){
 #ifdef _WIN32
@@ -535,5 +577,5 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{parries(*m);manual_parries(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{parries(*m);manual_parries(*m);takeoff_inputs(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

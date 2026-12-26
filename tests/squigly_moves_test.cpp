@@ -16,11 +16,34 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_squigly(f,facing?1500:100,0,1700,facing);}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{134,136,138,135,137,139};
+ constexpr unsigned poses[]{335,348,371,341,357,385};
+ constexpr unsigned ticks_left[]{1,1,2,1,2,2};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.squigly.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&a.record==2&&a.ticks==ticks_left[button]&&a.pose==poses[button],
+        "Squigly accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==32.f&&f.jump_velocity==30.5f,"Squigly consumes the original takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.squigly;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension&&
+         b.state.bits[15]==a.state.bits[15]&&b.state.bits[16]==a.state.bits[16],
+         "Squigly restores the accepted takeoff command, motion and stance charges");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+}
 void commands(Menu& m,bool facing){
  for(unsigned button:{1u,2u,4u,8u,16u,32u}){
+  m.practice_starts={800.f,facing?1400.f:200.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-  auto& f=m.practice_players[0];f.practice_x=800;auto& a=*f.squigly;a.facing_right=facing;
-  m.practice_players[1].practice_x=facing?1400:200;
+  auto& f=m.practice_players[0];auto& a=*f.squigly;
   const auto input=[&](unsigned dir,unsigned buttons){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
    unsigned mask=buttons<<4;if(dir>=3&&dir<=5)mask|=1;if(dir==0||dir==1||dir==7)mask|=2;
    if(dir>=1&&dir<=3)mask|=4;if(dir>=5&&dir<=7)mask|=8;m.practice_keys_held[0]=mask;m.practice_tick();};
@@ -47,9 +70,9 @@ void commands(Menu& m,bool facing){
 }
 void super_commands(Menu& m,bool facing){
  for(unsigned buttons:{24u,40u,48u,3u,9u})for(bool enough:{false,true}){
+  m.practice_starts={800.f,facing?1400.f:200.f};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-  auto& f=m.practice_players[0];auto& a=*f.squigly;f.practice_x=800;a.facing_right=facing;
-  m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?5:0;
+  auto& f=m.practice_players[0];auto& a=*f.squigly;f.tension=enough?5:0;
   const auto input=[&](unsigned dir,unsigned press){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
    unsigned mask=press<<4;if(dir>=3&&dir<=5)mask|=1;if(dir==0||dir==1||dir==7)mask|=2;
    if(dir>=1&&dir<=3)mask|=4;if(dir>=5&&dir<=7)mask|=8;m.practice_keys_held[0]=mask;m.practice_tick();};
@@ -63,13 +86,14 @@ void super_commands(Menu& m,bool facing){
 }
 void combat(Menu& m,bool facing){
  for(unsigned move:{115u,117u,119u,120u,122u,127u,128u,129u,130u,131u,132u,133u,134u,135u,136u,137u,138u,139u,124u,180u,191u,198u,233u,240u,255u,264u,285u,288u}){
+  m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
+  if(move==264)m.practice_starts[1]=facing?880.f:820.f;
+  if(move==285)m.practice_starts[1]=facing?1150.f:550.f;
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.squigly;
-  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
-  a.facing_right=facing;a.start(move);++f.attack_instance;
+  a.start(move);++f.attack_instance;
   bool air=(move>=134&&move<=139)||move==264;
   if(air){f.jump_height=move==135?150.0f:300.0f;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=move==135?0.0f:300.0f;}
-  if(move==264){f.jump_height=300;m.practice_players[1].jump_height=0;m.practice_players[1].practice_x=facing?880.0f:820.0f;}
-  if(move==285)m.practice_players[1].practice_x=facing?1150.0f:550.0f;
+  if(move==264){f.jump_height=300;m.practice_players[1].jump_height=0;}
   unsigned damage=0;bool freeze=false;std::set<unsigned> children;
   for(unsigned t=0;t<450;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);freeze|=m.practice_super_frozen();
    for(auto& e:m.practice_effects)if(e.root==&m.squigly_assets)
@@ -83,8 +107,9 @@ void combat(Menu& m,bool facing){
 }
 void grabs(Menu& m){
  for(unsigned move:{144u,152u,286u}){
+  m.practice_starts={700.f,800.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.squigly;
-  f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move);++f.attack_instance;
+  a.start(move);++f.attack_instance;
   if(move==152){f.jump_height=300;m.practice_players[1].jump_height=300;a.state.variables[0x3b]=2.0f;}
   bool caught=false;unsigned damage=0;
   for(unsigned n=0;n<1000;++n){m.practice_tick();caught|=a.captured_target;damage=std::max(damage,m.hud_stats[0].damage);}
@@ -95,9 +120,9 @@ void grabs(Menu& m){
 }
 void daisy(Menu& m){
  for(bool facing:{false,true})for(bool connects:{false,true}){
+  m.practice_starts={850.f,850.f+(facing?1.f:-1.f)*(connects?100.f:650.f)};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
   auto& f=m.practice_players[0];auto& a=*f.squigly;auto& victim=m.practice_players[1];
-  f.practice_x=850;victim.practice_x=850+(facing?1:-1)*(connects?100:650);a.facing_right=facing;
   victim.set_meter(0);
   a.start(286);++f.attack_instance;unsigned damage=0;bool captured=false,crumple=false,hidden=false;
   for(unsigned n=0;n<1000;++n){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);captured|=a.captured_target;
@@ -111,9 +136,10 @@ void daisy(Menu& m){
   if(connects)check(hidden,"Daisy Pusher hides its buried victim using the original throw-pose script");
   if(connects)check(victim.exact_meter()==9.0f,"Daisy Pusher forwards its original 3+6 victim meter writes");
  }
+ m.practice_starts={700.f,800.f};
  m.reset_practice();m.practice_presentation={};
  auto& f=m.practice_players[0];auto& a=*f.squigly;auto& victim=m.practice_players[1];
- f.practice_x=700;victim.practice_x=800;a.start(286);++f.attack_instance;
+ a.start(286);++f.attack_instance;
  for(unsigned n=0;n<300&&!a.captured_target;++n)m.practice_tick();
  check(a.captured_target,"Daisy Pusher interruption fixture must capture");
  const auto before=m.hud_stats[0].damage;f.take_hit({0,30,0,3},false,-1);
@@ -152,8 +178,9 @@ void teams(Menu& m){
 }
 void chain_at(Menu& m,bool facing,int distance){
  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+ const float actor_x=facing?700.f:1000.f;
+ m.practice_starts={actor_x,actor_x+(facing?float(distance):-float(distance))};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.squigly;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=f.practice_x+(facing?distance:-distance);a.facing_right=facing;
  bool launcher=false, pulled=false;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
@@ -241,13 +268,16 @@ int wmain(int argc,wchar_t** argv)
 #else
 int main(int argc,char** argv)
 #endif
-{if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+{if(argc<2)return 2;const bool takeoff_only=argc==3&&std::filesystem::path(argv[2])=="--takeoff";
+Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(takeoff_only){m->load_squigly();takeoff_inputs(*m);std::cout<<"Twelve Squigly takeoff and restoration checks passed\n";}
+else{setup(*m);if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/squigly-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);super_commands(*m,true);super_commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);daisy(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Squigly movement, normals, specials, super meter/presentation, combat, throws, stance charges, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);super_commands(*m,true);super_commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);daisy(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);takeoff_inputs(*m);std::cout<<"Squigly movement, normals, specials, super meter/presentation, combat, throws, stance charges, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

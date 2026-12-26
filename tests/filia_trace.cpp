@@ -551,7 +551,7 @@ int trace_team(Menu& m, bool roster_probe = false, bool restore = false) {
 enum class AssistProbe { action, grab, strike, punch };
 #include "roster_reserve.inc"
 
-int trace_stunts(Menu& m, bool restore) {
+int trace_stunts(Menu& m, bool restore, bool live = false, bool visible = false, bool regular = false) {
     for (std::string id; std::cin >> id;) {
         bool right;
         std::string name, opponent;
@@ -560,9 +560,12 @@ int trace_stunts(Menu& m, bool restore) {
         if (!(std::cin >> name >> opponent >> side >> right >> meter >> count) ||
             side > 1 || count > 96 || !count)
             throw std::runtime_error("Invalid Stunt Double request " + id);
-        std::vector<unsigned> keys(count);
-        for (auto& mask : keys) if (!(std::cin >> mask) || mask > 1023)
-            throw std::runtime_error("Invalid Stunt Double mask");
+        std::vector<unsigned> keys(count), enemy_keys(count);
+        for (unsigned tick = 0; tick < count; ++tick) {
+            if (!(std::cin >> keys[tick]) || keys[tick] > 1023 ||
+                (live && (!(std::cin >> enemy_keys[tick]) || enemy_keys[tick] > 1023)))
+                throw std::runtime_error("Invalid Stunt Double mask");
+        }
         try {
             if (name == "filia" || (opponent != name && opponent != "filia"))
                 throw std::runtime_error("Invalid Stunt Double opponent");
@@ -582,20 +585,26 @@ int trace_stunts(Menu& m, bool restore) {
             m.online_competitive = true;
             m.online_rules.emplace().teams[side].assists = {0, 0, 1};
             m.practice_starts[side] = right ? 1500.f : 2250.f;
-            m.practice_starts[1-side] = m.practice_starts[side] + (right ? 780.f : -780.f);
+            const float gap = live ? 95.f : 780.f;
+            m.practice_starts[1-side] = m.practice_starts[side] + (right ? gap : -gap);
             m.reset_practice();
             auto& point = m.practice_players[side];
             const auto& team = m.practice_teams[side];
             point.set_meter(meter);
-            point.begin_guard_stun(false, false, 3, right);
-            point.blockstun = 20;
+            if (!live) {
+                point.begin_guard_stun(false, false, 3, right);
+                point.blockstun = 20;
+            }
             std::ostringstream out;
             out << std::setprecision(std::numeric_limits<float>::max_digits10);
             for (unsigned tick = 0; tick < count; ++tick) {
-                if (restore && (tick == 3 || tick == 10 || tick == 32)) reserve_restore(m);
+                if (restore && (tick == 3 || tick == 10 || tick == 32 || (live && tick == 50)))
+                    reserve_restore(m);
                 m.practice_keys_held[side] = keys[tick];
+                if (live) m.practice_keys_held[1-side] = enemy_keys[tick];
                 m.practice_tick();
-                if (team.assist || (team.tag && team.tag->kind != Menu::PracticeTag::Kind::guard))
+                if (team.assist || (team.tag && team.tag->kind != Menu::PracticeTag::Kind::guard &&
+                    !(regular && team.tag->kind == Menu::PracticeTag::Kind::regular)))
                     throw std::runtime_error("Unexpected non-guard team action");
                 const auto pending = team.tag ? team.tag->incoming.slot : team.active_slot;
                 out << id << ' ' << tick << ' ' << pending << ' ' << team.active_slot
@@ -610,6 +619,27 @@ int trace_stunts(Menu& m, bool restore) {
                     out << ' ' << f.move << ' ' << point.sprite() << ' ' << point.practice_x
                         << ' ' << point.jump_height << ' ' << f.value(0x9e) << ' ' << point.jump_velocity
                         << ' ' << f.facing_right;
+                }
+                if (live) {
+                    // These observations come from an actual paired strike.
+                    // The fixture neither assigns blockstun nor chooses the
+                    // incoming reserve from the requested input masks.
+                    out << " live " << point.blockstun << ' ' << point.hit_stop
+                        << ' ' << m.hud_stats[side].life << ' ' << m.hud_stats[1-side].total_blocks;
+                    if (visible) {
+                        // During the handoff the entry player owns the
+                        // displayed clip; the resident actor is still Stand.
+                        out << ' ' << (point.sequel_entry ? int(point.sequel_entry->move) :
+                                      point.scripted() ? int(point.scripted()->move) : -1)
+                            << ' ' << (point.sequel_entry ? point.sequel_entry->pose : point.sprite());
+                    }
+                    if (regular) {
+                        // This separate protocol distinguishes a rejected
+                        // counter followed by TagOut from a guard switch.
+                        out << ' ' << (!team.tag ? 0 :
+                            team.tag->kind == Menu::PracticeTag::Kind::guard ? 1 :
+                            team.tag->kind == Menu::PracticeTag::Kind::regular ? 2 : 3);
+                    }
                 }
                 out << '\n';
                 if (team.active_slot && !point.sequel_entry) break;
@@ -805,6 +835,9 @@ int main(int argc, char** argv) try {
         if (mode == "--roster-assist-throws") return trace_reserve_actions(*m, AssistProbe::grab, rollback);
         if (mode == "--roster-assist-strikes") return trace_reserve_actions(*m, AssistProbe::strike, rollback);
         if (mode == "--roster-stunts") return trace_stunts(*m, rollback);
+        if (mode == "--roster-live-stunts") return trace_stunts(*m, rollback, true);
+        if (mode == "--roster-live-stunts-visible") return trace_stunts(*m, rollback, true, true);
+        if (mode == "--roster-live-team-visible") return trace_stunts(*m, rollback, true, true, true);
         if (mode == "--roster-sequels") return trace_reserve_sequels(*m, rollback);
         if (mode == "--roster-sequels-prepared") return trace_reserve_sequels(*m, rollback, true);
         if (option == "--team") return trace_team(*m);

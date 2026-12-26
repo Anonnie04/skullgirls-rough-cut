@@ -16,6 +16,127 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_blackdahlia(f,facing?1500:100,0,1700,facing);}
+void takeoff(Menu& m) {
+ // Match the original panel's world floor: HK's fractional entry
+ // height rounds differently when the floor is left at zero.
+ const float saved_floor=m.practice_floor;
+ m.practice_floor=64.f;
+ constexpr unsigned attacks[]{128,130,132,129,131,133};
+ constexpr unsigned poses[]{617,655,704,635,684,729};
+ constexpr unsigned records[]{4,1,1,1,1,2};
+ constexpr unsigned ticks_left[]{1,2,2,1,1,1};
+ for(bool facing:{false,true})for(unsigned button=0;button<6;++button) {
+  Menu::PracticeFighter f;f.practice_x=800;f.blackdahlia.emplace().facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6:8);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  const auto& a=*f.blackdahlia;
+  const float height=button==5?11.599998474121094f:29.f;
+  const float velocity=button==5?11.183333396911621f:27.33333396911621f;
+  check(a.move==attacks[button]&&int(a.record)-1==int(records[button])&&
+        a.pose==poses[button]&&a.ticks==ticks_left[button],
+        "Black Dahlia accepts the original first-takeoff aerial normal: button="+std::to_string(button));
+  check(f.jump_height==height&&f.jump_velocity==velocity,
+        "Black Dahlia applies the original aerial entry impulse once");
+  for(unsigned frame=0;frame<32;++frame) {
+   const auto& b=*restored.blackdahlia;
+   check(a.move==b.move&&a.record==b.record&&a.ticks==b.ticks&&a.pose==b.pose&&
+         f.practice_x==restored.practice_x&&f.jump_height==restored.jump_height&&
+         f.jump_velocity==restored.jump_velocity&&a.random_state==b.random_state&&
+         a.state.variables==b.state.variables&&a.state.bits==b.state.bits&&
+         a.state.team_variables==b.state.team_variables,
+         "Black Dahlia takeoff restoration preserves ammunition, random state and movement");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+ m.practice_floor=saved_floor;
+ std::cout<<"Twelve Black Dahlia takeoff and restoration checks passed\n";
+}
+
+void ammunition_teams(Menu& m) {
+ m.load_movement_frames();m.load_blackdahlia();
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ m.local_versus=true;m.training_options.clear();
+ for(unsigned side:{0u,1u})for(bool facing:{false,true})for(unsigned shots:{1u,3u})
+ for(unsigned route:{0u,1u,2u}) {
+  m.fighters[side]={character("blackdahlia"),character("filia")};
+  m.fighters[1-side]={character("filia")};
+  m.locked_colors[side]={0,0};m.locked_colors[1-side]={0};
+  m.practice_starts[side]=facing?1200.f:2550.f;
+  m.practice_starts[1-side]=m.practice_starts[side]+(facing?1300.f:-1300.f);
+  m.practice_keys_held=m.practice_keys_previous=m.practice_attack_edges={};
+  m.reset_practice();m.practice_presentation={};
+  // Match the original team controls' initial meter. Versus resets otherwise
+  // start at one bar, leaving no bar for a sequel after Gregor's debit.
+  for(auto& point:m.practice_players)point.set_meter(500.f);
+  const auto mask=[&](unsigned keys) {
+   if(!facing)keys=(keys&~3u)|((keys&1u)<<1)|((keys&2u)>>1);
+   return keys;
+  };
+  std::vector<std::array<float,4>> observations;
+  const auto step=[&](unsigned keys=0) {
+   m.practice_keys_held={};m.practice_keys_held[side]=mask(keys);m.practice_tick();
+   auto& team=m.practice_teams[side];
+   observations.push_back({float(team.active_slot),m.practice_dahlia_ammunition(side,0),
+                          float(bool(team.assist)),float(bool(team.tag))});
+  };
+  const auto wait=[&](auto ready,const char* message) {
+   for(unsigned tick=0;tick<1200;++tick){if(ready())return;step();}
+   throw std::runtime_error(message);
+  };
+  for(unsigned shot=0;shot<shots;++shot) {
+   for(unsigned tick=0;tick<4;++tick)step();
+   step(4);step(6);step(2|16);
+   for(unsigned tick=0;tick<100;++tick)step();
+  }
+  const float spent=6111111.f-float(shots)*1000000.f;
+  check(m.practice_dahlia_ammunition(side,0)==spent,"Legal point shots consume Dahlia ammunition");
+  step(32|256);
+  wait([&]{return m.practice_teams[side].active_slot==1&&!m.practice_teams[side].tag&&
+                    !m.practice_teams[side].departing&&!m.practice_teams[side].assist_cooldown&&
+                    !m.practice_players[side].tag_entry_ticks;},"Dahlia's real tag input reaches recovered Filia");
+  check(m.practice_dahlia_ammunition(side,0)==spent,"Spent ammunition remains visible on the bench");
+  const auto cpu=m.original_ai_frame(3);
+  check(cpu.characters[side*3+1]&&cpu.characters[side*3+1]->state.variables[0x63]==spent,
+        "Original CPU reserve predicates receive the same spent ammunition as entry and HUD");
+  const auto saved=m.capture_netplay_state();
+  const auto follow=[&] {
+   if(route==1) {
+    step(16|256);
+    wait([&]{return bool(m.practice_teams[side].assist);},"Dahlia assist is called by a real input");
+    wait([&]{return !m.practice_teams[side].assist;},"Dahlia gunshot assist returns to the bench");
+    check(m.practice_dahlia_ammunition(side,0)==spent-1000000.f,"Assist consumes the next stored chamber");
+   }
+   if(route==2) {
+    step();step(4);step(5);step(1|128|256);
+    wait([&]{return m.fighter_visuals(m.practice_players[side]).super_mode==1&&!m.practice_super_frozen();},
+         "Filia's legal Gregor input reaches the sequel window");
+    check(m.practice_players[side].exact_meter()>=100.f,
+          "Filia's sequel window retains the original required meter");
+    step(4);step(6);step(2|16|32);
+    wait([&]{return m.practice_teams[side].active_slot==0;},"Dahlia DHC enters through the original command");
+    check(m.practice_dahlia_ammunition(side,0)==spent,"DHC entry restores the stored ammunition");
+    wait([&]{return !m.practice_players[side].sequel_entry;},"Dahlia DHC finishes its incoming leap");
+    check(m.practice_dahlia_ammunition(side,0)==spent,"Non-reload DHC retains ammunition after landing");
+   } else {
+    for(unsigned tick=0;tick<50;++tick)step();
+    step(32|256);
+    wait([&]{return m.practice_teams[side].active_slot==0&&!m.practice_teams[side].tag;},
+         "Dahlia returns through a real tag input");
+    wait([&]{return m.practice_players[side].blackdahlia&&m.practice_players[side].blackdahlia->move==21;},
+         "Dahlia's incoming attack returns to Stand");
+    check(m.practice_dahlia_ammunition(side,0)==spent-float(route==1?2:1)*1000000.f,
+          "Incoming tag attack consumes a stored chamber without refilling the cylinder");
+   }
+  };
+  observations.clear();follow();const auto expected=observations;
+  m.load_netplay_state(saved);observations.clear();follow();
+  check(observations==expected,"Bench ammunition and complete team round trip survive restoration");
+  std::cout<<"AMMO_TEAM "<<side<<' '<<facing<<' '<<shots<<' '<<route<<' '
+           <<m.practice_dahlia_ammunition(side,0)<<' '<<observations.size()<<'\n';
+ }
+ std::cout<<"Twenty-four Dahlia ammunition team and restoration checks passed\n";
+}
 void movement(Menu& m,bool facing){
  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.blackdahlia.emplace();a.facing_right=facing;
  for(unsigned n=0;n<10;++n)tick(m,f,facing,0);
@@ -162,9 +283,9 @@ void commands(Menu& m,bool facing){
 
 void actions(Menu& m){
  for(bool facing:{true,false})for(unsigned entry:{106u,108u,109u,110u,111u,114u,115u,116u,117u,118u,123u,127u,172u,178u,182u,185u,190u,191u,192u,212u,225u,229u,236u,239u}){
+  m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
+  if(entry>=190&&entry<=192)m.practice_starts[1]=m.practice_starts[0]+(facing?650.f:-650.f);
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.blackdahlia;
-  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
-  if(entry>=190&&entry<=192)m.practice_players[1].practice_x=f.practice_x+(facing?650:-650);
   for(unsigned n=0;n<3;++n)m.practice_tick();a.facing_right=facing;a.start(entry);++f.attack_instance;
   unsigned damage=0;bool spawned=false,freeze=false;
   for(unsigned n=0;n<1200;++n){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);freeze|=m.practice_super_frozen();for(auto& e:m.practice_effects)if(e.root==&m.blackdahlia_assets){spawned=true;check(std::isfinite(e.x)&&std::isfinite(e.y),"Finite child coordinates");}}
@@ -183,7 +304,11 @@ int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
-if(argc==3 && std::filesystem::path(argv[2])=="--reserve-startup") {
+if(argc==3 && std::filesystem::path(argv[2])=="--takeoff") {
+    m->load_blackdahlia();takeoff(*m);
+}else if(argc==3 && std::filesystem::path(argv[2])=="--ammo-team") {
+    ammunition_teams(*m);
+}else if(argc==3 && std::filesystem::path(argv[2])=="--reserve-startup") {
     m->blackdahlia_assets=skullgirls::CharacterAssets(m->game_data,"blackdahlia").read_animations(true);
     m->fighters[0]=m->fighters[1]={character("blackdahlia")};
     m->locked_colors[0]=m->locked_colors[1]={0};

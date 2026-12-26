@@ -390,10 +390,23 @@ struct CerebellaPlayback {
         // A post-block cross-up can enter WalkFwd on the old facing.
         // Its immediate marker still scans the TurnStanding link.
         const bool walking_away = (name == "WalkFwd" || name == "WalkBack") && value(0x17) != value(0x38);
+        const bool takeoff_commands = table.entity_name == "Cerebella" && name.rfind("Jump_Start", 0) == 0;
+        // The first airborne record can enter the original Normals
+        // dispatcher before displaying an ordinary rise frame. Admit its
+        // authored destinations for this handoff, retaining their order.
+        playback.movement_end = end;
+        if (takeoff_commands && end < table.transitions.size()) {
+            playback.movement_end = end + 1;
+            for (const auto& link : table.transitions[end])
+                playback.movement_end = std::max(playback.movement_end, unsigned(link.target) + 1);
+        }
         playback.rescan_immediate_links = recovery || walking_away || name == "TurnStanding" || guard_motion(table, move) ||
             name == "AirDash" || name == "AirBackdash" ||
             (table.entity_name == "Peacock" &&
-             (name == "AirDash_Strict" || name.rfind("Jump_Start", 0) == 0));
+             (name == "AirDash_Strict" || name.rfind("Jump_Start", 0) == 0)) ||
+            // 00498ae0 scans the first airborne record on the takeoff tick.
+            // A fresh normal on that tick must not disappear in Jump_N.
+            takeoff_commands;
         playback.state=state;playback.visual=std::move(visual);playback.inputs=inputs;
         // Host presentation and native slots represent the same latched
         // controls. Preserve externally set freeze/mode until a script writes
@@ -452,7 +465,8 @@ struct CerebellaPlayback {
         if (move == 558 && value(0xa9) <= 0) start(559);
         // Rush Punch writes speed on every tick of its sliding record.
         // The capture controller consumes throw markers separately.
-        if (ticks && record && attacking() && !captured_target && (!grab_successor() || move == 157)) {
+        if (ticks && record && attacking() && !captured_target &&
+            (!grab_successor() || move == 157 || move == 209)) {
             if (move == 229) apply(moves.scripts[move]);
             load_frame(moves.animations[move].at(record-1), true);
         }

@@ -2,7 +2,16 @@
 
 Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
-**Latest preview: [0.1.0-preview.10](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.10)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.10/Skullgirls-Rough-Cut-0.1.0-preview.10-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.10/Skullgirls-Rough-Cut-0.1.0-preview.10-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.10/SHA256SUMS.txt)
+**Latest preview: [0.1.0-preview.11](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.11)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.11/Skullgirls-Rough-Cut-0.1.0-preview.11-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.11/Skullgirls-Rough-Cut-0.1.0-preview.11-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.11/SHA256SUMS.txt)
+
+## Changes in Preview 11
+
+- Corrected Painwheel's Scythe captures and Flight controls, and Valentine's status persistence during hit reactions.
+- Preserved measured member resources across switches, exposed saved resources and living children to the original CPU scripts, and added the original reserve-ammunition HUD selection.
+- Fixed Fortune recall timing, Eliza's anchor return, Big Band's sliding-loop rounding and Marie Bunny animation randomness. Includes the current recovered controls and credits work.
+- Completed the [bounded C64 character first pass](docs/roster-first-pass64.md): all 17 remaining full default suites pass on the shared Windows build, with 20,166 matching combat replays and 1,208 passing shared regressions.
+
+The separate candidate24 tag rewrite is not included. Full move-route, live-team and presentation parity remain in the [wider queue](docs/roster-full-acceptance.md). See the [Preview 11 release notes](docs/releases/0.1.0-preview.11.md) for changes, verification scope and remaining work.
 
 ## Changes in Preview 10
 
@@ -16,7 +25,7 @@ The goal is the original game's supported observable behavior on Windows and Lin
 
 ### Delivered milestones
 
-- [x] Local Windows development build: Credits and Contributors use recovered functors, layouts and font atlases, with menu/story return checks on both installed data layouts. [Verification scope and remaining timing/platform work](docs/non-gameplay-completion.md#credits-runtime-integration). This is not a published preview update.
+- [x] Credits and Contributors use recovered functors, layouts and font atlases, with Windows menu/story return checks on both installed data layouts. Included in Preview 11; [verification scope and remaining timing/platform work](docs/non-gameplay-completion.md#credits-runtime-integration) remain explicit.
 
 - [x] Load the user's GFS/FOIT, sprite, palette, stage and audio assets without distributing game content.
 - [x] Native Windows and Linux preview applications, Windows Setup and a Linux AppImage.
@@ -72,7 +81,7 @@ See the [encounter and results audit](docs/encounter-comparison.md) and [lesson 
 
 **Preview 8 passed 121 Windows x64 tests and 12 comparison groups against the installed original.** The [verification log](RECOMP_TASKS.md#verification-log) records the scope and remaining gaps. The [combat report](docs/combat-runtime-2026-12-14.md) covers the Training replays, 44,010 box transforms and 352,080 edge checks. The [encounter report](docs/encounter-comparison.md) covers 137,518 other comparison cases and 155 encounter starts. Full matches and Linux gameplay remain open. The [Preview 6 combat audit](docs/combat-failures-2026-12-13.md) records the earlier results.
 
-[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.10.md)
+[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.11.md)
 
 Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.
 
@@ -85,8 +94,8 @@ Windows Setup requires 64-bit Windows 10 or 11 and asks for the original Skullgi
 The installers and their checksums are also available from [GitHub Packages](https://github.com/users/Anonnie04/packages?repo_name=skullgirls-rough-cut) as OCI artifacts. With ORAS installed:
 
 ```sh
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.10
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.10
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.11
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.11
 ```
 
 Single Player → Story Mode follows all 18 routes

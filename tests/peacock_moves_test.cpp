@@ -459,7 +459,42 @@ void specials(Menu& menu, bool facing) {
         check(move==182 ? delta < -300 : delta > 300,"Teleport uses strength-specific travel "+std::to_string(move)+" delta="+std::to_string(delta));
     }
 }
+void crouch_drag(Menu& menu) {
+    for (bool facing : {false, true}) {
+        Menu::PracticeFighter fighter;
+        fighter.practice_x=1500;
+        fighter.peacock.emplace().facing_right=facing;
+        const float enemy=facing?2800.f:200.f;
+        for(unsigned tick=0;tick<51;++tick) {
+            fighter.practice_left=tick>=4&&facing;
+            fighter.practice_right=tick>=4&&!facing;
+            menu.tick_peacock(fighter,enemy,0,3750,facing);
+        }
+        auto restored=fighter;
+        const auto crouch=[&](auto& point) {
+            point.practice_left=point.practice_right=false;
+            point.practice_down=true;
+            menu.tick_peacock(point,enemy,0,3750,facing);
+        };
+        crouch(fighter);crouch(restored);
+        // Native slot 9E is local to facing: it is -1 in both directions
+        // on tick 51. The comparison trace projects it to world +/-1.
+        const auto local_vx=fighter.peacock->value(0x9e);
+        check(fighter.peacock->move==22 && fighter.peacock->facing_right==facing &&
+              local_vx==-1.f && restored.peacock->value(0x9e)==-1.f,
+              "Peacock crouch entry retains the original remaining walking velocity: facing="+
+              std::to_string(facing)+" move="+std::to_string(fighter.peacock->move)+
+              " local_vx="+std::to_string(local_vx)+
+              " world_vx="+std::to_string(local_vx*(fighter.peacock->facing_right?1.f:-1.f)));
+        crouch(fighter);crouch(restored);
+        check(fighter.peacock->value(0x9e)==0&&restored.peacock->value(0x9e)==0&&
+              fighter.practice_x==restored.practice_x&&fighter.peacock->pose==restored.peacock->pose,
+              "Peacock crouch drag stops on the original next tick after restoration");
+    }
+}
+
 void movement_and_defense(Menu& menu) {
+    crouch_drag(menu);
     for (const bool facing : {false, true}) {
         Menu::PracticeFighter fighter;
         fighter.practice_x = 800;
@@ -1722,6 +1757,7 @@ int wmain(int argc, wchar_t** argv)
 int main(int argc, char** argv)
 #endif
 {
+    const bool takeoff=argc==3 && std::filesystem::path(argv[2])=="--takeoff";
     const bool trace=argc==3 && std::filesystem::path(argv[2])=="--projectiles";
     const bool shots=argc==3 && std::filesystem::path(argv[2])=="--guarded-projectiles";
     const bool clashes=argc==3 && std::filesystem::path(argv[2])=="--projectile-clashes";
@@ -1733,13 +1769,17 @@ int main(int argc, char** argv)
     const bool owners=argc==3 && std::filesystem::path(argv[2])=="--owners";
     const bool lenny=argc==3 && std::filesystem::path(argv[2])=="--lenny";
     const bool flags=argc==3 && std::filesystem::path(argv[2])=="--contact-flags";
-    if(argc!=2 && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters && !flags) return 2;
+    if(argc!=2 && !takeoff && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters && !flags) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
         if(flags)projectile_contact_flags(menu.game_data);
         else if(trace)projectile_trace(menu);
+        else if(takeoff) {
+            menu.load_peacock();crouch_drag(menu);
+            std::cout<<"Two Peacock crouch drag and restoration checks passed\n";
+        }
         else {
         menu.load_peacock();
         check(menu.peacock_assets.animations.size()==548 && menu.peacock_frames[2].width,"Peacock assets load");

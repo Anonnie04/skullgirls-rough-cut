@@ -26,9 +26,10 @@ void commands(Menu& m,bool facing){
   {0,3,202,213,1},{3,3,190,194,3},{0,24,195,196,1,true}}){
   for(bool enough:{true,false}){
    if(!c.cost&&!enough)continue;
+   m.practice_starts={800.f,facing?1400.f:200.f};
    m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-   auto& f=m.practice_players[0];auto& a=*f.eliza;f.practice_x=800;a.facing_right=facing;
-   m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?std::max(1u,c.cost):0;
+   auto& f=m.practice_players[0];auto& a=*f.eliza;a.facing_right=facing;
+   f.tension=enough?std::max(1u,c.cost):0;
    if(c.air){a.start(99);f.jump_height=800;a.state.variables[0x3b]=2.0f;}
    const auto input=[&](unsigned dir,unsigned buttons){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
     unsigned mask=buttons<<4;if(dir>=3&&dir<=5)mask|=1;if(dir==0||dir==1||dir==7)mask|=2;
@@ -50,12 +51,12 @@ void commands(Menu& m,bool facing){
 }
 void combat(Menu& m,bool facing){
  for(unsigned move:{119u,122u,123u,124u,130u,133u,135u,137u,138u,140u,142u,143u,144u,145u,146u,147u,148u,149u,173u,174u,175u,176u,178u,179u,180u,181u,182u,190u}){
+  m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
+  if(move==174)m.practice_starts[1]=facing?1100.f:600.f;
+  if(move==181)m.practice_starts[1]=facing?1050.f:650.f;
+  if(move==182)m.practice_starts[1]=facing?1210.f:490.f;
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.eliza;
-  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
   a.facing_right=facing;a.start(move);++f.attack_instance;
-  if(move==174)m.practice_players[1].practice_x=facing?1100:600;
-  if(move==181)m.practice_players[1].practice_x=facing?1050:650;
-  if(move==182)m.practice_players[1].practice_x=facing?1210:490;
   bool air=(move>=144&&move<=149);
   if(air){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
 
@@ -75,8 +76,9 @@ void combat(Menu& m,bool facing){
 }
 void grabs(Menu& m){
  for(unsigned move:{154u,162u}){
+  m.practice_starts={700.f,800.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.eliza;
-  f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move);++f.attack_instance;
+  a.start(move);++f.attack_instance;
   if(move==162){f.jump_height=300;a.state.variables[0x3b]=2.0f;}
   if(move==162)m.practice_players[1].jump_height=300;
   bool caught=false;unsigned damage=0;
@@ -118,9 +120,11 @@ void healing(Menu& m){
 }
 void sekhmet(Menu& m){
  for(unsigned entry:{204u,205u,206u,208u,209u,210u,202u,203u}){
+  m.practice_starts={700.f,900.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.eliza;
-  f.practice_x=700;m.practice_players[1].practice_x=900;
   if(entry>=208&&entry<=210){f.jump_height=400;a.state.variables[0x3b]=2.0f;}
+  // The original air lunge hits this grounded target from a low air entry.
+  if(entry==208)f.jump_height=10;
   a.start(entry);++f.attack_instance;unsigned damage=0;bool anchor=false;
   for(unsigned t=0;t<400;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);for(auto& e:m.practice_effects)anchor|=e.root==&m.eliza_assets&&e.table==&m.eliza_assets.children[42];}
   std::cout<<"SEKH "<<entry<<" move="<<a.move<<" damage="<<damage<<" anchor="<<anchor<<" x="<<f.practice_x<<"\n";
@@ -135,8 +139,9 @@ void sekhmet(Menu& m){
 }
 void sekhmet_combat(Menu& m){
  for(unsigned move:{228u,234u,237u}){
+  m.practice_starts={700.f,800.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.eliza;
-  f.practice_x=700;m.practice_players[1].practice_x=800;f.jump_height=m.practice_players[1].jump_height=300;
+  f.jump_height=m.practice_players[1].jump_height=300;
   a.start(move);++f.attack_instance;unsigned damage=0;
   for(unsigned t=0;t<300;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);}
   check(damage>0,"Sekhmet air attack hits an airborne opponent: "+std::to_string(move));
@@ -188,8 +193,9 @@ void teams(Menu& m){
  m.fighters[0]={character("eliza")};m.locked_colors[0]={0};m.reset_practice();
 }
 void chain(Menu& m,bool facing){
+ m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.eliza;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
+ a.facing_right=facing;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
   if(!stage){mask=16;stage=1;}
@@ -244,6 +250,40 @@ void basic(Menu& m,bool facing){
  for(unsigned t=0;t<400&&f.eliza->attacking();++t)tick(m,f,facing);
  check(!f.eliza->attacking(),"Normal recovers");}
 }
+
+void takeoff(Menu& m) {
+ // Match the original comparison's stage floor. The world-height sum
+ // changes binary32 rounding for j.HP's fractional entry impulse.
+ const float saved_floor=m.practice_floor;
+ m.practice_floor=64.f;
+ constexpr unsigned attacks[]{144,146,148,145,147,149};
+ constexpr unsigned poses[]{345,361,379,354,370,387};
+ constexpr unsigned ticks_left[]{1,2,3,1,2,3};
+ for(bool facing:{false,true})for(unsigned button=0;button<6;++button) {
+  Menu::PracticeFighter f;f.practice_x=800;f.eliza.emplace().facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6:8);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  const auto& a=*f.eliza;
+  const float height=button==2?21.333335876464844f:32.f;
+  const float velocity=button==2?19.83333396911621f:30.5f;
+  check(a.move==attacks[button]&&int(a.record)-1==1&&a.pose==poses[button]&&a.ticks==ticks_left[button],
+        "Eliza accepts the original first-takeoff aerial normal: button="+std::to_string(button));
+  check(f.jump_height==height&&f.jump_velocity==velocity,
+        "Eliza applies the original aerial entry impulse exactly once");
+  for(unsigned frame=0;frame<32;++frame) {
+   const auto& b=*restored.eliza;
+   check(a.move==b.move&&a.record==b.record&&a.ticks==b.ticks&&a.pose==b.pose&&
+         f.practice_x==restored.practice_x&&f.jump_height==restored.jump_height&&
+         f.jump_velocity==restored.jump_velocity&&a.state.variables==b.state.variables&&
+         a.state.bits==b.state.bits&&a.state.team_variables==b.state.team_variables,
+         "Eliza takeoff restoration preserves movement and scripted resource state");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+ m.practice_floor=saved_floor;
+ std::cout<<"Twelve Eliza takeoff and restoration checks passed\n";
+}
 }
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv)
@@ -251,12 +291,14 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(argc==3&&std::filesystem::path(argv[2])=="--takeoff"){m->load_eliza();takeoff(*m);}
+else{setup(*m);if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--healing")healing(*m);else if(std::filesystem::path(argv[2])==L"--sekhmet"){sekhmet(*m);}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/eliza-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{healing(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);sekhmet(*m);sekhmet_combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Eliza movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{healing(*m);takeoff(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);sekhmet(*m);sekhmet_combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Eliza movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

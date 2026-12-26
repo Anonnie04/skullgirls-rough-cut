@@ -1,15 +1,20 @@
 # Character parity
 
+The [C64 bounded character first pass](docs/roster-first-pass64.md) is complete
+for all 17 remaining fighters: every full default suite passes on the shared
+build, and all 20,166 frozen combat replays still agree. The wider acceptance
+requirements below remain separate from this user-agreed milestone.
+
 One of 18 fighters has completed the wider first pass. Filia is the only eligible non-mirror opponent. The [deferred matchups](DEFERRED_MATCHUPS.md) and [project checklist](COMPLETION_CHECKLIST.md) cover work beyond the combat survey.
 
 ## Gameplay comparison
 
-**20,166 of 20,166 combat replays match (100%)** across all 18 fighters on `ddd61772`. The checks cover 3,174,528 original frames, including 99,792 from Filia’s 622 separate cases. A match requires identical gameplay observations throughout the full input and consistent restored execution.
+**20,166 of 20,166 combat replays match (100%)** across all 18 fighters on W57 `887b0298`. The checks cover 3,174,528 original frames, including 99,792 from Filia’s 622 separate cases. A match requires identical gameplay observations throughout the full input and consistent restored execution.
 
 The [combat queue](docs/roster-open.md) is empty. The status column tracks the wider first pass. A complete combat survey covers the listed inputs. The wider pass also requires move inventories, team mechanics, intros and additional matchups.
 
 <!-- roster-summary -->
-The 17 measured fighters have **19,544 matches out of 19,544** on `ddd61772`. The pass rate across all generated combat cases in these reports is **100.0%**. The comparison checked 3,074,736 frames, including 3,074,736 in matching cases. The rollback replay differed in 0 cases.
+The 17 measured fighters have **19,544 matches out of 19,544** on W57 `887b0298`. The pass rate across all generated combat cases in these reports is **100.0%**. The comparison checked 3,074,736 frames, including 3,074,736 in matching cases. The rollback replay differed in 0 cases.
 
 Every original trace reached its final input. There were no execution errors.
 
@@ -22,24 +27,24 @@ In 1,225 inputs the original missed the requested action. Another 36 lacked a su
 
 | Character | Status | Generated | Matched | Different | Incomplete | Compared frames | Last build | Next checks |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| Filia | FIRST PASS COMPLETE | 622 | 622 | 0 | 0 | 99,792 | ddd61772 | Full-match team timing beyond this pass |
-| Parasoul | Partial (combat survey complete) | 1,360 | 1,360 | 0 | 0 | 215,880 | ddd61772 | Separate team and move inventory checks |
-| Peacock | Partial (combat survey complete) | 1,224 | 1,224 | 0 | 0 | 194,168 | ddd61772 | Linked summons, helpers and team coverage |
-| Umbrella | Partial (combat survey complete) | 1,144 | 1,144 | 0 | 0 | 179,336 | ddd61772 | Hunger and rendered prop through team intros |
-| Cerebella | Partial (combat survey complete) | 1,144 | 1,144 | 0 | 0 | 167,288 | ddd61772 | Command grabs, armor and deflection |
-| Ms. Fortune | Partial (combat survey complete) | 1,056 | 1,056 | 0 | 0 | 153,816 | ddd61772 | Head detach, recall and assist contacts |
-| Painwheel | Partial (combat survey complete) | 1,080 | 1,080 | 0 | 0 | 173,144 | ddd61772 | Flight cancels and Hatred Guard |
-| Valentine | Partial (combat survey complete) | 1,168 | 1,168 | 0 | 0 | 184,720 | ddd61772 | Revival, counters and multi-hit projectiles |
-| Double | Partial (combat survey complete) | 1,080 | 1,080 | 0 | 0 | 168,264 | ddd61772 | Transformation, Moai and team switches |
-| Squigly | Partial (combat survey complete) | 1,184 | 1,184 | 0 | 0 | 188,064 | ddd61772 | Stance charges and release windows |
-| Big Band | Partial (combat survey complete) | 1,072 | 1,072 | 0 | 0 | 169,016 | ddd61772 | Parries, five-bar super and team interruption |
-| Fukua | Partial (combat survey complete) | 1,136 | 1,136 | 0 | 0 | 185,368 | ddd61772 | Shadow refunds and five-bar throw |
-| Eliza | Partial (combat survey complete) | 1,112 | 1,112 | 0 | 0 | 170,688 | ddd61772 | Blood creation, Sekhmet and Vampire |
-| Beowulf | Partial (combat survey complete) | 1,040 | 1,040 | 0 | 0 | 154,008 | ddd61772 | GrabMode positions, Hype, pin and referee |
-| Robo-Fortune | Partial (combat survey complete) | 1,096 | 1,096 | 0 | 0 | 163,384 | ddd61772 | Headrones, beams and spending |
-| Annie | Partial (combat survey complete) | 1,312 | 1,312 | 0 | 0 | 215,968 | ddd61772 | Star Power and tag transitions |
-| Black Dahlia | Partial (combat survey complete) | 1,216 | 1,216 | 0 | 0 | 202,984 | ddd61772 | Ammunition, detonations and summons |
-| Marie | Partial (combat survey complete) | 1,120 | 1,120 | 0 | 0 | 188,640 | ddd61772 | Mortuary Charge and reflection |
+| Filia | FIRST PASS COMPLETE | 622 | 622 | 0 | 0 | 99,792 | 887b0298 | Full-match team timing beyond this pass |
+| Parasoul | Partial (combat survey complete) | 1,360 | 1,360 | 0 | 0 | 215,880 | 887b0298 | Separate team and move inventory checks |
+| Peacock | Partial (combat survey complete) | 1,224 | 1,224 | 0 | 0 | 194,168 | 887b0298 | Linked summons, helpers and team coverage |
+| Umbrella | Partial (combat survey complete) | 1,144 | 1,144 | 0 | 0 | 179,336 | 887b0298 | Hunger and rendered prop through team intros |
+| Cerebella | Partial (combat survey complete) | 1,144 | 1,144 | 0 | 0 | 167,288 | 887b0298 | Command grabs, armor and deflection |
+| Ms. Fortune | Partial (combat survey complete) | 1,056 | 1,056 | 0 | 0 | 153,816 | 887b0298 | Head detach, recall and assist contacts |
+| Painwheel | Partial (combat survey complete) | 1,080 | 1,080 | 0 | 0 | 173,144 | 887b0298 | Flight cancels and Hatred Guard |
+| Valentine | Partial (combat survey complete) | 1,168 | 1,168 | 0 | 0 | 184,720 | 887b0298 | Revival, counters and multi-hit projectiles |
+| Double | Partial (combat survey complete) | 1,080 | 1,080 | 0 | 0 | 168,264 | 887b0298 | Transformation, Moai and team switches |
+| Squigly | Partial (combat survey complete) | 1,184 | 1,184 | 0 | 0 | 188,064 | 887b0298 | Stance charges and release windows |
+| Big Band | Partial (combat survey complete) | 1,072 | 1,072 | 0 | 0 | 169,016 | 887b0298 | Parries, five-bar super and team interruption |
+| Fukua | Partial (combat survey complete) | 1,136 | 1,136 | 0 | 0 | 185,368 | 887b0298 | Shadow refunds and five-bar throw |
+| Eliza | Partial (combat survey complete) | 1,112 | 1,112 | 0 | 0 | 170,688 | 887b0298 | Blood creation, Sekhmet and Vampire |
+| Beowulf | Partial (combat survey complete) | 1,040 | 1,040 | 0 | 0 | 154,008 | 887b0298 | GrabMode positions, Hype, pin and referee |
+| Robo-Fortune | Partial (combat survey complete) | 1,096 | 1,096 | 0 | 0 | 163,384 | 887b0298 | Headrones, beams and spending |
+| Annie | Partial (combat survey complete) | 1,312 | 1,312 | 0 | 0 | 215,968 | 887b0298 | Star Power and tag transitions |
+| Black Dahlia | Partial (combat survey complete) | 1,216 | 1,216 | 0 | 0 | 202,984 | 887b0298 | Ammunition, detonations and summons |
+| Marie | Partial (combat survey complete) | 1,120 | 1,120 | 0 | 0 | 188,640 | 887b0298 | Mortuary Charge and reflection |
 
 ## Closing the W37 combat queue
 
@@ -111,10 +116,14 @@ An internal [Gigan Laser diagnostic](docs/roster-spawn-regression.md#heavy-gigan
 
 ## Work queue
 
-Resume at the [W53 checkpoint](docs/roster-w53-checkpoint.md). W54 changes are pending verification. The last playable build is W53.
+The [continuing full-acceptance queue](docs/roster-full-acceptance.md) assigns
+one agent to each of the remaining 17 fighters and includes the newly
+requested live team, move-coverage and presentation requirements.
+
+The [17-agent implementation report](docs/roster-character-agents.md) records the character fixes and the additional mobility and guard-counter corrections. W57 (`6ff89d62`) remains the earlier bounded checkpoint; its [record](docs/roster-w57-checkpoint.md) preserves the exact tests and original banks. The sealed common candidate is C62 (`8e69407a`, trace `8bde29dc`), preserving all 20,166 combat replays and the original action grades. Its resource checks, corrected default fixtures and remaining move/team/presentation work are tracked in [remaining character acceptance](docs/roster-full-acceptance.md). C61's broader default failures and all failed private proposals remain recorded. The [W53 checkpoint](docs/roster-w53-checkpoint.md) remains historical.
 
 1. Reproduce the frozen combat survey with the [native comparison guide](docs/roster-native.md). Keep `build/roster-issues.json` for frame differences, incomplete traces and execution failures. Identical original action misses stay in `build/roster-outcomes.json`.
 2. Continue the wider pass in roster order, starting with Parasoul, Peacock and Umbrella. Check the remaining input destinations against each installed move table. Record state-only and partner-dependent transitions separately from playable commands.
-3. Recheck the [held entrance selections and zero-meter throws](docs/roster-first-results.md) against the original with restored playback in both slots and facings. Preserve the existing reserve, intro, resource and Stunt Double results.
+3. Extend the verified [held entrance selections and zero-meter throws](docs/roster-character-agents.md) to the remaining scene and team contexts. Preserve the existing reserve, intro, resource and Stunt Double results and keep original misses separate from confirmed actions.
 4. Check [Marie’s child-position diagnostic](docs/roster-spawn-regression.md#heavy-gigan-laser) and the remaining character-specific work in the table. [Ms. Fortune’s head setup](docs/roster-head-setup.md) now covers the measured recall and super inputs.
 5. Recheck all previously matching gameplay traces, Filia and the Windows build after shared changes. Keep unverified opponent pairs in the [deferred file](DEFERRED_MATCHUPS.md).

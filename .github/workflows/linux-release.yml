@@ -15,7 +15,7 @@ on:
       version:
         description: Preview version
         required: true
-        default: 0.1.0-preview.10
+        default: 0.1.0-preview.11
       publish:
         description: Publish this installer to GitHub Packages
         type: boolean
@@ -26,7 +26,7 @@ jobs:
   appimage:
     runs-on: ubuntu-22.04
     env:
-      RELEASE_VERSION: ${{ inputs.version || '0.1.0-preview.10' }}
+      RELEASE_VERSION: ${{ inputs.version || '0.1.0-preview.11' }}
     steps:
       - uses: actions/checkout@v4
       - name: Read version from release tag

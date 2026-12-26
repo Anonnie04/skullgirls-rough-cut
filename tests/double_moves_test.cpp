@@ -109,9 +109,11 @@ void commands(Menu& m,bool facing){
   {3,8,180,182,0},{4,40,152,153,0},{0,3,185,186,1},{0,24,188,188,2},{3,3,189,189,3},{3,24,230,230,1}}){
   for(bool enough:{true,false}){
    if(!c.cost&&!enough)continue;
-   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-   auto& f=m.practice_players[0];auto& a=*f.double_actor;f.practice_x=800;a.facing_right=facing;
-   m.practice_players[1].practice_x=facing?1400:200;f.tension=enough?std::max(1u,c.cost):0;
+   m.practice_starts={800.f,facing?1400.f:200.f};
+   m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+   m.reset_practice();m.practice_presentation={};
+   auto& f=m.practice_players[0];auto& a=*f.double_actor;a.facing_right=facing;
+   f.tension=enough?std::max(1u,c.cost):0;
    if(c.air){a.start(98);f.jump_height=800;a.state.variables[0x3b]=2.0f;}
    const auto input=[&](unsigned dir,unsigned buttons){constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
     unsigned mask=buttons<<4;if(dir>=3&&dir<=5)mask|=1;if(dir==0||dir==1||dir==7)mask|=2;
@@ -151,6 +153,9 @@ void commands(Menu& m,bool facing){
 }
 void combat(Menu& m,bool facing){
  for(unsigned move:{111u,113u,114u,115u,117u,118u,119u,121u,122u,123u,124u,125u,126u,127u,128u,129u,130u,131u,152u,156u,158u,160u,161u,162u,163u,171u,174u,177u,185u,230u}){
+  m.practice_starts={facing?700.f:1000.f,
+      (move==171||move==174||move==177)?(facing?755.f:945.f):(facing?820.f:880.f)};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.double_actor;
   f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?820:880;
   a.facing_right=facing;a.start(move);++f.attack_instance;
@@ -172,6 +177,8 @@ void combat(Menu& m,bool facing){
  }
 }
 void catellites(Menu& m,bool facing){
+ m.practice_starts={facing?600.f:1100.f,facing?1150.f:550.f};
+ m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
  auto& f=m.practice_players[0];f.practice_x=facing?600:1100;f.double_actor->facing_right=facing;
  m.practice_players[1].practice_x=facing?1150:550;f.double_actor->start(188);++f.attack_instance;
@@ -189,6 +196,8 @@ void catellites(Menu& m,bool facing){
 }
 void grabs(Menu& m){
  for(unsigned move:{136u,144u}){
+  m.practice_starts={700.f,800.f};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.double_actor;
   f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move);++f.attack_instance;
   if(move==144){f.jump_height=300;m.practice_players[1].jump_height=300;a.state.variables[0x3b]=2.0f;}
@@ -199,6 +208,7 @@ void grabs(Menu& m){
  }
 }
 void snapshot(Menu& m){
+ m.practice_starts={700.f,1000.f};
  m.begin_netplay_match(1234);m.practice_presentation={};auto& a=*m.practice_players[0].double_actor;a.start(188);
  for(unsigned t=0;t<55;++t)m.advance_netplay_frame({},false);
  const auto saved=m.capture_netplay_state();
@@ -213,6 +223,7 @@ void snapshot(Menu& m){
  m.network_mode=false;
 }
 void teams(Menu& m){
+ m.practice_starts={700.f,1000.f};
  m.fighters[0]={character("filia"),character("double")};m.locked_colors[0]={0,0};m.reset_practice();m.practice_presentation={};
  m.begin_practice_tag(0,1,Menu::PracticeTag::Kind::regular);
  for(unsigned t=0;t<400 && m.practice_teams[0].tag;++t)m.practice_tick();
@@ -230,6 +241,8 @@ void teams(Menu& m){
  m.fighters[0]={character("double")};m.locked_colors[0]={0};m.reset_practice();
 }
 void chain(Menu& m,bool facing){
+ m.practice_starts={facing?700.f:1000.f,facing?880.f:820.f};
+ m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
  m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.double_actor;
  f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?880:820;a.facing_right=facing;
  unsigned stage=0,max_hits=0;float launch=0;bool air_attack=false;
@@ -259,6 +272,29 @@ void movement(Menu& m,bool facing){
  check(f.jump_height>before,"Double jump rises again");
  for(unsigned n=0;n<250;++n)tick(m,f,facing);
  check(f.jump_height==0 && a.move==21,"Jump/double jump lands and recovers to idle");
+}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{126,128,130,127,129,131};
+ constexpr unsigned poses[]{264,284,303,272,294,326};
+ constexpr unsigned ticks_left[]{1,1,1,1,2,1};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.double_actor.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&int(a.record)-1==1&&a.ticks==ticks_left[button]&&a.pose==poses[button],
+        "Double accepts the aerial normal on the original takeoff tick: button="+std::to_string(button));
+  check(f.jump_height==34.f&&f.jump_velocity==34.f-skullgirls::DoublePlayback::gravity,
+        "Double integrates the native takeoff impulse once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.double_actor;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension,
+         "Double restores the takeoff input and subsequent aerial playback");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
 }
 #ifdef _WIN32
 void preview(Menu& m,const std::filesystem::path& output){
@@ -294,12 +330,16 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
-try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2 && std::filesystem::path(argv[2])=="--moai"){moai(*m);}else if(argc>2){
+try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
+if(argc==3&&std::filesystem::path(argv[2])=="--takeoff"){
+ m->double_assets=skullgirls::CharacterAssets(m->game_data,"double").read_animations(true);
+ takeoff_inputs(*m);std::cout<<"Twelve Double takeoff and restored-playback checks passed\n";
+}else{setup(*m);if(argc>2 && std::filesystem::path(argv[2])=="--moai"){moai(*m);}else if(argc>2){
 #ifdef _WIN32
  if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/double-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);catellites(*m,true);catellites(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Double movement, normals, specials, super meter/presentation, combat, throws, projectile and super, rollback and combo tests passed\n";}}
+}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);takeoff_inputs(*m);combat(*m,true);combat(*m,false);catellites(*m,true);catellites(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Double movement, normals, specials, super meter/presentation, combat, throws, projectile and super, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

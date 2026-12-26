@@ -74,8 +74,10 @@ void star_and_throws(Menu& m){
 }
 void combat(Menu& m){
  for(bool facing:{true,false})for(unsigned move:{118u,120u,123u,125u,128u,132u,133u,135u,136u,137u,138u,144u,145u,146u,147u,148u,149u,185u,186u,187u,196u,198u,200u,203u,204u,205u,224u,234u}) {
+  const float gap=move>=196&&move<=200?330.f:move>=185&&move<=187?45.f:100.f;
+  m.practice_starts={facing?700.f:1000.f,(facing?700.f:1000.f)+(facing?gap:-gap)};
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
-  auto& f=m.practice_players[0];auto& a=*f.annie;f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;if(move>=196&&move<=200)m.practice_players[1].practice_x=f.practice_x+(facing?330.0f:-330.0f);if(move>=185&&move<=187)m.practice_players[1].practice_x=f.practice_x+(facing?45.0f:-45.0f);a.facing_right=facing;a.start(move);++f.attack_instance;
+  auto& f=m.practice_players[0];auto& a=*f.annie;a.facing_right=facing;a.start(move);++f.attack_instance;
   if(move>=144&&move<=149){f.jump_height=300;a.state.variables[0x3b]=2.0f;m.practice_players[1].jump_height=300;}
   unsigned damage=0;for(unsigned t=0;t<750;++t){m.practice_tick();damage=std::max(damage,m.hud_stats[0].damage);}
   check(damage>0,"Annie combat damage move="+std::to_string(move)+" facing="+std::to_string(facing));
@@ -117,8 +119,9 @@ void teams(Menu& m){
  m.fighters[0]={character("annie")};m.locked_colors[0]={0};m.reset_practice();
 }
 void chain(Menu& m,bool facing){
+ m.practice_starts={facing?700.f:1000.f,facing?800.f:900.f};
  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};auto& f=m.practice_players[0];auto& a=*f.annie;
- f.practice_x=facing?700:1000;m.practice_players[1].practice_x=facing?800:900;a.facing_right=facing;
+ a.facing_right=facing;
  unsigned stage=0,max_hits=0,previous_move=999;float launch=0,owner_rise=0;bool air_attack=false;std::ostringstream trace;
  for(unsigned t=0;t<500;++t){unsigned mask=0;
   if(!stage){mask=16;stage=1;}
@@ -139,6 +142,58 @@ void fractional_meter(){
  check(meter==2&&a.meter_remainder==99.5f,"Fractional meter survives whole-bar host sampling");
  a.state.team_variables[0x42]=299.25f;a.publish_meter(meter);a.sample(8,0,0,true,meter);
  check(meter==2&&a.value(0x42)==299.25f,"Fractional drain preserves the remaining meter");
+}
+void takeoff_inputs(Menu& m){
+ constexpr unsigned attacks[]{144,146,148,145,147,149};
+ constexpr unsigned poses[]{297,309,331,303,318,342};
+ constexpr unsigned remaining[]{1,3,2,1,3,3};
+ for(bool facing:{true,false})for(unsigned button=0;button<6;++button){
+  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.annie.emplace();a.facing_right=facing;
+  for(unsigned frame=0;frame<8;++frame)tick(m,f,facing,frame>=4?6u:8u);
+  auto restored=f;
+  tick(m,f,facing,8,1u<<button);tick(m,restored,facing,8,1u<<button);
+  check(a.move==attacks[button]&&a.record==2&&a.ticks==remaining[button]&&a.pose==poses[button],
+        "Annie accepts the aerial normal on the native takeoff tick, button="+std::to_string(button));
+  const bool falling_start=button==4||button==5;
+  check(f.jump_height==(falling_start?24.f:32.f)&&f.jump_velocity==(falling_start?22.5f:30.5f),
+        "Annie consumes the authored takeoff and normal-entry impulses once");
+  for(unsigned frame=0;frame<32;++frame){
+   const auto& b=*restored.annie;
+   check(b.move==a.move&&b.record==a.record&&b.ticks==a.ticks&&b.pose==a.pose&&
+         restored.practice_x==f.practice_x&&restored.jump_height==f.jump_height&&
+         restored.jump_velocity==f.jump_velocity&&restored.tension==f.tension,
+         "Annie restores the accepted takeoff input and its continuation");
+   tick(m,f,facing);tick(m,restored,facing);
+  }
+ }
+}
+void throw_meter(Menu& m){
+ m.fighters[0]=m.fighters[1]={character("annie")};
+ m.locked_colors[0]=m.locked_colors[1]={0};
+ m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+ m.local_versus=true;m.training_options.clear();
+ for(unsigned side:{0u,1u})for(bool facing:{true,false})for(bool backward:{false,true}){
+  m.practice_starts[side]=facing?1500.f:2250.f;
+  m.practice_starts[1-side]=m.practice_starts[side]+(facing?95.f:-95.f);
+  m.practice_keys_held=m.practice_keys_previous=m.practice_attack_edges={};
+  m.reset_practice();m.practice_presentation={};
+  for(auto& f:m.practice_players)f.set_meter(0);
+  const unsigned award=backward?49u:51u;
+  std::unique_ptr<Menu::NetplayState> saved;
+  for(unsigned frame=0;frame<80;++frame){
+   if(frame==48)saved=std::make_unique<Menu::NetplayState>(m.capture_netplay_state());
+   m.practice_keys_held[side]=frame==4?144u|(backward?(facing?1u:2u):0u):0u;
+   m.practice_tick();
+   const auto expected=frame>=award?5.f:0.f;
+   check(m.practice_players[side].exact_meter()==expected&&m.practice_players[1-side].exact_meter()==expected,
+         "Annie's ground throw awards both teams at the native record, tick="+std::to_string(frame));
+  }
+  const auto expected=Menu::online_state_checksum(m.capture_netplay_state());
+  m.load_netplay_state(*saved);
+  for(unsigned frame=48;frame<80;++frame){m.practice_keys_held[side]=0;m.practice_tick();}
+  check(Menu::online_state_checksum(m.capture_netplay_state())==expected,
+        "Restoring before Annie's throw award preserves both balances and capture recovery");
+ }
 }
 void movement(Menu& m,bool facing){
  Menu::PracticeFighter f;f.practice_x=800;auto& a=f.annie.emplace();a.facing_right=facing;
@@ -187,10 +242,10 @@ int main(int argc,char** argv)
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/annie-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--takeoff"){takeoff_inputs(*m);std::cout<<"Twelve Annie takeoff checks passed\n";}else if(std::filesystem::path(argv[2])==L"--throw-meter"){throw_meter(*m);std::cout<<"Eight Annie zero-meter throw and restore checks passed\n";}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/annie-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{autograph_command(*m);autograph(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);star_and_throws(*m);combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);fractional_meter();std::cout<<"Annie tests passed\n";}}
+}else{autograph_command(*m);autograph(*m);basic(*m,true);basic(*m,false);takeoff_inputs(*m);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);star_and_throws(*m);combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);fractional_meter();throw_meter(*m);std::cout<<"Annie tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

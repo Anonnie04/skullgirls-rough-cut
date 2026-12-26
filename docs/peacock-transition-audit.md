@@ -48,6 +48,30 @@ Team evidence uses the W53 reserve manifest, including 48 rows selected from the
 
 The [held entrance button test](roster-intro-choices.md) reports a separate W53 issue before gameplay begins. The original single-button commands select 542, 544 or 540. The two input links to 546 at ordinals 6 and 7 of `IntroPose_Choice` 535 are outside those six controls. The [selected entrance tests](roster-intros.md) start at the chosen clips and do not prove the selection itself.
 
+The [complete held-button comparison](../scripts/peacock_intro_buttons.py) measures all 63 nonempty attack-button masks in both slots and both facings. Its seed-one bank has 252 complete cue handoffs over 6,552 ticks: 24 single-button controls, 32 pure punch/kick group controls and 196 mixed controls. W53 differs on all 252; W56 `3de4767b` retains W55's 252 matches with identical restored execution and saved-output verification. The six single buttons select 542, 544 or 540. Pure groups select Car 546. Mixed punch-and-kick masks reject the button links and follow the authored random fallback; seed one happens to select Car. These controls overlap the existing single-button and Car checks and are excluded from point totals.
+
+### Native mirror context for random fallback
+
+The earlier selector fixture leaves a grounded Stand dummy as the opponent. That setup is insufficient for other random seeds: `IntroPose_Choice` tests the opponent's current move categories with original opcode `0x21`. The hosted mirror's unheld opponent starts at the installed cycle-zero selected entry: Paint 543 when testing P1 and Teleport 541 when testing P2. With seed zero, the original first random draw leaves state 12,345 in either setup. The Stand dummy admits Paint 542 for P1; the actual Paint opponent excludes that category and the next original predicate chooses Eye 544. This caused 98 apparent seed-zero differences at tick seven. No runtime change was needed.
+
+The separate [mirror-context adapter](../scripts/peacock_intro_context.py) installs the opponent's original move pointer and current index before running the original selector. It derives the entries from the installed table and declared cycle and slot, then runs those selected native clips through tick seven to confirm that their categories have not changed. The bank records and hashes the declared context and all four native windows. Missing or changed context fails verification. Earlier scripts, input banks and reported results remain intact.
+
+On W56, corrected seeds zero, one and twelve each retain W55's **252/252 inputs over 6,552 ticks**, including restored execution. Saved-output verification also passes for every bank. All 252 seed-one original timelines remain byte-for-byte identical to the earlier bank. The corrected seed-zero timelines retain every observation through tick six; only the 98 P1 mixed-mask selections change. See `build/agent-peacock/intro-context-original-audit.json`, `build/agent-peacock/intro-w56-exits.json` and the individual `intro-context-seed*-w56` folders. These comparisons cover one held actor against the declared mirror entrance; simultaneous two-human selection and other scene seeds remain separate.
+
+### W56 projectile and movement checks
+
+Peacock binary `85d0a601` retained all 232 W55 merged projectile matches over 67,704 ticks and 70,718 child observations. The reversed input order reproduced the same results, with 60,184 restored ticks. All 200 ordinary, eight weight and 24 super references were reused unchanged. The separate 72 ItemDropShadow selector checks passed against fresh originals over 21,624 ticks and 19,240 child observations, including 20,184 restored ticks and 32 hits. Those 72 inputs overlap the projectile suite and must not be added to its count. Reports are in `build/agent-peacock/w56-projectiles/peacock-combined.json` and `build/agent-peacock/items-w56.json`. The report identities, binary hashes and successful replay exits are collected in `build/agent-peacock/final-w56.json`.
+
+All eight native walk-to-crouch traces agree with W55 through their full 106-tick inputs. They retain the original missed-action grades because they enter Crouching 22 and Uncrouching 23 without displaying Crouch 21. Fresh original memory reads confirm local velocity slot `9E` is −1 in both facings on tick 51 and zero on tick 52. Its world projection is −1 facing right and +1 facing left. The focused C++ assertion formerly confused these coordinate systems for the left-facing case; the assertion now checks the original local value and supplies both values in its diagnostic. The corrected direct `--takeoff` check passes on W56 in both directions, including copied-state restoration. See `build/agent-peacock/crouch-native55.json` for all eight original samples. The runtime drag correction is unchanged.
+
+### W57 final replay
+
+The immutable common build at `build/roster-w57` passes the frozen 252 held-button entries and each corrected context bank for seeds zero, one and twelve. Each panel checks 6,552 ticks, observes all 252 original commands and has zero restored-execution differences. All eight replay and saved-output verification commands exit zero. The four original `cases.z` files are byte-for-byte identical to W56, and every comparison result is unchanged. The W57 intro executable is `a4493e63`; the five held-button and four mirror-context offline regressions also pass.
+
+Peacock executable `7960d497` passes the 232 merged projectile comparisons over 67,704 ticks and 70,718 child observations, including reversed input order and 60,184 restored ticks. The 200 ordinary, eight weight and 24 super references retain their W56 keys and byte-identical cache files. The reports-only verifier exits zero. All 72 item-selector comparisons also pass against fresh original executions: 21,624 ticks, 19,240 child observations, 20,184 restored ticks and 32 hits. Their original timeline hashes and comparison results are identical to W56.
+
+The reports are in `build/agent-peacock/intro-buttons-w57`, `build/agent-peacock/intro-context-seed*-w57`, `build/agent-peacock/w57-projectiles/peacock-combined.json` and `build/agent-peacock/items-w57.json`. Full executable hashes, report hashes, original identities, reference checks and successful exits are recorded in `build/agent-peacock/final-w57.json`. The W56 evidence is preserved. These overlapping panels remain separate from the point total and do not establish simultaneous two-human selection, other entrance seeds or wider character completion. No runtime change was required for this final replay.
+
 ### Timing and follow-ups
 
 - Air pushblock takes 415 → 417 → 418 on 27 in the mirror and 26 against Filia. Holding down-back at landing takes 372 → 389 on 67 or 68 respectively.
@@ -58,6 +82,8 @@ The [held entrance button test](roster-intro-choices.md) reports a separate W53 
 - Two post-roll inputs start from prepared 266 and enter 444 → 447 on tick 0. Down selects 442 → 21 at 39. Two punches select 440 → 36 at the same time. These tests cover input selection from recovery, with no claim to have earned that state from neutral.
 
 The windows are finite. In particular the victim can still be recovering at the end of the throw and snap trials, and the post-roll dash has not yet reached Stand at tick 99. A selected destination does not establish every incoming condition or every move-to-move transition. The [airborne projectile controls](peacock-outcomes.md) and [projectile guide](parasoul-peacock-projectiles.md) describe additional checks and their limits.
+
+The later [live knockdown and OTG panel](peacock-live-otg.md) starts from neutral and follows the real sweep, projectile contact and both fighters' complete recovery. On W57 all 40 streams agree over 12,000 ticks. Twenty confirm an earned OTG hit, eight with the victim lying at Y zero; four missed Filia follow-ups remain notes without OTG credit. These are separate from the prepared recovery selectors above.
 
 ## Input links on ItemDropShadow
 
@@ -77,6 +103,22 @@ python -B tests/peacock_outcomes_test.py --reports "$p/prior-replay" --cache "$q
 python -B scripts/peacock_transition_audit.py --build build/roster-w53 --out "$p/replay-w53" --cache "$p/reference" --base build/roster-full52 --point build/roster-first52/point --point-cache build/agent-coverage/p16/reference --recovery build/roster-recovery52 --cached
 python -B tests/peacock_transition_audit_test.py --build build/roster-w53 --reports "$p/replay-w53" --before "$p/controls-w52" --cache "$p/reference" --teams build/roster-first53 --review build/roster-first52/review --out "$p/replay-w53/residual.jsonl" --point-cache build/agent-coverage/p16/reference --campaign build/roster-full53 build/roster-first53/point build/roster-first53/corners build/roster-recovery53 "$p/prior-replay"
 python -B tests/peacock_item_selector_test.py --build build/roster-w53 --runner "$p/peacock-moves-test.exe" --out "$p/items-replay.json"
+python -B scripts/peacock_intro_buttons.py --build build/roster-w53 --out build/agent-peacock/intro-buttons-replay --reference build/agent-peacock/intro-buttons-original/cases.z
+python -B scripts/peacock_intro_buttons.py --build build/roster-w53 --out build/agent-peacock/intro-buttons-replay --verify-only
+python -B -m unittest discover -s tests -p peacock_intro_buttons_test.py
+python -B scripts/peacock_intro_context.py --build build/roster-w56 --out build/agent-peacock/context-replay --seed 0
+python -B scripts/peacock_intro_context.py --build build/roster-w56 --out build/agent-peacock/context-replay --seed 0 --verify-only
+python -B -m unittest discover -s tests -p peacock_intro_context_test.py
+python -B scripts/verify-peacock-projectiles.py --build build/roster-w56 --out build/agent-peacock/projectiles-replay
+python -B tests/peacock_item_selector_test.py --build build/roster-w56 --out build/agent-peacock/items-replay.json
 ~~~
 
 The child test uses the corresponding `peacock-moves-test` executable. The measured snapshot is in `$p`. A regular build containing both the dump tool and this executable can instead use `--build` alone.
+
+Omit `--reference` for a fresh held-button bank. The selector script checks original dependency hashes, all 252 input identities, the actual native command markers, full cue handoffs, ordinary playback and restored playback. `--verify-only` reconstructs comparisons from saved host inputs and output, checks the binary identity and rejects altered reports. A W53 selector replay exits 1 because its differences remain unresolved; use a new output folder and the new build for integration checks.
+
+The five offline verifier regressions pass. They reject missing or reordered combinations, missing native command markers, incomplete cue handoffs, a group relabelled as a single choice, altered comparison results and modified restored output.
+
+Four additional context regressions pass. They reject missing or changed context, an altered physical opponent slot and a native category window that stops early or changes moves before the selector query.
+
+The integrated selector at `build/roster-intro54b` matches all 252 combinations through 6,552 ticks, including restored execution and saved-report verification. The first integration retained 196 mixed-button differences: those holds can reject every explicit button link, but still enter the original prelude and its seeded fallback. Keeping that dispatcher active resolves the differences. A selected Car clip on these seeded fallback paths does not establish a dedicated mixed-button Car command. The separate single-button panel matched 408/408, and the preceding selected-playback panel retained 220/220; their reports remain separate.

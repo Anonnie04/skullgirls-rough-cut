@@ -7,6 +7,140 @@
 namespace {
 #include "combat_fixture.inc"
 void check(bool ok, const std::string& message) { if (!ok) throw std::runtime_error(message); }
+
+// Earn the guard through paired combat. The timings below are independently
+// measured in parasoul_counter_deadline.py; no guard or reserve is seeded.
+void counter_deadline(Menu& m) {
+    load_combat_data(m, "filia");
+    load_combat_data(m, "parasoul");
+    m.practice_width = 3750;
+    m.practice_height = 2000;
+    m.practice_floor = 64;
+    m.local_versus = true;
+    m.training_options.clear();
+    unsigned contexts = 0, controls = 0;
+    for (const auto opponent : {"parasoul", "filia"})
+        for (unsigned side : {0u, 1u}) for (bool right : {false, true})
+            for (unsigned slot : {1u, 2u}) {
+                const bool crouch = (side + unsigned(right) + slot + unsigned(opponent[0] == 'f')) % 2 != 0;
+                ++contexts;
+                const unsigned last_stop = opponent[0] == 'f' ? 16u : 18u;
+                for (unsigned meter : {99u, 100u}) for (unsigned when : {last_stop, 34u, 35u}) {
+                    const bool accepted = meter == 100 && when != 35;
+                    const bool regular = when == 35;
+                    const std::string label = std::string(opponent) + " p" + std::to_string(side + 1) +
+                        (right ? " right" : " left") + (crouch ? " crouch" : " stand") +
+                        " slot=" + std::to_string(slot) + " meter=" + std::to_string(meter) +
+                        " t=" + std::to_string(when);
+                    const auto run = [&](bool restore) {
+                        const auto fighter = character("parasoul");
+                        m.fighters[side] = {fighter, fighter, fighter};
+                        m.fighters[1-side] = {character(opponent)};
+                        m.locked_colors[side] = {0, 0, 0};
+                        m.locked_colors[1-side] = {0};
+                        m.practice_keys_held = m.practice_keys_previous = m.practice_attack_edges = {};
+                        m.next_effect_id = 1;
+                        m.practice_stage_tick = 0;
+                        m.online_competitive = true;
+                        m.online_rules.emplace().teams[side].assists = {0, 0, 1};
+                        m.practice_starts[side] = right ? 1500.f : 2250.f;
+                        m.practice_starts[1-side] = m.practice_starts[side] + (right ? 95.f : -95.f);
+                        m.reset_practice();
+                        m.practice_presentation = {};
+                        auto& point = m.practice_players[side];
+                        const auto& team = m.practice_teams[side];
+                        point.set_meter(float(meter));
+                        std::vector<std::uint64_t> checksums;
+                        const unsigned count = accepted ? when + 45 : regular ? when + 4 : when + 1;
+                        const unsigned back = right ? 1u : 2u, forward = right ? 2u : 1u;
+                        const unsigned chord = slot == 1 ? 32u | 256u : 64u | 512u;
+                        float paid = 0;
+                        for (unsigned tick = 0; tick < count; ++tick) {
+                            if (restore && (tick + 1 == when || tick == when + 7 || tick == when + 20 ||
+                                            (!accepted && tick == when + 2))) {
+                                const auto saved = m.capture_netplay_state();
+                                const auto checksum = Menu::online_state_checksum(saved);
+                                for (unsigned prediction = 0; prediction < 3; ++prediction) {
+                                    m.practice_keys_held = {prediction ? 2u : 18u, prediction ? 5u : 129u};
+                                    m.practice_tick();
+                                }
+                                m.load_netplay_state(saved);
+                                check(Menu::online_state_checksum(m.capture_netplay_state()) == checksum,
+                                      "Counter restore checkpoint " + label);
+                            }
+                            float before = 0;
+                            if (tick == when) {
+                                check(m.hud_stats[1-side].total_blocks == 1 && m.hud_stats[side].life == 15500,
+                                      "Counter requires a real, undamaged block " + label);
+                                check(point.blockstun && point.guard_stance == (crouch ?
+                                      Menu::PracticeFighter::GuardStance::crouching :
+                                      Menu::PracticeFighter::GuardStance::standing), "Counter guard stance " + label);
+                                check(point.hit_stop == (when == last_stop ? 1u : 0u),
+                                      "Counter hitstop boundary " + label);
+                                before = point.exact_meter();
+                                check(before > float(meter) && ((before >= 100.f) == (meter == 100)),
+                                      "Blocked jab earned actual meter " + label);
+                                check(!team.tag && !team.assist && team.active_slot == 0,
+                                      "Counter starts from the original point " + label);
+                            }
+                            const float handoff_x = point.practice_x;
+                            const float handoff_world_y = point.jump_height + m.practice_floor;
+                            m.practice_keys_held[side] = tick < when ? back | (crouch ? 4u : 0u) :
+                                tick == when ? forward | chord : 0u;
+                            m.practice_keys_held[1-side] = tick == 4 ? 16u : 0u;
+                            m.practice_tick();
+                            check(!team.assist && (!team.tag || team.tag->kind == (regular ?
+                                  Menu::PracticeTag::Kind::regular : Menu::PracticeTag::Kind::guard)),
+                                  "Counter does not substitute another team action " + label);
+                            if (tick == when) {
+                                paid = before - (accepted ? 100.f : 0.f);
+                                check(point.exact_meter() == paid, "Counter exact debit/rejection " + label);
+                                check(bool(team.tag) == (accepted || regular) && (!team.tag || team.tag->incoming.slot == slot),
+                                      "Counter pending slot/rejection " + label);
+                                if (regular) {
+                                    check(!point.blockstun && point.guard_phase == Menu::PracticeFighter::GuardPhase::none &&
+                                          point.parasoul && !point.parasoul->reacting && point.parasoul->move == 469 + slot,
+                                          "Expired guard selects ordinary TagOut without counter debit " + label);
+                                }
+                            }
+                            if (accepted && tick >= when && tick < when + 15) {
+                                check(team.tag && team.tag->incoming.slot == slot && team.active_slot == 0,
+                                      "Counter remains pending until handoff " + label);
+                                check(point.exact_meter() == paid, "Counter does not charge twice " + label);
+                            }
+                            if (accepted && tick >= when + 15)
+                                check(team.active_slot == slot, "Counter activates the requested reserve " + label);
+                            if (accepted && tick == when + 15) {
+                                check(point.sequel_entry && point.sequel_entry->x == float(int(handoff_x)) &&
+                                      point.sequel_entry->value(0x1f) == float(int(handoff_x)) &&
+                                      point.sequel_entry->value(0x20) == float(int(handoff_world_y)),
+                                      "Counter inherits the original integer stage origin " + label);
+                            }
+                            if (!accepted && !regular)
+                                check(!team.tag && team.active_slot == 0, "Expired guard cannot queue a counter " + label);
+                            if (regular && tick >= when)
+                                check(team.tag && team.tag->kind == Menu::PracticeTag::Kind::regular &&
+                                      team.active_slot == 0 && point.exact_meter() == paid,
+                                      "Regular tag retains outgoing startup and does not charge counter meter " + label);
+                            checksums.push_back(Menu::online_state_checksum(m.capture_netplay_state()));
+                        }
+                        if (accepted) {
+                            check(!point.sequel_entry && point.parasoul && point.parasoul->move == 209 + slot,
+                                  "Counter reaches the configured Napalm Shot " + label);
+                            check(point.exact_meter() == paid + 2.5f,
+                                  "Incoming Shot earns its original first-record meter " + label);
+                        }
+                        return checksums;
+                    };
+                    const auto uninterrupted = run(false);
+                    check(run(true) == uninterrupted, "Counter restored replay differs " + label);
+                    ++controls;
+                }
+            }
+    std::cout << "Parasoul counter deadline: " << contexts << " contexts, " << controls
+              << " paired controls and restored replays passed\n";
+}
+
 void commands(Menu& menu, bool facing) {
     constexpr unsigned normals[][6] = {{112,117,122,115,119,125}, {126,128,130,127,129,131}, {132,135,159,133,136,160}};
     for (unsigned stance=0; stance<3; ++stance) for (unsigned button=0; button<6; ++button) {
@@ -173,8 +307,8 @@ void combat(Menu& menu) {
     const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     menu.fighters[0]={id("parasoul")};menu.fighters[1]={id("filia")};menu.locked_colors[0]=menu.locked_colors[1]={0};
     for(bool facing : {false,true})for(unsigned move : {112u,117u,128u,160u,184u,185u,210u,211u,212u,217u,220u,221u,224u,165u,174u}) {
+        menu.practice_starts={facing?760.0f:940.0f,facing?878.0f:822.0f};
         menu.reset_practice();auto& f=menu.practice_players[0];auto& target=menu.practice_players[1];
-        f.practice_x=facing?760.0f:940.0f;target.practice_x=facing?878.0f:822.0f;
         f.parasoul->facing_right=facing;f.parasoul->start(move);++f.attack_instance;
         const bool air=move==174 || move==160;
         if(air){f.jump_height=target.jump_height=450;f.parasoul->state.variables[0x3b]=2.0f;}
@@ -185,8 +319,8 @@ void combat(Menu& menu) {
         check(!f.parasoul->attacking(),"Combat recovery "+menu.parasoul_assets.names[move]);
     }
     for(bool facing : {false,true}) {
+        menu.practice_starts={facing?600.0f:1100.0f,facing?1000.0f:700.0f};
         menu.reset_practice();auto& f=menu.practice_players[0];auto& target=menu.practice_players[1];
-        f.practice_x=facing?600.0f:1100.0f;target.practice_x=facing?1000.0f:700.0f;
         f.parasoul->facing_right=facing;f.parasoul->start(210);++f.attack_instance;
         bool tear=false;float tear_x=0,tear_y=0;
         for(unsigned i=0;i<180 && !tear;++i) {
@@ -361,8 +495,8 @@ void projectile_regressions(Menu& menu) {
     }
 
     for(bool facing:{false,true}) {
-        menu.reset_practice();auto& f=menu.practice_players[0];f.practice_x=facing?300.0f:1400.0f;
-        menu.practice_players[1].practice_x=facing?1600.0f:100.0f;f.parasoul->facing_right=facing;f.parasoul->start(210);++f.attack_instance;
+        menu.practice_starts={facing?300.0f:1400.0f,facing?1600.0f:100.0f};
+        menu.reset_practice();auto& f=menu.practice_players[0];f.parasoul->facing_right=facing;f.parasoul->start(210);++f.attack_instance;
         std::uint64_t shot=0;float start=0,height=0;unsigned launch=0;bool travelled=false,independent=false;
         for(unsigned t=0;t<60;++t){menu.practice_tick();for(const auto& e:menu.practice_effects)if(e.table==&menu.parasoul_assets.children[32] && e.move==5){
             if(!shot){shot=e.entity_id;start=e.x;height=e.y;launch=t;}
@@ -370,7 +504,8 @@ void projectile_regressions(Menu& menu) {
             independent|=!f.parasoul->attacking();
         }}
         check(travelled && independent,"Napalm Shot stays active after owner recovery");
-        menu.reset_practice();f.parasoul->facing_right=facing;f.practice_x=facing?300.0f:1400.0f;menu.practice_players[1].practice_x=facing?1600.0f:100.0f;
+        menu.practice_starts={facing?300.0f:1400.0f,facing?1600.0f:100.0f};
+        menu.reset_practice();f.parasoul->facing_right=facing;
         f.parasoul->start(211);++f.attack_instance;bool down=false,bounced=false;float previous=10000;
         for(unsigned t=0;t<80;++t){menu.practice_tick();for(const auto&e:menu.practice_effects)if(e.table==&menu.parasoul_assets.children[32] && e.move==6){
             down|=e.value(0x9f)<0 && e.y<previous;bounced|=down && e.value(0x9f)>0;previous=e.y;
@@ -643,12 +778,14 @@ int main(int argc, char** argv)
 #endif
 {
     const bool trace=argc==3 && std::filesystem::path(argv[2])=="--projectiles";
-    if(!trace && argc!=2 && (argc!=3 || std::filesystem::path(argv[2])!="--ignition"))return 2;
+    const bool deadline=argc==3 && std::filesystem::path(argv[2])=="--counter-deadline";
+    if(!trace && !deadline && argc!=2 && (argc!=3 || std::filesystem::path(argv[2])!="--ignition"))return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
-        if(trace)projectile_trace(menu);
+        if(deadline)counter_deadline(menu);
+        else if(trace)projectile_trace(menu);
         else {
         menu.load_parasoul();
         check(menu.parasoul_assets.animations.size()==568 && menu.parasoul_frames[2].width,"Parasoul assets load");
