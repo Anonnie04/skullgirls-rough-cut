@@ -340,7 +340,8 @@ int main(int argc, char** argv)
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
-        menu.controls_profile.migrate_preview_layout(); // This fixture presses the preview P2 keyboard bindings. menu.load_painwheel();
+        menu.controls_profile.migrate_preview_layout(); // This fixture presses the preview P2 keyboard bindings.
+        menu.load_painwheel();
         check(menu.painwheel_assets.animations.size()==578 && menu.painwheel_frames[2].width,"Painwheel assets load");
         if(takeoff_only) {
             takeoff_and_crouch(menu);
