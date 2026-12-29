@@ -1,0 +1,566 @@
+{
+  "status": "passed_bounded_windows_tournament_and_local_controller_choice",
+  "base_commit": "99e771a3f67aeeb715d8d4e9ff190b1abb7e07e1",
+  "milestones_closed": [
+    "Q13",
+    "Q14"
+  ],
+  "scope": "Shared Local Versus Controller Choice and reachable Tournament setup/rules/Start-hold/return loop. Not full retail timing, hardware or Linux acceptance.",
+  "implementation_accounting": {
+    "new_reachable_menu_flows": 1,
+    "new_complete_native_function_bodies": 1,
+    "complete_function": "0044EA30 tournament-context predicate",
+    "new_native_decision_components": 3,
+    "components": [
+      "Tournament round/clock overrides",
+      "Initial both-player button-check predicate",
+      "Pause counters/threshold"
+    ],
+    "new_gameplay_destinations": 0,
+    "repaired_existing_host_paths": [
+      "Missing Controller Choice step in Local Versus entry"
+    ],
+    "existing_code_verified": [
+      "Controller assignment kernel/finalizer",
+      "Controls contexts, capture and saves",
+      "Five-device routing",
+      "Character/palette selection",
+      "Clock, round awards and results",
+      "Other full-suite consumers"
+    ]
+  },
+  "native": {
+    "tournament": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "0bb5ff49d639c705565b339c1324a91640a46ac5d4a7c0b47cac957761f27c4a",
+      "cases": 6292,
+      "groups": {
+        "T": 44,
+        "R": 2112,
+        "C": 264,
+        "B": 1408,
+        "P": 2464
+      },
+      "mismatches": 0,
+      "failures": [],
+      "scope": "Compare recovered tournament decisions against the pinned executable.\n\n0044EA30 executes entry-to-return. Other cases execute the exact decision\nblocks: round override 00589170..005891A7, clock override 0058A4DB..0058A4F7,\ninitial button-check predicate 005F61D7..005F6207, and pause counters/threshold\n005A4B14..005A4BEE. The pause inhibition query 005A53B0 is a supplied input.\nThis verifies components, not complete enclosing functions or UI timing.\nAdditional native-only traces cover Controller Choice's 21/22 return paths\nand main-menu tournament re-entry. UI/allocation/action dispatch are recorded\nservices; these traces are reported separately from port comparisons.\n",
+      "pause_query_interceptions": 2464,
+      "native_only_routing_traces": [
+        {
+          "path": "main_return",
+          "tournament": 0,
+          "cancel_locked": 0,
+          "actions": [],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 0,
+          "cancel_locked": 1,
+          "actions": [
+            "ACT_VS_SUB",
+            "ACT_LOCAL_MP"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 1,
+          "cancel_locked": 0,
+          "actions": [
+            "ACT_LOCAL_MP_TOURNAMENT"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 1,
+          "cancel_locked": 1,
+          "actions": [
+            "ACT_VS_SUB",
+            "ACT_LOCAL_MP",
+            "ACT_LOCAL_MP_TOURNAMENT"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 2,
+          "cancel_locked": 0,
+          "actions": [
+            "ACT_LOCAL_MP_TOURNAMENT"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 2,
+          "cancel_locked": 1,
+          "actions": [
+            "ACT_VS_SUB",
+            "ACT_LOCAL_MP",
+            "ACT_LOCAL_MP_TOURNAMENT"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 255,
+          "cancel_locked": 0,
+          "actions": [
+            "ACT_LOCAL_MP_TOURNAMENT"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "main_return",
+          "tournament": 255,
+          "cancel_locked": 1,
+          "actions": [
+            "ACT_VS_SUB",
+            "ACT_LOCAL_MP",
+            "ACT_LOCAL_MP_TOURNAMENT"
+          ],
+          "cleared_before_dispatch": true
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 21,
+          "incoming_tournament": 0,
+          "observed": {
+            "mode": 1,
+            "submode": 9,
+            "tournament": 0,
+            "dispatch": [
+              "menu"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 21,
+          "incoming_tournament": 1,
+          "observed": {
+            "mode": 1,
+            "submode": 9,
+            "tournament": 0,
+            "dispatch": [
+              "menu"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 21,
+          "incoming_tournament": 2,
+          "observed": {
+            "mode": 1,
+            "submode": 9,
+            "tournament": 0,
+            "dispatch": [
+              "menu"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 21,
+          "incoming_tournament": 255,
+          "observed": {
+            "mode": 1,
+            "submode": 9,
+            "tournament": 0,
+            "dispatch": [
+              "menu"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 22,
+          "incoming_tournament": 0,
+          "observed": {
+            "mode": 2,
+            "submode": 0,
+            "tournament": 0,
+            "dispatch": [
+              "character_select"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 22,
+          "incoming_tournament": 1,
+          "observed": {
+            "mode": 2,
+            "submode": 0,
+            "tournament": 1,
+            "dispatch": [
+              "character_select"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 22,
+          "incoming_tournament": 2,
+          "observed": {
+            "mode": 2,
+            "submode": 0,
+            "tournament": 2,
+            "dispatch": [
+              "character_select"
+            ]
+          }
+        },
+        {
+          "path": "controller_choice_return",
+          "incoming_mode": 22,
+          "incoming_tournament": 255,
+          "observed": {
+            "mode": 2,
+            "submode": 0,
+            "tournament": 255,
+            "dispatch": [
+              "character_select"
+            ]
+          }
+        }
+      ],
+      "source_sha256": {
+        "src/original_tournament.hpp": "280c005c0cf3c291fd30479ba6e43bbd6c55fb4d3baa41bf428bdb1cf25cc7a2",
+        "tests/original_tournament_test.cpp": "b032265d28647d2e489461a550e3fbeda08d8300af722599292a3d1ed5f8ded7",
+        "scripts/compare-tournament.py": "90c9da8e56a6b1595322e6073166942961e6f81106d09e639e1cb118d7433728"
+      }
+    },
+    "remap": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "7b04797374dc36207ea59abf85d988c53e547b3186560e7e5c58afd18106f065",
+      "cases": 5148,
+      "groups": {
+        "finalize": 784,
+        "single_device": 1680,
+        "entry": 384,
+        "pad_thresholds": 576,
+        "keyboard_edges": 224,
+        "interleaved": 1500
+      },
+      "mismatches": 0,
+      "scope": "Compare Controller Remap's original assignment and input state machine.\n\nExecutes 0057BCE0 completely and 005844E0 through its final state writes.\nPresentation-only blocks (slot labels, speech, notifications and animations)\nare bypassed at explicit addresses. Native input lookups, edge comparisons,\nassignment ordering, default publication and mode writes execute unchanged.\nMode-18 asynchronous scene cleanup is supplied as already ready. This does\nnot prove UI rendering, asynchronous scene loading or physical device routing.\n",
+      "input_sha256": "0dc4fa7650f1bf1e5c4450642f32a3d2da7c727335f034e0be9cb18abc8139cd",
+      "functions": [
+        "0057BCE0",
+        "005844E0"
+      ],
+      "source_sha256": {
+        "scripts\\compare-controller-remap.py": "ca125e8b312013573036245122686deae26d0c47cf642bc1d7011b9e62d521d4",
+        "src\\original_controller_remap.hpp": "0e6c8972bfd363e0f19221600d20a51934f9b68bf81b32dc4d9a07d6fc86af47",
+        "tests\\original_controller_remap_test.cpp": "1e8e230042927d165257551442e5e2d910b94b2078b811dc2f108d1d35e89ad5"
+      },
+      "intercepted_addresses": [
+        "0044E940",
+        "004523B0",
+        "004573B0",
+        "004B7980",
+        "00531690",
+        "005845A9",
+        "0058462B",
+        "0058475D",
+        "00584813",
+        "005853F5",
+        "005855B5",
+        "0058577D",
+        "0058593A",
+        "00585CF7",
+        "00585FBB",
+        "005862B1",
+        "005864ED",
+        "00586805",
+        "00586A3E",
+        "00586A96",
+        "00586B2D",
+        "00586C36",
+        "00586C58",
+        "005AE6E0",
+        "005D3380"
+      ],
+      "interception_hits": {
+        "005AE6E0": 979,
+        "0044E940": 979,
+        "00584813": 4364,
+        "004523B0": 17611,
+        "00586A3E": 4364,
+        "00586C58": 4364,
+        "005855B5": 304,
+        "0058593A": 190,
+        "00586B2D": 288,
+        "00586A96": 989,
+        "004573B0": 2514,
+        "00531690": 1978,
+        "00586C36": 1618,
+        "0058577D": 77,
+        "005853F5": 135,
+        "0058475D": 268,
+        "004B7980": 536,
+        "00585FBB": 517,
+        "00586805": 1613,
+        "005864ED": 413,
+        "005862B1": 239,
+        "00585CF7": 444,
+        "005845A9": 272,
+        "0058462B": 272,
+        "005D3380": 262
+      },
+      "failures": []
+    },
+    "contexts": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "c5b60306ee7ea4b618d8f5bd511780499ccd919870865afcf753c84419b0e5a5",
+      "cases": 7920,
+      "mismatches": 0,
+      "failures": [],
+      "scope": "Compare 006832A0's Controls asset, pane, owner and activation decisions.\n\nExecutes the original initializer from entry through return. Supplies the\nmenu-owner setting, allocation, string assignments and empty-pane copies.\nThose services are recorded/bounded fixtures, not newly verified native bodies.\nNative branch decisions, pane count/owner writes, activation flags, resets,\npane initialization, wrapper calls and empty-container cleanup execute normally.\n",
+      "function": "006832A0",
+      "input_sha256": "8c31479f2972b3eb0f36e59a9907123f7ecf351db77cadbbd35b20dcad5cc235",
+      "interception_hits": {
+        "0044DDF0": 7920,
+        "0055FAD0": 7920,
+        "006CD2A4": 7920,
+        "00452450": 23760,
+        "006817B0": 3570,
+        "00682A40": 7140
+      },
+      "source_sha256": {
+        "scripts\\compare-controls-context.py": "350993f08dabbcb3c9ee293f2d11d8221058381272035e175e3006e64572c838",
+        "src\\original_controls_context.hpp": "9c4f2e7e2c321e0a59f6cfa28d8fe47e8cf54e393bb131521be74312fff64215",
+        "tests\\original_controls_context_test.cpp": "c4358acd6112c2d770782455c6579ee00a4060e73bce988083162db3a35dfa61"
+      }
+    }
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "manifest": "build/remake-tournament/verified-build-5/manifest.json",
+    "manifest_sha256": "2cf911092329a1760897c6d82919ae2bccacb1a72e799f7f406fb3a31efa0e6d",
+    "source_files": 371,
+    "binary_files": 98,
+    "native": {
+      "tournament": {
+        "cases": 6292,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-tournament\\tournament-native-5.json"
+      },
+      "remap": {
+        "cases": 5148,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-tournament\\remap-native-5.json"
+      },
+      "contexts": {
+        "cases": 7920,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-tournament\\contexts-native-5.json"
+      }
+    },
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "versus-moves-test",
+        "exit_code": 0,
+        "seconds": 2.76
+      },
+      {
+        "depot": "data01",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 2.34
+      },
+      {
+        "depot": "data02",
+        "test": "versus-moves-test",
+        "exit_code": 0,
+        "seconds": 2.73
+      },
+      {
+        "depot": "data02",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 2.31
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 628.28,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-tournament\\tests-all-5.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "170",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "628",
+        "timestamp": "2026-12-29T07:32:03"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20"
+      }
+    },
+    "images": {
+      "choice.png": {
+        "data01": "7aa9340bd6a044c057d30ded37c2aa97cae22db9368bf150cc0aaf8f606a8e48",
+        "data02": "7aa9340bd6a044c057d30ded37c2aa97cae22db9368bf150cc0aaf8f606a8e48"
+      },
+      "button-check.png": {
+        "data01": "ab4e1c2c93b34033ed75749ce73fa28c1f8c3c43c19a07a1949c7509eedd21fc",
+        "data02": "ab4e1c2c93b34033ed75749ce73fa28c1f8c3c43c19a07a1949c7509eedd21fc"
+      },
+      "remap.png": {
+        "data01": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+        "data02": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe"
+      },
+      "controls.png": {
+        "data01": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+        "data02": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "counts": {
+    "bounded_milestones": 14,
+    "broad_gates_open": 26,
+    "active_move_destinations_verified": 1630,
+    "original_inactive_move_destinations": 14,
+    "unresolved_move_destinations": 0,
+    "remaining_runtime_functions": null,
+    "initially_missing_menu_flows_still_unavailable": [
+      "Official Art Gallery",
+      "Replay Theater"
+    ]
+  },
+  "not_rerun": [
+    "216-bot full-match matrix",
+    "Asset-backed Linux suite",
+    "Physical controller/hardware acceptance",
+    "Published Preview 12 packaging"
+  ],
+  "remaining": [
+    "Complete original select/pause presentation and timing",
+    "Original pause-hold progress artwork",
+    "Optional character-select Start-to-Controls entry",
+    "Physical devices",
+    "Asset-backed Linux",
+    "Full fighter/team retail parity"
+  ],
+  "preserved_candidates": {
+    "1": "Wrong build target name; no build completed",
+    "2": "Built; native comparisons passed; live fixture used unmapped legacy keyboard Start",
+    "3": "Explicit Start fixture; five focused CTests and four depot executions passed; parent hint overlap observed",
+    "4": "Full build stopped after original generic-return trace disproved clearing tournament flag",
+    "5": "Corrected original return loop, final build and acceptance"
+  },
+  "render_review": {
+    "inspected": [
+      "choice.png",
+      "button-check.png",
+      "remap.png",
+      "controls.png"
+    ],
+    "previous_accepted_image_identity": {
+      "remap.png": true,
+      "controls.png": true
+    },
+    "note": "Rendered fixture inspection, not full original-game screenshot parity."
+  },
+  "evidence_sha256": {
+    "build/remake-tournament/build-1.cmd": "8fd377a3cdb8315d9a1b101151c2a8c53565931342055dbe19fd99803373e19d",
+    "build/remake-tournament/build-1.log": "d4a8f5480a991509eb6dedc10537dbeff8db63dac7761d83cab0f015c3e475f5",
+    "build/remake-tournament/build-2.cmd": "c0e92d763e3ac5541e7a558084d08403a650e4975382b2f1063b7e18a4bc92e1",
+    "build/remake-tournament/build-2.log": "882c4a0082349dbf489fc8ce98d9e98e3732c5d90fea043b98450dab31b442b8",
+    "build/remake-tournament/build-3.cmd": "7949839f6831e2dacf2745ed0ea38f39bffbdd4624a2bca07102bef82dd1645f",
+    "build/remake-tournament/build-3.log": "db68da522b68c132342c2db411219fd23b7eb8193e48ef5985e8e645eb923a20",
+    "build/remake-tournament/build-all-4.cmd": "a0d0588cf117733668c899cc7986367846cd58b58d62f80ee59a94553157c87f",
+    "build/remake-tournament/build-all-4.log": "b0d92b10ad74e97f020af47a92da19b3342057c428b253555de6f5c5b03cc88b",
+    "build/remake-tournament/build-all-5.cmd": "a0d0588cf117733668c899cc7986367846cd58b58d62f80ee59a94553157c87f",
+    "build/remake-tournament/build-all-5.log": "74af4514c34d5943ddfdb490dfd453d4793f3c4893e8da5bc01b7b173bfe3291",
+    "build/remake-tournament/button-check.asm": "c24b69cdd84a4a0f4e05f092d4fa6a4c9a2253a7179966c96f78068f36de81a9",
+    "build/remake-tournament/candidate3/data01/button-check.png": "ec3d095956cc830481765069276a9142ba114476fd6ff866ac37c381c7754cbb",
+    "build/remake-tournament/candidate3/data01/choice.png": "7aa9340bd6a044c057d30ded37c2aa97cae22db9368bf150cc0aaf8f606a8e48",
+    "build/remake-tournament/candidate3/data01/controller-moves-test.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-tournament/candidate3/data01/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-tournament/candidate3/data01/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-tournament/candidate3/data01/versus-moves-test.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "build/remake-tournament/candidate3/data02/button-check.png": "ec3d095956cc830481765069276a9142ba114476fd6ff866ac37c381c7754cbb",
+    "build/remake-tournament/candidate3/data02/choice.png": "7aa9340bd6a044c057d30ded37c2aa97cae22db9368bf150cc0aaf8f606a8e48",
+    "build/remake-tournament/candidate3/data02/controller-moves-test.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-tournament/candidate3/data02/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-tournament/candidate3/data02/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-tournament/candidate3/data02/versus-moves-test.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "build/remake-tournament/candidate3/results.json": "6cb2f8b8b5fbf58fddd7708e1839cb661542b69e1d2c397621d6d529d490d5dd",
+    "build/remake-tournament/candidate5/data01/button-check.png": "ab4e1c2c93b34033ed75749ce73fa28c1f8c3c43c19a07a1949c7509eedd21fc",
+    "build/remake-tournament/candidate5/data01/choice.png": "7aa9340bd6a044c057d30ded37c2aa97cae22db9368bf150cc0aaf8f606a8e48",
+    "build/remake-tournament/candidate5/data01/controller-moves-test.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-tournament/candidate5/data01/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-tournament/candidate5/data01/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-tournament/candidate5/data01/versus-moves-test.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "build/remake-tournament/candidate5/data02/button-check.png": "ab4e1c2c93b34033ed75749ce73fa28c1f8c3c43c19a07a1949c7509eedd21fc",
+    "build/remake-tournament/candidate5/data02/choice.png": "7aa9340bd6a044c057d30ded37c2aa97cae22db9368bf150cc0aaf8f606a8e48",
+    "build/remake-tournament/candidate5/data02/controller-moves-test.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-tournament/candidate5/data02/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-tournament/candidate5/data02/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-tournament/candidate5/data02/versus-moves-test.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "build/remake-tournament/capture-3.log": "2cb57f23e9514abe60d7279109f5e13765ffa7222c2f5a1d9fa29ec72ff28d14",
+    "build/remake-tournament/capture-3.py": "c1467959bdb221588b90648a42fd4ed878a5950ce1e42f6fed96fc6cd215c7de",
+    "build/remake-tournament/choice-return.asm": "b134101415fc83022406f589eee8cc4ea22c8c9923b3ec2a5ffc9f758f17d3c4",
+    "build/remake-tournament/clock.asm": "c3da408db8b3ed4cc848aa97bddad99a028d1c736f86406a7f9cb9814c9450a0",
+    "build/remake-tournament/contexts-native-5.json": "f3cb8a5f19524373e2598ea01f132d5970f45138ad4f4e7404159ca8ff4071a4",
+    "build/remake-tournament/contexts-native-5.log": "fab978a8416919f48dbe46d79778fc1bd1c9163ebaf266c304c5ea223930f986",
+    "build/remake-tournament/main-action.asm": "20e63dfb4718e289b325322cb48f47180435023332202668e14a12b50e98ac36",
+    "build/remake-tournament/main-action.cpp": "8b16d77c86440d221de8e90eeb02fb195b5a0f41ec5c7f0690707d2d85cc2b74",
+    "build/remake-tournament/native-2.json": "d045fb1309c554ba90011272833e4b99efd2cd187e1096174a478e75c416c50b",
+    "build/remake-tournament/native-2.log": "ce95ba49663d29d84a44d8ccd57abf4104256a8244df5b5327977ad56921d854",
+    "build/remake-tournament/native-5-preflight.json": "ffb15eb166abd997d00ee757ded5ea17cf88bb0ead03f95bde35509e594348fa",
+    "build/remake-tournament/native-5-preflight.log": "ce95ba49663d29d84a44d8ccd57abf4104256a8244df5b5327977ad56921d854",
+    "build/remake-tournament/pause.asm": "1a0b8992f444bba7d6c36ff669c5cd3442c1c0f6914b72dc2e1002534837dde1",
+    "build/remake-tournament/references.py": "dd7c13ec9a320c4649f3e374c759c1e8bb173aae90f2a20785a30ead4800fd14",
+    "build/remake-tournament/remap-native-5.json": "12dbe9673964ec40c943f9c2236c9f002224bec3ae149ba979da8cfcc7aa25bb",
+    "build/remake-tournament/remap-native-5.log": "33da37e9d3565d7dd2990539355fa2b5cdb1eaba1b27182846618f8036e8ddeb",
+    "build/remake-tournament/render-review-5.json": "99097cfa809be20dbc4205a5b7cbc55b022e134c69c03e0ef054fa7efe8601e9",
+    "build/remake-tournament/return.asm": "dcd45867f9639af732e8321c026c0d8d83592c56792579ec58d7a00dae3815be",
+    "build/remake-tournament/rounds.asm": "867c299f38c07d79c52096be12c9bb50a1d21bb7544bdae345d190f68c3d0081",
+    "build/remake-tournament/tests-2.log": "2bdc65f317743944ee55aea24dbcc57b90e9958498c88eb20870c262ec816f8a",
+    "build/remake-tournament/tests-2.xml": "adf9a8c6b5ee6f5166be966df668b6b83410735322e38e95f8b7df68a116b0b4",
+    "build/remake-tournament/tests-3.log": "55981a7610499c9b42d8a04903539cc363da9d1e06b04bcd53b549f793ee0f9e",
+    "build/remake-tournament/tests-3.xml": "41c8f6519fb7de86a37afb091ed7fc2315f4faf43a7bc4854078cbfbe25509a8",
+    "build/remake-tournament/tests-all-5.log": "48b39f694e2f6a355629f2f34988993529f391a7d7966dfa3fc61c7e76e5351d",
+    "build/remake-tournament/tests-all-5.xml": "a3e7c053d8aaeb0916dc6f4f1f6a786b5d180d807014e222db3a2c10286cb74f",
+    "build/remake-tournament/tournament-native-5.json": "ffb15eb166abd997d00ee757ded5ea17cf88bb0ead03f95bde35509e594348fa",
+    "build/remake-tournament/tournament-native-5.log": "ce95ba49663d29d84a44d8ccd57abf4104256a8244df5b5327977ad56921d854",
+    "build/remake-tournament/tournament-reads.txt": "7bb47f0385a78d00ad0c80e44c7b13b9026ce25a9d9e797305e4f13ea0a3a067",
+    "build/remake-tournament/transition-gate.asm": "b5437217e674be84e5405a24f98ffbee2891d45c861cae4728f96e937ddfae60",
+    "build/remake-tournament/validate-all-5.log": "c080eb9ef0b9d1532a466f9cfdde88274c83a3bc368c786a86a12c5fcd2ad2e3",
+    "build/remake-tournament/validate-all-5.py": "3fb0e2d0f036b762536cfd760ed03287a061742842ac3f2c27d4ce3ecca1da12",
+    "build/remake-tournament/validation-all-5.json": "de27cf3f2cce75f5773490122842a53be77000204c32af4f5cd8b98d02d126f5",
+    "build/remake-tournament/verified-build-5/manifest.json": "2cf911092329a1760897c6d82919ae2bccacb1a72e799f7f406fb3a31efa0e6d",
+    "build/remake-tournament/versus-5-preflight.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "build/remake-tournament/write-receipt-5.py": "12cc8978fa7346ec2101d826d1dce4b5a8e3c3f40852826a71e4762e64a40a88"
+  }
+}

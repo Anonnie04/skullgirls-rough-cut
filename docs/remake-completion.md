@@ -407,3 +407,39 @@ new full-suite checkpoint is separate from the earlier 216-bot matrix, which
 was not rerun for this UI pass. The 1,630 active / 14 original-inactive /
 zero unresolved destination counts remain unchanged; all 26 broad gates remain
 open. Preview 12 remains the published release.
+
+## Local Controller Choice and Tournament setup/rules
+
+Q13/Q14 close two more bounded milestones, for **fourteen total**. Both Local
+Versus and Tournament now reach the original mode-18 Controller Choice.
+Tournament forces the two-player button check, fixed round/clock rules and
+twenty-frame Start hold. Original `006526A0` and `00653420` traces establish the
+return loop: generic match exit reopens Controller Choice, and cancelling that
+choice clears tournament mode. The [ledger](tournament-mode.md) records the
+full reachability chain and remaining select/pause/hardware/platform scope.
+
+New credit: **one reachable Tournament flow, one complete predicate
+(`0044EA30`) and three recovered decision components**. The Local Versus entry
+is **one repaired existing host path**. Existing assignment/capture/save,
+selection, clock/round/result and other full-suite code are verified separately.
+There are zero new move destinations.
+
+The accepted candidate-5 Windows Release build passes **170/170 CTests in
+628.28 seconds**, with zero failures/skips/disabled tests, and **4/4 additional
+depot executions**. All **19,360 native comparison cases match**, with
+**sixteen separate native-only return traces**. The [receipt](checkpoints/tournament-mode.json)
+pins **371 source files and 98 binaries**. All four inspected fixture images
+match across `data01`/`data02`; Controls/Remap also match the previous accepted
+checkpoint. Earlier candidates remain preserved, including the unmapped-Start
+test fixture and the corrected generic-return assumption.
+
+The initial missing-menu inventory is now **two**: Official Art Gallery and
+Replay Theater. Next, group Gallery with the original Story/Arcade completion
+records and unlock/viewed persistence before its browser/viewer integration.
+Read-only catalog reconnaissance found 1,111 entries, including 181 cutscenes;
+this is planning evidence, not an accepted Gallery implementation.
+
+The 1,630 active / 14 original-inactive / zero unresolved destination counts
+are unchanged. The overall missing-runtime-function count remains unknown;
+all 26 broad gates remain open. The 216-bot matrix, Linux/hardware acceptance
+and published Preview 12 were not rerun or republished by this checkpoint.

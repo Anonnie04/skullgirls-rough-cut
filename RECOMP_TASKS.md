@@ -29,8 +29,8 @@ the bounded milestone total to nine. The [remap ledger](docs/controller-remap.md
 records one complete native assignment helper, one recovered decision component,
 one working menu flow and a separate existing-device replacement repair. Its
 5,148 native cases have zero mismatches; the final build passes eight focused
-Windows tests and four depot executions. Three initially missing menu flows
-remain: Official Art Gallery, Replay Theater and Tournament Mode. Broader
+Windows tests and four depot executions. At Q09, three initially missing menu
+flows remained: Official Art Gallery, Replay Theater and Tournament Mode. Broader
 Controls/remap contexts and platform acceptance remain open.
 
 **Offline pause Controls** is the tenth bounded milestone. Its shared entry
@@ -52,6 +52,21 @@ Its 368 source files, 97 binaries, logs and nine inspected cross-depot images ar
 pinned. Existing Controls, persistence, remapping and mode behavior are verified,
 not recounted as new implementations. No move destination count changes; all
 26 broad gates remain open. The earlier 216-bot evidence remains separate.
+
+**Local Controller Choice and Tournament setup/rules** close Q13/Q14, bringing
+the bounded total to **fourteen**. The [tournament ledger](docs/tournament-mode.md)
+records one new reachable flow, one complete native predicate (`0044EA30`),
+three recovered decision components and the separate Local Versus entry repair.
+Existing assignments, Controls, persistence, selection and match consumers are
+verification credit. The frozen candidate-5 build passes **170/170 CTests**,
+four extra depot executions and **19,360 native comparisons with zero
+mismatches**, plus sixteen native-only return traces. It pins 371 source files
+and 98 binaries; all four inspected screens match across both depots.
+Only **two** of the initial missing menu flows remain unavailable: Official
+Art Gallery and Replay Theater. Gallery's next shared blockers are completion
+records, unlock/viewed persistence and the browser/viewer. No move destination
+counts change; all 26 broad gates remain open. The previous bot matrix and
+published Preview 12 remain separate checkpoints.
 
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is

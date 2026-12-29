@@ -18,6 +18,7 @@
 #include "controls_menu_state.hpp"
 #include "controls_scene.hpp"
 #include "original_controller_remap.hpp"
+#include "original_tournament.hpp"
 #include "original_controls_context.hpp"
 #include "original_ingame_help.hpp"
 #include "original_ingame_settings.hpp"
@@ -1196,6 +1197,9 @@ struct Menu {
     enum class TrainingView { none, challenges, lessons, options, team_size, fighters, stage_select, stage_confirmed, practice };
     TrainingView training = TrainingView::none;
     bool local_versus=false, cpu_quick_match=false;
+    bool local_tournament=false;
+    skullgirls::OriginalPauseHold tournament_pause;
+    bool tournament_match() const {return local_versus&&!cpu_quick_match&&!network_mode&&local_tournament;}
     struct VersusMatch {
         // Original match slot +0x3b8 starts at limit*125, then decrements
         // once before play. HUD displays positive ticks/125 + 1.
@@ -10814,6 +10818,11 @@ struct Menu {
                 if(side==1&&(lesson_active||cpu_quick_match))continue;
                 if(lesson_active&&frame.select_pressed){emit(VK_ESCAPE);continue;}
                 practice_attack_edges[side]|=frame.pressed&~15u;
+                if(tournament_match()) {
+                    // Read both logical devices after mapping; update each side
+                    // once per frame below, after both snapshots are available.
+                    continue;
+                }
                 if(frame.start_pressed){emit(VK_RETURN);controller_held={};}
                 else if(frame.select_pressed){emit(local_versus||arcade||story_fight()?VK_RETURN:VK_BACK);}
                 continue;
@@ -10844,6 +10853,21 @@ struct Menu {
             else if(edge(6))key(story||training==TrainingView::practice?VK_RETURN:'Z');
             else if(edge(0))key('Z');
         }
+        if(tournament_match()&&training==TrainingView::practice&&!practice_paused&&
+           practice_presentation.phase!=PracticePresentation::Phase::results) {
+            std::array<unsigned,2> start{4,4};
+            for(unsigned side=0;side<2;++side) {
+                const auto& mapper=controller_mappers[side];
+                if(focused&&((mapper.armed&&mapper.start)||controls_keyboard_input(side).start))start[side]=3;
+            }
+            tournament_pause.update(0,true,false,false,false,start);
+            for(unsigned side=0;side<2;++side)if(tournament_pause.frames[side]>=int(tournament_pause.threshold)) {
+                pause_owner=side;practice_paused=true;pause_cursor=0;pause_page.reset();
+                tournament_pause.frames={-1,-1};
+                practice_keys_held={};practice_keys_previous={};practice_attack_edges={};controller_held={};
+                break;
+            }
+        }else tournament_pause.frames={-1,-1};
     }
     void release_practice_inputs(){
         controls_keyboard.clear();
@@ -19876,7 +19900,7 @@ struct Menu {
             return;
         }
 
-        const auto* heading = pause_page ? pause_options[static_cast<std::size_t>(*pause_page)] : local_versus?L"LOCAL VERSUS":L"PLAYER 1 PAUSE";
+        const auto* heading = pause_page ? pause_options[static_cast<std::size_t>(*pause_page)] : tournament_match()?L"TOURNAMENT":local_versus?L"LOCAL VERSUS":L"PLAYER 1 PAUSE";
         draw_text(dc, heading, {512, 213, 256, 42}, 30, Gdiplus::StringAlignmentCenter);
         if (!pause_page || *pause_page == PauseOption::options) {
             const auto draw_rows = [&](const auto& rows, std::size_t selected) {
@@ -20318,8 +20342,9 @@ struct Menu {
     #include "arcade_menu.inc"
     #include "lesson_menu.inc"
 
-    void begin_local_versus(bool cpu=false){
+    void begin_local_versus(bool cpu=false,bool tournament=false){
         cpu_quick_match=cpu;
+        local_tournament=!cpu&&tournament;tournament_pause={};
         local_versus=true;network_mode=false;versus_match={};
         if(audio)audio->clear_opponent_voices();
         dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
@@ -20335,6 +20360,12 @@ struct Menu {
         if(select){start_character_select();return;}
         local_versus=false;cpu_quick_match=false;original_cpu.reset();training=TrainingView::none;
         if(audio){audio->stop_combat();audio->music("menu_intro","menu_loop");}
+        // 00653420 re-enters Tournament controller choice whenever the main
+        // menu returns. Generic Exit Game in 0067F020 preserves +178; only
+        // cancelling Controller Choice (mode 21 in 006526A0) exits this loop.
+        const bool repeat=local_tournament;
+        local_tournament=false;tournament_pause={};
+        if(repeat)open_controller_remap(ControllerChoicePurpose::tournament);
     }
     void change_result_stage() {
         result_stage=stage_selection;
@@ -20388,6 +20419,7 @@ struct Menu {
         if(practice_presentation.phase==PracticePresentation::Phase::results)return versus_results_input(key);
         if(!practice_paused){
             if(key==VK_RETURN||key==VK_ESCAPE){
+                if(tournament_match())return true; // Start hold is sampled at 60 Hz.
                 practice_paused=true;pause_cursor=0;pause_page.reset();
                 practice_keys_held={};practice_keys_previous={};practice_attack_edges={};return true;
             }
@@ -20413,6 +20445,8 @@ struct Menu {
         choosing_palette = false;
         player = 0;
         training = TrainingView::team_size;
+        if(skullgirls::original_tournament_button_check(0,tournament_match(),true,1,1))
+            open_controls(skullgirls::original_controls_context(2,0,-1,17));
     }
 
     // Apply navigation to the current setup screen and start loading after stage confirmation.
@@ -21201,12 +21235,13 @@ struct Menu {
         const bool solo=fighters[0].size()==1&&fighters[1].size()==1;
         const auto rounds=online_competitive&&online_rules?(solo?online_rules->rounds:online_rules->team_rounds):
             unsigned(std::stoi(original_setting_value(solo?"OPT_INT_NUM_ROUNDS":"OPT_INT_NUM_ROUNDS_TEAMS")));
-        return rounds/2+1;
+        return skullgirls::original_tournament_rounds(0,tournament_match(),unsigned(fighters[0].size()),unsigned(fighters[1].size()),rounds/2+1);
     }
     unsigned original_time_limit() const {
         if(story_fight()&&story->encounter.seconds)return *story->encounter.seconds;
         if(challenge_match())return arcade->current().seconds;
         if(online_competitive && online_rules)return online_rules->time;
+        if(tournament_match())return unsigned(skullgirls::original_tournament_clock(0,true,0))/VersusMatch::ticks_per_unit;
         const auto limit=original_setting_value(fighters[0].size()==1&&fighters[1].size()==1?"OPT_STR_TIME_LIMIT":"OPT_STR_TIME_LIMIT_TEAMS");
         return limit=="Infinity"?0:unsigned(std::stoi(limit.empty()?"99":limit));
     }
@@ -21381,7 +21416,8 @@ struct Menu {
         else if(selected==4&&option.keyword=="Arcade Mode")begin_arcade(skullgirls::ArcadeRun::Mode::arcade);
         else if(selected==4&&option.keyword=="CPUQuickMatch")begin_local_versus(true);
         else if(selected==4&&option.keyword=="Survival")begin_arcade(skullgirls::ArcadeRun::Mode::endless);
-        else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
+        else if(selected==5&&(option.keyword=="Local_Versus"||option.keyword=="TournamentMode"))
+            open_controller_remap(option.keyword=="TournamentMode"?ControllerChoicePurpose::tournament:ControllerChoicePurpose::local);
         else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Controls"){open_controls();}
         else if(selected==7&&option.keyword=="ControllerRemap"){open_controller_remap();}
@@ -21862,10 +21898,10 @@ struct Menu {
             if (training == TrainingView::stage_confirmed)
                 draw_select_label(dc, L"Stage selected", {420, 690, 440, 28}, 21, Gdiplus::StringAlignmentCenter);
         }
-        if(cpu_quick_match&&!showing_stage_select()){
+        if(cpu_quick_match&&!showing_stage_select()&&!controls_open){
             draw_select_label(dc,player?L"CPU Quick Match   /   Choose your opponent":L"CPU Quick Match   /   Choose your team",
                 {160,680,960,30},20,Gdiplus::StringAlignmentCenter);
-        }else if(local_versus&&!showing_stage_select()){
+        }else if(local_versus&&!showing_stage_select()&&!controls_open){
             if(!controller_names[player].empty()){
                 const auto& name=controller_names[player];
                 const auto hint=L"PLAYER "+std::to_wstring(player+1)+L": "+std::wstring(name.begin(),name.end())+L"   Stick/Pad: Move   A/Start: Confirm   B/Back: Back   Y: Palette";

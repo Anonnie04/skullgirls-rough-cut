@@ -9,10 +9,12 @@ Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full ori
 Help & Options → Controller Remap now uses the authored screen to assign two
 keyboard banks and up to five controllers. The [new flow and validation](docs/controller-remap.md)
 are separate from the published Preview 12 downloads. The [quick-win ledger](docs/completion-quick-wins.md)
-now has twelve bounded milestones, including [Controls from offline pause menus](docs/controls-contexts.md)
-and [authored How to Play / paused Settings](docs/ingame-help-settings.md).
-The latest frozen Windows build passes all 169 tests, eight extra depot executions
-and 13,290 original-code comparisons. Full remake acceptance remains open.
+now has fourteen bounded milestones, including [Controls from offline pause menus](docs/controls-contexts.md),
+[authored How to Play / paused Settings](docs/ingame-help-settings.md) and
+[Tournament setup/rules with shared Local Versus Controller Choice](docs/tournament-mode.md).
+The latest frozen Windows build passes all 170 tests, four extra depot executions
+and 19,360 original-code comparisons, with sixteen separate native return traces.
+Full remake acceptance remains open.
 
 ## Changes in Preview 12
 
@@ -21,7 +23,7 @@ and 13,290 original-code comparisons. Full remake acceptance remains open.
 - Help & Options → Controls now opens the authored two-player editor, with Config All, individual bindings, shortcuts, Restore Defaults and saved profiles consumed by gameplay and menus.
 - The corrected gameplay checkpoint passed 216 bot matches and 164 tests. Its 20,166 combat replays and 1,208 shared regressions have zero unexplained differences after separately recorded original-fixture corrections. The final Controls integration build separately passes all 165 tests.
 
-This remains a preview. Controller Remap, Official Art Gallery, Replay Theater, Tournament Mode and broader gameplay/platform acceptance remain open. See the [Preview 12 release notes](docs/releases/0.1.0-preview.12.md) and [completion ledger](docs/remake-completion.md).
+The published Preview 12 still leaves Controller Remap, Official Art Gallery, Replay Theater and Tournament Mode unavailable. Subsequent development is recorded above; broader gameplay/platform acceptance remains open. See the [Preview 12 release notes](docs/releases/0.1.0-preview.12.md) and [completion ledger](docs/remake-completion.md).
 
 ## Changes in Preview 11
 

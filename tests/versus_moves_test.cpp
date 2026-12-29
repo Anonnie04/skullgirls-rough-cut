@@ -195,7 +195,13 @@ void navigation(Menu& m){
  const auto& entries=m.options[5];const auto local=std::find_if(entries.begin(),entries.end(),[](const auto& o){return o.keyword=="Local_Versus";});
  check(local!=entries.end(),"Original Versus menu exposes Local_Versus");
  m.selected=5;m.cursor=local-entries.begin();m.activate_menu_option();
- check(m.local_versus&&m.training==Menu::TrainingView::team_size,"Native submenu action opens local team selection");
+ check(m.controller_remap_open&&m.controller_remap.mode==18&&!m.local_versus,"Local Versus enters the original two-player Controller Choice");
+ std::array<skullgirls::ControllerSample,2> pads{};
+ const auto emit=[](WPARAM){};m.controller_frame(pads,true,emit);
+ const auto tap=[&](WPARAM key){m.controls_key_event(key,true);m.controller_frame(pads,true,emit);m.controls_key_event(key,false);m.controller_frame(pads,true,emit);};
+ tap(VK_LEFT);tap('L');tap('A');
+ for(unsigned tick=0;tick<11;++tick)m.controller_frame(pads,true,emit);
+ check(m.local_versus&&!m.local_tournament&&!m.controls_open&&m.training==Menu::TrainingView::team_size,"Accepted local Controller Choice opens team selection without forcing button check");
  m.leave_local_versus(true);check(m.local_versus&&m.training==Menu::TrainingView::team_size&&m.fighters[0].empty(),"Reselect retains Versus mode and clears teams");
  m.training_input(VK_ESCAPE,false,true);check(!m.local_versus&&m.training==Menu::TrainingView::none,"Cancel first team selection returns to menu");
  m.begin_local_versus();m.team_size[1]=1;m.player=1;m.training=Menu::TrainingView::team_size;
@@ -207,6 +213,98 @@ void navigation(Menu& m){
  m.training_input('F',false,false);m.training_input('V',false,false);
  check(m.training==Menu::TrainingView::stage_select&&m.fighters[1].size()==1,"P2 own keys finish selection and open stage selection");
  m.leave_local_versus(false);check(!m.local_versus&&m.training==Menu::TrainingView::none,"Exit clears Versus mode");
+}
+void tournament(Menu& m){
+ using View=Menu::TrainingView;using Phase=Menu::PracticePresentation::Phase;
+ const auto profile=m.controls_profile;const auto preferences=m.audio_preferences;
+ const auto slots=m.controller_slots;
+ m.controls_profile.migrate_preview_layout();m.controls_keyboard.clear();m.controller_mappers={};
+ m.selected=5;const auto& entries=m.options[5];
+ const auto found=std::find_if(entries.begin(),entries.end(),[](const auto& o){return o.keyword=="TournamentMode";});
+ check(found!=entries.end(),"Authored Versus contains Tournament Mode");
+ m.cursor=unsigned(found-entries.begin());const auto cursor=m.cursor;m.activate_menu_option();
+ check(!m.unavailable&&m.controller_remap_open&&m.controller_remap.mode==18,"Tournament menu enters two-sided Controller Choice");
+ std::array<skullgirls::ControllerSample,5> pads{};
+ pads[4].connected=true;pads[4].instance_id=105;pads[4].name="Tournament Pad Five";
+ const auto emit=[&](WPARAM key){if(m.training==View::practice)m.practice_input(key,false);};
+ const auto frame=[&]{m.controller_frame(pads,true,emit);};frame();
+ const auto tap=[&](WPARAM key){m.controls_key_event(key,true);frame();m.controls_key_event(key,false);frame();};
+ const auto close_choice=[&]{for(unsigned tick=0;tick<11;++tick)frame();};
+ tap(VK_LEFT);tap('A');
+ check(m.controller_remap_open&&!m.controller_remap_closing&&!m.local_versus,"P1 alone cannot accept a tournament");
+ pads[4].buttons=1u<<14;frame();pads[4].buttons=0;frame();
+ check(m.controller_remap.staged.pads[1]==4,"Fifth physical pad claims tournament P2");
+ const auto capture=[&](const char* name){
+#ifdef _WIN32
+  if(const auto* out=std::getenv("SKULLGIRLS_TOURNAMENT_CAPTURE")) {
+   Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics dc(&image);m.paint(dc);
+   const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+   check(image.Save((std::filesystem::path(out)/name).c_str(),&png,nullptr)==Gdiplus::Ok,"Tournament fixture render saved");
+  }
+#endif
+ };
+ m.title_visible=false;m.entering_menu=false;m.controller_remap_tick=30;capture("choice.png");
+ pads[4].buttons=1;frame();pads[4].buttons=0;close_choice();
+ check(m.tournament_match()&&m.training==View::team_size&&m.controller_slots[1]==4,"Both assignments reach tournament selection");
+ check(m.controls_open&&m.controls_from_selection&&m.controls_context.asset=="Options.gbs"&&
+       m.controls_context.activated==std::array<bool,2>{true,true},"Tournament opens the original both-player button check");
+ m.controls_tick=30;capture("button-check.png");
+ m.controls_close(0,false);for(unsigned tick=0;tick<6;++tick)frame();
+ check(m.controls_open&&!m.controls_menu.panes[1].closed,"P1 cannot close the mandatory P2 pane");
+ m.controls_close(1,false);for(unsigned tick=0;tick<6;++tick)frame();
+ check(!m.controls_open&&m.training==View::team_size,"Both button-check outros return to character select");
+ m.training_input(VK_ESCAPE,false,true);
+ check(!m.local_versus&&m.controller_remap_open&&m.cursor==cursor,"Cancelling tournament selection repeats Controller Choice");
+ frame();tap(VK_ESCAPE);close_choice();
+ check(!m.controller_remap_open&&!m.local_tournament&&m.selected==5&&m.cursor==cursor,"Cancelling Controller Choice returns to the Tournament menu row");
+ // Simultaneous accept/cancel retains native publication, but must not launch.
+ m.activate_menu_option();frame();tap(VK_LEFT);pads[4].buttons=1u<<14;frame();pads[4].buttons=0;frame();
+ m.controls_key_event('A',true);m.controls_key_event(VK_ESCAPE,true);frame();
+ m.controls_key_event('A',false);m.controls_key_event(VK_ESCAPE,false);close_choice();
+ check(!m.local_versus&&!m.controls_open&&!m.controller_remap_open,"Native cancellation wins over simultaneous tournament acceptance");
+ prepare(m);m.local_tournament=true;
+ m.audio_preferences.original_settings["OPT_INT_NUM_ROUNDS"]="7";
+ m.audio_preferences.original_settings["OPT_INT_NUM_ROUNDS_TEAMS"]="7";
+ m.audio_preferences.original_settings["OPT_STR_TIME_LIMIT"]="Infinity";
+ m.audio_preferences.original_settings["OPT_STR_TIME_LIMIT_TEAMS"]="30";
+ const auto saved_rules=m.audio_preferences.original_settings;
+ for(unsigned left=1;left<=3;++left)for(unsigned right=1;right<=3;++right) {
+  m.fighters[0].resize(left,character("filia"));m.fighters[1].resize(right,character("robofortune"));
+  check(m.rounds_to_win()==(left==1&&right==1?2u:1u)&&m.original_time_limit()==99,"All nine team-size combinations use original tournament rules");
+ }
+ m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};
+ m.reset_practice();m.practice_presentation={};m.controller_mappers={};m.controls_keyboard.clear();
+ // The legacy preview layout deliberately has no keyboard Start binding.
+ // Configure one explicitly, as a player can in the initial button check.
+ m.controls_profile.tables.keyboard[0][14]={false,'T'};frame();
+ check(m.versus_match.remaining_ticks==12374,"Tournament initializes the 99-unit native clock despite saved Infinity");
+ tap('T');check(!m.practice_paused,"A short configured Start tap does not pause a tournament");
+ m.controls_key_event('T',true);m.practice_input('T',false);
+ for(unsigned tick=0;tick<19;++tick)frame();
+ check(!m.practice_paused,"Nineteen held frames do not pause");frame();
+ check(m.practice_paused&&m.pause_owner==0,"Twentieth held frame pauses for keyboard P1");
+ const auto time=m.versus_match.remaining_ticks;m.practice_tick();check(m.versus_match.remaining_ticks==time,"Held-Start pause freezes the match clock");
+ m.controls_key_event('T',false);m.practice_input(VK_RETURN,false);frame();
+ check(!m.practice_paused,"Tournament can resume after releasing Start");
+ pads[4].buttons=1u<<6;
+ for(unsigned tick=0;tick<19;++tick)frame();check(!m.practice_paused,"P2 pad Start uses the same hold gate");frame();
+ check(m.practice_paused&&m.pause_owner==1,"Remapped fifth pad owns the tournament pause");
+ pads[4].buttons=0;frame();m.practice_input(VK_ESCAPE,false);frame();
+ m.hud_stats[1].life=0;m.practice_tick();for(unsigned tick=0;tick<240;++tick)m.practice_tick();
+ check(m.versus_match.wins[0]==1&&!m.versus_match.match_over,"Tournament solo needs a second round despite saved seven-round setting");
+ m.practice_input(VK_RETURN,false);m.finish_practice_intro();m.hud_stats[1].life=0;
+ m.practice_tick();for(unsigned tick=0;tick<240;++tick)m.practice_tick();
+ check(m.versus_match.wins[0]==2&&m.versus_match.match_over&&m.practice_presentation.phase==Phase::results,"Tournament match ends on the second solo win");
+ check(m.audio_preferences.original_settings==saved_rules,"Tournament rules do not overwrite saved preferences");
+ m.leave_local_versus(true);
+ check(m.tournament_match()&&m.controls_open&&m.training==View::team_size,"Reselect characters retains tournament and repeats both-player button check");
+ m.controls_close(0,false);m.controls_close(1,false);for(unsigned tick=0;tick<6;++tick)frame();
+ m.leave_local_versus(false);
+ check(!m.local_versus&&m.controller_remap_open,"Leaving a tournament match also returns to Controller Choice");
+ frame();tap(VK_ESCAPE);close_choice();
+ check(!m.local_tournament&&!m.controller_remap_open,"Cancelling Controller Choice exits the tournament loop");
+ m.controls_profile=profile;m.controller_slots=slots;m.audio_preferences=preferences;
+ m.controls_keyboard.clear();m.controller_mappers={};m.physical_controllers={};
 }
 #ifdef _WIN32
 void preview(Menu& m){
@@ -237,5 +335,5 @@ int main(int argc,char** argv)
 #ifdef _WIN32
  if(argc>2){preview(*m);}else
 #endif
- {prepare(*m);combat(*m);collision_audit(*m);outcomes(*m);rounds(*m);reserves(*m);result_actions(*m);navigation(*m);std::cout<<"Local Versus tests passed\n";}}
+ {prepare(*m);combat(*m);collision_audit(*m);outcomes(*m);rounds(*m);reserves(*m);result_actions(*m);navigation(*m);tournament(*m);std::cout<<"Local Versus and tournament tests passed\n";}}
  catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

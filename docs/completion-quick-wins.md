@@ -1,8 +1,8 @@
 # Completion quick wins
 
 This work prioritizes small, verifiable requirements within the larger remake
-goal. The twelve checked items below are bounded acceptance milestones, not
-twelve newly implemented features or completion of the 26 broad gates.
+goal. The fourteen checked items below are bounded acceptance milestones, not
+fourteen newly implemented features or completion of the 26 broad gates.
 Preview 12 remains the published release; the menu-binding correction below is
 subsequent development work on `codex/completion-quick-wins`.
 
@@ -86,6 +86,25 @@ images match across both depots. The bounded milestone total is now **twelve**;
 the 26 broad gates remain open, and the previous 216-bot matrix is not a rerun
 of this UI build.
 
+- [x] **Q13 — Local two-player Controller Choice:** Local Versus and Tournament
+  share the original both-sides-required entry, including keyboard/fifth-pad
+  assignment, cancellation and simultaneous accept/cancel ordering.
+- [x] **Q14 — Tournament setup and rules:** enter both-player button check,
+  retain original round/clock overrides without changing saved preferences,
+  hold configured Start for twenty frames to pause, and preserve the original
+  reselection/Controller Choice return loop.
+
+Q13/Q14 add **one reachable Tournament flow, one complete native predicate and
+three recovered decision components**. The missing Local Versus Controller
+Choice step is one repaired existing host path. Assignments, Controls,
+persistence, selection, timing and results receive existing-verification credit;
+no move destinations are added. The [tournament ledger](tournament-mode.md)
+records **170/170 Windows CTests, four additional depot executions and 19,360
+matching native cases**, plus sixteen separate native-only return traces.
+Its 371 source files and 98 binaries are pinned; all four inspected images
+match across both depots, and existing Controls/Remap renders also match Q11/Q12.
+The bounded total is now **fourteen**. All 26 broad gates remain open.
+
 ## First-batch reference and repair
 
 Original `004587A0` reads the assigned keyboard bank through `004544B0` and
@@ -167,7 +186,9 @@ batch. The reusable upgrade check is new test infrastructure.
 
 ## Still open
 
-Official Art Gallery, Replay Theater and Tournament Mode remain unavailable.
+Official Art Gallery and Replay Theater remain unavailable. Tournament now has
+the bounded entry/rules acceptance above; original select/pause timing and the
+hold-progress artwork remain in its ledger.
 Help Controller Remap, offline pause Controls, authored How to Play and paused
 Settings now have the separate follow-on acceptance recorded above. Controls
 still needs other original entry contexts, device-style selection and

@@ -8,16 +8,22 @@
     std::array<int,7> controller_remap_roles{-1,-1,-1,-1,-1,-1,-1};
     std::array<bool,2> controller_remap_confirm{};
     bool controller_remap_open=false,controller_remap_closing=false;
+    enum class ControllerChoicePurpose { remap,local,tournament };
+    ControllerChoicePurpose controller_choice_purpose=ControllerChoicePurpose::remap;
     unsigned controller_remap_tick=0,controller_remap_close_tick=0;
     std::string controller_remap_error;
 
-    void open_controller_remap() try {
+    void open_controller_remap(ControllerChoicePurpose purpose=ControllerChoicePurpose::remap) try {
         // ACT_CONTROLLERREMAP in 00655200 enters mode 20. The generic
         // MainMenu_New handler owns Controller_Choice from Main.gbs.
         controller_remap_open=true;controller_remap_closing=false;unavailable=false;
         controller_remap_tick=controller_remap_close_tick=0;controller_remap_confirm={};
         controller_remap_roles.fill(-1);controller_remap_error.clear();
         controller_remap={};controller_remap.live={controller_slots,controls_profile.keyboard_slots};
+        controller_choice_purpose=purpose;
+        // 00655629/0065564D -> 00656B2E share mode 18; 005844E0 requires
+        // both sides and hands accepted assignments to mode 22.
+        controller_remap.mode=purpose==ControllerChoicePurpose::remap?20:18;
         controller_remap_pads={};
         for(unsigned slot=0;slot<5;++slot)controller_remap_pads[slot].update(physical_controllers[slot],true);
         controls_keyboard.next_frame();
@@ -36,6 +42,9 @@
         controls_keyboard.inhibit_held();controller_held={};practice_keys_held={};practice_attack_edges={};
         for(auto& mapper:controller_mappers)mapper.inhibit();
         for(auto& mapper:intro_loading_pads)mapper.inhibit();
+        if(controller_choice_purpose!=ControllerChoicePurpose::remap&&controller_remap.mode==22)
+            begin_local_versus(false,controller_choice_purpose==ControllerChoicePurpose::tournament);
+        controller_choice_purpose=ControllerChoicePurpose::remap;
     }
     bool controller_remap_input(WPARAM key,bool down) {
         if(!controller_remap_open)return false;

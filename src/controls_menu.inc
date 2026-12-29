@@ -11,6 +11,7 @@
     std::string controls_error;
     skullgirls::OriginalControlsContext controls_context=skullgirls::original_controls_context(1,0);
     bool controls_from_game=false;
+    bool controls_from_selection=false;
     bool controls_visible(unsigned side) const {
         return int(side)>=controls_context.first_player&&int(side)<controls_context.first_player+int(controls_context.panes);
     }
@@ -73,6 +74,7 @@
     void open_controls(skullgirls::OriginalControlsContext context=skullgirls::original_controls_context(1,0)) try {
         if(context.first_player<0||context.first_player+int(context.panes)>2)throw std::runtime_error("Invalid Controls owner");
         controls_context=std::move(context);controls_from_game=controls_context.asset=="InGame.gbs";
+        controls_from_selection=training==TrainingView::team_size||training==TrainingView::fighters||training==TrainingView::stage_select;
         skullgirls::SpriteArchive ui(game_data/"ui.gfs"),win(game_data/"ui-win.gfs");
         const auto config=ui.read("ui/config/Options/"+controls_context.config);
         controls_menu={};
@@ -204,6 +206,7 @@
     }
     void paint_controls(Gdiplus::Graphics& dc) const {
         if(controls_from_game)paint_practice(dc,false);
+        else if(controls_from_selection)paint_character_select(dc,Clock::now());
         else if(background)dc.DrawImage(background.get(),0,0,1280,720);
         if(controls_scene) {
             auto fade=*controls_scene->scene.find("BGFade");controls_scene->animate(fade,"OnActivate");
