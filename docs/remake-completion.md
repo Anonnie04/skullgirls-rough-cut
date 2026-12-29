@@ -12,6 +12,11 @@ encounter-reader verification and all remaining runtime integration. There are
 now eighteen bounded milestones; Replay Theater and all 26 broad gates remain
 open. The full Q17 application suite and earlier bot matrix remain separate.
 
+Subsequent [replay development](replay-foundation.md) connects live recording,
+setup/input/RNG playback and rewind/takeover to the existing simulation.
+These bindings have their own bounded evidence and do not increase the
+completed milestone count or claim a usable Replay Theater menu.
+
 ## Starting point
 
 - The accepted bot-gameplay build passed 216 matches, 60 selected CTests,

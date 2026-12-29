@@ -22,6 +22,8 @@
 #include "original_gallery_bgm.hpp"
 #include "replay_file.hpp"
 #include "replay_host.hpp"
+#include "original_replay_playback.hpp"
+#include "replay_checkpoints.hpp"
 #include "original_tournament.hpp"
 #include "progress_records.hpp"
 #include "original_controls_context.hpp"
@@ -5471,6 +5473,7 @@ struct Menu {
 
     std::int32_t practice_voice_choice(std::size_t side,std::size_t slot) const {
         if(side>=fighters.size() || slot>=fighters[side].size())return 0;
+        if(replay_playing&&replay_source){const auto choice=replay_source->metadata.voices[side][slot];if(choice)return choice==129?-1:choice==1?1:0;}
         const auto& preferences=network_mode && peer_voice_preferences &&
             skullgirls::use_opponent_voices(audio_preferences,unsigned(side),peer_voice_side)?
             *peer_voice_preferences:audio_preferences;
@@ -8259,6 +8262,8 @@ struct Menu {
     }
 
     std::size_t training_value(std::string_view keyword, std::size_t fallback = 0) const {
+        if(replay_playing&&replay_host_source)for(unsigned i=0;i<practice_assist_options.size();++i)
+            if(keyword==practice_assist_options[i])return replay_host_source->initial.assists[i/3][i%3];
         if(online_competitive && online_rules)for(unsigned i=0;i<practice_assist_options.size();++i)
             if(keyword==practice_assist_options[i])return online_rules->teams[i/3].assists[i%3];
         if(lesson_active) {
@@ -9040,6 +9045,7 @@ struct Menu {
 
     #include "netplay_menu.inc"
     #include "replay_recording.inc"
+    #include "replay_simulation.inc"
 
     void toggle_dummy_recording() {
         dummy_armed = false;
@@ -9674,6 +9680,7 @@ struct Menu {
     }
 
     const skullgirls::FoitMoveTable::Assist* configured_assist(std::size_t side,std::size_t slot) const {
+        if(const auto* assist=replay_assist(unsigned(side),unsigned(slot)))return assist;
         const auto* name=configured_assist_name(side,slot);
         if(!name||name->empty())return nullptr;
         return ai_character_table(roster[fighters[side][slot]]).find_assist(*name);
@@ -9683,6 +9690,9 @@ struct Menu {
         if(const auto* assist=configured_assist(side,slot)) {
             const int target=assist->move;
             if(!practice_slot_is_filia(side,slot))return {target};
+            // 005AB1F0 clears the move as well as the ordinal when a replay
+            // assist index is invalid. Do not turn that into the default Updo.
+            if(target==0)return {-1,0,false,0};
             // 00499fa1 dispatches the configured ordinal in the assist
             // header. Its target is a FOIT move, not a normal-array index.
             const int normal = skullgirls::filia_normal_from_foit(target);
@@ -10932,10 +10942,13 @@ struct Menu {
             PracticeInput{practice_keys_held[0]|(network_mode?0:controller_held[0]),std::exchange(practice_attack_edges[0],0u)},
             PracticeInput{practice_keys_held[1]|(network_mode?0:controller_held[1]),std::exchange(practice_attack_edges[1],0u)},
         };
+        if(replay_playing){inputs=replay_applied_inputs;if(!replay_takeover_frame)replay_restore_random(replay_applied_random);}
+        else {
         if(!network_mode)inputs=offline_input_delay.sample(inputs,original_setting_int("OPT_INT_OFFLINE_FRAME_DELAY",0));
         if(lesson_active)lesson_inputs(inputs);
         else if(story||arcade||cpu_quick_match)inputs[1]=original_cpu_input(story_cpu_difficulty());
         else if(!network_mode&&!local_versus)inputs[1]=training_dummy_input(inputs[1]);
+        }
         if(challenge_match())for(unsigned side=0;side<2;++side) {
             const auto& locked=arcade->current().sides[side].locked;
             native_fighter_state(practice_players[side]).locked=locked;
@@ -11864,6 +11877,7 @@ struct Menu {
             if (intro_loading_pads[side].armed)
                 held[side] |= intro_loading_pads[side].previous & 0x3f0u;
         intro_loading_pads = {};
+        replay_initialize_intro(held);
         replay_begin_recording(held);
         practice_presentation = {};
         practice_presentation.phase = PracticePresentation::Phase::intro;
@@ -15480,9 +15494,11 @@ struct Menu {
     // Run one simulation step, from input and team actions through contact and effects.
     void practice_tick() {
         if(practice_paused)return;
+        if(!replay_begin_tick())return;
         replay_record_begin_tick();
         try {practice_tick_body();}catch(...){replay_record_abort_tick();throw;}
         replay_record_end_tick();
+        replay_end_tick();
     }
     void practice_tick_body() {
         if (practice_paused) return;
@@ -21257,6 +21273,7 @@ struct Menu {
         return row->choices[row->default_choice];
     }
     unsigned rounds_to_win() const {
+        if(replay_playing&&replay_source)return replay_source->metadata.fight.rounds/2+1;
         if(story_fight())return story->encounter.rounds/2+1;
         if(arcade&&arcade->current().rounds)return arcade->current().rounds/2+1;
         const bool solo=fighters[0].size()==1&&fighters[1].size()==1;
@@ -21265,6 +21282,7 @@ struct Menu {
         return skullgirls::original_tournament_rounds(0,tournament_match(),unsigned(fighters[0].size()),unsigned(fighters[1].size()),rounds/2+1);
     }
     unsigned original_time_limit() const {
+        if(replay_playing&&replay_source&&replay_source->metadata.fight.seconds)return *replay_source->metadata.fight.seconds;
         if(story_fight()&&story->encounter.seconds)return *story->encounter.seconds;
         if(challenge_match())return arcade->current().seconds;
         if(online_competitive && online_rules)return online_rules->time;

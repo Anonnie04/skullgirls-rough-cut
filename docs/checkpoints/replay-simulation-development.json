@@ -1,0 +1,722 @@
+{
+  "status": "passed_simulation_development_checks",
+  "bounded_milestones_closed": 18,
+  "broad_gates_open": 26,
+  "new_implementations": [
+    "Live replay setup and input/RNG binding",
+    "Live rewind/takeover binding to existing simulation snapshots"
+  ],
+  "new_native_component_credit": 0,
+  "new_complete_native_bodies": 0,
+  "new_move_destinations": 0,
+  "new_reachable_menu_flows": 0,
+  "existing_repairs": [
+    {
+      "cause": "Invalid replay assist must select move zero, not the first assist or default Filia Updo",
+      "original": "005AB1F0 TransitionNum branch",
+      "changed_existing_components": [
+        "replay metadata invalid-index retention",
+        "Filia assist fallback"
+      ]
+    }
+  ],
+  "existing_code_verified": [
+    "Q18 codec/storage/setup/control components",
+    "005BF6C0 playback component",
+    "Existing simulation capture/restore",
+    "Existing all-roster human-input combat, reserves and round settlement"
+  ],
+  "native_cases_reverified": 9657,
+  "native_mismatches": 0,
+  "native": {
+    "replay": {
+      "scope": "Compare ordinary replay codec/loader components with the supplied original.\n\n0046CAA0 and 0046CEC0 run entry-to-return. The buffered stream write service\nis supplied; the original 00469190 reader and endian reversal execute unchanged.\n005BEFA0 runs from 005BF0EA (after opening the stream) to 005BF294 (all records\nread), including the marker/version/count and both input/RNG fields. 005C01C0\nruns at 005C0469..005C087D to compare the matching binary writer. Record\nvector insertion and logging are supplied. File opening, setup INI parsing,\nplayback, menu controls and malformed-file host bounds are outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "0e40a79dc4f8cfb0d85517b0be9246ed609fa4c34c8e90067d6b337b072617d2",
+      "cases": 6992,
+      "groups": {
+        "P": 4224,
+        "U": 2688,
+        "R": 40,
+        "W": 40
+      },
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "2a2b2bfdf905eeb90635aba55e1f5ae2c4749a76f3a722ff7dd6a11eba64a9b4",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-setup": {
+      "scope": "Compare replay setup serialization with the supplied original executable.\n\nExecutes 005C01C0 at 005C0A7E..005C10B5: version, stage, clock, ordered\nteams, colors, assist-header ordinals, voice directives and signed RNG words.\nFormatting, buffered writes, version lookup, character-validity and resolved\nvoice-choice services are supplied. Offline mode is used; online name escaping,\nfile opening and the original setup parser are outside this comparison.\nThe host reads the native output then serializes its interpreted metadata.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "0e40a79dc4f8cfb0d85517b0be9246ed609fa4c34c8e90067d6b337b072617d2",
+      "cases": 486,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/replay_file.hpp": "365ace1f631f60725818c471068dd2f68fef96e3440a6ccce0d7271752c6b824",
+        "src/encounter.hpp": "d5bc7ebc5d04ca9e42b8b3afebb3b9fc0fa6d6b1a3b682cbd42518adefb0acf6",
+        "tests/original_replay_test.cpp": "2a2b2bfdf905eeb90635aba55e1f5ae2c4749a76f3a722ff7dd6a11eba64a9b4",
+        "scripts/compare-replay-setup.py": "f2240e053614e6a247053b45a74bd00def551af503e000c6a63b44d5ddffb91e",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-controls": {
+      "scope": "Compare replay control decisions with the supplied original executable.\n\n005A39F0 executes entry-to-return. Checkpoint clearing, two HUD message\ndispatches, allocation/free and cookie services are supplied. Native field\nupdates and service requests are compared; snapshot capture/restore, rendering\nand the caller that consumes control actions are outside this component.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "0e40a79dc4f8cfb0d85517b0be9246ed609fa4c34c8e90067d6b337b072617d2",
+      "cases": 1795,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_controls.hpp": "a21bdb938b7a166a44e31961a4e73afeffce1ff4611f9598d40618310a2502e2",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "2a2b2bfdf905eeb90635aba55e1f5ae2c4749a76f3a722ff7dd6a11eba64a9b4",
+        "scripts/compare-replay-controls.py": "92eb28bd64b9ba886cd2de425a68c8f0244f99992477244f387cdbc405573990",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-playback": {
+      "scope": "Compare replay input selection and takeover with the supplied original.\n\n005BF6C0 executes entry-to-return, including 005BEEC0 and packet cleanup.\nThe diagnostic-state string producer and display are supplied; allocator/free\nand cookie helpers are supplied by the common fixture. Native output packets,\nRNG states, cursor, takeover clock and diagnostic requests are compared.\nSimulation, checkpoint capture/restore and the menu remain outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "0e40a79dc4f8cfb0d85517b0be9246ed609fa4c34c8e90067d6b337b072617d2",
+      "cases": 384,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_playback.hpp": "0a12929a08a2615e61bdc34e4fafdffde0544cecc4764fb356b0b79e9377acc5",
+        "src/original_replay_controls.hpp": "a21bdb938b7a166a44e31961a4e73afeffce1ff4611f9598d40618310a2502e2",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "2a2b2bfdf905eeb90635aba55e1f5ae2c4749a76f3a722ff7dd6a11eba64a9b4",
+        "scripts/compare-replay-playback.py": "f6ae03b7a49b65c4443e867b86454e51589b727703707966f9496e65084819b8",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "tests": {
+    "focused_ctest": "1/1 original-replay passed",
+    "live_roster": {
+      "data01": {
+        "rounds": 54,
+        "recorded_frames": 376276,
+        "fighters": 18,
+        "team_sizes": [
+          1,
+          2,
+          3
+        ],
+        "cases": [
+          {
+            "lead": "filia",
+            "members_each": 1,
+            "frames": 2845
+          },
+          {
+            "lead": "filia",
+            "members_each": 2,
+            "frames": 12796
+          },
+          {
+            "lead": "filia",
+            "members_each": 3,
+            "frames": 12796
+          },
+          {
+            "lead": "cerebella",
+            "members_each": 1,
+            "frames": 4159
+          },
+          {
+            "lead": "cerebella",
+            "members_each": 2,
+            "frames": 7096
+          },
+          {
+            "lead": "cerebella",
+            "members_each": 3,
+            "frames": 12645
+          },
+          {
+            "lead": "peacock",
+            "members_each": 1,
+            "frames": 4019
+          },
+          {
+            "lead": "peacock",
+            "members_each": 2,
+            "frames": 5068
+          },
+          {
+            "lead": "peacock",
+            "members_each": 3,
+            "frames": 7993
+          },
+          {
+            "lead": "parasoul",
+            "members_each": 1,
+            "frames": 2447
+          },
+          {
+            "lead": "parasoul",
+            "members_each": 2,
+            "frames": 5769
+          },
+          {
+            "lead": "parasoul",
+            "members_each": 3,
+            "frames": 7812
+          },
+          {
+            "lead": "msfortune",
+            "members_each": 1,
+            "frames": 3584
+          },
+          {
+            "lead": "msfortune",
+            "members_each": 2,
+            "frames": 8917
+          },
+          {
+            "lead": "msfortune",
+            "members_each": 3,
+            "frames": 12660
+          },
+          {
+            "lead": "painwheel",
+            "members_each": 1,
+            "frames": 3828
+          },
+          {
+            "lead": "painwheel",
+            "members_each": 2,
+            "frames": 6022
+          },
+          {
+            "lead": "painwheel",
+            "members_each": 3,
+            "frames": 3979
+          },
+          {
+            "lead": "valentine",
+            "members_each": 1,
+            "frames": 3911
+          },
+          {
+            "lead": "valentine",
+            "members_each": 2,
+            "frames": 6136
+          },
+          {
+            "lead": "valentine",
+            "members_each": 3,
+            "frames": 12725
+          },
+          {
+            "lead": "double",
+            "members_each": 1,
+            "frames": 3415
+          },
+          {
+            "lead": "double",
+            "members_each": 2,
+            "frames": 4538
+          },
+          {
+            "lead": "double",
+            "members_each": 3,
+            "frames": 8058
+          },
+          {
+            "lead": "squigly",
+            "members_each": 1,
+            "frames": 2479
+          },
+          {
+            "lead": "squigly",
+            "members_each": 2,
+            "frames": 6361
+          },
+          {
+            "lead": "squigly",
+            "members_each": 3,
+            "frames": 12770
+          },
+          {
+            "lead": "bigband",
+            "members_each": 1,
+            "frames": 2550
+          },
+          {
+            "lead": "bigband",
+            "members_each": 2,
+            "frames": 12833
+          },
+          {
+            "lead": "bigband",
+            "members_each": 3,
+            "frames": 12833
+          },
+          {
+            "lead": "fukua",
+            "members_each": 1,
+            "frames": 3563
+          },
+          {
+            "lead": "fukua",
+            "members_each": 2,
+            "frames": 7274
+          },
+          {
+            "lead": "fukua",
+            "members_each": 3,
+            "frames": 7692
+          },
+          {
+            "lead": "eliza",
+            "members_each": 1,
+            "frames": 2902
+          },
+          {
+            "lead": "eliza",
+            "members_each": 2,
+            "frames": 12679
+          },
+          {
+            "lead": "eliza",
+            "members_each": 3,
+            "frames": 5496
+          },
+          {
+            "lead": "beowulf",
+            "members_each": 1,
+            "frames": 3414
+          },
+          {
+            "lead": "beowulf",
+            "members_each": 2,
+            "frames": 5916
+          },
+          {
+            "lead": "beowulf",
+            "members_each": 3,
+            "frames": 12747
+          },
+          {
+            "lead": "robofortune",
+            "members_each": 1,
+            "frames": 4507
+          },
+          {
+            "lead": "robofortune",
+            "members_each": 2,
+            "frames": 4883
+          },
+          {
+            "lead": "robofortune",
+            "members_each": 3,
+            "frames": 7605
+          },
+          {
+            "lead": "annie",
+            "members_each": 1,
+            "frames": 1917
+          },
+          {
+            "lead": "annie",
+            "members_each": 2,
+            "frames": 8622
+          },
+          {
+            "lead": "annie",
+            "members_each": 3,
+            "frames": 7126
+          },
+          {
+            "lead": "umbrella",
+            "members_each": 1,
+            "frames": 3501
+          },
+          {
+            "lead": "umbrella",
+            "members_each": 2,
+            "frames": 12759
+          },
+          {
+            "lead": "umbrella",
+            "members_each": 3,
+            "frames": 10724
+          },
+          {
+            "lead": "blackdahlia",
+            "members_each": 1,
+            "frames": 4670
+          },
+          {
+            "lead": "blackdahlia",
+            "members_each": 2,
+            "frames": 6476
+          },
+          {
+            "lead": "blackdahlia",
+            "members_each": 3,
+            "frames": 6733
+          },
+          {
+            "lead": "marie",
+            "members_each": 1,
+            "frames": 2637
+          },
+          {
+            "lead": "marie",
+            "members_each": 2,
+            "frames": 8131
+          },
+          {
+            "lead": "marie",
+            "members_each": 3,
+            "frames": 11258
+          }
+        ]
+      },
+      "data02": {
+        "rounds": 54,
+        "recorded_frames": 376276,
+        "fighters": 18,
+        "team_sizes": [
+          1,
+          2,
+          3
+        ],
+        "cases": [
+          {
+            "lead": "filia",
+            "members_each": 1,
+            "frames": 2845
+          },
+          {
+            "lead": "filia",
+            "members_each": 2,
+            "frames": 12796
+          },
+          {
+            "lead": "filia",
+            "members_each": 3,
+            "frames": 12796
+          },
+          {
+            "lead": "cerebella",
+            "members_each": 1,
+            "frames": 4159
+          },
+          {
+            "lead": "cerebella",
+            "members_each": 2,
+            "frames": 7096
+          },
+          {
+            "lead": "cerebella",
+            "members_each": 3,
+            "frames": 12645
+          },
+          {
+            "lead": "peacock",
+            "members_each": 1,
+            "frames": 4019
+          },
+          {
+            "lead": "peacock",
+            "members_each": 2,
+            "frames": 5068
+          },
+          {
+            "lead": "peacock",
+            "members_each": 3,
+            "frames": 7993
+          },
+          {
+            "lead": "parasoul",
+            "members_each": 1,
+            "frames": 2447
+          },
+          {
+            "lead": "parasoul",
+            "members_each": 2,
+            "frames": 5769
+          },
+          {
+            "lead": "parasoul",
+            "members_each": 3,
+            "frames": 7812
+          },
+          {
+            "lead": "msfortune",
+            "members_each": 1,
+            "frames": 3584
+          },
+          {
+            "lead": "msfortune",
+            "members_each": 2,
+            "frames": 8917
+          },
+          {
+            "lead": "msfortune",
+            "members_each": 3,
+            "frames": 12660
+          },
+          {
+            "lead": "painwheel",
+            "members_each": 1,
+            "frames": 3828
+          },
+          {
+            "lead": "painwheel",
+            "members_each": 2,
+            "frames": 6022
+          },
+          {
+            "lead": "painwheel",
+            "members_each": 3,
+            "frames": 3979
+          },
+          {
+            "lead": "valentine",
+            "members_each": 1,
+            "frames": 3911
+          },
+          {
+            "lead": "valentine",
+            "members_each": 2,
+            "frames": 6136
+          },
+          {
+            "lead": "valentine",
+            "members_each": 3,
+            "frames": 12725
+          },
+          {
+            "lead": "double",
+            "members_each": 1,
+            "frames": 3415
+          },
+          {
+            "lead": "double",
+            "members_each": 2,
+            "frames": 4538
+          },
+          {
+            "lead": "double",
+            "members_each": 3,
+            "frames": 8058
+          },
+          {
+            "lead": "squigly",
+            "members_each": 1,
+            "frames": 2479
+          },
+          {
+            "lead": "squigly",
+            "members_each": 2,
+            "frames": 6361
+          },
+          {
+            "lead": "squigly",
+            "members_each": 3,
+            "frames": 12770
+          },
+          {
+            "lead": "bigband",
+            "members_each": 1,
+            "frames": 2550
+          },
+          {
+            "lead": "bigband",
+            "members_each": 2,
+            "frames": 12833
+          },
+          {
+            "lead": "bigband",
+            "members_each": 3,
+            "frames": 12833
+          },
+          {
+            "lead": "fukua",
+            "members_each": 1,
+            "frames": 3563
+          },
+          {
+            "lead": "fukua",
+            "members_each": 2,
+            "frames": 7274
+          },
+          {
+            "lead": "fukua",
+            "members_each": 3,
+            "frames": 7692
+          },
+          {
+            "lead": "eliza",
+            "members_each": 1,
+            "frames": 2902
+          },
+          {
+            "lead": "eliza",
+            "members_each": 2,
+            "frames": 12679
+          },
+          {
+            "lead": "eliza",
+            "members_each": 3,
+            "frames": 5496
+          },
+          {
+            "lead": "beowulf",
+            "members_each": 1,
+            "frames": 3414
+          },
+          {
+            "lead": "beowulf",
+            "members_each": 2,
+            "frames": 5916
+          },
+          {
+            "lead": "beowulf",
+            "members_each": 3,
+            "frames": 12747
+          },
+          {
+            "lead": "robofortune",
+            "members_each": 1,
+            "frames": 4507
+          },
+          {
+            "lead": "robofortune",
+            "members_each": 2,
+            "frames": 4883
+          },
+          {
+            "lead": "robofortune",
+            "members_each": 3,
+            "frames": 7605
+          },
+          {
+            "lead": "annie",
+            "members_each": 1,
+            "frames": 1917
+          },
+          {
+            "lead": "annie",
+            "members_each": 2,
+            "frames": 8622
+          },
+          {
+            "lead": "annie",
+            "members_each": 3,
+            "frames": 7126
+          },
+          {
+            "lead": "umbrella",
+            "members_each": 1,
+            "frames": 3501
+          },
+          {
+            "lead": "umbrella",
+            "members_each": 2,
+            "frames": 12759
+          },
+          {
+            "lead": "umbrella",
+            "members_each": 3,
+            "frames": 10724
+          },
+          {
+            "lead": "blackdahlia",
+            "members_each": 1,
+            "frames": 4670
+          },
+          {
+            "lead": "blackdahlia",
+            "members_each": 2,
+            "frames": 6476
+          },
+          {
+            "lead": "blackdahlia",
+            "members_each": 3,
+            "frames": 6733
+          },
+          {
+            "lead": "marie",
+            "members_each": 1,
+            "frames": 2637
+          },
+          {
+            "lead": "marie",
+            "members_each": 2,
+            "frames": 8131
+          },
+          {
+            "lead": "marie",
+            "members_each": 3,
+            "frames": 11258
+          }
+        ]
+      }
+    },
+    "basic_combat_round_frames_each": 4847,
+    "initial_neutral_round_frames_each": 12635,
+    "comparison": "Existing logical netplay checksum per simulation frame, excluding only physical held/queued input waiting outside simulation; not pixels/audio/native retail parity"
+  },
+  "full_application_rebuilt": true,
+  "application_recording_enabled": false,
+  "full_suite_rerun": false,
+  "remaining": [
+    "Extras Replay Theater flow and app enablement",
+    "Configured controls and playback presentation/speed consumers",
+    "CPU-origin replay round trips and AI state writes",
+    "Rollback-safe online recording",
+    "Imported native replay and full platform acceptance"
+  ],
+  "source_manifest": "build/remake-replay-runtime/verified-simulation-1/manifest.json",
+  "source_manifest_sha256": "6a8f70a9388e42a164f7500e1a7cebbf7decc73d0f8cde64a3c264d03fc23b5e",
+  "source_files": 395,
+  "binary_files": 3,
+  "evidence_sha256": {
+    "build/remake-replay-runtime/build-recording-1.cmd": "1b3e111ee6b65483d966006692ccb71e5fe595139e32820af3980125dab44c12",
+    "build/remake-replay-runtime/build-simulation-1.log": "9b497f501ce6bdfdae6737933917b476a60cbb7030a6936723e273fb97197daf",
+    "build/remake-replay-runtime/build-simulation-2.log": "48cb1b07c5587f640043f177e02a3c66bbbbb07a0f46c88efb44e9bdaf12d24c",
+    "build/remake-replay-runtime/build-simulation-3.log": "3bd78adfe9d9f3479016e9487d4d73b688f535eacc0e877b52ca0ad778ffc56d",
+    "build/remake-replay-runtime/build-simulation-unit-2.cmd": "5f096d5a2955966529a5624ff5c5479666f277b56d5abbcd79cc8f72402f3fb8",
+    "build/remake-replay-runtime/build-unit-simulation-1.log": "cff3fbcedcd05d5f094b028b5f48fd7673da5d05856bee01e82b1ebd5e1378e8",
+    "build/remake-replay-runtime/build-unit-simulation-2.log": "260c531997e65bb797e6e1f05e50b72a7941fc50fde5f2fd672fb8f51e4a9fc0",
+    "build/remake-replay-runtime/unit-simulation-2.log": "353e440af0d634733141b806b0e8febd6d9b62174abc1f57d08b4ca3fd86249a",
+    "build/remake-replay-runtime/build-simulation-app-1.cmd": "f95cb05da3ed0de0a7651508e713bc92f76d9150a6fb1c04f310360ad918a564",
+    "build/remake-replay-runtime/build-app-simulation-1.log": "a0f9b20025d31328a21b4575751e37d84b79b9cfede4a8719477d1194f5d9fab",
+    "build/remake-replay-runtime/simulation-candidate1/data01.log": "29935c19aaf49860863413a4573e73ec074c5c889b4468f1474ba83f5cb955eb",
+    "build/remake-replay-runtime/simulation-candidate1/data02.log": "29935c19aaf49860863413a4573e73ec074c5c889b4468f1474ba83f5cb955eb",
+    "build/remake-replay-runtime/simulation-candidate2/data02.log": "5e864f707ebc79eec611de68824a06d82fbd9084837f4b1c24c67238480ab485",
+    "build/remake-replay-runtime/simulation-candidate3/data01-roster.log": "8e00b98fa147e6ba0bb038c12df119335a707a20fc944f9979317d614cb4af29",
+    "build/remake-replay-runtime/simulation-candidate3/data02-roster.log": "8e00b98fa147e6ba0bb038c12df119335a707a20fc944f9979317d614cb4af29",
+    "build/remake-replay-runtime/checkpoint-simulation.md": "9646bc36ba27ef5be0a9df4458ec0f6ce65fda773f833eaa6524838e477f5d4c",
+    "build/remake-replay-runtime/freeze-simulation-1.py": "d675b827b67c6cebce0aa98ae5d6258a2f575c93d95e8ff3aa483b578be485af",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay.json": "af63705b05696973e9a579cd56cf660a2d1b81e3c049b6f91c47e61136c5acca",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay.log": "a8ccba3a04a53ad5e806782d111af65e027dea1fa51f8245c329576671f5865e",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay-setup.json": "5a5749a8fb3c0837a4dd5ddd9c5dd27767351fa75d6ab245981d342699cd1a8a",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay-setup.log": "9d00ed1ff1d0840277a2187963a9a5474c603c037f1b15c244a957c15dff7817",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay-controls.json": "2e51d35059dab3a7ddfb9c786be69feb7d8dd9c6fe2b51a082570f326102cff4",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay-controls.log": "7e4fb6574db38ba3651e5cbfb6af1b002b018bdbbe2a508a83d0bd28b47d4c37",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay-playback.json": "37d5563a59e3cbe2826af378edf5fc03f6d234436d0b43be31d1351d9293aa1a",
+    "build/remake-replay-runtime/simulation-candidate3/native-replay-playback.log": "588ceb469e2fd8f69fdf728d45fbc8ecb7fb9c8234f542b1445e2d25ac014348",
+    "build/remake-replay-runtime/simulation-reference/005bf370.cpp": "398abc9576b89c38f6c93a687a87665f751dbbe7b590c53fbc8a216ef49cb915",
+    "build/remake-replay-runtime/simulation-reference/005ab1f0.cpp": "002e55ca6288e36c560e1570ae08dfe12bfd4bf01e1017f8f8cd3c778334986c",
+    "build/remake-replay-runtime/simulation-reference/0058a190.cpp": "80033f5b22930753f5dfdcaea65ab1c1a0b7f18cd3901515ad2677363ddfddf2",
+    "build/remake-replay-runtime/simulation-reference/005a3d40.cpp": "4e490bc0d49d399823240ab99a1ede525a998b781e8eff00969358237fb3d3ec",
+    "build/remake-replay-runtime/simulation-reference/005bebf0.cpp": "5c4c6abcfcee0ed19397363977bd371d99b8ea85445c3bea5d59c6cad9561a04",
+    "build/remake-replay-runtime/simulation-reference/005bee20.cpp": "ed459a3a9b13787ff2e7f97b09016f328ca9c7d3e439f2ff83f785af1d25f4b3",
+    "build/remake-replay-runtime/simulation-reference/extras.ini": "f291bbf190a6eb39dde86c474d13753c61512ebd359994d1c44d06841f646596"
+  }
+}

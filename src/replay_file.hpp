@@ -18,6 +18,7 @@ struct ReplayMetadata {
     std::array<std::uint32_t,2> random{};
     // 005AB1F0 stores the assist-header ordinal, not the FOIT move number.
     std::array<std::array<std::optional<unsigned>,3>,2> transitions{};
+    std::array<std::array<bool,3>,2> invalid_transitions{};
     // Native selection byte: AltVO=1, ENVO=128, JPVO=129; zero uses settings.
     std::array<std::array<std::uint8_t,3>,2> voices{};
 };
@@ -61,8 +62,10 @@ inline ReplayMetadata read_replay_metadata(const std::string& text) {
             if(!members[side])throw std::runtime_error("Replay option has no fighter");
             const auto number=replay_word(value);const auto slot=members[side]-1;
             if(key=="TransitionNum") {
-                // Negative/invalid ordinals fall back to zero in 005AB1F0.
-                result.transitions[side][slot]=number>std::uint32_t(std::numeric_limits<std::int32_t>::max())?0:number;
+                // 005AB1F0 clears both ordinal and move on an invalid index.
+                // Retain that distinction until the installed assists bind it.
+                result.invalid_transitions[side][slot]=number>std::uint32_t(std::numeric_limits<std::int32_t>::max());
+                result.transitions[side][slot]=result.invalid_transitions[side][slot]?0:number;
             }else result.voices[side][slot]=number?(key=="AltVO"?1:key=="ENVO"?128:129):0;
         }
     }
@@ -91,7 +94,10 @@ inline std::string write_replay_metadata(const ReplayMetadata& metadata) {
             const auto& member=metadata.fight.teams[side][slot];validate_replay_text(member.name,true);
             if(member.health!=1||!member.assist.empty())throw std::runtime_error("Replay setup contains encounter-only fighter rules");
             out<<"Fighter "<<member.name<<"\nColor "<<member.color<<'\n';
-            if(metadata.transitions[side][slot])out<<"TransitionNum "<<*metadata.transitions[side][slot]<<'\n';
+            if(metadata.transitions[side][slot]) {
+                if(metadata.invalid_transitions[side][slot])out<<"TransitionNum -1\n";
+                else out<<"TransitionNum "<<*metadata.transitions[side][slot]<<'\n';
+            }
             const auto voice=metadata.voices[side][slot];
             if(voice==1)out<<"AltVO 1\n";else if(voice==129)out<<"JPVO 1\n";else if(voice==128)out<<"ENVO 1\n";
             else if(voice)throw std::runtime_error("Invalid replay voice selection");

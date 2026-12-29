@@ -124,3 +124,32 @@ failed-save/retry check. Recording is not yet enabled in the application entry
 points. Playback, checkpoint binding, menu integration, online recording,
 all-roster/team round trips and the full affected suite still remain. This is
 development progress, with no additional completed milestone or native-body credit.
+
+The next simulation pass binds saved setup, applied input and both RNG capture
+points to the live host. Existing simulation snapshots now serve replay rewind
+and takeover, including its original lead-in, selected-side substitution and
+restart/clear actions. Teams, palette numbers, stage, clock, rounds, voices and
+assist ordinals are installed before starting the round. One shared fallback
+correction retains invalid assist indices through metadata serialization and
+prevents Filia from replacing the original zero move with a default Updo.
+
+New host bindings and that fallback repair are separate from verification of
+the existing simulation, snapshot and replay components. All **9,657 existing
+native comparisons** still match; no new native component, complete body,
+destination or reachable menu flow is counted. The focused component test and
+Windows application rebuild pass. Menu access, configured playback controls,
+CPU-origin playback, rollback-safe online recording, imported-native behavior,
+full-suite and Linux acceptance remain open. CPU scripts can write fighter or
+effect state beyond inputs; human-input replay checks do not cover those writes.
+
+The [simulation receipt](checkpoints/replay-simulation-development.json) freezes
+**395 source files and three binaries**. Both installed depots pass **54 complete
+record/save/load/playback/rewind rounds each**, covering all eighteen lead
+fighters in solo, duo and trio teams: **752,552 recorded frames in 108 rounds**.
+Every frame matches the existing logical netplay checksum after normalizing
+only physical held/queued inputs outside the simulation. The same fixture
+also verifies takeover lead-in, selected-side input, restart/clear and rejection
+of invalid teams, palettes, stages and empty rounds. This is host round-trip
+evidence, separate from the native component comparisons and from retail match,
+pixel/audio, CPU-origin or exhaustive team-combination parity. The completed
+milestone count remains eighteen; all 26 broad gates remain open.

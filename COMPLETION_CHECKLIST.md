@@ -104,7 +104,8 @@ depot test executions. These checks do not close any whole subsystem below.
 - [x] **Replay file/control foundation (development, Q18)** — Four recovered
   components and paired-file storage pass one focused CTest and 9,273 matching
   native comparisons. [Reference and scope](docs/replay-foundation.md).
-  Recording, playback and Replay Theater menu integration remain unfinished;
+  Live recording/playback now have [development evidence](docs/replay-foundation.md).
+  Replay Theater menu integration and wider acceptance remain unfinished;
   this does not close M07 or add a reachable menu flow.
 
 ## Engine and combat

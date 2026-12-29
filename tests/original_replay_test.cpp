@@ -144,6 +144,10 @@ void unit() {
         metadata.random==std::array<std::uint32_t,2>{{0x80000000u,0xffffffffu}}&&metadata.names[0]=="Local player","Sidecar preserves teams, assist ordinal, voices and signed RNG words");
     const auto canonical=write_replay_metadata(metadata);
     check(write_replay_metadata(read_replay_metadata(canonical))==canonical,"Sidecar round trip preserves supported setup");
+    const auto invalid_assist=read_replay_metadata(setup+"TransitionNum -1\n");
+    check(invalid_assist.invalid_transitions[1][0]&&invalid_assist.transitions[1][0]==0&&
+        read_replay_metadata(write_replay_metadata(invalid_assist)).invalid_transitions[1][0],
+        "Invalid assist remains a zero move after metadata round trip, rather than selecting the first assist");
     for(const auto& suffix:{"\nRNG0 4294967296", "\nRNG1 -2147483649", "\nColor -1", "\nColor 2junk", "\nNumRounds 0", "\nNumRounds 2x", "\nMatchLength 1000"})
         rejected([&]{read_replay_metadata(setup+suffix);},"Malformed numeric setup rejected");
     rejected([&]{read_replay_metadata(std::string("AltVO 1\n")+setup);},"Fighter option before fighter rejected");

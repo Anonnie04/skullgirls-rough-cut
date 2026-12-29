@@ -121,6 +121,13 @@ the Extras chooser. Native pseudocode and control-consumer links are retained
 under `build/remake-replay/reference/`. Completed components are counted once;
 the menu stays unchecked until full record/save/load/playback checks pass.
 
+Live setup/input/RNG and rewind/takeover bindings are now implemented in the
+[simulation development pass](docs/replay-foundation.md). The next shared
+blockers are CPU state writes, configured playback controls/chooser lifecycle
+and rollback-safe online recording. Existing snapshot and native component
+verification remains separate from new host bindings; no extra checkbox is
+closed by this intermediate pass.
+
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining
