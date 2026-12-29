@@ -1,8 +1,8 @@
 # Completion quick wins
 
 This work prioritizes small, verifiable requirements within the larger remake
-goal. The fourteen checked items below are bounded acceptance milestones, not
-fourteen newly implemented features or completion of the 26 broad gates.
+goal. The fifteen checked items below are bounded acceptance milestones, not
+fifteen newly implemented features or completion of the 26 broad gates.
 Preview 12 remains the published release; the menu-binding correction below is
 subsequent development work on `codex/completion-quick-wins`.
 
@@ -104,6 +104,20 @@ matching native cases**, plus sixteen separate native-only return traces.
 Its 371 source files and 98 binaries are pinned; all four inspected images
 match across both depots, and existing Controls/Remap renders also match Q11/Q12.
 The bounded total is now **fourteen**. All 26 broad gates remain open.
+
+- [x] **Q15 — Completion records:** marked Story, Arcade and Survival wins
+  persist before ending/credits, retain pending writes after failure and
+  preserve other saved records. All eighteen Story route consumers are checked.
+
+Q15 adds **three recovered components**: completion decisions, Gallery tag
+parsing and Gallery catalog/counts/unlocks/viewed-state reading. Transactional
+storage and mode adapters are new host infrastructure. Existing traversal,
+encounters, round settlement and credits are verified separately. There are
+**zero new complete native bodies, move destinations or reachable menu flows**.
+The [progression ledger](gallery-progression.md) records **172/172 passing
+Windows CTests, six additional depot executions and 17,920 matching native
+comparisons**, pinned to 376 source files and 100 binaries. Gallery's screen
+remains unavailable. The bounded total is **fifteen**; all 26 broad gates remain open.
 
 ## First-batch reference and repair
 

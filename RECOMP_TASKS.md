@@ -68,6 +68,19 @@ records, unlock/viewed persistence and the browser/viewer. No move destination
 counts change; all 26 broad gates remain open. The previous bot matrix and
 published Preview 12 remain separate checkpoints.
 
+**Completion records and Gallery foundation** close Q15, bringing the bounded
+total to **fifteen**. The [progression ledger](docs/gallery-progression.md)
+records three new recovered components plus transactional save infrastructure;
+existing Story/Arcade/Survival traversal, rounds and credits are verified
+separately. The frozen build passes **172/172 CTests**, six additional depot
+executions and **17,920 native comparisons with zero mismatches**. It pins
+376 source files and 100 binaries. No complete native body, move destination
+or menu-flow count changes. Gallery and Replay Theater are still unavailable;
+all 26 broad gates remain open. Next, share Gallery's cutscene entry with the
+original Marie 300% Extras route, then integrate its unlock/viewed writer,
+browser/viewer and BGM callbacks. Native investigation has proved the current
+Marie 300% host uses the wrong similarly named fight file and skips its route.
+
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining

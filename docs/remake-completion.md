@@ -443,3 +443,28 @@ The 1,630 active / 14 original-inactive / zero unresolved destination counts
 are unchanged. The overall missing-runtime-function count remains unknown;
 all 26 broad gates remain open. The 216-bot matrix, Linux/hardware acceptance
 and published Preview 12 were not rerun or republished by this checkpoint.
+
+## Completion records and Gallery foundation
+
+Q15 closes the fifteenth bounded milestone. Marked Story, Arcade and Survival
+victories now persist to host-owned progress storage, with retained pending
+writes and retry on failure. The [ledger](gallery-progression.md) separates
+**three new recovered components** (completion decisions, Gallery tags and
+Gallery catalog/counts/unlocks/viewed reading) and host storage/adapters from
+existing route/encounter/round/credits verification. No complete native body,
+move destination or new reachable menu flow is added.
+
+The accepted candidate-1 Release build passes **172/172 Windows CTests in
+629.99 seconds**, six extra depot executions and **17,920 native comparisons
+with zero mismatches**. The [receipt](checkpoints/gallery-progression.json)
+pins 376 source files, 100 binaries and 230 evidence files. Both source and
+binary hashes remain unchanged through the run. All eighteen Story completion
+consumers receive settled-win fixtures; the live Filia KO remains distinct.
+
+Gallery and Replay Theater remain the two unavailable initial menu flows.
+Gallery's UI, viewed writer, BGM callbacks and full-unlock consumer are next,
+sharing cutscene entry with the corrected Marie 300% Extras route. The
+1,630 active / 14 original-inactive / zero unresolved destination accounting
+is unchanged, and the overall missing-function count remains unknown. All
+26 broad gates, current Linux and hardware acceptance remain open. The earlier
+216-bot matrix and published Preview 12 have not been rerun or republished.

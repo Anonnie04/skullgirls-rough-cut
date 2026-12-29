@@ -29,7 +29,9 @@ int main(int argc,char** argv)
     Gdiplus::GdiplusStartupInput init;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&init,nullptr);
     int result=0;
     try {
-        auto menu=std::make_unique<Menu>();auto& m=*menu;m.load(argv[1]);
+        const auto saves=std::filesystem::absolute("build/arcade-check")/std::to_string(Menu::Clock::now().time_since_epoch().count());
+        std::filesystem::create_directories(saves);
+        auto menu=std::make_unique<Menu>();auto& m=*menu;m.load(argv[1],saves/"audio.ini");
         const auto enter=[&](const std::string& label){
             m.selected=4;const auto& entries=m.options[4];
             const auto found=std::find_if(entries.begin(),entries.end(),[&](const auto& e){return e.keyword==label;});
@@ -135,6 +137,9 @@ int main(int argc,char** argv)
         // Defeating Boss Marie loops Survival, preserving the total win count.
         m.arcade->wins=17;m.versus_match.remaining_ticks=0;results(m,true);m.practice_input(VK_RETURN,false);
         check(m.arcade&&m.arcade->encounter==0&&m.arcade->wins==18&&m.arcade->loops==1,"Boss victory loops Endless");
+        const auto records=skullgirls::read_progress_records(m.progression_file());
+        check(records==skullgirls::ProgressRecords{{"ArcadeFilia","C"},{"ArcadeCerebella","C"},{"ArcadePeacock","C"}},
+              "Marked Survival boss win saves Arcade completion for all three selected members");
         if(m.practice_load.valid())m.practice_load.get();
         // Arcade retry must retain its opponent, stage and encounter number.
         m.begin_arcade(skullgirls::ArcadeRun::Mode::arcade);m.arcade->random.state=12345;
@@ -145,6 +150,7 @@ int main(int argc,char** argv)
         check(m.arcade->encounter==0&&m.fighters[1]==enemy&&m.stage_selection.resolved==stage,"Arcade retry retains original encounter");
         m.arcade->encounter=8;results(m,true);m.practice_input(VK_RETURN,false);
         check(!m.arcade&&m.story&&m.story->phase==skullgirls::StoryPlayback::Phase::credits,"Arcade boss victory enters original credits");
+        check(skullgirls::read_progress_records(m.progression_file())==records,"Arcade merges idempotently and credits do not grant Story completion");
         m.leave_story();
         std::cout<<"Arcade/Endless health, AI, boss phases, modifiers, retries, looping and credits passed\n";
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}

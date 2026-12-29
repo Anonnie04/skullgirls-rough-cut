@@ -104,6 +104,7 @@ void paint_challenges(Gdiplus::Graphics& dc)const {
     draw_text(dc,L"Up / Down   Choose      Enter   Start      Esc   Back",{220,607,840,40},21,Gdiplus::StringAlignmentCenter);
 }
 void leave_arcade() {
+    persist_progression();
     arcade.reset();versus_match={};
     leave_local_versus(false);
 }
@@ -243,6 +244,7 @@ bool arcade_input(WPARAM key,bool repeated) {
             versus_match={};reset_practice();start_practice_intro();return true;
         }
         if(versus_match.wins[0]>versus_match.wins[1]) {
+            record_single_player_win();
             std::array<float,3> life{},maximum{{15500,15500,15500}};
             for(unsigned slot=0;slot<fighters[0].size();++slot) {
                 life[slot]=float(slot==practice_teams[0].active_slot?hud_stats[0].life:practice_teams[0].health[slot].life);

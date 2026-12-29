@@ -19,6 +19,7 @@
 #include "controls_scene.hpp"
 #include "original_controller_remap.hpp"
 #include "original_tournament.hpp"
+#include "progress_records.hpp"
 #include "original_controls_context.hpp"
 #include "original_ingame_help.hpp"
 #include "original_ingame_settings.hpp"
@@ -12128,6 +12129,7 @@ struct Menu {
                 const auto required=rounds_to_win();
                 versus_match.match_over=versus_match.wins[0]>=required||versus_match.wins[1]>=required;
                 if(catalog_challenge()&&versus_match.wins[0]>=required)save_challenge_win();
+                record_single_player_win();
             }
             const auto choice = training_value("PRACTICE_FILIA_WIN");
             const unsigned cycle = practice_win_cycle++;
@@ -20744,6 +20746,7 @@ struct Menu {
     #include "ingame_help_menu.inc"
     #include "controls_menu.inc"
     #include "controller_remap_menu.inc"
+    #include "progress_menu.inc"
     bool story_select=false;
     bool story_selection_unavailable=false;
     std::unique_ptr<skullgirls::StoryPlayback> story;
@@ -20816,6 +20819,7 @@ struct Menu {
         story_voice_serial=0;story_update_assets();story_audio_update();
     }
     void leave_story() {
+        persist_progression();
         if(credits_from_story)close_credits(false);
         story_select=false;story_selection_unavailable=false;
         training=TrainingView::none;practice_paused=false;pause_page.reset();
@@ -20899,6 +20903,7 @@ struct Menu {
         if(credits_from_story&&credits_open()){close_credits();return;}
         if(story->phase==skullgirls::FiliaStory::Phase::complete){leave_story();return;}
         const bool fight=story->phase==skullgirls::FiliaStory::Phase::fight;
+        if(fight)record_single_player_win();
         if(fight){training=TrainingView::none;practice_paused=false;practice_keys_held={};practice_attack_edges={};practice_effects.clear();practice_presentation={};
             if(audio){audio->stop_combat();audio->stop_story();}}
         // Release encounter assets before entering the next route node, which may load a different
@@ -22111,7 +22116,8 @@ struct Menu {
         const auto* description = exit_prompt ? L"Exit Skullgirls?  Z / A to confirm.  X / S to cancel."
             : unavailable ? L"This action is unavailable in the reconstruction."
             : descriptions[selected];
-        const auto* caption = !submenu || unavailable ? description : L"";
+        const auto* caption = progression_save_failed?L"Progress could not be saved. Check your save folder.":
+            !submenu || unavailable ? description : L"";
         const int highlight = rows.empty() ? -1 : int(cursor);
         // Render the stable text once per selection. Bound the cache to a
         // single layer even when settings and translated choices change.

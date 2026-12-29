@@ -89,9 +89,11 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
- try{auto m=std::make_unique<Menu>();m->load(argv[1]);m->title_visible=m->entering_menu=false;
+ try{const auto saves=std::filesystem::absolute("build/story-check")/std::to_string(Menu::Clock::now().time_since_epoch().count());
+ std::filesystem::create_directories(saves);
+ auto m=std::make_unique<Menu>();m->load(argv[1],saves/"audio.ini");m->title_visible=m->entering_menu=false;
  auto audio=std::make_shared<StoryAudioSpy>();m->audio=audio;
- m->audio_preferences_file=std::filesystem::absolute("build/audio-check/settings-test.ini");
+ m->audio_preferences_file=saves/"settings-test.ini";
  std::filesystem::create_directories(m->audio_preferences_file.parent_path());
  m->selected=7;for(unsigned i=0;i<m->options[7].size();++i)if(m->options[7][i].keyword=="Settings")m->cursor=i;
  m->activate_menu_option();check(m->original_settings_open,"Options opens original settings");
@@ -177,6 +179,7 @@ int main(int argc,char** argv)
   if(!m->story->text.empty()||m->story->phase==skullgirls::FiliaStory::Phase::credits)m->story_continue();
  }
  check(m->story->phase==skullgirls::FiliaStory::Phase::complete,"Complete narrative traversal from menu");
+ check(!std::filesystem::exists(m->progression_file()),"Skipping narrative/fight fixtures and credits does not award Story completion");
 #ifdef _WIN32
  check(captured==6,"Rendered opening, dialogue, flashback return, boss dialogue, ending and last line");snapshot(*m,L"complete.png");
 #endif
@@ -274,9 +277,18 @@ int main(int argc,char** argv)
 #ifdef _WIN32
  snapshot(*m,L"boss-encounter.png");
 #endif
- settle(false,true);m->story_tick();
+ check(!std::filesystem::exists(m->progression_file()),"Unmarked wins, defeat and draw do not unlock the Gallery");
+ const auto progression=m->progression_file();std::filesystem::create_directory(progression);
+ settle(false,true);
+ check(m->progression_save_failed&&m->progression_pending==skullgirls::ProgressRecords{{"StoryFilia","C"}},
+       "A marked fight grants live completion and retains pending progress when its save fails");
+ m->story_tick();
  check(m->story->route_index==14&&m->story->phase==skullgirls::StoryPlayback::Phase::scene,
        "Defeating the original boss reaches the ending");
+ std::filesystem::remove(progression);m->persist_progression();
+ check(!m->progression_save_failed&&m->progression_pending.empty()&&
+       skullgirls::read_progress_records(progression)==skullgirls::ProgressRecords{{"StoryFilia","C"}},
+       "Pending Story completion saves on retry before the ending or credits complete");
  m->story_input(VK_ESCAPE,false);check(!m->story&&m->training==Menu::TrainingView::none,"Escape returns to main menu");
  m->begin_story();
  m->practice_load = std::async(std::launch::async, [] { throw std::runtime_error("Encounter asset load failed"); });

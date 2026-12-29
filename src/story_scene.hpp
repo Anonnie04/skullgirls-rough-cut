@@ -155,13 +155,14 @@ inline std::optional<SpriteBytes> read_story_art(SpriteArchive& archive,const st
     if(lower=="story_art/cinematics/blackdahlia/blackdahlia_03a.dds"||lower=="story_art/ths/shadow/peacock_neutral.dds")return {};
     throw std::runtime_error("Missing story art: "+path);
 }
-struct StoryRouteNode { std::string type,file; };
+struct StoryRouteNode { std::string type,file,progression_unlock; unsigned timeline=0; };
 // Follow each native route without touching original saves or unlocks.
 class StoryPlayback {
 public:
     enum class Phase { scene, fight, credits, complete };
     StoryScene scene;
     std::string character_id="filia", character_name="Filia";
+    std::string route_name;
     FightDefinition encounter;
     std::vector<StoryRouteNode> route;
     std::size_t route_index=0, command_index=0;
@@ -197,11 +198,16 @@ public:
         core_read=std::move(core);scene=read_story_scene(gbs);
         localization=story_text(core_read("core/localization/"+language+"_loc.json"));
         route.clear();
+        route_name.clear();
         for(const auto& c:read_story_commands(story_text(core_read("core/arcade/story/"+std::string(selected.route)+".stm")),false)) {
-            if(c.type=="ArcadeNode"&&c.value!="Complete")route.push_back({});
+            if(c.type=="CharName")route_name=c.value;
+            else if(c.type=="ArcadeNode"&&c.value!="Complete")route.push_back({});
             else if(c.type=="NodeType")route.back().type=c.value;
             else if(c.type=="FileName")route.back().file="core/"+c.value;
+            else if(c.type=="ProgessionUnlock")route.back().progression_unlock=c.value;
+            else if(c.type=="TimelinePos")route.back().timeline=unsigned(std::stoul(c.value));
         }
+        if(route_name.empty())throw std::runtime_error("Story route has no character name");
         // Use the same recovered FUN_0060c590/0060d8a0 catalog as CreditsNormal.
         // These projections remain available to route-only clients; the runtime
         // presents the typed catalog through OriginalCreditsPlayback.

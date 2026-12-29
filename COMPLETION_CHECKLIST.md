@@ -78,6 +78,13 @@ depot test executions. These checks do not close any whole subsystem below.
   170/170 Windows CTests and four additional depot executions. Full original
   select/pause timing, hold-progress artwork, hardware and Linux remain open.
 
+- [x] **Completion records (development, Q15)** — Marked Story, Arcade and
+  Survival victories persist to host-owned storage, preserve unknown records
+  and retry failed saves. [Reference and acceptance](docs/gallery-progression.md):
+  172/172 Windows CTests, six depot executions and 17,920 matching native
+  comparisons across the writer and Gallery parsing foundation. Gallery's
+  screen, its viewed-state writer and full-unlock consumer remain open.
+
 ## Engine and combat
 
 | ID | Status | Current evidence | Completion requirement |

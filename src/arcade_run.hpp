@@ -44,6 +44,7 @@ struct ArcadeEncounter {
     unsigned meter=1;
     bool random_team=false;
     std::string file, fighter, world="Random", ai;
+    std::string progression_unlock;
     std::string challenge;
     std::array<ChallengeSide,2> sides;
     enum class Goal { health, knockout, survive };
@@ -58,6 +59,7 @@ public:
     enum class Mode { arcade, endless, challenge };
     using Read=std::function<SpriteBytes(const std::string&)>;
     Mode mode=Mode::arcade;
+    std::string route_name;
     std::vector<ArcadeEncounter> route;
     std::size_t encounter=0;
     unsigned wins=0, loops=0;
@@ -162,10 +164,11 @@ public:
         for(const auto& [key,value]:commands(read(mode==Mode::endless?"core/arcade/random/survival.ini":"core/arcade/random/arcade.ini"),true))
             if(key=="File")timeline=value;
         if(timeline.empty())throw std::runtime_error("Arcade route has no timeline");
-        std::string type,file;unsigned position=0;
+        std::string type,file,progression_unlock;unsigned position=0;
         const auto append=[&]{
             if(type!="Fight")return;
             ArcadeEncounter e;e.position=position;e.file="core/"+file;
+            e.progression_unlock=progression_unlock;
             for(const auto& [key,value]:commands(read(e.file))) {
                 if(key=="RandomTeam") { if(value!="Weighted")throw std::runtime_error("Unsupported Arcade team rule: "+value);e.random_team=true; }
                 else if(key=="Fighter")e.fighter=value;
@@ -180,12 +183,14 @@ public:
             route.push_back(std::move(e));
         };
         for(const auto& [key,value]:commands(read("core/arcade/random/"+timeline))) {
-            if(key=="ArcadeNode"){append();type.clear();file.clear();position=0;}
+            if(key=="CharName")route_name=value;
+            else if(key=="ArcadeNode"){append();type.clear();file.clear();progression_unlock.clear();position=0;}
             else if(key=="NodeType")type=value;
             else if(key=="FileName")file=value;
             else if(key=="TimelinePos")position=std::stoul(value);
+            else if(key=="ProgessionUnlock")progression_unlock=value;
         }
-        append();if(route.empty())throw std::runtime_error("Empty Arcade route");active=true;
+        append();if(route.empty()||route_name.empty())throw std::runtime_error("Empty Arcade route");active=true;
     }
     const ArcadeEncounter& current() const {return route.at(encounter);}
 

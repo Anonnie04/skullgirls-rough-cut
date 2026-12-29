@@ -1,0 +1,900 @@
+{
+  "status": "passed_bounded_windows_completion_records_and_gallery_parsers",
+  "base_commit": "fd248292c98abe9d552666f07c6ddfe0ac98765a",
+  "milestones_closed": [
+    "Q15"
+  ],
+  "scope": "Story/Arcade/Survival completion records and durable host-owned saves. Gallery tag/catalog backend compared; Gallery UI remains unavailable.",
+  "implementation_accounting": {
+    "new_reachable_menu_flows": 0,
+    "new_complete_native_function_bodies": 0,
+    "new_recovered_components": 3,
+    "components": [
+      "005980B0 completion-record decisions",
+      "00622440 Gallery tag parsing",
+      "006230C0 and 00625540 Gallery catalog/counts/unlocks/viewed-state reader"
+    ],
+    "new_host_infrastructure": [
+      "Transactional rough-cut-progress.ini storage",
+      "Story/Arcade/Survival marked-victory adapters and retry"
+    ],
+    "new_gameplay_destinations": 0,
+    "repaired_existing_host_paths": [],
+    "existing_code_verified": [
+      "Story traversal and encounter setup",
+      "Round settlement and results",
+      "Arcade/Survival progression",
+      "Credits",
+      "Other full-suite consumers"
+    ],
+    "all_roster_record_fixture": "Settled-win input for eighteen actual route consumers; not eighteen live boss victories. Filia live KO is separate."
+  },
+  "native": {
+    "progress": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "2ede43b77ec38bc1f4a085f751323651ba37bf02be015b4ebcc8fddfb9dbc312",
+      "scope": "Compare completion-record and Gallery-unlock decisions with the local original.\n\n005980B0 executes from entry through its record-writing branches, stopping\nbefore notification/achievement/result-menu consumers. Route-node lookup,\nthe session-inhibition query, formatting, record writes, allocation/free and\nstack-cookie services are supplied. Native branch ordering and string tests\nexecute unchanged. This is a decision component, not a complete function port.\n006230C0 executes UnlockCriteria at 00624EC1 through 0062538D (or 00623FFC for\nempty/unlock-all), with a supplied token and save-record lookup. Counts of\ncompleted legacy characters are inputs to this component.\n",
+      "cases": 7480,
+      "groups": {
+        "R": 5480,
+        "U": 2000
+      },
+      "mismatches": 0,
+      "failures": [],
+      "component_boundaries": {
+        "0x598b09": 352,
+        "0x598aa1": 1092,
+        "0x598b03": 4,
+        "0x598790": 1968,
+        "0x5982ce": 1008,
+        "0x598978": 1056,
+        "0x623ffc": 1125,
+        "0x62538d": 875
+      },
+      "supplied_services": {
+        "0x44e910": 7463,
+        "0x4b19e0": 12300,
+        "0x45da50": 3828,
+        "0x44ddf0": 684,
+        "0x6cd2a4": 684,
+        "0x53abc0": 8,
+        "0x4b7980": 1008,
+        "0x469fe0": 875,
+        "0x45d9c0": 575
+      },
+      "source_sha256": {
+        "src\\original_progress.hpp": "93dca5443400cc144738f5cac21c0a11ef1bef3a2f271b71881335f4f1ee11a4",
+        "src\\progress_records.hpp": "aac06e28427744674c234afe14965d5039ecf296093db4120957ebe521642244",
+        "tests\\original_progress_test.cpp": "e25add18dbcba7a6219a503e7a861874b2e286ed01ed026027eeb9fa00b286ec",
+        "scripts\\compare-progress.py": "ecc6d92b9586c7e5b1bbbd6f73fa176203d38df6a8327b51098cbbe54c6fbd83"
+      }
+    },
+    "gallery": {
+      "scope": "Compare Gallery catalog parsing with the supplied original executable.\n\nExecutes 006230C0 at 006239EF..00625424, including native line reading,\ntokenization, field/path construction, criteria decisions, viewed flags and\n00625540 registered-tag selection. File opening, record lookup, map insertion/\nclear, vector copy-out, allocation/free, cookie and achievement services are\nsupplied. Initial completion counts, viewed pages and registered tags are inputs.\nAlso executes 00622440 from entry through its call to 006230C0, with category\nindex storage supplied. This compares parsing components, not the entire handler.\nCompletion-count probes enter 006230C0 itself with an empty catalog, seeded\ncharacter definitions in the installed _char_foits.txt order, and record lookup\nsupplied. Viewed-page initialization is outside this comparison: eight already\nnormalized pages are supplied. Case totals count compared entries, tag records\nand count tuples; they are not counts of complete native functions.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "catalog_sha256": "a9f592e8b22858e2a326fb11daf462de608b125a2ff31cc73666f237482f15a8",
+      "tags_sha256": "233ad846737b045b8e19d081232355f264eeeea9093d332b93f6e56a11d2223c",
+      "registered": [
+        "Guest Art",
+        "Key Art",
+        "Production Art",
+        "Action Shots",
+        "Posters",
+        "Lineup Shots",
+        "Cinematics",
+        "Cinematics II",
+        "Cinematics III",
+        "Story Art",
+        "Story Art II",
+        "Story Art III",
+        "Story Art IV",
+        "Environments",
+        "Arcade Sticks",
+        "Filia",
+        "Cerebella",
+        "Peacock",
+        "Parasoul",
+        "Ms. Fortune",
+        "Painwheel",
+        "Valentine",
+        "Double",
+        "Squigly",
+        "Big Band",
+        "Eliza",
+        "Eliza II",
+        "Beowulf",
+        "Beowulf II",
+        "Robo-Fortune",
+        "Annie",
+        "Umbrella",
+        "Black Dahlia",
+        "Marie",
+        "Fukua",
+        "BossMarie",
+        "Action Shot",
+        "Poster",
+        "Lineup Shot",
+        "Cinematic",
+        "Environment",
+        "Arcade Stick",
+        "Cinematic II",
+        "Cinematic III",
+        "Cinematic IV"
+      ],
+      "tag_definitions": [
+        {
+          "name": "Guest Art",
+          "main": true,
+          "subtags": [
+            "Guest Art"
+          ]
+        },
+        {
+          "name": "Key Art",
+          "main": true,
+          "subtags": [
+            "Key Art"
+          ]
+        },
+        {
+          "name": "Production Art",
+          "main": true,
+          "subtags": [
+            "Production Art"
+          ]
+        },
+        {
+          "name": "Action Shots",
+          "main": true,
+          "subtags": [
+            "Action Shot"
+          ]
+        },
+        {
+          "name": "Posters",
+          "main": true,
+          "subtags": [
+            "Poster"
+          ]
+        },
+        {
+          "name": "Lineup Shots",
+          "main": true,
+          "subtags": [
+            "Lineup Shot"
+          ]
+        },
+        {
+          "name": "Cinematics",
+          "main": true,
+          "subtags": [
+            "Cinematic"
+          ]
+        },
+        {
+          "name": "Cinematics II",
+          "main": true,
+          "subtags": [
+            "Cinematic II"
+          ]
+        },
+        {
+          "name": "Cinematics III",
+          "main": true,
+          "subtags": [
+            "Cinematic III"
+          ]
+        },
+        {
+          "name": "Story Art",
+          "main": true,
+          "subtags": [
+            "Story Art"
+          ]
+        },
+        {
+          "name": "Story Art II",
+          "main": true,
+          "subtags": [
+            "Story Art II"
+          ]
+        },
+        {
+          "name": "Story Art III",
+          "main": true,
+          "subtags": [
+            "Story Art III"
+          ]
+        },
+        {
+          "name": "Story Art IV",
+          "main": true,
+          "subtags": [
+            "Story Art IV"
+          ]
+        },
+        {
+          "name": "Environments",
+          "main": true,
+          "subtags": [
+            "Environment"
+          ]
+        },
+        {
+          "name": "Arcade Sticks",
+          "main": true,
+          "subtags": [
+            "Arcade Stick"
+          ]
+        },
+        {
+          "name": "Filia",
+          "main": true,
+          "subtags": [
+            "Filia"
+          ]
+        },
+        {
+          "name": "Cerebella",
+          "main": true,
+          "subtags": [
+            "Cerebella"
+          ]
+        },
+        {
+          "name": "Peacock",
+          "main": true,
+          "subtags": [
+            "Peacock"
+          ]
+        },
+        {
+          "name": "Parasoul",
+          "main": true,
+          "subtags": [
+            "Parasoul"
+          ]
+        },
+        {
+          "name": "Ms. Fortune",
+          "main": true,
+          "subtags": [
+            "Ms. Fortune"
+          ]
+        },
+        {
+          "name": "Painwheel",
+          "main": true,
+          "subtags": [
+            "Painwheel"
+          ]
+        },
+        {
+          "name": "Valentine",
+          "main": true,
+          "subtags": [
+            "Valentine"
+          ]
+        },
+        {
+          "name": "Double",
+          "main": true,
+          "subtags": [
+            "Double"
+          ]
+        },
+        {
+          "name": "Squigly",
+          "main": true,
+          "subtags": [
+            "Squigly"
+          ]
+        },
+        {
+          "name": "Big Band",
+          "main": true,
+          "subtags": [
+            "Big Band"
+          ]
+        },
+        {
+          "name": "Eliza",
+          "main": true,
+          "subtags": [
+            "Eliza"
+          ]
+        },
+        {
+          "name": "Eliza II",
+          "main": true,
+          "subtags": [
+            "Eliza II"
+          ]
+        },
+        {
+          "name": "Beowulf",
+          "main": true,
+          "subtags": [
+            "Beowulf"
+          ]
+        },
+        {
+          "name": "Beowulf II",
+          "main": true,
+          "subtags": [
+            "Beowulf II"
+          ]
+        },
+        {
+          "name": "Robo-Fortune",
+          "main": true,
+          "subtags": [
+            "Robo-Fortune"
+          ]
+        },
+        {
+          "name": "Annie",
+          "main": true,
+          "subtags": [
+            "Annie"
+          ]
+        },
+        {
+          "name": "Umbrella",
+          "main": true,
+          "subtags": [
+            "Umbrella"
+          ]
+        },
+        {
+          "name": "Black Dahlia",
+          "main": true,
+          "subtags": [
+            "Black Dahlia"
+          ]
+        },
+        {
+          "name": "Marie",
+          "main": true,
+          "subtags": [
+            "Marie"
+          ]
+        },
+        {
+          "name": "Fukua",
+          "main": true,
+          "subtags": [
+            "Fukua"
+          ]
+        },
+        {
+          "name": "BossMarie",
+          "main": true,
+          "subtags": [
+            "BossMarie"
+          ]
+        },
+        {
+          "name": "Action Shot",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Poster",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Lineup Shot",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Environment",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Arcade Stick",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic II",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic III",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic IV",
+          "main": false,
+          "subtags": []
+        }
+      ],
+      "services": {
+        "0x44ddf0": 463432,
+        "0x51e240": 38,
+        "0x6cd2a4": 462985,
+        "0x6cd068": 282988,
+        "0x61aa30": 363,
+        "0x629e60": 22718,
+        "0x44e910": 7321,
+        "0x45d9c0": 7321,
+        "0x627300": 11125,
+        "0x472d80": 11137,
+        "0x5d1310": 1
+      },
+      "cases": 10440,
+      "scenarios": [
+        {
+          "scenario": "empty",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 1047,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "one",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 984,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "thirteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 399,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "legacy-fourteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 216,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "all-eighteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 4,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "dlc-only",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 835,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "unlock-all",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "troll-complete",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "viewed-boundary",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 431
+        },
+        {
+          "scenario": "edge-locked",
+          "entries": 5,
+          "tags": 3,
+          "locked": 2,
+          "unviewed": 5
+        },
+        {
+          "scenario": "edge-complete",
+          "entries": 5,
+          "tags": 3,
+          "locked": 1,
+          "unviewed": 5
+        },
+        {
+          "scenario": "edge-all",
+          "entries": 5,
+          "tags": 3,
+          "locked": 0,
+          "unviewed": 5
+        }
+      ],
+      "mismatches": 0,
+      "failures": [],
+      "test_sha256": "5e40989d14ba1be976fc7126703d688182c9b1d135159b8073ea4770923dfa5e",
+      "source_sha256": {
+        "src\\original_gallery.hpp": "ed0871375b221f9a08834c0e6f6c4db800e15e818aeb3c0a7e9e8a7374eda1f8",
+        "src\\original_progress.hpp": "93dca5443400cc144738f5cac21c0a11ef1bef3a2f271b71881335f4f1ee11a4",
+        "tests\\original_gallery_test.cpp": "2ac789007276e2cf1645bf71637a5b4ddccd9195aebb96a977c63b5ec7809b6b",
+        "scripts\\compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "manifest": "build/remake-gallery/verified-build-1/manifest.json",
+    "manifest_sha256": "937b9297a014c313e7d7925609edc2b20016e2355ac474a6ffaade2c677cf108",
+    "source_files": 376,
+    "binary_files": 100,
+    "native": {
+      "progress": {
+        "cases": 7480,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery\\progress-accepted-1.json"
+      },
+      "gallery": {
+        "cases": 10440,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery\\gallery-accepted-1.json"
+      }
+    },
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "story-moves-test",
+        "exit_code": 0,
+        "seconds": 9.98
+      },
+      {
+        "depot": "data01",
+        "test": "story_roster-moves-test",
+        "exit_code": 0,
+        "seconds": 36.81
+      },
+      {
+        "depot": "data01",
+        "test": "arcade-moves-test",
+        "exit_code": 0,
+        "seconds": 17.26
+      },
+      {
+        "depot": "data02",
+        "test": "story-moves-test",
+        "exit_code": 0,
+        "seconds": 9.99
+      },
+      {
+        "depot": "data02",
+        "test": "story_roster-moves-test",
+        "exit_code": 0,
+        "seconds": 36.85
+      },
+      {
+        "depot": "data02",
+        "test": "arcade-moves-test",
+        "exit_code": 0,
+        "seconds": 17.32
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 629.99,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery\\tests-all-1.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "172",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "629",
+        "timestamp": "2026-12-29T08:20:57"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af",
+        "ui-artgallery.gfs": "1c77537d3247f35c41cc1313b51e88c3c5152603792dd6bd182bd46aa46a5b13"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20",
+        "ui-artgallery.gfs": "68e6eced5102252789481f6b248721d8f26ef919774fbf2126ccdf31cec4fd40"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "counts": {
+    "bounded_milestones": 15,
+    "broad_gates_open": 26,
+    "active_move_destinations_verified": 1630,
+    "original_inactive_move_destinations": 14,
+    "unresolved_move_destinations": 0,
+    "remaining_runtime_functions": null,
+    "initially_missing_menu_flows_still_unavailable": [
+      "Official Art Gallery",
+      "Replay Theater"
+    ]
+  },
+  "not_rerun": [
+    "216-bot full-match matrix",
+    "Asset-backed Linux suite",
+    "Physical controller/hardware acceptance",
+    "Published Preview 12 packaging"
+  ],
+  "remaining": [
+    "Gallery browser/viewer and cutscene return",
+    "Gallery viewed-state writer and explicit extension beyond native 1024 entries",
+    "Gallery BGM selector",
+    "Full-unlock record consumer and notification presentation",
+    "Marie 300% Extras route correction",
+    "Full original presentation, hardware, asset-backed Linux and broad acceptance"
+  ],
+  "preserved_candidates": {
+    "catalog-native-1": "1460 mismatches exposed path prefix, empty fields and multiword criteria errors",
+    "catalog-native-2": "9272 parser comparisons passed after fixes",
+    "catalog-native-3": "10440 comparisons passed after completion-count probes",
+    "accepted-1": "Final frozen rebuild: 17920 native checks, full 172-test suite and six depot executions"
+  },
+  "separate_native_only_investigation": {
+    "bgm_traces": 54,
+    "troll_full_unlock_traces": 48,
+    "note": "Future-work reference only; not host comparisons or new implementation credit."
+  },
+  "evidence_sha256": {
+    "build/remake-gallery/build-all-1.cmd": "6843bcc57ad9774651460fcd56ef09eba36e39ebb7a745d2843402369575870b",
+    "build/remake-gallery/build-all-1.log": "da2a81601e965c757f3588c2098cc9647b37ae8184f683637e5d49d99f91eb5d",
+    "build/remake-gallery/build-catalog-1.cmd": "a7b53dcfa183589229a95097647388969c3a523d47ddc71d7513769b3a319e52",
+    "build/remake-gallery/build-catalog-1.log": "50e2158f66b4f9d53ed84fb2bbe552e33b377fd1bacb648af6771c601a47e571",
+    "build/remake-gallery/build-catalog-2.log": "2d2579748fc6833a537f6aacc0fd28353bb7c72128a6500ea706def5568185c6",
+    "build/remake-gallery/build-catalog-3.log": "7eeb8db67430a32283282e3842b0c59757908b64705e4e9b823d048143e5757c",
+    "build/remake-gallery/build-host-1.cmd": "d6cba7a8ed26ab38566cf497f65124f3f19277d1f5e3f7cc01673ad41f68ccac",
+    "build/remake-gallery/build-host-1.log": "32691f89334f7fe5c71504ba9bb79f1245903941b31d26f606eb348396edc52a",
+    "build/remake-gallery/build-progress-1.cmd": "0395d27de49d3e72212389658fed9ed7d32d160aeaa2506d9d5ae683f14348f0",
+    "build/remake-gallery/build-progress-1.log": "b2b8e3d2b3a9f0ad1e5c1bc401896f10cb53fa3a8ed8422fcadb9f21085f4753",
+    "build/remake-gallery/candidate1/data01/arcade-moves-test.log": "04bf782f9d60bbfd5963d9f2868bd0e37dbce66e7ecceefb34f04676a03d2289",
+    "build/remake-gallery/candidate1/data01/story-moves-test.log": "7636b10b6de7cf63e5e9956c5d542cb239564b06bb99a4170adbfcf0e3c225e8",
+    "build/remake-gallery/candidate1/data01/story_roster-moves-test.log": "b5b07a640e459ce1c63eba86712076a123d0a0e02d1152b16cb568d10df85581",
+    "build/remake-gallery/candidate1/data02/arcade-moves-test.log": "04bf782f9d60bbfd5963d9f2868bd0e37dbce66e7ecceefb34f04676a03d2289",
+    "build/remake-gallery/candidate1/data02/story-moves-test.log": "5fde319e2a15af504dfa5e9e34a4f70708911848c244e6ab7335eeea746cd92b",
+    "build/remake-gallery/candidate1/data02/story_roster-moves-test.log": "b5b07a640e459ce1c63eba86712076a123d0a0e02d1152b16cb568d10df85581",
+    "build/remake-gallery/catalog-native-1/all-eighteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery/catalog-native-1/all-eighteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/dlc-only-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery/catalog-native-1/dlc-only-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/edge-all-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-1/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-1/edge-all-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-1/edge-complete-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-1/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery/catalog-native-1/edge-complete-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-1/edge-locked-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-1/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-1/edge-locked-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-1/empty-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-1/empty-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/legacy-fourteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery/catalog-native-1/legacy-fourteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/one-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery/catalog-native-1/one-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/thirteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery/catalog-native-1/thirteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/unlock-all-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-1/unlock-all-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1/viewed-boundary-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-1/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery/catalog-native-1/viewed-boundary-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-1.json": "ef3e20a43c1a234312efcec2ad785e688636383c2b077d74d34239a7934aed34",
+    "build/remake-gallery/catalog-native-1.log": "0461e3d6956b6027fb4b4a95fce0b69c990f2882a655c3b140de563a5b0e037e",
+    "build/remake-gallery/catalog-native-2/all-eighteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery/catalog-native-2/all-eighteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/dlc-only-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery/catalog-native-2/dlc-only-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/edge-all-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-2/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-2/edge-all-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-2/edge-complete-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-2/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery/catalog-native-2/edge-complete-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-2/edge-locked-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-2/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-2/edge-locked-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-2/empty-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-2/empty-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/legacy-fourteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery/catalog-native-2/legacy-fourteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/one-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery/catalog-native-2/one-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/thirteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery/catalog-native-2/thirteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/unlock-all-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-2/unlock-all-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2/viewed-boundary-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-2/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery/catalog-native-2/viewed-boundary-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-2.json": "31b8efb6960064e59197d6ecf78290610544803f7fa607be8207a406cf678316",
+    "build/remake-gallery/catalog-native-2.log": "175d6db5169556a51f491f2e1b30f2d71847dfd941f02e679c0873bff86e84f0",
+    "build/remake-gallery/catalog-native-3/all-eighteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery/catalog-native-3/all-eighteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/dlc-only-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery/catalog-native-3/dlc-only-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/edge-all-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-3/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-3/edge-all-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-3/edge-complete-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-3/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery/catalog-native-3/edge-complete-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-3/edge-locked-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/catalog-native-3/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-3/edge-locked-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/catalog-native-3/empty-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-3/empty-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/legacy-fourteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery/catalog-native-3/legacy-fourteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/one-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery/catalog-native-3/one-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/thirteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery/catalog-native-3/thirteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/troll-complete-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/troll-complete-records.txt": "cfed8725f4963290f288448d0aa2023046bf83a08e8c45217863e8c8a123b7bb",
+    "build/remake-gallery/catalog-native-3/troll-complete-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/unlock-all-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/catalog-native-3/unlock-all-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3/viewed-boundary-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/catalog-native-3/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery/catalog-native-3/viewed-boundary-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/catalog-native-3.json": "40e98e416c5079064315be21925d14f21853f87452aa54eafc0e897573e081b7",
+    "build/remake-gallery/catalog-native-3.log": "dbbc87dec0bd7d1c50db8446b75d15fd8824bcc79c126a773170f172e5e68ad9",
+    "build/remake-gallery/catalog-native-probe-1.json": "da888ca16fa80dfc32d54aa9a0c832afda391f914b5f3ba96fceefc2ec361f0d",
+    "build/remake-gallery/catalog-native-probe-1.log": "bf0a4b7dd85deee4f425f5265c42d9d150cb9f7466d004143c7f20c6978e13e7",
+    "build/remake-gallery/catalog-native-probe-2.json": "e753b3c478104618f589e00538ed044711c2cb05838c475c22782d2639c4b311",
+    "build/remake-gallery/catalog-native-probe-2.log": "bf0a4b7dd85deee4f425f5265c42d9d150cb9f7466d004143c7f20c6978e13e7",
+    "build/remake-gallery/catalog-recon-2.json": "a47bfe784b67ec81d261f877e2bd3fcc90faf215ace70a000fe154d7604997a0",
+    "build/remake-gallery/catalog-recon-3.json": "a47bfe784b67ec81d261f877e2bd3fcc90faf215ace70a000fe154d7604997a0",
+    "build/remake-gallery/catalog-recon-4.json": "0a131b407cf3e504886ba779fd9c7ff408abc2f538bcbf717ffa7b91030b34b5",
+    "build/remake-gallery/catalog-recon-5.json": "a47bfe784b67ec81d261f877e2bd3fcc90faf215ace70a000fe154d7604997a0",
+    "build/remake-gallery/catalog-recon.json": "84a43ec6e0f6faacc83b3fab7425b54c348804e7931456e1076674e5345ca3e6",
+    "build/remake-gallery/gallery-accepted-1/all-eighteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery/gallery-accepted-1/all-eighteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/dlc-only-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery/gallery-accepted-1/dlc-only-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/edge-all-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/gallery-accepted-1/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/gallery-accepted-1/edge-all-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/gallery-accepted-1/edge-complete-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/gallery-accepted-1/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery/gallery-accepted-1/edge-complete-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/gallery-accepted-1/edge-locked-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery/gallery-accepted-1/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/gallery-accepted-1/edge-locked-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery/gallery-accepted-1/empty-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/gallery-accepted-1/empty-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/legacy-fourteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery/gallery-accepted-1/legacy-fourteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/one-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery/gallery-accepted-1/one-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/thirteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery/gallery-accepted-1/thirteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/troll-complete-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/troll-complete-records.txt": "cfed8725f4963290f288448d0aa2023046bf83a08e8c45217863e8c8a123b7bb",
+    "build/remake-gallery/gallery-accepted-1/troll-complete-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/unlock-all-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery/gallery-accepted-1/unlock-all-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1/viewed-boundary-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery/gallery-accepted-1/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery/gallery-accepted-1/viewed-boundary-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery/gallery-accepted-1.json": "7208b0a828aa4ea0968b1f19d406dc14a4e3de23cbdeb344592908bde971b5ad",
+    "build/remake-gallery/gallery-accepted-1.log": "dbbc87dec0bd7d1c50db8446b75d15fd8824bcc79c126a773170f172e5e68ad9",
+    "build/remake-gallery/next-checkpoint.md": "bebd1cdca34c9bb659e1ac9f8451d75f8686af28912f5952edfea4f1338c6833",
+    "build/remake-gallery/progress-accepted-1.json": "4cc5c0d8a15c095c8593f58bdb48d37418126d7737f9375845ec01cc245c121f",
+    "build/remake-gallery/progress-accepted-1.log": "db35d459c19102b3687bde69917252ff4f29b85831b42e72a718b28baf899c07",
+    "build/remake-gallery/progress-host-1.log": "473067557c1fcb26566477f1a97bde0c30d98ccc3fd39939f379a7d32e71f47b",
+    "build/remake-gallery/progress-host-1.xml": "971d9683d874751ecd6e370ae3f817ef46bb3709e819d5c161124d6dcade6845",
+    "build/remake-gallery/progress-native-1.json": "80e88335d17ab8732432a6102f6a21e916719062c66741dc1240a0c5d9264de8",
+    "build/remake-gallery/progress-native-1.log": "db35d459c19102b3687bde69917252ff4f29b85831b42e72a718b28baf899c07",
+    "build/remake-gallery/reference/activate.cpp": "d12b9d160abc28afcd8a52ab2278b9a4037579513113258c39d8e781bd82b72d",
+    "build/remake-gallery/reference/artgallery-layout.txt": "f29e187c5437db309d5473edcdae8d3af54c03b2cec6056d6f59e6f765e2a55b",
+    "build/remake-gallery/reference/bgm-native.json": "db0113a6db763fe0c1c8247fda49b677df6bf854056f1a161a029c8dd0efeb67",
+    "build/remake-gallery/reference/bgm-native.log": "db0113a6db763fe0c1c8247fda49b677df6bf854056f1a161a029c8dd0efeb67",
+    "build/remake-gallery/reference/bgmselect.ini": "9c171e3797764b1b0c8ed47919602b28204d5761fb828505a592c17b70771a80",
+    "build/remake-gallery/reference/catalog.cpp": "f44e249d7f9b70af700932df2c35520430c8b6fa4e8b731a664720aef327ba0d",
+    "build/remake-gallery/reference/character-order.json": "e7a24af46bf2e8e400c316b6944e5451f626c271c8d003475abfdcded30b71dd",
+    "build/remake-gallery/reference/close.cpp": "b4c6c443491e08f0383ea417fd1fbb68c6c03fe22e1467503e737fe3d4120602",
+    "build/remake-gallery/reference/complete.asm": "5fd340a13601307a57da969a8f05977d266ab0790bdf2a166a3b9b14529cd7b4",
+    "build/remake-gallery/reference/complete.cpp": "9ceb1b55d9b909e8dd57fa85f2c1f44d9eb7e51a281a09c491470842153ddeca",
+    "build/remake-gallery/reference/constructor.cpp": "f46f5c08c9f6acadeeef201ed3727d6ba363ab622e9c3a209f4464be8f5bf031",
+    "build/remake-gallery/reference/core_arcade_extras_extrasTOC.ini": "bd05e1d2aef6ffdeb80fc0cf356bb8b0f506c6ecab480919f4cea3c9d6e7efeb",
+    "build/remake-gallery/reference/core_arcade_extras_Squigly_Troll.stm": "c9a4297703e919adb6b0ea0acf51831cc3d56df202fee79994900688180146c5",
+    "build/remake-gallery/reference/core_arcade_extras_SquiglyvsTrollMarie.ini": "7c17539501a1c08da4908d3253947bb8d54184df2a1565e53a508b5209a05d82",
+    "build/remake-gallery/reference/core_arcade_story_Squigly_Troll.stm": "aa045b7da1e5ca77f954fa3ad54ceb3515143dc9e8438d1107d3cc29eb77d557",
+    "build/remake-gallery/reference/core_arcade_story_SquiglyvsTrollMarie.ini": "6fcd51da4823f0b49cf4807888303682088e93b54b20b30ebf63fae8053de824",
+    "build/remake-gallery/reference/cutscene-activation.cpp": "a0d8f2a18c7498b3af9a8aac2754be2a4d1676cb07e14bf60e4cf628ca1323c8",
+    "build/remake-gallery/reference/Default.stm": "6fbf2b803fed81bb8912586c23d6c912c551acb679d14b75de440149b413cba7",
+    "build/remake-gallery/reference/DefaultTrial.stm": "b4b1e99c5d5c32731e8b601bf4e4a80502f3eb5cf39e4d10218ac9aaa1e0b0db",
+    "build/remake-gallery/reference/dialog-dispatch.asm": "14736354beffd358a723831755ade1f148a336335e3dc05daa77fa0c61e38b57",
+    "build/remake-gallery/reference/extras-route.cpp": "0cf7430b9cd65e1cf7d5842cd357e22cdb9da79de21b759b1ea1ffff665f88ea",
+    "build/remake-gallery/reference/gallery.asm": "1d70cd499230c02dcd1d1d692d15cca24f0308b4bc7de7ac70443e3e61cf8046",
+    "build/remake-gallery/reference/input.cpp": "c4d2670a8a7b5c67cbd2842ed57ac75db9ea74192ad9d8da27adaab83110d870",
+    "build/remake-gallery/reference/menu-actions.asm": "8e15655f7e4913ae95f2adf86532f653f20a5afd56e099a03e05aa68a8015a1b",
+    "build/remake-gallery/reference/message.cpp": "d7a4efd2b98d3cd2c1e3ad33276ca4d55adbf066c489d6d0398919e4b7f64c8a",
+    "build/remake-gallery/reference/native-record-set.asm": "04e87a34053bd10d001596bfd15090a013a18e732454cb52caa8d12751eb80f7",
+    "build/remake-gallery/reference/prefix.cpp": "f3bfb297a0437dfcc57b639ccb94a2a65e8b3fda963915ecb58662a7f4c235ea",
+    "build/remake-gallery/reference/progress-consumers.asm": "9fa392b6335c15865ab4d806ad7651efee3e679508e5bb18762dfbaadabf12c8",
+    "build/remake-gallery/reference/route-completion.asm": "93c5cd1e066718a88448399cc0eac97b7e4e826463e9ee96cd3a3268fe00e3b2",
+    "build/remake-gallery/reference/route-identifier.asm": "1686663407fcf1262207bc85eabecfcd6ea9873f4e77f7bbc62d11c94a029ed9",
+    "build/remake-gallery/reference/route-selector.cpp": "eaf750881c28dcf152f70b6138eada82fc9dcd298ae57f9cab4bc5008bf4f240",
+    "build/remake-gallery/reference/string-empty.asm": "9d3b4c260dbd252f4e4e31b244984b35a04fc190e8b4b88545417993ef9b5aef",
+    "build/remake-gallery/reference/SurvivalEnd.stm": "b5c360ade863289cf5979f7560d01ed6cc7d057de790c100d62f25c27f599b5e",
+    "build/remake-gallery/reference/SurvivalMain.stm": "a95942405384fc3e681cdf0cabbe21e475a837ade6358ca34ee48242ca2a9dc6",
+    "build/remake-gallery/reference/thumbnails.cpp": "c108156d08e3c0b9493cca966ae51629ab81988dde530715bc5af21ef2123d30",
+    "build/remake-gallery/reference/troll-unlock-native-2.log": "4fba305048d5d7802994a83463ebe5141378f532dca79f448431d87574d9c8e3",
+    "build/remake-gallery/reference/troll-unlock-native-3.log": "3038cdd0c736ac0f059d60877a79c2148cdc3e3e8b7069da81e6fef523cc7aff",
+    "build/remake-gallery/reference/troll-unlock-native.json": "d2f93484d750ff9786fb683e80502d758cf2f1d8794a4ba0f0905d20d12b7269",
+    "build/remake-gallery/reference/troll-unlock-native.log": "41cbe7fedad08e21d3ed268964a39fa57b3c242b8d90fe88c985e30db25d017a",
+    "build/remake-gallery/reference/viewed.cpp": "7949084745ca5955a8ac85f566105933a68cf2af1f44e3c92771773b887f94ec",
+    "build/remake-gallery/reference/viewer.cpp": "74f3596046d263fcb28ac2f8587c43a7dd850f597819cf352d5919815223bb3f",
+    "build/remake-gallery/references.py": "86e0e6428b1d6979dde4b646ca9314658eee3380ded0cb94045dc7287ab30832",
+    "build/remake-gallery/tests-all-1.log": "bf63d1116fd9ff4e9165deb298bfcbb81e89b1827e0414abf110e320c3ded6d6",
+    "build/remake-gallery/tests-all-1.xml": "4092d97c7b8677c0f0a49491a4e064b2da1e18680836ccd992c5b91d7179a0f0",
+    "build/remake-gallery/trace-bgm.py": "c2854bfd910e10311071a6b558183d840247760f7bf78d0b929b6b43528d3418",
+    "build/remake-gallery/trace-troll-unlock.py": "5cdc93dada5a64bcaed0b2ba4cf118e8971ea32d9be97d56bac7e8377bd96ae8",
+    "build/remake-gallery/ui-next-checkpoint.md": "dcf666d17233c8225875d8c0c7f7a0e74f550a4947bfab37b6e5a448c1329523",
+    "build/remake-gallery/validate-foundation-1.py": "e01bb8268b5927626d4216978e3feb97152f23eac39d94a9dcb55b78c05fda3c",
+    "build/remake-gallery/validation-all-1.json": "ab8053adab693e94422b942a7a8cd516b31ae215fab6897032636bf5b017a1d6",
+    "build/remake-gallery/validation-all-1.log": "a7dbb24bf550c01efc1056af45a8b925dfb781fc4c519e0acea9db7c0d6c6a7b",
+    "build/remake-gallery/verified-build-1/manifest.json": "937b9297a014c313e7d7925609edc2b20016e2355ac474a6ffaade2c677cf108",
+    "build/remake-gallery/write-receipt-1.py": "0665df17064b31e2c9a3a550aa51e5c4f54512dba63f55fe0c51a9c39f55e0e4"
+  }
+}

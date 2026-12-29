@@ -78,7 +78,9 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
- try{auto m=std::make_unique<Menu>();m->load(argv[1]);m->title_visible=m->entering_menu=false;
+ try{const auto saves=std::filesystem::absolute("build/story-roster-check")/std::to_string(Menu::Clock::now().time_since_epoch().count());
+ std::filesystem::create_directories(saves);
+ auto m=std::make_unique<Menu>();m->load(argv[1],saves/"audio.ini");m->title_visible=m->entering_menu=false;
  if(argc>2&&std::filesystem::path(argv[2])=="--all-fights")audit_fights(*m);
  else {
  {
@@ -96,6 +98,16 @@ int main(int argc,char** argv)
    auto& s=*m->story;
    if(s.phase==skullgirls::StoryPlayback::Phase::fight){
     check_encounter(*m,false);
+    const auto& node=s.route.at(s.route_index);
+    if(!node.progression_unlock.empty()) {
+     check(node.progression_unlock=="Story"+s.route_name,"Installed completion marker: "+std::string(c.id));
+     // This is a settled-win integration fixture, separate from the live boss
+     // KO in story-moves and the all-fight startup/AI audit above.
+     m->versus_match.match_over=true;m->versus_match.wins={1,0};
+     m->record_single_player_win();
+     check(!m->progression_save_failed&&skullgirls::original_record_complete(skullgirls::read_progress_records(m->progression_file()),node.progression_unlock),
+           "Marked Story victory persists the actual protagonist record: "+std::string(c.id));
+    }
     m->story_continue();continue;
    }
    s.tick();m->story_update_assets();
@@ -114,6 +126,7 @@ int main(int argc,char** argv)
   check(!m->story&&m->story_art.empty(),"Exit releases scene art");
   std::cout<<c.id<<" rendered through completion\n";
  }
+ check(skullgirls::read_progress_records(m->progression_file()).size()==18,"All eighteen routes have distinct persisted completion records");
 #ifdef _WIN32
  check(hungern,"Hungern symbols rendered");
  check(multiple,"Parallel story layers rendered");
