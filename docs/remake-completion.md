@@ -294,3 +294,30 @@ These final tagged artifacts have separate receipts from the branch preflight
 installer and its local real-data smoke check. This publication closes the
 release-delivery step only; full platform, gameplay and hardware acceptance
 remain open. The release tag is unchanged by this documentation receipt.
+
+## First quick-win batch
+
+At the user's request, prioritize easy acceptance work before the larger
+Controller Remap implementation. The [batch ledger](completion-quick-wins.md)
+closes eight bounded milestones: seven verify existing behavior, while one
+contains two existing host input repairs. Unmapped keys no longer retain old
+menu commands; unrelated keys and empty macros cannot latch Credits acceleration
+after a held attack is released. Original `004587A0` and `0060AE10` supplied the
+relevant input behavior. There are zero new native bodies or move destinations.
+
+The Windows build and **7/7 focused CTests** passed in **55.77 seconds**.
+Immutable controller/settings binaries also passed **4/4 executions** across
+both original depots, and both Controls renders were inspected. The public
+Preview 11-to-12 upgrade retains settings, Controls and lesson files and data
+paths; the final installed CLI validates each depot and rejects a missing path.
+An initial harness failure used unsupported `--game-data`; the corrected
+positional-directory run supplies the actual missing-path proof and qualifies
+the earlier preflight negative-path claim. Application packaging was unchanged.
+
+`docs/checkpoints/completion-quick-wins.json` pins 356 source snapshots, eight
+binaries, logs, original archive identities, diagnostics and upgrade evidence.
+The previous full 165-test and 216-bot receipts remain separate. Four missing
+menu flows and all 26 broad acceptance scopes remain open. Next, continue the
+original Controller Remap shared assignment path and remaining Controls entry,
+device and platform requirements. These source changes follow Preview 12 and
+have not been published in another release.

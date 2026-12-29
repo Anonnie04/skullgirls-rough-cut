@@ -6,9 +6,11 @@ Always copy the original functors, preserve their behavior, and record their
 reference provenance. An unrecovered functor is an explicit open requirement,
 not permission to substitute guessed behavior.
 
-Work is paused at the user's request for a GitHub checkpoint and break.
-The unchecked requirements below remain open; this checkpoint is not a claim
-that non-gameplay completion or platform acceptance has been achieved.
+The [remake-completion task](remake-completion.md) supersedes the historical
+pause and gameplay-deferral notes below. Preview 12 includes live Help Controls;
+the [current quick-win queue](completion-quick-wins.md) separates accepted
+subsets from the remaining work. Historical function receipts retain their
+original dates and scopes. Full non-gameplay/platform acceptance remains open.
 
 ## Acceptance queue
 
@@ -833,7 +835,7 @@ authored character index for move-list handling.
 | Training | Tutorials | Existing lesson selector. |
 | Training | Challenges | Existing challenge selector. |
 | Training | Trials | Existing trial selector. |
-| Help | Controls | Unavailable; recover button configuration. |
+| Help | Controls | Live authored editor, input and persistence in Preview 12; [current evidence and remaining scope](completion-quick-wins.md). |
 | Help | ControllerRemap | Unavailable; recover controller remapping. |
 | Help | Settings | Existing original settings pages. |
 | Help | VideoSettings | Existing staged video settings. |

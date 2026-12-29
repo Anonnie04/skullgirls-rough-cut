@@ -1,0 +1,125 @@
+# Completion quick wins
+
+This pass prioritizes small, verifiable requirements within the larger remake
+goal. These are bounded acceptance milestones, not eight newly implemented
+features or completion of the 26 broad engine, mode, network and platform gates.
+Preview 12 remains the published release; the menu-binding correction below is
+subsequent development work on `codex/completion-quick-wins`.
+
+## First acceptance batch
+
+- [x] **Q01 — Help Controls entry:** open the authored 23-row, two-pane editor,
+  capture LP, render its assets, save and return after the authored outro.
+- [x] **Q02 — Config All and shortcuts:** complete all sixteen actions, reject
+  a repeated input, preserve release gates, and replace/extend/clear a shortcut.
+- [x] **Q03 — Controls persistence:** preserve both players across reload,
+  retain the preview layout through explicit migration, restore defaults,
+  reject a truncated profile transactionally and keep failed saves editable.
+- [x] **Q04 — Configured menu keys:** a removed LP or direction binding no
+  longer acts as its old fixed menu command; configured second-keyboard Start
+  still pauses/resumes Credits, and unrelated keys cannot latch fast-forward.
+- [x] **Q05 — Help Movelist:** navigate all nineteen authored command lists
+  without loading a fight, then return to the same Help entry.
+- [x] **Q06 — Windows upgrade:** upgrade the public Preview 11 installer to
+  Preview 12 without resupplying data paths; preserve settings, Controls and
+  lesson files byte-for-byte, and retain those user files after uninstall.
+- [x] **Q07 — Both original depot layouts:** the installed Preview 12 CLI
+  accepts explicit `data01` and `data02`, and the current Windows Controls and
+  settings/Help tests load both depots. Missing-path rejection remains explicit.
+- [x] **Q08 — Preview 12 delivery:** both platform release jobs, package checks,
+  GHCR uploads and the checksums of all four public downloads are verified.
+
+Q01–Q03 and Q05 exercise existing implementation. Q04 repairs two existing host input paths: menu fallback and Credits held-key
+ownership. It adds no recovered native function body.
+Q06–Q08 verify existing packaging/data behavior. The upgrade harness and added
+regressions are test infrastructure, not gameplay implementations. No residual
+destination count changes: 1,630 active verified, 14 original-inactive, zero
+unresolved.
+
+## Reference and repair
+
+Original `004587A0` reads the assigned keyboard bank through `004544B0` and
+combines its configured direction, accept/cancel and other menu inputs. An
+unbound physical A does not acquire LP behavior by retaining its key code.
+The host `controls_menu_key` previously returned every unmatched raw key, so
+the older menu consumers could still treat A as accept after LP was rebound
+to Q. The regression reproduces that failure before the repair. Unmatched
+keys now return no command, and Credits tries the second keyboard only when
+the first produces no command. Existing Return/Escape host fallbacks and
+already-normalized controller dispatch remain unchanged.
+
+This is a repair to the host composition around recovered readers. It does
+not newly implement all of `004587A0` or certify every menu packet/context.
+The original executable identity remains
+`c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509`.
+The prior reader comparison covered 32,864 cases with zero mismatches; the
+current regression is a separate live host check.
+
+The wider run then exposed a second Credits input defect: the host added an
+unmapped key to its held set whenever any attack was already held. Releasing
+the attack could leave fast-forward latched. Original `0060AE10` compares the
+held key with configured attacks. The host now evaluates only the incoming
+key through the existing input reader before retaining it. Regressions include
+an unmapped key and an empty macro pressed while LK is held. This does not
+claim full equivalence of the original multi-key scanner or device behavior.
+
+## Upgrade reproduction
+
+```powershell
+./scripts/test-windows-upgrade.ps1 `
+  -PreviousInstaller <preview-11-setup.exe> `
+  -CurrentInstaller <preview-12-setup.exe> `
+  -CurrentChecklist <preview-12-COMPLETION_CHECKLIST.md> `
+  -Data01 <original-data01> -Data02 <original-data02> `
+  -OutputDirectory <fresh-output-directory>
+```
+
+The harness refuses to replace an existing registered Rough Cut installation
+and installs only into its fresh test directory. `upgrade-2/receipt.json` under
+`build/completion-quick-wins/` records success: configured/data01/data02 exit 0,
+missing path exit 1, upgrade and uninstall exit 0. Both public installer
+digests were independently verified before execution. Original archive sizes
+and timestamps were unchanged; this is not a full archive-content comparison.
+
+The first attempt is preserved in `upgrade-1/`: it incorrectly passed
+`--game-data`, which is not an application option. The documented override is
+a positional directory. Fixing the harness made both depot checks pass without
+changing the application. This also qualifies the earlier preflight smoke's
+negative-path claim: that command rejected an unsupported option as a path;
+`upgrade-2` now specifically proves rejection of the intended missing directory.
+
+The final tagged Windows/Linux jobs passed 28/29 CTests respectively, plus
+11 Linux launcher tests. Final public artifact identities and job links are in
+[the Preview 12 receipt](checkpoints/preview12.json). The local upgrade uses
+those final tagged installers, separately from the earlier branch preflight.
+
+## Accepted build and checks
+
+The Windows application and affected tests rebuilt successfully. All **7/7
+focused CTests** passed in **55.77 seconds**: runtime-data,
+original-controls, controls-profile, controller-moves, settings-moves,
+intro-moves and netplay-moves. A further **4/4 test executions** ran the
+immutable controller/settings binaries against both `data01` and `data02`.
+Both Controls renders were inspected. The eight pinned core/UI/FOIT archive
+identities differ between the depots; neither run substitutes for Linux execution.
+
+The [machine receipt](checkpoints/completion-quick-wins.json) pins logs,
+diagnostics, source and binary identities. All 356 source snapshots and
+8 binaries still match after testing. Candidate 1's Credits failure and the
+interrupted candidate 2 build are retained separately; candidate 3 is accepted.
+The earlier complete 165-test suite and 216-bot matrix remain separate build
+receipts. This pass did not rerun either full bank.
+
+The eight closed milestones include **seven existing-behavior verification
+items and one input milestone with two repaired existing paths**. There are
+**zero newly recovered runtime functions or gameplay destinations** in this
+batch. The reusable upgrade check is new test infrastructure.
+
+## Still open
+
+Controller Remap, Official Art Gallery, Replay Theater and Tournament Mode
+remain unavailable. Controls still needs in-game entry, original device-style
+selection and hardware/platform acceptance. Both-depot Windows tests do not
+establish Linux gameplay, graphics/audio/controller hardware parity, corrupt
+archive handling, or complete save compatibility/progression. Full combat,
+team, network and mode acceptance remain in the main checklist.

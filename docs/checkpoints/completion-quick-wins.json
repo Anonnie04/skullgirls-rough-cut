@@ -1,0 +1,167 @@
+{
+  "status": "passed",
+  "base_commit": "7af584f894752f4bbaf436f57c306433af97d74e",
+  "branch": "codex/completion-quick-wins",
+  "scope": "Eight bounded Windows/packaging acceptance milestones; not full remake or cross-platform gameplay acceptance. Post-Preview-12 menu repairs are local development changes.",
+  "milestones_closed": [
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08"
+  ],
+  "implementation_accounting": {
+    "new_runtime_function_bodies": 0,
+    "new_gameplay_destinations": 0,
+    "repaired_existing_host_paths": 2,
+    "repairs": [
+      "unmapped_menu_key_fallback",
+      "credits_acceleration_key_ownership"
+    ],
+    "existing_behavior_verification_milestones": 7,
+    "new_validation_tools": 1
+  },
+  "prior_goal_counts_unchanged": {
+    "new_native_controls_readers": 2,
+    "repaired_existing_gameplay_paths": 5,
+    "active_verified_destinations": 1630,
+    "inactive_original_destinations": 14,
+    "unresolved_destinations": 0
+  },
+  "original_reference": {
+    "exe_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "functions": [
+      "004587A0",
+      "004544B0",
+      "004545B0",
+      "0060AE10"
+    ],
+    "method": "Static original-function inspection for the host repair; prior native input-reader comparisons retained separately, not rerun or recounted as new implementations.",
+    "prior_reader_comparison": "build/remake-controls/input-original.json"
+  },
+  "build": {
+    "exit_code": 0,
+    "source_files": 356,
+    "binary_files": 8,
+    "manifest": "build/completion-quick-wins/verified-build-3/manifest.json",
+    "full_suite_rerun": false
+  },
+  "focused_ctest": {
+    "tests": 7,
+    "failures": 0,
+    "seconds": 55.77,
+    "junit_seconds": 55.0,
+    "names": [
+      "runtime-data",
+      "original-controls",
+      "controls-profile",
+      "settings-moves",
+      "controller-moves",
+      "intro-moves",
+      "netplay-moves"
+    ]
+  },
+  "depot_tests": {
+    "status": "passed",
+    "results": [
+      {
+        "depot": "data01",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 3.16,
+        "log": "data01\\controller-moves-test.log"
+      },
+      {
+        "depot": "data01",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 4.62,
+        "log": "data01\\settings-moves-test.log"
+      },
+      {
+        "depot": "data02",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 3.31,
+        "log": "data02\\controller-moves-test.log"
+      },
+      {
+        "depot": "data02",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 4.51,
+        "log": "data02\\settings-moves-test.log"
+      }
+    ]
+  },
+  "upgrade": {
+    "retained_user_files": {
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0",
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27",
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5"
+    },
+    "uninstall_exit_code": 0,
+    "previous_exe_sha256": "8c67d6df92396fe7ed4ac361c341763bcdf6cb312f873111cf025a6b6f6feeb0",
+    "validation_exit_codes": {
+      "configured": 0,
+      "data02": 0,
+      "missing": 1,
+      "data01": 0
+    },
+    "status": "passed",
+    "scope": "Windows silent upgrade, remembered data paths, preserved local files, installed CLI validation of both real depots, missing-path rejection and uninstall. No graphical or hardware acceptance.",
+    "current_installer_sha256": "c03bf2bab250df8596e4ec3a751d62e96d68159cc5c3cae8ceecfddb569291b4",
+    "upgrade_exit_code": 0,
+    "previous_installer_sha256": "d98f9056a388e4dd58eb06f6c50c28ad2a8f385694b2b3f881d679630a8b1018",
+    "current_exe_sha256": "18eb1585831f4a70c60f11cf01636ec568dbf2d3fd6c31dac48045cfae391976",
+    "changed_original_archive_metadata": [],
+    "previous_install_exit_code": 0,
+    "preserved_files": {
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0",
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27",
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5",
+      "game-data.ini": "a56f7802b9743a751f99318d78f877a768809d29232d625b2953309e60dd3729"
+    }
+  },
+  "release_receipt": "docs/checkpoints/preview12.json",
+  "remaining": {
+    "broad_acceptance_gates": 26,
+    "missing_menu_flows": [
+      "Controller Remap",
+      "Official Art Gallery",
+      "Replay Theater",
+      "Tournament Mode"
+    ],
+    "controls_open": [
+      "in-game entry",
+      "device-style selection",
+      "hardware/platform acceptance"
+    ],
+    "runtime_missing_function_count": null
+  },
+  "files": {
+    "build/completion-quick-wins/verified-build-3/manifest.json": "a592f8d125aa8073ee71ad40a550cd946e062fa0d6a4e04c4a97e537f38cdc42",
+    "build/completion-quick-wins/build-3.cmd": "82ddf6488f2c3958856f71f5c0c1c64848a31705e35442e6ae3bfd2fb1421a77",
+    "build/completion-quick-wins/build-3.log": "e1993c921738389108e7c22777dbff9a2ff4269abde5762c725996447dee455e",
+    "build/completion-quick-wins/tests-3.log": "0c75a9412b6d04a6ae12d9c9aa6609d43b240fb195c31b4dc00f8288260e6694",
+    "build/completion-quick-wins/tests-3.xml": "7b20e3e8ceb18b5a908510206df6c904ae249289c4264a8374d7565330534d76",
+    "build/completion-quick-wins/depot-tests.json": "36a575779d454cc52db06e81051223f4ac5825fca8c04b0a829b8f56fd8a6f10",
+    "build/completion-quick-wins/data-identities.json": "1840c4b744d36359c2e85f425df8cac763ea79f566471877142288505706d651",
+    "build/completion-quick-wins/diagnostics.json": "8bc3456a429d68e7ac1f97eb926fdde00002248609e2a7169437b26107eb6f8a",
+    "build/completion-quick-wins/regression-before.log": "d107ec36820727b0471fda9977fad7a07e9e0929b73b40d6d18a8ba58caf9976",
+    "build/completion-quick-wins/tests-1.log": "1f8bfba91ab18152d5f7994e6007dcadf4ebfb8dc78abb6b5fcfdb5ae587af98",
+    "build/completion-quick-wins/tests-1.xml": "eff410937a70ee30de195ca25c24a61071e57349f4baf228cfe81d8a4fe2468b",
+    "build/completion-quick-wins/upgrade-1/receipt.json": "7126dd9112ce48ada917a93a1e4c78f54f2e1d7609e19d97a7152afe264ab81f",
+    "build/completion-quick-wins/upgrade-2/receipt.json": "7a7bba68e2c9b55638df1b324d4840dedc8dd71ee3c058c970ae2561578f0f5a",
+    "build/completion-quick-wins/data01/controller-moves-test.log": "6d740e158b9248524b756f5dee68e28fbf58c01499d7b19bd4c8c3975df48f2c",
+    "build/completion-quick-wins/data01/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/completion-quick-wins/data01/controls.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783",
+    "build/completion-quick-wins/data02/controller-moves-test.log": "6d740e158b9248524b756f5dee68e28fbf58c01499d7b19bd4c8c3975df48f2c",
+    "build/completion-quick-wins/data02/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/completion-quick-wins/data02/controls.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783",
+    "scripts/test-windows-upgrade.ps1": "5f094f69201a1acd3d4da6f89af4d6209d3d3dcff81b8fb0a035fadf3f7732e3"
+  }
+}

@@ -712,5 +712,17 @@
       "build/remake-controls/input-original.json": "90781cb348967c6f6c7cb588b00537232490d71103c9d7fe637299fbe5060a17"
     },
     "junit_seconds": 353.0
-  }
+  },
+  "quick_wins": {
+    "status": "passed",
+    "receipt": "docs/checkpoints/completion-quick-wins.json",
+    "milestones_closed": 8,
+    "new_runtime_function_bodies": 0,
+    "repaired_existing_host_paths": 2,
+    "existing_behavior_verification_milestones": 7,
+    "focused_tests": 7,
+    "depot_test_executions": 4,
+    "full_scope_complete": false
+  },
+  "next_priority": "Finish Controls in-game/device acceptance and Controller Remap using the original shared assignment function; retain the quick-win receipts separately."
 }

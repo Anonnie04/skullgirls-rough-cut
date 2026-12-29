@@ -38,7 +38,8 @@
     "installed_exe_sha256": "c1113ecc68a3f6bd865b7ab706bbf0d009e13c4efe8aee6b86df9be03f24d129",
     "status": "passed",
     "installer_sha256": "fca48cce1105dda9b97ffd0e1cd8cb74ce9f8050413c44bbcd67d7c82e5960f0",
-    "install_exit_code": 0
+    "install_exit_code": 0,
+    "invalid_path_scope_correction": "The preflight command used unsupported --game-data as the selected path. Actual missing-directory rejection and both valid positional depots are proved by the final-artifact upgrade receipt in docs/checkpoints/completion-quick-wins.json."
   },
   "local_controls_suite": {
     "status": "passed",
@@ -147,5 +148,6 @@
         "ref": "ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.12"
       }
     }
-  }
+  },
+  "post_publication_upgrade_receipt": "docs/checkpoints/completion-quick-wins.json"
 }

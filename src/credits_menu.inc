@@ -97,13 +97,21 @@
         if(repeated)return true;
         if(!credits_error.empty()){if(key==VK_ESCAPE)close_credits();return true;}
         auto command=controls_menu_key(key);
-        if(command==key)command=controls_menu_key(key,1);
+        if(!command)command=controls_menu_key(key,1);
         if(command==VK_RETURN){credits_playback->toggle_pause();credits_control_edge=true;}
         else if(command==VK_ESCAPE||command=='X'||command=='S'){credits_playback->cancel();credits_control_edge=true;}
         else {
             controls_key_event(key,true);
-            for(unsigned side=0;side<2;++side)
-                if(controls_keyboard_input(side).held&0x3f0u)credits_keys.insert(key);
+            skullgirls::OriginalControlsKeyboard pressed;
+            if(key<pressed.current.size())pressed.current[key]=1;
+            for(unsigned side=0;side<2;++side) {
+                // 0060AE10 compares the held key with configured attacks.
+                // Do not enlist an unrelated key just because another attack
+                // is held, or it can keep acceleration latched after release.
+                skullgirls::OriginalControlsPad pad;
+                pad.assigned=controller_mappers[side].connected;
+                if(controls_profile.input(side,pad,pressed).held&0x3f0u)credits_keys.insert(key);
+            }
         }
         if(credits_playback->phase==2)close_credits();
         return true;

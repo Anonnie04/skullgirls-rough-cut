@@ -16,7 +16,18 @@ implementations, repairs and existing verification separate. Historical pause
 and gameplay-deferral notes below are superseded by this authorization; their
 evidence and unresolved requirements are retained.
 
-**Non-gameplay completion.** The [acceptance queue](docs/non-gameplay-completion.md)
+**Quick wins first.** The [current acceptance batch](docs/completion-quick-wins.md)
+groups small Controls, persistence, Help, data-layout and packaging checks.
+Preview 12 is published; its final downloads and both platform jobs are verified.
+The public Preview 11 to 12 Windows upgrade preserves the user's local files.
+All eight bounded milestones passed: seven focused CTests, four additional
+Controls/settings executions across both original depots, and the upgrade.
+Two existing host input paths were repaired (stale menu-key fallback and Credits
+acceleration ownership); zero native function bodies or gameplay destinations
+were added. Controller Remap follows this batch; original-function evidence and
+implementation counts remain separate from verification.
+
+**Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining
 requirements are still open.
@@ -44,7 +55,12 @@ and [runtime integration](docs/non-gameplay-completion.md#credits-runtime-integr
 Full Otter scheduling, original device remapping, notification/audio presentation
 and independent platform timing checks remain open; M07/M10 are not complete.
 
-**Help Controls (open).** Traced `ACT_BUTTONCONFIG` through the original menu
+**Help Controls (live; full acceptance open).** Preview 12 includes the authored
+23-row editor, input consumers and profile persistence; all 165 Windows tests
+passed. The [current receipt](docs/checkpoints/preview12.json) supersedes the
+old unavailable-screen status below. In-game entry, device styles and hardware
+checks remain open. The following helper counts retain their original scope.
+Traced `ACT_BUTTONCONFIG` through the original menu
 dispatcher and options handler to the two-player desktop configuration. Copied
 the keyboard/gamepad capture eligibility, selection and duplicate-rejection
 functors; 36,597 cases match execution of the pinned original, including capture

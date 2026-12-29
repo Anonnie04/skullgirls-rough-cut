@@ -42,7 +42,10 @@
             'V','B','N','F','G','H',VK_RETURN,VK_ESCAPE};
         for(unsigned action=0;action<16;++action)
             if(controls_key_binding(side,action,key))return second_player_codes?second[action]:logical[action];
-        return key;
+        // 004587A0 reads the configured keyboard bank before combining menu
+        // actions. An unmapped physical key must not reach a consumer as its
+        // former fixed-layout command (for example A after LP moves to Q).
+        return 0;
     }
     WPARAM controls_gameplay_command(WPARAM key,bool online=false) const {
         if(dispatching_controller)return key;

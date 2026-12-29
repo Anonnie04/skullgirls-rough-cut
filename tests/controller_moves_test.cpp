@@ -23,6 +23,19 @@ void controls_screen(Menu& m){
  m.controls_key_event('Q',true);m.controls_frame(pads,true);
  check(!m.controls_menu.capturing(0)&&m.controls_profile.tables.keyboard[0][8].code=='Q',"Live Controls captures a replacement LP key");
  m.controls_key_event('Q',false);m.controls_frame(pads,true);
+ // A removed binding must not fall through as a legacy menu command.
+ check(m.controls_menu_key('A')==0,"Unbound old LP is not a menu accept command");
+ m.controls_input('A',false);
+ check(!m.controls_menu.capturing(0),"Old LP cannot reopen capture after rebinding");
+ m.controls_profile.tables.keyboard[0][1]=m.controls_profile.tables.keyboard[0][5]={false,'W'};
+ const auto previous_cursor=m.controls_menu.panes[0].cursor;
+ m.controls_input(VK_DOWN,false);
+ check(m.controls_menu.panes[0].cursor==previous_cursor,"Old Down cannot move the Controls cursor after rebinding");
+ m.controls_input('W',false);
+ check(m.controls_menu.panes[0].cursor==previous_cursor+1,"Rebound Down moves the Controls cursor");
+ m.controls_profile.tables.keyboard[0][1]=m.controls_profile.tables.keyboard[0][5]={false,VK_DOWN};
+ m.controls_menu.panes[0].cursor=previous_cursor;
+ check(m.controls_menu_key('V',1,true)==0,"Fresh unmapped P2 key cannot retain a preview menu command");
  m.controls_tick=30;
  Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_controls(graphics);
 #ifdef _WIN32

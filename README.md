@@ -34,6 +34,8 @@ The goal is the original game's supported observable behavior on Windows and Lin
 
 ### Delivered milestones
 
+- [x] Help Controls opens the authored 23-row editor; Config All, shortcuts, saved profiles, migration and Restore Defaults have bounded Windows checks. The [quick-win ledger](docs/completion-quick-wins.md) separates post-Preview-12 input repairs and remaining Controls acceptance.
+- [x] The public Preview 11 → 12 Windows upgrade preserves local settings, Controls and lesson files, remembers original-data paths, and retains user files on uninstall. [Package checks and scope](docs/completion-quick-wins.md#upgrade-reproduction).
 - [x] Credits and Contributors use recovered functors, layouts and font atlases, with Windows menu/story return checks on both installed data layouts. Included in Preview 11; [verification scope and remaining timing/platform work](docs/non-gameplay-completion.md#credits-runtime-integration) remain explicit.
 
 - [x] Load the user's GFS/FOIT, sprite, palette, stage and audio assets without distributing game content.

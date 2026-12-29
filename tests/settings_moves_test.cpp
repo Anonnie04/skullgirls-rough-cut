@@ -183,11 +183,28 @@ int main(int argc,char** argv)
 #ifdef _WIN32
    render(std::string(action)=="Credits"?L"credits-intro.png":L"contributors-intro.png");
 #endif
+   const auto before_controls=m->controls_profile;
+   m->controls_profile.tables.keyboard[0][9]={false,'U'};
+   m->credits_input('S',false);
+   check(m->credits_open(),"Unmapped old MP cannot cancel credits");
+   m->controls_key_event('S',false);m->credits_input('S',false,false);
+   m->controls_profile.tables.keyboard[1][14]={false,'R'};
+   m->credits_input('R',false);
+   check(m->credits_playback->paused,"Rebound second keyboard Start pauses credits");
+   m->credits_input('R',false,false);m->credits_input('R',false);
+   check(!m->credits_playback->paused,"Rebound second keyboard Start resumes credits");
+   m->controls_profile=before_controls;
    m->credits_input(VK_RETURN,false);const auto frame=m->credits_playback->frame;
    m->credits_tick();check(m->credits_playback->paused&&m->credits_playback->frame==frame,"Start pauses scrolling");
    m->credits_input(VK_ESCAPE,false);check(!m->credits_playback->paused,"Cancel resumes paused credits before exiting");m->credits_tick();
    m->credits_input('Z',false);m->credits_tick();check(m->credits_playback->frame==frame+10,"Held action uses the original one-based restart conversion");
+   m->credits_input('7',false); // Unmapped key pressed while LK is still held.
+   const auto before_empty_macro=m->controls_profile;
+   m->controls_profile.macros.pad[0][0].clear();m->credits_input('V',false);
    m->credits_input('Z',false,false);m->credits_tick();check(!m->credits_playback->accelerated,"Key release clears acceleration");
+   check(m->credits_keys.empty(),"Unmapped and empty-macro keys cannot latch Credits acceleration");
+   m->controls_key_event('V',false);m->credits_input('V',false,false);m->controls_profile=before_empty_macro;
+   m->controls_key_event('7',false);m->credits_input('7',false,false);
    pads={};pads[1].connected=true;m->controller_frame(pads,true,command_key);
    pads[1].buttons=1;m->controller_frame(pads,true,command_key);m->credits_tick();
    check(m->credits_playback->accelerated,"Second controller can accelerate credits");
