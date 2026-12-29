@@ -1,8 +1,8 @@
 # Completion quick wins
 
 This work prioritizes small, verifiable requirements within the larger remake
-goal. The seventeen checked items below are bounded acceptance milestones, not
-seventeen newly implemented features or completion of the 26 broad gates.
+goal. The eighteen checked items below are bounded acceptance milestones, not
+eighteen newly implemented features or completion of the 26 broad gates.
 Preview 12 remains the published release; the menu-binding correction below is
 subsequent development work on `codex/completion-quick-wins`.
 
@@ -207,6 +207,19 @@ depot executions and **22,538 native comparisons with zero mismatches**.
 The receipt pins 384 source files and 103 binaries; seven inspected renders
 match across both depots. The bounded total is **seventeen**, with all 26 broad
 gates open. Replay Theater is the one initially unavailable menu flow remaining.
+
+## Replay foundation milestone
+
+- [x] **Q18 — Replay file and control components:** original packet/binary
+  formats, setup metadata, control decisions and host paired-file storage pass
+  the bounded [foundation checks](replay-foundation.md).
+
+Four recovered components and local storage are new; the existing encounter
+reader is verified separately. The frozen component target passes one focused
+CTest and **9,273 native comparisons with zero mismatches**, with 388 source
+files and one binary pinned. No application/menu integration or full-suite
+rerun is claimed. The bounded total is **eighteen**; Replay Theater and all
+26 broad gates remain open.
 
 ## First-batch accepted build and checks
 

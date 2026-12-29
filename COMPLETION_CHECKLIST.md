@@ -101,6 +101,12 @@ depot test executions. These checks do not close any whole subsystem below.
   four components are separate from existing verification and two intentional
   original-behavior corrections. Full presentation timing remains open.
 
+- [x] **Replay file/control foundation (development, Q18)** — Four recovered
+  components and paired-file storage pass one focused CTest and 9,273 matching
+  native comparisons. [Reference and scope](docs/replay-foundation.md).
+  Recording, playback and Replay Theater menu integration remain unfinished;
+  this does not close M07 or add a reachable menu flow.
+
 ## Engine and combat
 
 | ID | Status | Current evidence | Completion requirement |

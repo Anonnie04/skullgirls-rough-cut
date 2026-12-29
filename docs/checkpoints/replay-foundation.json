@@ -1,0 +1,247 @@
+{
+  "status": "accepted_bounded_components_only",
+  "milestone": "Q18",
+  "bounded_milestones_closed": 18,
+  "broad_gates_open": 26,
+  "unavailable_initial_menu_flows": [
+    "Replay Theater"
+  ],
+  "published_preview_unchanged": 12,
+  "accounting": {
+    "new_reachable_menu_flows": 0,
+    "new_recovered_components": 4,
+    "new_complete_native_bodies": 0,
+    "new_move_destinations": 0,
+    "new_components": [
+      "Ordinary replay packet codec",
+      "Binary round reader/writer",
+      "Replay sidecar writer and metadata extensions",
+      "Replay control decisions"
+    ],
+    "new_host_infrastructure": [
+      "Numbered paired-file storage, bounded reads, sparse discovery and failed-save retry"
+    ],
+    "local_original_behavior_differences": [
+      "Strict malformed-file and allocation bounds",
+      "Sparse paired-file discovery instead of contiguous-number binary search"
+    ],
+    "repaired_existing_gameplay_or_menu_paths": [],
+    "existing_code_verified": [
+      "FightDefinition basic team/stage/round fields through native-written sidecar fixtures"
+    ]
+  },
+  "native": {
+    "replay": {
+      "scope": "Compare ordinary replay codec/loader components with the supplied original.\n\n0046CAA0 and 0046CEC0 run entry-to-return. The buffered stream write service\nis supplied; the original 00469190 reader and endian reversal execute unchanged.\n005BEFA0 runs from 005BF0EA (after opening the stream) to 005BF294 (all records\nread), including the marker/version/count and both input/RNG fields. 005C01C0\nruns at 005C0469..005C087D to compare the matching binary writer. Record\nvector insertion and logging are supplied. File opening, setup INI parsing,\nplayback, menu controls and malformed-file host bounds are outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "8a9a44d71d0b5d57ad237ba54e30dd6b8c43dda277fc4918e32fe0e3708c1fb5",
+      "cases": 6992,
+      "groups": {
+        "P": 4224,
+        "U": 2688,
+        "R": 40,
+        "W": 40
+      },
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "69fbaa5c75aff0cf5a079ac81259c8da26d18daab4d1ad1d1d8c1e770c947c69",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-setup": {
+      "scope": "Compare replay setup serialization with the supplied original executable.\n\nExecutes 005C01C0 at 005C0A7E..005C10B5: version, stage, clock, ordered\nteams, colors, assist-header ordinals, voice directives and signed RNG words.\nFormatting, buffered writes, version lookup, character-validity and resolved\nvoice-choice services are supplied. Offline mode is used; online name escaping,\nfile opening and the original setup parser are outside this comparison.\nThe host reads the native output then serializes its interpreted metadata.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "8a9a44d71d0b5d57ad237ba54e30dd6b8c43dda277fc4918e32fe0e3708c1fb5",
+      "cases": 486,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/replay_file.hpp": "f561ac2a9a20ef24f033d54941b7221fcb6a6b9917abdbdee076220619f678cb",
+        "src/encounter.hpp": "d5bc7ebc5d04ca9e42b8b3afebb3b9fc0fa6d6b1a3b682cbd42518adefb0acf6",
+        "tests/original_replay_test.cpp": "69fbaa5c75aff0cf5a079ac81259c8da26d18daab4d1ad1d1d8c1e770c947c69",
+        "scripts/compare-replay-setup.py": "f2240e053614e6a247053b45a74bd00def551af503e000c6a63b44d5ddffb91e",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-controls": {
+      "scope": "Compare replay control decisions with the supplied original executable.\n\n005A39F0 executes entry-to-return. Checkpoint clearing, two HUD message\ndispatches, allocation/free and cookie services are supplied. Native field\nupdates and service requests are compared; snapshot capture/restore, rendering\nand the caller that consumes control actions are outside this component.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "8a9a44d71d0b5d57ad237ba54e30dd6b8c43dda277fc4918e32fe0e3708c1fb5",
+      "cases": 1795,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_controls.hpp": "be62f87609d7d05fe2aab8a54093cb1c40ea1e25bbbb3247ad5637912b958bd0",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "69fbaa5c75aff0cf5a079ac81259c8da26d18daab4d1ad1d1d8c1e770c947c69",
+        "scripts/compare-replay-controls.py": "92eb28bd64b9ba886cd2de425a68c8f0244f99992477244f387cdbc405573990",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "native_case_accounting": {
+    "new_components": 9273,
+    "existing_components_separately_reverified": 0,
+    "total": 9273,
+    "note": "Basic FightDefinition fields are exercised within sidecar cases, not added again."
+  },
+  "validation": {
+    "scope": "Replay foundation only; no application integration or full-suite claim.",
+    "manifest": "build/remake-replay/verified-build-1/manifest.json",
+    "manifest_sha256": "efd52cce730bf2b4f689f3503611de02afc0df4b5c89673ee34c4904f94ae156",
+    "source_files": 388,
+    "binary_files": 1,
+    "native": {
+      "replay": {
+        "cases": 6992,
+        "mismatches": 0,
+        "report": "build/remake-replay/replay-accepted-1.json"
+      },
+      "replay-setup": {
+        "cases": 486,
+        "mismatches": 0,
+        "report": "build/remake-replay/replay-setup-accepted-1.json"
+      },
+      "replay-controls": {
+        "cases": 1795,
+        "mismatches": 0,
+        "report": "build/remake-replay/replay-controls-accepted-1.json"
+      }
+    },
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 0.08,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "-R",
+        "^original-replay$",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-replay\\tests-accepted-1.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "1",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "0",
+        "timestamp": "2026-12-29T10:07:21"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "coverage": {
+    "native_setup_characters": 18,
+    "native_setup_team_size_pairs": 9,
+    "application_rebuilt": false,
+    "full_suite_rerun": false,
+    "depot_executions": 0
+  },
+  "separate_native_only_evidence": {
+    "input_reader_probes": 70,
+    "input_writer_probes": 104,
+    "note": "Excluded from 9,273 comparisons."
+  },
+  "remaining": [
+    "Applied-input recording and RNG lifecycle",
+    "Rollback-safe recording",
+    "Installed-asset setup validation and assist resolution",
+    "Playback and checkpoint/takeover action consumers",
+    "Extras Replay Theater chooser and full runtime flow",
+    "All-fighter/team round-trip tests",
+    "Affected application/full suite",
+    "Current Linux and hardware acceptance",
+    "All 26 broad gates"
+  ],
+  "prior_evidence_separate": [
+    "Q17 full 175-test application checkpoint",
+    "Earlier 216-bot matrix",
+    "Published Preview 12"
+  ],
+  "source_manifest": "build/remake-replay/verified-build-1/manifest.json",
+  "source_manifest_sha256": "efd52cce730bf2b4f689f3503611de02afc0df4b5c89673ee34c4904f94ae156",
+  "source_files": 388,
+  "binary_files": 1,
+  "evidence_sha256": {
+    "build/remake-replay/build-codec-1.cmd": "2935f9b6e39afe3fc1d9ba03ab1e613662cdbc26631c85383ebd9c64ae89c4ed",
+    "build/remake-replay/build-codec-1.log": "f6e08341e8411f4afbcc9805839190a496ddcb70a54998ee63155201a9366663",
+    "build/remake-replay/build-codec-2.log": "260c531997e65bb797e6e1f05e50b72a7941fc50fde5f2fd672fb8f51e4a9fc0",
+    "build/remake-replay/build-codec-3.log": "473e303be7578405677978c255f24f6ef0392401970d8a24547f1a65b5e4800d",
+    "build/remake-replay/build-codec-4.log": "cfcd14504589efcecf5b2f7e0f741699bb3a7bc8f66f40bf9f2156423c48db69",
+    "build/remake-replay/build-codec-5.log": "a03d4b1085c75173791d58b8aeb306339359194c9ff577bb84cfba99b4912855",
+    "build/remake-replay/build-codec-6.log": "a03d4b1085c75173791d58b8aeb306339359194c9ff577bb84cfba99b4912855",
+    "build/remake-replay/codec-native-1.json": "f85a0a0f8ab968cb48c8f62136f0dde68fe1813d243eb2dd12ec2d64f2d171ae",
+    "build/remake-replay/codec-native-1.log": "e2512caae96d9fa8335d34cc8d7a172d85ed184bc7de007e40931ace2b3fc89c",
+    "build/remake-replay/codec-native-2.json": "c67dcaff30f6cdaf7d5866cc2af88db4eab3d23d6fc1102fe8dc8f5133b92a65",
+    "build/remake-replay/codec-native-2.log": "a8ccba3a04a53ad5e806782d111af65e027dea1fa51f8245c329576671f5865e",
+    "build/remake-replay/controls-native-1.json": "882ccf383eaeda33c43dc924e9bc195c066ae0c27621f9151223bffbb8db93de",
+    "build/remake-replay/controls-native-1.log": "7e4fb6574db38ba3651e5cbfb6af1b002b018bdbbe2a508a83d0bd28b47d4c37",
+    "build/remake-replay/reference/004587A0.cpp": "fd5df81f3bdc1f07f0605c2ac627889324b8b3e0455d5263f9a9fb52f5a9f34d",
+    "build/remake-replay/reference/00469190.cpp": "60f6a72ad061b58f154ee599013ef8eef68a101987e4937f88c28c80f9d23b03",
+    "build/remake-replay/reference/0046BEC0.cpp": "d5a991adf9836c24e9c958ce5c3758ec00cfde1ac18e1531746786d2c80df0d9",
+    "build/remake-replay/reference/0046CAA0.cpp": "df111ccd5f0db5f41713c89e121425b297bbc964a02a0be37fcb588223447de8",
+    "build/remake-replay/reference/0046CD50.cpp": "62708d85b7f419b01c035565d434459451eb2ab30fbdcd20acf454ef4a2df2e2",
+    "build/remake-replay/reference/0046CEC0.asm": "af17a000c172152e9a8a149ec47f9f5c2d8469f828965c2c6ac11567c13c1e09",
+    "build/remake-replay/reference/0046CEC0.cpp": "e27256b16b90ba17f7fbe72964e3a251635d0dd9318bb3248abd3f319f4e765e",
+    "build/remake-replay/reference/00516080.cpp": "ee8798192233eb33517b70bed12a6ba192596d933979c45fc424430c83a369c9",
+    "build/remake-replay/reference/005160A0.cpp": "cb78e5f4847c4d745f79ac5ffbb1b6509f940eaceaffeba453fda6a7d67d2932",
+    "build/remake-replay/reference/0057B1F0.cpp": "d7f9604bae5e8cd0b526fc3386516e9175fc165f1c22d9dc89c86b18e8a36fd5",
+    "build/remake-replay/reference/0057BD80.cpp": "e1737f0cabd171cf2871906c19f5854ec1e705a9f25c0eb918cd9cc8b6ccaf91",
+    "build/remake-replay/reference/00581AE0.cpp": "cdf034e73369e880142bd643bf96ae89dbcf3c795c23d9189694e2cb23e9a05f",
+    "build/remake-replay/reference/0058A190.cpp": "c9735b6cc369a0b82ef9e7ade48c5d8fa8700d8ccb8d7f9138cab1691290ca62",
+    "build/remake-replay/reference/00591440.cpp": "18e958884fd6130d6159e7d072b5e85889288cea982b1f548a7171e7a0f07b74",
+    "build/remake-replay/reference/00593AD0.cpp": "fa9f1db4debf14614889dd8a45759bd4270b155365fc4d5c040a1c3bb2cea09b",
+    "build/remake-replay/reference/00594CD0.cpp": "1540190cc6167d372c6a5939d5c5416ced5b486a6009426e10fb5fb6a1ce3eed",
+    "build/remake-replay/reference/00594D10.cpp": "910e42ed28da2129658516a22f530095308d318a524db998cf7686718da87702",
+    "build/remake-replay/reference/005a3f00.cpp": "ff7f0a94d58879a93f29614e92ef3de84013c0677142a277d0810db497d50096",
+    "build/remake-replay/reference/005ab1f0.cpp": "a9c3e41471b484b4b6b56a9fa6562af8194d83d97f7e8e1de03023d431738eda",
+    "build/remake-replay/reference/005BC1C0.cpp": "e731229105a320c74bdd6f3d371527b227fae79f1ebe12aa42c16990ff2ba17e",
+    "build/remake-replay/reference/005be9f0.cpp": "3f6bf73b27d618ec1008017bb4779e1fb63d64e90afb53cb491d33b7e2dba15c",
+    "build/remake-replay/reference/005bebf0.cpp": "3c876d0bf4edb7e3b066740d855d9665da260c31290055a3ba92ed855c65e8c4",
+    "build/remake-replay/reference/005bee20.cpp": "0873d66145bf983bd41396a298852073da28b493c2fbc0c1235d4851e3f54e9b",
+    "build/remake-replay/reference/005BEEC0.cpp": "112240101118cfc58b6b48a2dcc99a706f2528c9d8d6e1e0f9b83be621aea708",
+    "build/remake-replay/reference/005BEFA0.asm": "cc06f12eca00036fad481ef223ba3264b914bf39077d1ac84b507bad428bfbfd",
+    "build/remake-replay/reference/005befa0.cpp": "4cc1aa0c273ac46ff7e7cd55b67252ca12dd228c9d9e71ef3013fc947fce6013",
+    "build/remake-replay/reference/005bf370.cpp": "eddaf3ea66531ab6ad8690996ae80efb7aea4ecb2de2aa49cbe606221e93c1e1",
+    "build/remake-replay/reference/005BF6C0.cpp": "d5126c6d6caae4872d9c81fa19aefd8afbbb5013c9fec619c5e8afa1f45f3df2",
+    "build/remake-replay/reference/005BF730.asm": "75df9d5cbdaf4d804ab50941cfa448e1cf1a79de57b304b62dcbc44135a857ee",
+    "build/remake-replay/reference/005bf9d0.cpp": "ce72cea26a5dfdf059384ee654ecd61ea22d4ce987199c8baac4128b3f5ba13b",
+    "build/remake-replay/reference/005BFE90.cpp": "6851351917589d80a76e111bf15408d329cdefa702f8113340c5879618850829",
+    "build/remake-replay/reference/005BFF10.asm": "be04b4c319e34e41ea954de50ea712d93e8743f553e8b8d66ef9c6728af83d97",
+    "build/remake-replay/reference/005C0040.cpp": "036b73d37c50aa9ddd23e85895674722f07fa56f6f7ce94783c7428d85c85553",
+    "build/remake-replay/reference/005C01C0.cpp": "da6d05d46e613f1781a2b2dad3bfcd46ed4331cf6326432ea649ac170b3e108e",
+    "build/remake-replay/reference/005C1520.cpp": "18e71a211ee0a41c46cdeed1b53b682d65b0749ea3812510b531c2b8ab4f3994",
+    "build/remake-replay/reference/00655200.cpp": "00f2ef9fc2018f200d9adf3f638dde07d0857008483777d7dc34d85766bf65f0",
+    "build/remake-replay/reference/0065A610.cpp": "a3a3776dc3548f9da2296c53235a3db2b44ec630efd2584403874172856061cd",
+    "build/remake-replay/reference/input-native.json": "3e0be85e0d3f63874dde9710e94477696dfbbec6662b2a24bbc67d298456745d",
+    "build/remake-replay/reference/sidecar-writer-valid.asm": "511ee27013eb0d535e90e377996458cddde6a46e32b0bf4c35ad54ca46229676",
+    "build/remake-replay/reference/sidecar-writer.asm": "15283fc210a5758c85740a9bd2b05e0ecc93c6cad3af2599819c2294af641d3b",
+    "build/remake-replay/reference-notes.md": "f24b378d2aacc6500cd4177d5ebac903b35361424dc4d4da515451304e8c6bf9",
+    "build/remake-replay/replay-accepted-1.json": "32868db40a88c1e676a6a3d5335c14aca7263aa05246b251684a57c8205db562",
+    "build/remake-replay/replay-accepted-1.log": "a8ccba3a04a53ad5e806782d111af65e027dea1fa51f8245c329576671f5865e",
+    "build/remake-replay/replay-controls-accepted-1.json": "f6aa56aaa618a610b3dd6a88e6b3eb6149f83a9ef3ffb6c1e7592cf5d509effb",
+    "build/remake-replay/replay-controls-accepted-1.log": "7e4fb6574db38ba3651e5cbfb6af1b002b018bdbbe2a508a83d0bd28b47d4c37",
+    "build/remake-replay/replay-setup-accepted-1.json": "49bc557b2ebd37f215962d22fd67b4f5d643ebc805b634a07ca47f47d563c22b",
+    "build/remake-replay/replay-setup-accepted-1.log": "9d00ed1ff1d0840277a2187963a9a5474c603c037f1b15c244a957c15dff7817",
+    "build/remake-replay/setup-native-1.json": "f8395776304084ee6127667cc08c4dab766854f033e1c27539ae4309bd172c1c",
+    "build/remake-replay/setup-native-1.log": "9d00ed1ff1d0840277a2187963a9a5474c603c037f1b15c244a957c15dff7817",
+    "build/remake-replay/tests-accepted-1.log": "bf1ff49d1e66bc1892828d681c2bbea959f6078a1ae4e3d3b3868e16592a5adb",
+    "build/remake-replay/tests-accepted-1.xml": "3e6dd795d1aa14e7719740a2832c57019d8d5a1df28f303ad83d4f0a6e7b071b",
+    "build/remake-replay/trace-input.py": "10cdf248e2d2349a181f3872b1d38836de33ffda0aa968e44e0c56f5e5380174",
+    "build/remake-replay/validate-foundation-1.py": "6c848191536632ba363b8b4bac7b77a66d56f8c5d28b8fff7e86f076ac29e749",
+    "build/remake-replay/validation-foundation-1.json": "f2e9d6ad2a9a3cda894ceb862de506de987b34abd5174aabc0560f174173d49e",
+    "build/remake-replay/validation-foundation-1.log": "f2e9d6ad2a9a3cda894ceb862de506de987b34abd5174aabc0560f174173d49e",
+    "build/remake-replay/verified-build-1/manifest.json": "efd52cce730bf2b4f689f3503611de02afc0df4b5c89673ee34c4904f94ae156",
+    "build/remake-replay/write-receipt-1.py": "077c66bec77577004860bbc5cb3c4cf4881e0ff7ab332bdd3d8701cd7e72e98a"
+  }
+}

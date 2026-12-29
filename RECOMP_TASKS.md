@@ -107,12 +107,19 @@ menu flow.** Original Gallery presentation details, current Linux/hardware
 acceptance and all 26 broad gates remain open. No destination counts change;
 Preview 12 and the earlier 216-bot matrix remain separate checkpoints.
 
-**Next shared group: Replay Theater.** Connect the original input codec
-(`0046CAA0` / `0046CEC0`), round loader (`005BEFA0`) and save path (`005C01C0`)
-to the existing encounter reader recovered from `005AB1F0`. Then connect
-`005BF370` setup, `005BF6C0` playback and the original menu entry. Read-only
-native probes and pseudocode are retained under `build/remake-replay/`; they
-are investigation evidence, not implementation or completed-checkbox credit.
+**Replay foundation closes Q18**, taking the bounded total to **eighteen**.
+The [foundation ledger](docs/replay-foundation.md) separates four new recovered
+components and host paired-file storage from the existing encounter reader.
+The frozen component target passes one focused CTest and **9,273 native
+comparisons with zero mismatches**. Its 388 source files and one binary are
+pinned. No application rebuild, full-suite rerun or reachable flow is claimed.
+Replay Theater and all 26 broad gates remain open.
+
+**Next shared group: Replay Theater integration.** Connect `005BF370` setup,
+`005BF6C0` playback, original recording/save lifecycle, snapshot actions and
+the Extras chooser. Native pseudocode and control-consumer links are retained
+under `build/remake-replay/reference/`. Completed components are counted once;
+the menu stays unchecked until full record/save/load/playback checks pass.
 
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is

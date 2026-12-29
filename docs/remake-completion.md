@@ -5,6 +5,13 @@ bot-gameplay checkpoint through the remaining supported remake requirements.
 The goal is observable original behavior on Windows and Linux within
 `COMPLETION_CHECKLIST.md`; its Steam-service exclusions still apply.
 
+Latest bounded checkpoint: **Q18 Replay foundation**, with four new recovered
+components, paired-file storage, one passing focused CTest and 9,273 matching
+native comparisons. The [ledger](replay-foundation.md) separates existing
+encounter-reader verification and all remaining runtime integration. There are
+now eighteen bounded milestones; Replay Theater and all 26 broad gates remain
+open. The full Q17 application suite and earlier bot matrix remain separate.
+
 ## Starting point
 
 - The accepted bot-gameplay build passed 216 matches, 60 selected CTests,
