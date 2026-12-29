@@ -495,3 +495,28 @@ writer, BGM selection, movie return and notification artwork are next. The
 is unchanged; missing runtime functions remain uncounted. All 26 broad gates,
 current Linux and hardware acceptance remain open. Preview 12 and the earlier
 216-bot matrix have not been republished or rerun.
+
+## Official Art Gallery
+
+Q17 closes the seventeenth bounded milestone. The [Gallery ledger](gallery-ui.md)
+records **one new reachable menu flow and four recovered components**: selection,
+viewer geometry, the eight-page viewed writer and BGM decisions. Host adapters
+connect authored screens, configured input, transactional saves and movie return.
+Two separate original-behavior corrections normalize cursor rows and retain the
+final 87 viewed flags. Existing catalog/unlocks, asset readers, input, saves and
+cutscenes are verification credit. No complete native body or move destination
+is added; `/bigobj` is a separate build configuration fix.
+
+The accepted full Windows Release build passes **175/175 CTests in 658.28
+seconds**, six extra depot executions and **22,538 matching native comparisons**.
+The [receipt](checkpoints/gallery-ui.json) pins 384 source files and 103 binaries,
+unchanged through testing. Seven inspected images match across both depots;
+930 full-size images, 147 thumbnail pages and all 88 BGM audio assets load.
+Earlier failed candidates and the full-build compiler limit are retained.
+
+Replay Theater is the one remaining initially unavailable menu flow. Gallery's
+remaining original transition/text/notification details stay explicit in its
+ledger. The destination accounting remains 1,630 active / 14 original-inactive /
+zero unresolved, and the total missing-runtime-function count remains unknown.
+All 26 broad gates, current Linux and hardware acceptance remain open. The
+216-bot matrix and published Preview 12 have not been rerun or republished.

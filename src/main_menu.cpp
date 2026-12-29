@@ -18,6 +18,8 @@
 #include "controls_menu_state.hpp"
 #include "controls_scene.hpp"
 #include "original_controller_remap.hpp"
+#include "original_gallery_controls.hpp"
+#include "original_gallery_bgm.hpp"
 #include "original_tournament.hpp"
 #include "progress_records.hpp"
 #include "original_controls_context.hpp"
@@ -10756,6 +10758,7 @@ struct Menu {
             samples[side]=physical_controllers[controller_slots[side]];
         if(controls_open){controls_frame(samples,focused);return;}
         if(help_screen.active){help_screen_frame(samples,focused);return;}
+        if(gallery_open&&gallery_phase!=GalleryPhase::movie){gallery_frame(samples,focused);return;}
         pause_panel_frame();
         struct DispatchScope {Menu& menu;bool previous;unsigned side;~DispatchScope(){menu.dispatching_controller=previous;menu.dispatching_controller_side=side;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller,dispatching_controller_side};
         dispatching_controller=true;
@@ -20747,6 +20750,7 @@ struct Menu {
     #include "controls_menu.inc"
     #include "controller_remap_menu.inc"
     #include "progress_menu.inc"
+    #include "gallery_menu.inc"
     bool story_select=false;
     bool story_selection_unavailable=false;
     std::unique_ptr<skullgirls::StoryPlayback> story;
@@ -20832,6 +20836,7 @@ struct Menu {
         story.reset();story_art.clear();story_error.clear();story_fight_started=false;
         versus_match={};
         if(audio){audio->stop_combat();audio->stop_story();audio->music("menu_intro","menu_loop");}
+        gallery_resume_movie();
     }
     void story_update_assets() {
         if(!story||story_loaded_revision==story->revision)return;
@@ -21420,6 +21425,7 @@ struct Menu {
         else if(selected==3&&option.keyword=="Marie300%"){
             begin_story("squigly",false,skullgirls::StoryPlayback::Source::extras);
         }
+        else if(selected==3&&option.keyword=="Official Art Gallery")open_gallery();
         else if(selected==6&&option.keyword=="Challenges")open_challenges();
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
         else if(selected==4&&option.keyword=="Arcade Mode")begin_arcade(skullgirls::ArcadeRun::Mode::arcade);
@@ -21971,6 +21977,7 @@ struct Menu {
         if(controls_open){paint_controls(dc);return;}
         if(help_screen.active){paint_help_screen(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
+        if(gallery_open&&gallery_phase!=GalleryPhase::movie){paint_gallery(dc);return;}
         if(main_menu_commands_open){
             if(background)dc.DrawImage(background.get(),0,0,1280,720);
             training_frame.draw(dc,352,184,576,404);
@@ -22220,6 +22227,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 #endif
         menu.controls_key_event(wparam,false);
         if(menu.controller_remap_input(wparam,false))return 0;
+        if(menu.gallery_input(wparam,false,false))return 0;
         if(menu.controls_input(wparam,false,false))return 0;
         if(menu.help_screen_input(wparam,false,false))return 0;
         if(menu.credits_input(wparam,false,false))return 0;
@@ -22240,6 +22248,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
 #endif
         menu.controls_key_event(wparam,true,(lparam & (1L<<30))!=0);
         if(menu.controller_remap_input(wparam,true)){InvalidateRect(window,nullptr,FALSE);return 0;}
+        if(menu.gallery_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.controls_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.help_screen_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.credits_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}

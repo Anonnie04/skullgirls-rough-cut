@@ -83,7 +83,7 @@ depot test executions. These checks do not close any whole subsystem below.
   and retry failed saves. [Reference and acceptance](docs/gallery-progression.md):
   172/172 Windows CTests, six depot executions and 17,920 matching native
   comparisons across the writer and Gallery parsing foundation. Gallery's
-  screen and viewed-state writer remain open; Q16 adds the full-unlock consumer.
+  screen and viewed-state writer are added by Q17 below; Q16 adds the full-unlock consumer.
 
 - [x] **Marie 300% route and isolated Gallery movies (development, Q16)** — The
   original Extras TOC reaches intro, boss fight, loss/retry, ending and credits;
@@ -91,7 +91,15 @@ depot test executions. These checks do not close any whole subsystem below.
   [Reference and acceptance](docs/gallery-routes.md): nine focused CTests, four
   depot executions and 18,496 matching native comparisons. Two existing host
   repairs and one local original-script patch are counted separately. Gallery's
-  browser/viewer and notification artwork remain open.
+  browser/viewer are added by Q17 below; notification artwork remains open.
+
+- [x] **Official Art Gallery (development, Q17)** — Browse all 36 categories,
+  view 930 full-size images, play isolated movies, choose among 49 BGM entries,
+  and retain viewed progress and movie-return selection.
+  [Reference and acceptance](docs/gallery-ui.md): 175/175 Windows CTests, six
+  depot executions and 22,538 matching native comparisons. One new flow and
+  four components are separate from existing verification and two intentional
+  original-behavior corrections. Full presentation timing remains open.
 
 ## Engine and combat
 
@@ -196,10 +204,10 @@ On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending 
 | M02 | Partial | Training has dummy settings, recording/playback, CPU, command lists, state save/load and overlays. | Complete every supported setting, reversal/playback condition, display and original training behavior. |
 | M03 | Partial | [All 129 Story fights](docs/encounter-comparison.md#story) start, including 19 BossMarie appearances and six other modified encounters. A loss or draw offers a retry. | Compare complete fights, boss behavior, team scaling, progression, encounter overrides and presentation timing. |
 | M04 | Partial | Local Arcade loads eight random fights, original BossMarie and credits; retry retains the encounter. [Evidence and scope](docs/arcade-endless.md). | Complete retail match/presentation, random eligibility/order and progression/record parity, including Linux asset-backed verification. |
-| M05 | Partial | [Survival](docs/arcade-endless.md) loops after BossMarie. The local build also includes CPU Quick Match, [all 26 challenges](docs/encounter-comparison.md#challenges) and the separate Marie 300% fight. | Verify full Survival and challenge playthroughs, rule boundaries, results and records. |
+| M05 | Partial | [Survival](docs/arcade-endless.md) loops after BossMarie. The local build also includes CPU Quick Match, [all 26 challenges](docs/encounter-comparison.md#challenges) and the [original Marie 300% Extras route](docs/gallery-routes.md). | Verify full Survival and challenge playthroughs, rule boundaries, results and records. |
 | M06 | Partial | [Preview 8 lesson runtime](docs/lessons-and-quick-match.md) loads 44 tutorials and 72 trials. Basic Attacks has a live completion and progress reload test. | Verify every objective and opponent, assist and move restrictions, presentation, resets, progression and Linux gameplay. |
-| M07 | Partial | Title/main menu, selections, settings, Credits, all 19 Help command lists, the 23-row Controls editor, offline pause Controls, Help Controller Remap, [authored in-game Help/paused Settings](docs/ingame-help-settings.md) and [bounded Tournament setup/rules with Local Controller Choice](docs/tournament-mode.md) are reachable. Gallery and Replay Theater remain unavailable. | Finish remaining menu flows, original select/pause presentation, remaining Controls/controller-choice entry contexts and full presentation/platform acceptance. |
-| M08 | Partial | Settings, Controls profiles, lesson completions and challenge wins use separate Rough Cut files. Controls migration, transactional reload and failed saves have bounded checks. | Complete progression, unlocks, records, migration and failure handling. Original save compatibility remains unverified. |
+| M07 | Partial | Title/main menu, selections, settings, Credits, all 19 Help command lists, the 23-row Controls editor, offline pause Controls, Help Controller Remap, [authored in-game Help/paused Settings](docs/ingame-help-settings.md) and [bounded Tournament setup/rules with Local Controller Choice](docs/tournament-mode.md) and [Official Art Gallery](docs/gallery-ui.md) are reachable. Replay Theater remains unavailable. | Finish remaining menu flows, original select/pause presentation, remaining Controls/controller-choice entry contexts and full presentation/platform acceptance. |
+| M08 | Partial | Settings, Controls profiles, lesson/challenge wins and [Story/Arcade completion records](docs/gallery-progression.md) use host-owned files. [Gallery unlocks and viewed progress](docs/gallery-ui.md), migration, transactional reload and failed saves have bounded checks. | Complete progression, unlocks, records, migration and failure handling. Original save compatibility remains unverified. |
 | M09 | Partial | [Original settings](docs/original-settings.md), voices, video options and localization consumers exist. | Exercise every supported consumer, platform mode switch and translated layout against original behavior. |
 | M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. [Active Hunger/ammunition displays and normal/Perfect round-end artwork](docs/presentation.md) are implemented. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |
 

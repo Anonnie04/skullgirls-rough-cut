@@ -93,6 +93,27 @@ full 172-test suite and bot matrix remain separate. Gallery's browser/viewer,
 viewed writer, BGM chooser and notification artwork are next; all broad gates,
 Linux/hardware acceptance and the two unavailable initial menu flows stay open.
 
+**Official Art Gallery** closes Q17, bringing the bounded total to **seventeen**.
+The [Gallery ledger](docs/gallery-ui.md) records one new reachable flow and four
+recovered components, with separate original navigation/viewed-page corrections
+and existing input/catalog/asset/save/movie verification. The full Windows
+Release build passes **175/175 CTests**, six depot executions and **22,538 native
+comparisons with zero mismatches**. It pins 384 source files and 103 binaries;
+all seven inspected renders match across both depots. The full-image sweep
+loads 930 images, 147 thumbnail pages and 88 original audio assets used by the
+49 BGM choices. A separate MSVC `/bigobj` configuration fix unblocks the large
+movement test. **Replay Theater is the one remaining initially unavailable
+menu flow.** Original Gallery presentation details, current Linux/hardware
+acceptance and all 26 broad gates remain open. No destination counts change;
+Preview 12 and the earlier 216-bot matrix remain separate checkpoints.
+
+**Next shared group: Replay Theater.** Connect the original input codec
+(`0046CAA0` / `0046CEC0`), round loader (`005BEFA0`) and save path (`005C01C0`)
+to the existing encounter reader recovered from `005AB1F0`. Then connect
+`005BF370` setup, `005BF6C0` playback and the original menu entry. Read-only
+native probes and pseudocode are retained under `build/remake-replay/`; they
+are investigation evidence, not implementation or completed-checkbox credit.
+
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining

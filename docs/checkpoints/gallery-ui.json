@@ -1,0 +1,968 @@
+{
+  "status": "accepted_bounded",
+  "milestone": "Q17",
+  "bounded_milestones_closed": 17,
+  "broad_gates_open": 26,
+  "unavailable_initial_menu_flows": [
+    "Replay Theater"
+  ],
+  "published_preview_unchanged": 12,
+  "accounting": {
+    "new_reachable_menu_flows": 1,
+    "new_recovered_components": 4,
+    "new_complete_native_bodies": 0,
+    "new_move_destinations": 0,
+    "new_components": [
+      "Gallery cursor selection arithmetic",
+      "Gallery viewer fit/pan/zoom",
+      "Gallery eight-page viewed writer",
+      "Gallery BGM messages and 49 audio mappings"
+    ],
+    "new_host_infrastructure": [
+      "Authored Gallery browser/viewer and BGM chooser",
+      "Configured two-player input and thumbnail cache",
+      "Movie handoff and cursor/music return",
+      "Progress save/retry integration"
+    ],
+    "local_original_behavior_corrections": [
+      "Empty/partial-row cursor normalization",
+      "Viewed-state page 9 for final 87 catalog entries"
+    ],
+    "repaired_existing_gameplay_or_menu_paths": [],
+    "build_configuration_repairs": [
+      "MSVC /bigobj for the movement-moves-test target after full-build C1128"
+    ],
+    "existing_code_verified": [
+      "Q15 catalog/tags/unlocks",
+      "Controls input and rebinding",
+      "Texture and audio readers",
+      "Transactional progress storage",
+      "Q16 isolated cutscene playback and credits"
+    ]
+  },
+  "native": {
+    "progress": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b3d9eed391e52551cf4170bd7a60e7bf3fbbacd6335a38dbceb9ca6922e59168",
+      "scope": "Compare completion-record and Gallery-unlock decisions with the local original.\n\n005980B0 executes from entry through its record-writing branches, stopping\nbefore notification/achievement/result-menu consumers. Route-node lookup,\nthe session-inhibition query, formatting, record writes, allocation/free and\nstack-cookie services are supplied. Native branch ordering and string tests\nexecute unchanged. This is a decision component, not a complete function port.\n006230C0 executes UnlockCriteria at 00624EC1 through 0062538D (or 00623FFC for\nempty/unlock-all), with a supplied token and save-record lookup. Counts of\ncompleted legacy characters are inputs to this component.\n",
+      "cases": 7480,
+      "groups": {
+        "R": 5480,
+        "U": 2000
+      },
+      "mismatches": 0,
+      "failures": [],
+      "component_boundaries": {
+        "0x598b09": 352,
+        "0x598aa1": 1092,
+        "0x598b03": 4,
+        "0x598790": 1968,
+        "0x5982ce": 1008,
+        "0x598978": 1056,
+        "0x623ffc": 1125,
+        "0x62538d": 875
+      },
+      "supplied_services": {
+        "0x44e910": 7463,
+        "0x4b19e0": 12300,
+        "0x45da50": 3828,
+        "0x44ddf0": 684,
+        "0x6cd2a4": 684,
+        "0x53abc0": 8,
+        "0x4b7980": 1008,
+        "0x469fe0": 875,
+        "0x45d9c0": 575
+      },
+      "source_sha256": {
+        "src\\original_progress.hpp": "067f90dd7ead6422ea4e9dfe5e215447b5a7fa46b9536ac492d78464181659f8",
+        "src\\progress_records.hpp": "aac06e28427744674c234afe14965d5039ecf296093db4120957ebe521642244",
+        "tests\\original_progress_test.cpp": "deb7a3e098d14aae4806329250d15b4bfefeb97a120ca881c67da3bc3753761d",
+        "scripts\\compare-progress.py": "ecc6d92b9586c7e5b1bbbd6f73fa176203d38df6a8327b51098cbbe54c6fbd83"
+      }
+    },
+    "gallery": {
+      "scope": "Compare Gallery catalog parsing with the supplied original executable.\n\nExecutes 006230C0 at 006239EF..00625424, including native line reading,\ntokenization, field/path construction, criteria decisions, viewed flags and\n00625540 registered-tag selection. File opening, record lookup, map insertion/\nclear, vector copy-out, allocation/free, cookie and achievement services are\nsupplied. Initial completion counts, viewed pages and registered tags are inputs.\nAlso executes 00622440 from entry through its call to 006230C0, with category\nindex storage supplied. This compares parsing components, not the entire handler.\nCompletion-count probes enter 006230C0 itself with an empty catalog, seeded\ncharacter definitions in the installed _char_foits.txt order, and record lookup\nsupplied. Viewed-page initialization is outside this comparison: eight already\nnormalized pages are supplied. Case totals count compared entries, tag records\nand count tuples; they are not counts of complete native functions.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "catalog_sha256": "a9f592e8b22858e2a326fb11daf462de608b125a2ff31cc73666f237482f15a8",
+      "tags_sha256": "233ad846737b045b8e19d081232355f264eeeea9093d332b93f6e56a11d2223c",
+      "registered": [
+        "Guest Art",
+        "Key Art",
+        "Production Art",
+        "Action Shots",
+        "Posters",
+        "Lineup Shots",
+        "Cinematics",
+        "Cinematics II",
+        "Cinematics III",
+        "Story Art",
+        "Story Art II",
+        "Story Art III",
+        "Story Art IV",
+        "Environments",
+        "Arcade Sticks",
+        "Filia",
+        "Cerebella",
+        "Peacock",
+        "Parasoul",
+        "Ms. Fortune",
+        "Painwheel",
+        "Valentine",
+        "Double",
+        "Squigly",
+        "Big Band",
+        "Eliza",
+        "Eliza II",
+        "Beowulf",
+        "Beowulf II",
+        "Robo-Fortune",
+        "Annie",
+        "Umbrella",
+        "Black Dahlia",
+        "Marie",
+        "Fukua",
+        "BossMarie",
+        "Action Shot",
+        "Poster",
+        "Lineup Shot",
+        "Cinematic",
+        "Environment",
+        "Arcade Stick",
+        "Cinematic II",
+        "Cinematic III",
+        "Cinematic IV"
+      ],
+      "tag_definitions": [
+        {
+          "name": "Guest Art",
+          "main": true,
+          "subtags": [
+            "Guest Art"
+          ]
+        },
+        {
+          "name": "Key Art",
+          "main": true,
+          "subtags": [
+            "Key Art"
+          ]
+        },
+        {
+          "name": "Production Art",
+          "main": true,
+          "subtags": [
+            "Production Art"
+          ]
+        },
+        {
+          "name": "Action Shots",
+          "main": true,
+          "subtags": [
+            "Action Shot"
+          ]
+        },
+        {
+          "name": "Posters",
+          "main": true,
+          "subtags": [
+            "Poster"
+          ]
+        },
+        {
+          "name": "Lineup Shots",
+          "main": true,
+          "subtags": [
+            "Lineup Shot"
+          ]
+        },
+        {
+          "name": "Cinematics",
+          "main": true,
+          "subtags": [
+            "Cinematic"
+          ]
+        },
+        {
+          "name": "Cinematics II",
+          "main": true,
+          "subtags": [
+            "Cinematic II"
+          ]
+        },
+        {
+          "name": "Cinematics III",
+          "main": true,
+          "subtags": [
+            "Cinematic III"
+          ]
+        },
+        {
+          "name": "Story Art",
+          "main": true,
+          "subtags": [
+            "Story Art"
+          ]
+        },
+        {
+          "name": "Story Art II",
+          "main": true,
+          "subtags": [
+            "Story Art II"
+          ]
+        },
+        {
+          "name": "Story Art III",
+          "main": true,
+          "subtags": [
+            "Story Art III"
+          ]
+        },
+        {
+          "name": "Story Art IV",
+          "main": true,
+          "subtags": [
+            "Story Art IV"
+          ]
+        },
+        {
+          "name": "Environments",
+          "main": true,
+          "subtags": [
+            "Environment"
+          ]
+        },
+        {
+          "name": "Arcade Sticks",
+          "main": true,
+          "subtags": [
+            "Arcade Stick"
+          ]
+        },
+        {
+          "name": "Filia",
+          "main": true,
+          "subtags": [
+            "Filia"
+          ]
+        },
+        {
+          "name": "Cerebella",
+          "main": true,
+          "subtags": [
+            "Cerebella"
+          ]
+        },
+        {
+          "name": "Peacock",
+          "main": true,
+          "subtags": [
+            "Peacock"
+          ]
+        },
+        {
+          "name": "Parasoul",
+          "main": true,
+          "subtags": [
+            "Parasoul"
+          ]
+        },
+        {
+          "name": "Ms. Fortune",
+          "main": true,
+          "subtags": [
+            "Ms. Fortune"
+          ]
+        },
+        {
+          "name": "Painwheel",
+          "main": true,
+          "subtags": [
+            "Painwheel"
+          ]
+        },
+        {
+          "name": "Valentine",
+          "main": true,
+          "subtags": [
+            "Valentine"
+          ]
+        },
+        {
+          "name": "Double",
+          "main": true,
+          "subtags": [
+            "Double"
+          ]
+        },
+        {
+          "name": "Squigly",
+          "main": true,
+          "subtags": [
+            "Squigly"
+          ]
+        },
+        {
+          "name": "Big Band",
+          "main": true,
+          "subtags": [
+            "Big Band"
+          ]
+        },
+        {
+          "name": "Eliza",
+          "main": true,
+          "subtags": [
+            "Eliza"
+          ]
+        },
+        {
+          "name": "Eliza II",
+          "main": true,
+          "subtags": [
+            "Eliza II"
+          ]
+        },
+        {
+          "name": "Beowulf",
+          "main": true,
+          "subtags": [
+            "Beowulf"
+          ]
+        },
+        {
+          "name": "Beowulf II",
+          "main": true,
+          "subtags": [
+            "Beowulf II"
+          ]
+        },
+        {
+          "name": "Robo-Fortune",
+          "main": true,
+          "subtags": [
+            "Robo-Fortune"
+          ]
+        },
+        {
+          "name": "Annie",
+          "main": true,
+          "subtags": [
+            "Annie"
+          ]
+        },
+        {
+          "name": "Umbrella",
+          "main": true,
+          "subtags": [
+            "Umbrella"
+          ]
+        },
+        {
+          "name": "Black Dahlia",
+          "main": true,
+          "subtags": [
+            "Black Dahlia"
+          ]
+        },
+        {
+          "name": "Marie",
+          "main": true,
+          "subtags": [
+            "Marie"
+          ]
+        },
+        {
+          "name": "Fukua",
+          "main": true,
+          "subtags": [
+            "Fukua"
+          ]
+        },
+        {
+          "name": "BossMarie",
+          "main": true,
+          "subtags": [
+            "BossMarie"
+          ]
+        },
+        {
+          "name": "Action Shot",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Poster",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Lineup Shot",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Environment",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Arcade Stick",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic II",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic III",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic IV",
+          "main": false,
+          "subtags": []
+        }
+      ],
+      "services": {
+        "0x44ddf0": 463432,
+        "0x51e240": 38,
+        "0x6cd2a4": 462985,
+        "0x6cd068": 282988,
+        "0x61aa30": 363,
+        "0x629e60": 22718,
+        "0x44e910": 7321,
+        "0x45d9c0": 7321,
+        "0x627300": 11125,
+        "0x472d80": 11137,
+        "0x5d1310": 1
+      },
+      "cases": 10440,
+      "scenarios": [
+        {
+          "scenario": "empty",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 1047,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "one",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 984,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "thirteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 399,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "legacy-fourteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 216,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "all-eighteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 4,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "dlc-only",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 835,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "unlock-all",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "troll-complete",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "viewed-boundary",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 431
+        },
+        {
+          "scenario": "edge-locked",
+          "entries": 5,
+          "tags": 3,
+          "locked": 2,
+          "unviewed": 5
+        },
+        {
+          "scenario": "edge-complete",
+          "entries": 5,
+          "tags": 3,
+          "locked": 1,
+          "unviewed": 5
+        },
+        {
+          "scenario": "edge-all",
+          "entries": 5,
+          "tags": 3,
+          "locked": 0,
+          "unviewed": 5
+        }
+      ],
+      "mismatches": 0,
+      "failures": [],
+      "test_sha256": "e6c429aaa2f5ceb107ca561f3a91248d3c484d802c4de1809754073abb45008b",
+      "source_sha256": {
+        "src\\original_gallery.hpp": "ed0871375b221f9a08834c0e6f6c4db800e15e818aeb3c0a7e9e8a7374eda1f8",
+        "src\\original_progress.hpp": "067f90dd7ead6422ea4e9dfe5e215447b5a7fa46b9536ac492d78464181659f8",
+        "tests\\original_gallery_test.cpp": "2ac789007276e2cf1645bf71637a5b4ddccd9195aebb96a977c63b5ec7809b6b",
+        "scripts\\compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "gallery-routes": {
+      "scope": "Compare the Troll Gallery-unlock writer with 005AFB60's original branch.\n\nExecutes 005B1D27..005B2443. Save lookup/write, formatting, allocation/free,\ncookie and achievement services are supplied. Native branches, exact string\ntests, character iteration and notification-slot selection execute unchanged.\nThis compares a component, not the complete manager or notification renderer.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b3d9eed391e52551cf4170bd7a60e7bf3fbbacd6335a38dbceb9ca6922e59168",
+      "cases": 576,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_progress.hpp": "067f90dd7ead6422ea4e9dfe5e215447b5a7fa46b9536ac492d78464181659f8",
+        "tests/original_progress_test.cpp": "deb7a3e098d14aae4806329250d15b4bfefeb97a120ca881c67da3bc3753761d",
+        "scripts/compare-gallery-routes.py": "293ed7fdb9ff4650a0c1919413cae5b8f3df7cb482e6229bf54b151d772095f9",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "gallery-controls": {
+      "scope": "Compare Gallery control components with the pinned supplied executable.\n\n00625EF0..00625F73 cursor arithmetic; 006276BC..006277ED image fit;\n006200A1..0062034E pan/zoom with input/UI setters supplied; 00622060 viewed\nwriter entry-to-return with record storage, save and achievement services\nsupplied; 006203E0 BGM messages through audio-stop or return. Local navigation\nrepairs and viewed pages beyond 1024 are tested separately, never called parity.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "9315c702f3c86ac5443533bbe7d5ad3a8d6a5f379fed40bd87b9a2ad3c6e9993",
+      "bgm_config_sha256": "9c171e3797764b1b0c8ed47919602b28204d5761fb828505a592c17b70771a80",
+      "cases": 4042,
+      "groups": {
+        "N": 757,
+        "F": 130,
+        "P": 2880,
+        "V": 165,
+        "B": 110
+      },
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_gallery_controls.hpp": "0dd88c43a9d6eb58c3101fccc2d8a0066a731725425c5732da775d5134c34e74",
+        "src/original_gallery_bgm.hpp": "b92e6c6a177d3363dcac70088fda04766e227bbe1449e4bb84737aa4593f83b0",
+        "tests/original_gallery_controls_test.cpp": "1770f4f35477c6ed32cdedbdf01eb3dff7136560a82d12dca2f57a920ac6ac11",
+        "scripts/compare-gallery-controls.py": "044cfe48a8a9acb200603dfdfb98a65c863c2dbff2b08f6acca704d7f5bdf6ce",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "native_case_accounting": {
+    "new_components": 4042,
+    "existing_components_reverified": 18496,
+    "total": 22538
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "scope": "Full Windows Release build and test suite; previous checkpoints remain separate.",
+    "manifest": "build/remake-gallery-ui/verified-build-1/manifest.json",
+    "manifest_sha256": "676c7d539504a999d23e39fc55264ac3a29c36e72f4644ffa17d27ef5b69d6f6",
+    "source_files": 384,
+    "binary_files": 103,
+    "native": {
+      "progress": {
+        "cases": 7480,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-ui\\progress-accepted-1.json"
+      },
+      "gallery": {
+        "cases": 10440,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-ui\\gallery-accepted-1.json"
+      },
+      "gallery-routes": {
+        "cases": 576,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-ui\\gallery-routes-accepted-1.json"
+      },
+      "gallery-controls": {
+        "cases": 4042,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-ui\\gallery-controls-accepted-1.json"
+      }
+    },
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "gallery-moves-test",
+        "exit_code": 0,
+        "seconds": 25.38
+      },
+      {
+        "depot": "data01",
+        "test": "gallery-routes-test",
+        "exit_code": 0,
+        "seconds": 3.28
+      },
+      {
+        "depot": "data01",
+        "test": "lesson-moves-test",
+        "exit_code": 0,
+        "seconds": 8.32
+      },
+      {
+        "depot": "data02",
+        "test": "gallery-moves-test",
+        "exit_code": 0,
+        "seconds": 25.28
+      },
+      {
+        "depot": "data02",
+        "test": "gallery-routes-test",
+        "exit_code": 0,
+        "seconds": 3.35
+      },
+      {
+        "depot": "data02",
+        "test": "lesson-moves-test",
+        "exit_code": 0,
+        "seconds": 8.33
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 658.32,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-ui\\tests-accepted-1.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "175",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "658",
+        "timestamp": "2026-12-29T09:30:03"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af",
+        "ui-artgallery.gfs": "1c77537d3247f35c41cc1313b51e88c3c5152603792dd6bd182bd46aa46a5b13",
+        "story_art.gfs": "f985274c638a3f36f23c48b577bcf952a719de87e30a2caeff3d1cd6ce6bf8af",
+        "music-win.gfs": "e077284c566722121f5854d1e407cb71d526df74c5dac71505a86be3faf8e4ae"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20",
+        "ui-artgallery.gfs": "68e6eced5102252789481f6b248721d8f26ef919774fbf2126ccdf31cec4fd40",
+        "story_art.gfs": "71a7c03b1241a4b6e2a78dc6a1f798ecc68b6a0b1c8cff21cc4b7949f4421c37",
+        "music-win.gfs": "e077284c566722121f5854d1e407cb71d526df74c5dac71505a86be3faf8e4ae"
+      }
+    },
+    "images": {
+      "fresh.png": {
+        "data01": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+        "data02": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660"
+      },
+      "unlocked.png": {
+        "data01": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166",
+        "data02": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166"
+      },
+      "viewer.png": {
+        "data01": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+        "data02": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90"
+      },
+      "zoomed.png": {
+        "data01": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+        "data02": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126"
+      },
+      "bgm.png": {
+        "data01": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf",
+        "data02": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf"
+      },
+      "movie.png": {
+        "data01": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+        "data02": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327"
+      },
+      "movie-return.png": {
+        "data01": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda",
+        "data02": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "render_review": {
+    "status": "inspected",
+    "scope": "All seven accepted image pairs are byte-identical across both depots and to the visually inspected candidate5 fixture images. Render inspection only; no retail screenshot or full animation-timing comparison.",
+    "images": {
+      "fresh.png": {
+        "sha256": {
+          "data01": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+          "data02": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660"
+        },
+        "observation": "Fifteen thumbnails have frames and NEW labels; selected first thumbnail is highlighted; completion reads 64/1111; category/name/help fit.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\fresh.png"
+      },
+      "unlocked.png": {
+        "sha256": {
+          "data01": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166",
+          "data02": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166"
+        },
+        "observation": "Same authored browser layout; completion reads 1111/1111.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\unlocked.png"
+      },
+      "viewer.png": {
+        "sha256": {
+          "data01": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+          "data02": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90"
+        },
+        "observation": "Full image is fitted and centered within the viewer, with visible title and two help lines.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\viewer.png"
+      },
+      "zoomed.png": {
+        "sha256": {
+          "data01": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+          "data02": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126"
+        },
+        "observation": "Image is visibly enlarged/cropped while the information overlay remains visible.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\zoomed.png"
+      },
+      "bgm.png": {
+        "sha256": {
+          "data01": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf",
+          "data02": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf"
+        },
+        "observation": "Authored medium Options panel has BGM SELECT title, eleven readable rows, highlighted selection and scroll arrow.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\bgm.png"
+      },
+      "movie.png": {
+        "sha256": {
+          "data01": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+          "data02": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327"
+        },
+        "observation": "Hatworks renders its supplied scene and existing Story controls.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\movie.png"
+      },
+      "movie-return.png": {
+        "sha256": {
+          "data01": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda",
+          "data02": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda"
+        },
+        "observation": "Cinematics browser returns with the Hatworks entry selected, movie frames intact, and selected entry no longer marked NEW.",
+        "inspected_identical_fixture": "build\\remake-gallery-ui\\candidate5\\data02\\gallery-preview\\movie-return.png"
+      }
+    }
+  },
+  "coverage": {
+    "categories": 36,
+    "catalog_entries": 1111,
+    "full_size_images": 930,
+    "images_above_4096": 2,
+    "thumbnail_pages": 147,
+    "bgm_choices": 49,
+    "unique_bgm_audio_assets": 88,
+    "extra_depot_executions": 6,
+    "host_checks": [
+      "Locked image rejection",
+      "Configured P1/P2 input",
+      "Direction rebinding",
+      "30-frame repeat delay and five-frame interval",
+      "Focus recovery requires release",
+      "Pan/zoom and non-wrapping image search",
+      "Save failure/retry and unknown-record preservation",
+      "Page-9 viewed reload",
+      "BGM intro/loop decisions",
+      "Gallery movie completion preserves category/cursor/music without Story awards"
+    ]
+  },
+  "separate_native_only_evidence": {
+    "selection_cases": 418,
+    "inconsistent_original_rows": 13,
+    "note": "Not added to the 22,538 host comparison total."
+  },
+  "preserved_candidates": {
+    "menu1": "Build failed on optional<SpriteBytes> misuse; fixed within new integration.",
+    "candidate1": "Wrong installed Gallery action keyword.",
+    "candidate2": "Render inspection exposed overbroad thumbnail-cache eviction, incorrect BGM title field and Gallery solid-resource handling.",
+    "candidate3": "Focused flow passed before expanded asset sweep.",
+    "candidate4": "All-image sweep exposed 4,096 source bound for two larger original Gallery images.",
+    "candidate5": "Expanded focused tests passed after using existing 8,192 source limit.",
+    "full_build1": "MSVC C1128 section-count limit in movement-moves-test; /bigobj added and full build resumed successfully."
+  },
+  "remaining": [
+    "Original scroll/selection and viewer-cycle timing",
+    "Animated title/artist rotation",
+    "Information-bar transitions",
+    "Localized/device-specific help labels",
+    "Queued unlock notification artwork",
+    "Replay Theater",
+    "Hardware and current asset-backed Linux acceptance",
+    "All 26 broad gates"
+  ],
+  "prior_evidence_separate": [
+    "Q15 full 172-test checkpoint",
+    "Q16 focused nine-test checkpoint",
+    "Earlier 216-bot matrix",
+    "Published Preview 12"
+  ],
+  "source_manifest": "build/remake-gallery-ui/verified-build-1/manifest.json",
+  "source_manifest_sha256": "676c7d539504a999d23e39fc55264ac3a29c36e72f4644ffa17d27ef5b69d6f6",
+  "source_files": 384,
+  "binary_files": 103,
+  "evidence_sha256": {
+    "build/remake-gallery-ui/accept-docs-1.py": "13770fb6266e228311fd2ccdcd82be5170478b0d54efe833c0130e23450328f1",
+    "build/remake-gallery-ui/accepted1/data01/gallery-moves-test.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/bgm.png": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/fresh.png": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/movie-return.png": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/movie.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/unlocked.png": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/viewer.png": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+    "build/remake-gallery-ui/accepted1/data01/gallery-preview/zoomed.png": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+    "build/remake-gallery-ui/accepted1/data01/gallery-routes-preview/hatworks-fallback.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/accepted1/data01/gallery-routes-preview/marie-ending.png": "205c8ee0b4d662956dad084f334b06552ccfc63e581e386c0a3155fe17559402",
+    "build/remake-gallery-ui/accepted1/data01/gallery-routes-preview/marie-fight.png": "7723b6c7919fec7dc84e2d0018ece367f761ae27a20dff844eb0e1b0c880ff05",
+    "build/remake-gallery-ui/accepted1/data01/gallery-routes-preview/marie-intro.png": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+    "build/remake-gallery-ui/accepted1/data01/gallery-routes-test.log": "c3bfa3cce150161c22e615ec389d0034ad39ea78988ba37c54dd171266a75581",
+    "build/remake-gallery-ui/accepted1/data01/lesson-moves-test.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "build/remake-gallery-ui/accepted1/data02/gallery-moves-test.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/bgm.png": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/fresh.png": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/movie-return.png": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/movie.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/unlocked.png": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/viewer.png": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+    "build/remake-gallery-ui/accepted1/data02/gallery-preview/zoomed.png": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+    "build/remake-gallery-ui/accepted1/data02/gallery-routes-preview/hatworks-fallback.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/accepted1/data02/gallery-routes-preview/marie-ending.png": "205c8ee0b4d662956dad084f334b06552ccfc63e581e386c0a3155fe17559402",
+    "build/remake-gallery-ui/accepted1/data02/gallery-routes-preview/marie-fight.png": "7723b6c7919fec7dc84e2d0018ece367f761ae27a20dff844eb0e1b0c880ff05",
+    "build/remake-gallery-ui/accepted1/data02/gallery-routes-preview/marie-intro.png": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+    "build/remake-gallery-ui/accepted1/data02/gallery-routes-test.log": "7d6db104cf066e7ae9cd8d292e42e266f736219df77e8e16112f94b2183840a0",
+    "build/remake-gallery-ui/accepted1/data02/lesson-moves-test.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "build/remake-gallery-ui/build-all-1.cmd": "15af5aff0772c3a4b450ec4ab0c21d0fbb65fc857d92fd939fbaf56a6970ff4f",
+    "build/remake-gallery-ui/build-all-1.log": "78c626738d01b5e60f91590100bafb4c4aedbd492a7209a458b2f5cd87407a13",
+    "build/remake-gallery-ui/build-all-2.log": "607daaa59d28e9929de60676ca749410a276c2ed2097a4c9f9f256222cc27b61",
+    "build/remake-gallery-ui/build-components-1.cmd": "33977c7a14846e3b8f699b30382c93fe6d635fedf7ed79f3d6f38dcc81ea80d2",
+    "build/remake-gallery-ui/build-components-1.log": "279b1dec3a0142b082eb4bf3bf93e138506453de6c9755f3b1d580ff2f305ff2",
+    "build/remake-gallery-ui/build-menu-1.cmd": "300a383b5775172b19565b7cfc7e03affb70f14264fc8b96469e895489f59936",
+    "build/remake-gallery-ui/build-menu-1.log": "2c1ebe021835c6a40082f789c63acd5048f7eaa71e71e7f7e315270ab1fcfb09",
+    "build/remake-gallery-ui/build-menu-2.cmd": "2d2873a193bddd4996e8fee747828789bec549a62a1c7a407f2ba772d759e7c3",
+    "build/remake-gallery-ui/build-menu-2.log": "69b9e1b8cd3f5644b47bf3dcf45382308186d8da6d2d07e831137a46110be020",
+    "build/remake-gallery-ui/build-menu-3.cmd": "cc0b7cc0ab0410c9e45d937a122f47021e3a447a2bb8ed9411563bf44f9656ec",
+    "build/remake-gallery-ui/build-menu-3.log": "f7205624e8be6358f3b8d65d3ba8e8326d597a53d62a41f8c9d5bf72f55a5f79",
+    "build/remake-gallery-ui/build-menu-4.cmd": "cc0b7cc0ab0410c9e45d937a122f47021e3a447a2bb8ed9411563bf44f9656ec",
+    "build/remake-gallery-ui/build-menu-4.log": "f7205624e8be6358f3b8d65d3ba8e8326d597a53d62a41f8c9d5bf72f55a5f79",
+    "build/remake-gallery-ui/build-menu-5.cmd": "cc0b7cc0ab0410c9e45d937a122f47021e3a447a2bb8ed9411563bf44f9656ec",
+    "build/remake-gallery-ui/build-menu-5.log": "f7205624e8be6358f3b8d65d3ba8e8326d597a53d62a41f8c9d5bf72f55a5f79",
+    "build/remake-gallery-ui/build-menu-6.cmd": "cc0b7cc0ab0410c9e45d937a122f47021e3a447a2bb8ed9411563bf44f9656ec",
+    "build/remake-gallery-ui/build-menu-6.log": "f7205624e8be6358f3b8d65d3ba8e8326d597a53d62a41f8c9d5bf72f55a5f79",
+    "build/remake-gallery-ui/candidate1/data02/test.log": "8344a4f46926e23f84ee53293c9e842e5e0217c27cecb4580c5df41ca585c1f3",
+    "build/remake-gallery-ui/candidate2/data02/gallery-preview/fresh.png": "f311d645760127974915f3f5c3937d5bc00f8f7ca9fdad86a2172ba09093f7aa",
+    "build/remake-gallery-ui/candidate2/data02/gallery-preview/unlocked.png": "c2e0478a9feab20054153be90cf8c10e2f2a877f78c1d199d0e1d4692d81ef6f",
+    "build/remake-gallery-ui/candidate2/data02/gallery-preview/viewer.png": "f27b956b3dd19e0dc5006c9014679343d7b8bd2be8c7669081c26e1947600fb4",
+    "build/remake-gallery-ui/candidate2/data02/gallery-preview/zoomed.png": "61854ec0711b8e60ef7e91d1ef487273bbffc758263dc0b0fd4e8b59bc19a09d",
+    "build/remake-gallery-ui/candidate2/data02/test.log": "b9c3d9845a11f8cb8b8d540af9e5783cebfd35115f68c87c8463949fda908236",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/bgm.png": "88e7865c52321135471a7813504b52201f8f30a72d9ac751783f247af498df6e",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/fresh.png": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/movie-return.png": "bccc6bc2b3e879e0dbe2e3168962f9d89de2cbaa61bee5e20a715617b58fbfa1",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/movie.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/unlocked.png": "ebdf58dceeb34fc74f5481dfcb276ff3fd1a0df5f017cafd46e08b55597f8a8e",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/viewer.png": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+    "build/remake-gallery-ui/candidate3/data02/gallery-preview/zoomed.png": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+    "build/remake-gallery-ui/candidate3/data02/test.log": "6b8dc26656c85cf4b263697016487ddb38e58416a3dfb26453c4d21f1a8974a4",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/bgm.png": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/fresh.png": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/movie-return.png": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/movie.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/unlocked.png": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/viewer.png": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+    "build/remake-gallery-ui/candidate4/data02/gallery-preview/zoomed.png": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+    "build/remake-gallery-ui/candidate4/data02/test.log": "00c5ba55d1c63834c92eba8c34a4c0a4e3ac1288a171a39a6c3d2499d0fb5a7c",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/bgm.png": "d7d7aa97757464a30b40895fbc16d115924aca6a5f6034de398d9630a0871caf",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/fresh.png": "c2e7fb5800befe3d60d29f542ac4d90ae474f72438bb355daee3efa53ad86660",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/movie-return.png": "803f956e5b0017008e4af2c2f6fa4aa94e4e9da218501bee253f69636cc38dda",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/movie.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/unlocked.png": "d15555cb5d50717d8a64b0ad63e744b8fc1afd49d12ca2a902e451f69cacf166",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/viewer.png": "ab963638e882b9ec777122a2c725383eb95c13f1c5130d5cc029bf583a48ed90",
+    "build/remake-gallery-ui/candidate5/data02/gallery-preview/zoomed.png": "38fd5055d800c35527fe4aaa5d22fd28a3c95975d23091779ebda1bf9aae8126",
+    "build/remake-gallery-ui/candidate5/data02/test.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "build/remake-gallery-ui/gallery-accepted-1/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery-ui/gallery-accepted-1/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery-ui/gallery-accepted-1/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-ui/gallery-accepted-1/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery-ui/gallery-accepted-1/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-ui/gallery-accepted-1/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-ui/gallery-accepted-1/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery-ui/gallery-accepted-1/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery-ui/gallery-accepted-1/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery-ui/gallery-accepted-1/troll-complete-records.txt": "cfed8725f4963290f288448d0aa2023046bf83a08e8c45217863e8c8a123b7bb",
+    "build/remake-gallery-ui/gallery-accepted-1/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-ui/gallery-accepted-1/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery-ui/gallery-accepted-1.json": "891d1e07adb47ef3cc40ae7975c5ca783376d25380e17a37870f7f2f453f96c5",
+    "build/remake-gallery-ui/gallery-accepted-1.log": "dbbc87dec0bd7d1c50db8446b75d15fd8824bcc79c126a773170f172e5e68ad9",
+    "build/remake-gallery-ui/gallery-controls-accepted-1.json": "a3be3d436d96acacb79d4b1b57aba915a2ec5021deea79b947d814e4c7152cd9",
+    "build/remake-gallery-ui/gallery-controls-accepted-1.log": "3b65d3fd44d92bf20330d1e27707fca11fe3702681986db6d9910795fc16d339",
+    "build/remake-gallery-ui/gallery-routes-accepted-1.json": "6b627ccaed256d031ac47a5ea824430b1352358f7dbab12c210d52b8242c9dd3",
+    "build/remake-gallery-ui/gallery-routes-accepted-1.log": "5436cbbeea2eece99ac35901c646556f1a5657a803f76e663b8a5e8cc600bda2",
+    "build/remake-gallery-ui/inspect-build.log": "5759986e67441c02f42b6188685d77a6d9caab16b59af2f29fe3d6172f1b4b84",
+    "build/remake-gallery-ui/inspect-scene.cmd": "1df3bf473e05844a9d5a1b5d21c99711888918462caadfdaa188e78dc177c0f2",
+    "build/remake-gallery-ui/inspect-scene.cpp": "0ff64b95ef21f7227c6766806beb3a3ca3e625f3b113b45161dd30f19b65abfc",
+    "build/remake-gallery-ui/native-components-1.json": "a3be3d436d96acacb79d4b1b57aba915a2ec5021deea79b947d814e4c7152cd9",
+    "build/remake-gallery-ui/native-components-1.log": "3b65d3fd44d92bf20330d1e27707fca11fe3702681986db6d9910795fc16d339",
+    "build/remake-gallery-ui/progress-accepted-1.json": "da6e3e4462fff30b243daf30afb29fdc94b876a4cd5a9838f3d4a764be1c9aaa",
+    "build/remake-gallery-ui/progress-accepted-1.log": "db35d459c19102b3687bde69917252ff4f29b85831b42e72a718b28baf899c07",
+    "build/remake-gallery-ui/reference/catalog-paths.txt": "f741eeb407614e6d95366adc3d50785abf3d5dc9eadc32a594deceb4270da93c",
+    "build/remake-gallery-ui/reference/input.asm": "c6211c33f599f063b179b9c92b13e914a967a2c4441dfd4074978bcb607e6216",
+    "build/remake-gallery-ui/reference/large-textures.json": "b61d7fd3afe7142f0ad009775478af3d3d2540dd35b1c9f8d54d06160121c848",
+    "build/remake-gallery-ui/reference/options-layout.txt": "1d365998e7b8754dddcf90ff26436e4dd9b8c1e91ad4a25d437e479869a9db29",
+    "build/remake-gallery-ui/reference/sampled-browser.txt": "8d021273e41cede87c529c3fa6bf1e8754c43e182ed8872899685b76916441af",
+    "build/remake-gallery-ui/reference/selection-native.json": "cc16f79d6e01565d78c92c3c6a35612414b0f68f41124f971e17e77b283907e2",
+    "build/remake-gallery-ui/reference-notes.md": "444e2ef57e64b58e74e301fae97ba1822bb44ba357ea50fcfd93e8200639670a",
+    "build/remake-gallery-ui/render-review-1.json": "53bf6c532d12c62f7efddd8f9550cf6307c79853117befea021ef4a99be78401",
+    "build/remake-gallery-ui/render-review-candidate5.json": "285dfdeef750d9c806a1f077cc4ed2b86d1a26decddfaaa1e42c0064fea1893f",
+    "build/remake-gallery-ui/selection-native-1.log": "c7d7542c2fd62cb491e39917e04bcc46d58f8471306dd14906636622e65e4668",
+    "build/remake-gallery-ui/tests-accepted-1.log": "7e6c81cdaaba05f5f98ae2c75700fb64700270668a10aee0e66012e996acd076",
+    "build/remake-gallery-ui/tests-accepted-1.xml": "d5524e572a405c78768497ec1c8892a2bcc9e2f207b809e9239490a1b75985ca",
+    "build/remake-gallery-ui/trace-selection.py": "540548f5d61d6511349b4a7289580057dcb3e0d80691291bc0a261a8dfa06f81",
+    "build/remake-gallery-ui/validate-all-1.py": "44192adccf3a52d9895f777d2ccad972f17b7e420244062b30de953e896d064a",
+    "build/remake-gallery-ui/validation-all-1.json": "241eeade044b0ea140976e1951463848bba2a8e87532c2a63f478fc7ac33862a",
+    "build/remake-gallery-ui/validation-all-1.log": "8ccbc92982368943a5398bab215cb65a926fa4bd7cd4116bfca9b47ab2c43b5d",
+    "build/remake-gallery-ui/verified-build-1/manifest.json": "676c7d539504a999d23e39fc55264ac3a29c36e72f4644ffa17d27ef5b69d6f6",
+    "build/remake-gallery-ui/write-receipt-1.py": "99322ed28027a75f5b9f8c3e69697955ae9f61a09b1c43ba5b891f898a30bbd7"
+  }
+}

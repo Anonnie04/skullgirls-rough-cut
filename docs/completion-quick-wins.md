@@ -1,8 +1,8 @@
 # Completion quick wins
 
 This work prioritizes small, verifiable requirements within the larger remake
-goal. The sixteen checked items below are bounded acceptance milestones, not
-sixteen newly implemented features or completion of the 26 broad gates.
+goal. The seventeen checked items below are bounded acceptance milestones, not
+seventeen newly implemented features or completion of the 26 broad gates.
 Preview 12 remains the published release; the menu-binding correction below is
 subsequent development work on `codex/completion-quick-wins`.
 
@@ -191,6 +191,23 @@ No complete native bodies, move destinations or reachable menu flows are added.
 The bounded total is **sixteen**, with all 26 broad gates still open. Gallery's
 browser/viewer, viewed writer, BGM UI and notification rendering remain next.
 
+## Gallery menu milestone
+
+- [x] **Q17 — Official Art Gallery:** browse all 36 categories and 1,111 entries,
+  open all 930 images, select 49 BGM entries, persist viewed state and return
+  from isolated movies to the same category/cursor and selected music.
+
+The [Gallery ledger](gallery-ui.md) records **one new reachable flow and four
+recovered components**, with zero new complete native bodies or move destinations.
+Two original-behavior corrections address invalid cursor rows and the catalog's
+final 87 viewed flags; existing catalog, input, asset readers, saves and movies
+are verified separately. A separate `/bigobj` build fix resolves MSVC's section
+limit in the movement test. The full build passes **175/175 CTests**, six extra
+depot executions and **22,538 native comparisons with zero mismatches**.
+The receipt pins 384 source files and 103 binaries; seven inspected renders
+match across both depots. The bounded total is **seventeen**, with all 26 broad
+gates open. Replay Theater is the one initially unavailable menu flow remaining.
+
 ## First-batch accepted build and checks
 
 The Windows application and affected tests rebuilt successfully. All **7/7
@@ -215,7 +232,9 @@ batch. The reusable upgrade check is new test infrastructure.
 
 ## Still open
 
-Official Art Gallery and Replay Theater remain unavailable. Tournament now has
+Replay Theater remains unavailable. Gallery has the bounded functional
+acceptance above; original transitions, localized/device-specific help and
+unlock notification presentation remain in its ledger. Tournament now has
 the bounded entry/rules acceptance above; original select/pause timing and the
 hold-progress artwork remain in its ledger.
 Help Controller Remap, offline pause Controls, authored How to Play and paused

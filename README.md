@@ -9,11 +9,14 @@ Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full ori
 Help & Options → Controller Remap now uses the authored screen to assign two
 keyboard banks and up to five controllers. The [new flow and validation](docs/controller-remap.md)
 are separate from the published Preview 12 downloads. The [quick-win ledger](docs/completion-quick-wins.md)
-now has fourteen bounded milestones, including [Controls from offline pause menus](docs/controls-contexts.md),
-[authored How to Play / paused Settings](docs/ingame-help-settings.md) and
-[Tournament setup/rules with shared Local Versus Controller Choice](docs/tournament-mode.md).
-The latest frozen Windows build passes all 170 tests, four extra depot executions
-and 19,360 original-code comparisons, with sixteen separate native return traces.
+now has seventeen bounded milestones, including [Controls from offline pause menus](docs/controls-contexts.md),
+[authored How to Play / paused Settings](docs/ingame-help-settings.md),
+[Tournament setup/rules](docs/tournament-mode.md), [completion records](docs/gallery-progression.md),
+[the Marie 300% Extras route](docs/gallery-routes.md) and [Official Art Gallery](docs/gallery-ui.md).
+The latest frozen Windows build passes all 175 tests, six extra depot executions
+and 22,538 original-code comparisons. The Gallery pass adds one reachable flow
+and four recovered components; existing-code verification is counted separately.
+Replay Theater is the one remaining initially unavailable menu flow.
 Full remake acceptance remains open.
 
 ## Changes in Preview 12
@@ -45,6 +48,8 @@ The separate candidate24 tag rewrite is not included. Full move-route, live-team
 The goal is the original game's supported observable behavior on Windows and Linux, **excluding Steam integration**. A working feature or passing regression test does not, by itself, establish retail parity. Checked items below are specific delivered milestones; unchecked items are the remaining completion requirements.
 
 ### Delivered milestones
+
+- [x] **Development Q17: Official Art Gallery** — Browse 36 categories, view 930 images, choose BGM and return from isolated movies with viewed progress retained. [Checks and remaining presentation work](docs/gallery-ui.md); not yet in the published Preview 12 downloads.
 
 - [x] Help Controls opens the authored 23-row editor; Config All, shortcuts, saved profiles, migration and Restore Defaults have bounded Windows checks. The [quick-win ledger](docs/completion-quick-wins.md) separates post-Preview-12 input repairs and remaining Controls acceptance.
 - [x] The public Preview 11 → 12 Windows upgrade preserves local settings, Controls and lesson files, remembers original-data paths, and retains user files on uninstall. [Package checks and scope](docs/completion-quick-wins.md#upgrade-reproduction).
