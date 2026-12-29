@@ -81,6 +81,18 @@ original Marie 300% Extras route, then integrate its unlock/viewed writer,
 browser/viewer and BGM callbacks. Native investigation has proved the current
 Marie 300% host uses the wrong similarly named fight file and skips its route.
 
+**Marie 300% and isolated Gallery movies** close Q16, bringing the bounded total
+to **sixteen**. The [route ledger](docs/gallery-routes.md) records one recovered
+full-unlock component and shared Extras/movie adapters, two existing host
+repairs and one local original-script patch. Existing playback, boss AI,
+round settlement, persistence and credits are verified separately. Candidate 3
+passes **9/9 focused CTests**, four depot executions and **18,496 matching
+native comparisons**. All 181 movies traverse; four inspected images match
+both depots. Its 378 source files and 11 binaries remain unchanged. The prior
+full 172-test suite and bot matrix remain separate. Gallery's browser/viewer,
+viewed writer, BGM chooser and notification artwork are next; all broad gates,
+Linux/hardware acceptance and the two unavailable initial menu flows stay open.
+
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining

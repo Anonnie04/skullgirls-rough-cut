@@ -83,7 +83,15 @@ depot test executions. These checks do not close any whole subsystem below.
   and retry failed saves. [Reference and acceptance](docs/gallery-progression.md):
   172/172 Windows CTests, six depot executions and 17,920 matching native
   comparisons across the writer and Gallery parsing foundation. Gallery's
-  screen, its viewed-state writer and full-unlock consumer remain open.
+  screen and viewed-state writer remain open; Q16 adds the full-unlock consumer.
+
+- [x] **Marie 300% route and isolated Gallery movies (development, Q16)** — The
+  original Extras TOC reaches intro, boss fight, loss/retry, ending and credits;
+  its full-unlock records persist. All 181 Gallery movies traverse independently.
+  [Reference and acceptance](docs/gallery-routes.md): nine focused CTests, four
+  depot executions and 18,496 matching native comparisons. Two existing host
+  repairs and one local original-script patch are counted separately. Gallery's
+  browser/viewer and notification artwork remain open.
 
 ## Engine and combat
 

@@ -468,3 +468,30 @@ sharing cutscene entry with the corrected Marie 300% Extras route. The
 is unchanged, and the overall missing-function count remains unknown. All
 26 broad gates, current Linux and hardware acceptance remain open. The earlier
 216-bot matrix and published Preview 12 have not been rerun or republished.
+
+## Marie 300% and isolated Gallery movies
+
+Q16 closes the sixteenth bounded milestone. The [route ledger](gallery-routes.md)
+records **one new recovered full-unlock component** and shared Extras/movie
+route infrastructure. **Two existing host repairs** correct Marie's route and
+ASCII control-whitespace parsing; **one local original-script patch** uses
+Hatworks' own commented animation alternative. Existing cutscene playback,
+boss AI, health/clock rules, loss retry, round settlement, saves and credits
+are separate verification credit. No complete native body, move destination
+or reachable menu flow is added.
+
+The final candidate-3 build passes **9/9 focused Windows CTests in 79.11 seconds**,
+four depot executions and **18,496 native comparisons with zero mismatches**.
+All 181 Gallery movies complete traversal, including the recovered Samson line.
+The [receipt](checkpoints/gallery-routes.json) pins 378 sources and 11 binaries;
+four inspected fixture images match across both depots. Four original-only
+animation traces and eighteen tokenizer traces remain separate from host
+comparison counts. Earlier failed candidates and the full 172-test checkpoint
+are preserved.
+
+Gallery and Replay Theater remain unavailable. Browser/viewer, viewed-state
+writer, BGM selection, movie return and notification artwork are next. The
+1,630 active / 14 original-inactive / zero unresolved destination accounting
+is unchanged; missing runtime functions remain uncounted. All 26 broad gates,
+current Linux and hardware acceptance remain open. Preview 12 and the earlier
+216-bot matrix have not been republished or rerun.

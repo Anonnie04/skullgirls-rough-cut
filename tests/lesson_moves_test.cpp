@@ -5,6 +5,15 @@
 #include <iostream>
 void check(bool ok,const std::string& message){if(!ok)throw std::runtime_error(message);}
 #ifdef _WIN32
+void route_snapshot(Menu& menu,const std::wstring& name,bool fight=false) {
+    const auto directory=std::filesystem::path("gallery-routes-preview");std::filesystem::create_directories(directory);
+    CLSID png;CLSIDFromString(L"{557CF406-1A04-11D3-9A73-0000F81EF32E}",&png);
+    Gdiplus::Bitmap image(1280,720,PixelFormat32bppPARGB);
+    {Gdiplus::Graphics dc(&image);if(fight)menu.paint_practice(dc);else menu.paint_story(dc);}
+    check(image.Save((directory/name).c_str(),&png)==Gdiplus::Ok,"Save route preview");
+}
+#endif
+#ifdef _WIN32
 int wmain(int argc,wchar_t** argv)
 #else
 int main(int argc,char** argv)
@@ -149,15 +158,77 @@ int main(int argc,char** argv)
             m.practice_players[1].tension==5,"Music challenge uses configured rules");
         m.leave_arcade();
         m.selected=3;activate("Marie300%");
-        m.practice_load.get();m.training=Menu::TrainingView::practice;m.reset_practice();
+        check(m.story&&m.story->source==skullgirls::StoryPlayback::Source::extras&&
+            m.story->phase==skullgirls::StoryPlayback::Phase::scene&&m.story->route.size()==4&&!m.arcade,
+            "Marie 300% enters the original Extras intro route");
+        check(m.story->route[1].file=="core/arcade/story/SquiglyvsTrollMarie.ini"&&
+            m.story->route[1].progression_unlock=="StoryTroll","Extras TOC selects the marked Story fight");
+        for(unsigned tick=0;m.story->text.empty()&&tick<300;++tick)m.story_tick();
+#ifdef _WIN32
+        route_snapshot(m,L"marie-intro.png");
+#endif
+        m.story_input(VK_RETURN,false);m.story_tick();
+        check(m.story_error.empty()&&m.practice_load.valid(),"Intro reaches the authored boss encounter");
+        m.finish_practice(nullptr);m.finish_practice_intro();
         check(m.practice_players[0].squigly&&m.practice_players[1].bossmarie&&
-            m.hud_stats[1].life==75000&&m.original_time_limit()==99&&m.story_cpu_difficulty()==3,
-            "Extras uses the standard clock and the selected difficulty for Marie 300%");
-        m.practice_presentation.phase=Menu::PracticePresentation::Phase::results;
-        m.practice_presentation.tick=60;m.versus_match.match_over=true;m.versus_match.wins[0]=1;
+            m.hud_stats[1].life==75000&&m.original_time_limit()==99&&m.story_cpu_difficulty()==5&&
+            m.story->encounter.teams[0][0].assist.empty(),
+            "Marie 300% uses the original Nightmare override, standard clock and no loose-file assist");
+        const auto settle=[&](unsigned loser) {
+            m.hud_stats[loser].life=0;
+            for(unsigned tick=0;tick<350;++tick) {
+                m.practice_tick();
+                if(m.practice_presentation.phase==Menu::PracticePresentation::Phase::results&&m.practice_presentation.tick>30)return;
+            }
+            throw std::runtime_error("Extras boss KO did not settle");
+        };
+        settle(0);m.story_tick();
+        check(m.story->route_index==1&&!m.story_won()&&!std::filesystem::exists(m.progression_file()),
+            "Losing cannot advance the Extras route or award the Gallery");
         m.practice_input(VK_RETURN,false);
-        check(m.challenge_match()&&m.hud_stats[1].life==75000&&!m.versus_match.match_over,"Challenge rematch");
-        m.leave_arcade();activate("Credits");
+        check(m.story_fight()&&m.hud_stats[1].life==75000&&!m.versus_match.match_over,"Extras defeat retries its same fight");
+        m.finish_practice_intro();
+        for(unsigned tick=0;tick<60;++tick)m.practice_tick();
+        check(m.original_cpu&&m.original_cpu->error().empty(),"Marie 300% initializes the original boss AI");
+#ifdef _WIN32
+        route_snapshot(m,L"marie-fight.png",true);
+#endif
+        settle(1);m.story_tick();
+        check(m.story->route_index==2&&m.story->phase==skullgirls::StoryPlayback::Phase::scene,
+            "Boss victory reaches the original Extras ending");
+        for(unsigned tick=0;m.story->text.empty()&&tick<300;++tick)m.story_tick();
+        check(m.story->text_key=="Squigly Troll Ending 100","Original ending begins its first line over black");
+        m.story_continue();
+        for(unsigned tick=0;m.story->text.empty()&&tick<300;++tick)m.story_tick();
+        check(m.story->text_key=="Squigly Troll Ending 200","Ending continues into its authored artwork");
+#ifdef _WIN32
+        route_snapshot(m,L"marie-ending.png");
+#endif
+        const auto records=skullgirls::read_progress_records(m.progression_file());
+        check(records.size()==38&&records.at("StoryTroll")=="C"&&records.at("GalleryTroll")=="C"&&
+            records.at("GalleryMarie_Story")=="C"&&!records.count("StorySquigly")&&!records.count("ArcadeSquigly"),
+            "Marked victory persists Troll completion and all eighteen Gallery records without fabricated wins");
+        m.story_input(VK_RETURN,false);
+        check(m.credits_open()&&m.credits_from_story,"Extras ending reaches original credits");
+        m.close_credits();m.story_tick();
+        check(!m.story&&!m.arcade&&m.training==Menu::TrainingView::none&&m.selected==3,
+            "Completing Extras credits returns to Extras");
+        m.load_progression();m.persist_progression();
+        check(skullgirls::read_progress_records(m.progression_file())==records&&m.progression_pending.empty(),"Unlock persists and is idempotent on reload");
+        m.begin_story("filia",false,skullgirls::StoryPlayback::Source::gallery,"arcade/story/hatworks.ini");
+        for(unsigned tick=0;tick<45;++tick)m.story_tick();
+        check(m.story&&m.story->local_script_patches==1&&m.story->animation=="Parallax_00_01_02",
+            "Gallery movie uses the installed script's scoped fallback animation");
+#ifdef _WIN32
+        route_snapshot(m,L"hatworks-fallback.png");
+#endif
+        for(unsigned tick=0;m.story&&tick<120;++tick)m.story_tick();
+        check(!m.story&&skullgirls::read_progress_records(m.progression_file())==records,
+            "A single Gallery movie returns without starting a fight or awarding completion");
+        m.begin_story("filia",false,skullgirls::StoryPlayback::Source::gallery,"arcade/story/Filia_Legacy_Intro.ini");
+        m.story_input(VK_ESCAPE,false);
+        check(!m.story&&skullgirls::read_progress_records(m.progression_file())==records,"Cancelling a Gallery movie preserves progression");
+        activate("Credits");
         check(m.credits_open()&&m.credits_playback&&!m.story&&!m.credits_from_story,
               "Extras credits opens its recovered handler without creating a story session");
         std::cout<<"Live lessons, progress, trials, Quick Match, challenges and credits passed\n";

@@ -20800,13 +20800,15 @@ struct Menu {
         fighter_cursor=int(std::find(roster.begin(),roster.end(),std::string_view("filia"))-roster.begin());
         palette_cursor=0;nameplate(0,0,fighter_cursor,false);idle_start=Clock::now();
     }
-    void begin_story(const std::string& character="filia",bool credits_only=false) {
+    void begin_story(const std::string& character="filia",bool credits_only=false,
+            skullgirls::StoryPlayback::Source source=skullgirls::StoryPlayback::Source::character,
+            const std::string& cutscene_file={}) {
         story_autoplay_serial=0;story_autoplay_ticks=0;
         story_select=false;story_selection_unavailable=false;
         auto next=std::make_unique<skullgirls::StoryPlayback>();
         auto core=std::make_shared<skullgirls::SpriteArchive>(game_data/"core.gfs");
         skullgirls::SpriteArchive ui(game_data/"ui.gfs"), win(game_data/"ui-win.gfs");
-        next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},win.read("ui/Win/CutsceneCommon.gbs"),character,active_language);
+        next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},win.read("ui/Win/CutsceneCommon.gbs"),character,active_language,source,cutscene_file);
         if(credits_only){next->route={{"Credits",""}};next->route_index=0;next->enter();}
         for(unsigned page=0;page<2;++page)if(!story_symbol_atlases[page]){auto t=std::make_unique<Texture>();t->load(win.read("ui/Win/Fonts/Dialogue Text_"+std::to_string(page)+".dds"));story_symbol_atlases[page]=std::move(t);}
         local_versus=network_mode=false;training=TrainingView::none;
@@ -20815,7 +20817,8 @@ struct Menu {
         story_release_combat_assets();
         story=std::move(next);story_loaded_node=std::size_t(-1);story_loaded_revision=unsigned(-1);
         story_fight_started=false;story_error.clear();story_art.clear();
-        if(audio){audio->stop_combat();audio->stop_story();audio->stop_music();audio->ui("charconfirm."+character+".p1.wav");}
+        if(audio){audio->stop_combat();audio->stop_story();audio->stop_music();
+            if(source==skullgirls::StoryPlayback::Source::character)audio->ui("charconfirm."+character+".p1.wav");}
         story_voice_serial=0;story_update_assets();story_audio_update();
     }
     void leave_story() {
@@ -20951,6 +20954,8 @@ struct Menu {
         if(!story||!story_error.empty())return;
         try {
             story->tick();
+            if(story->phase==skullgirls::StoryPlayback::Phase::complete&&
+               story->source!=skullgirls::StoryPlayback::Source::character){leave_story();return;}
             if(story_autoplay()&&story->phase==skullgirls::StoryPlayback::Phase::scene&&!story->text.empty()){
                 if(story_autoplay_serial!=story->line_serial){story_autoplay_serial=story->line_serial;story_autoplay_ticks=0;}
                 const auto voice=audio?audio->story_voice_status():skullgirls::StoryVoiceStatus{};
@@ -21413,8 +21418,7 @@ struct Menu {
         if(cursor+1==entries.size())set_submenu(false);
         else if(selected==3&&(option.keyword=="Credits"||option.keyword=="Contributors"))open_credits(option.keyword=="Contributors");
         else if(selected==3&&option.keyword=="Marie300%"){
-            skullgirls::SpriteArchive core(game_data/"core.gfs");
-            begin_challenge(skullgirls::ArcadeRun::marie_extra(core.read("core/arcade/extras/SquiglyvsTrollMarie.ini")));
+            begin_story("squigly",false,skullgirls::StoryPlayback::Source::extras);
         }
         else if(selected==6&&option.keyword=="Challenges")open_challenges();
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();

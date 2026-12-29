@@ -10,8 +10,10 @@
 
 namespace skullgirls {
 inline std::string story_trim(std::string s) {
-    const auto begin=s.find_first_not_of(" \t\r\n");
-    return begin==s.npos ? "" : s.substr(begin,s.find_last_not_of(" \t\r\n")-begin+1);
+    // 00469BB0 accepts ASCII whitespace 9..13 as well as space. The shipped
+    // SquiglyTrollOutro has a form feed immediately before its final Samson line.
+    const auto begin=s.find_first_not_of(" \t\r\n\v\f");
+    return begin==s.npos ? "" : s.substr(begin,s.find_last_not_of(" \t\r\n\v\f")-begin+1);
 }
 inline std::string story_text(const SpriteBytes& b) { return {b.begin(),b.end()}; }
 struct StoryCommand { std::string type, value; };
@@ -21,7 +23,7 @@ inline std::vector<StoryCommand> read_story_commands(std::string text, bool colo
     for(std::string line;std::getline(stream,line);) {
         line=story_trim(line.substr(0,line.find('#')));
         if(line.empty())continue;
-        const auto split=colon?line.find(':'):line.find_first_of(" \t");
+        const auto split=colon?line.find(':'):line.find_first_of(" \t\r\n\v\f");
         result.push_back({story_trim(line.substr(0,split)),split==line.npos?"":story_trim(line.substr(split+1))});
     }
     return result;
@@ -163,6 +165,8 @@ public:
     StoryScene scene;
     std::string character_id="filia", character_name="Filia";
     std::string route_name;
+    enum class Source { character, extras, gallery };
+    Source source=Source::character;
     FightDefinition encounter;
     std::vector<StoryRouteNode> route;
     std::size_t route_index=0, command_index=0;
@@ -186,6 +190,7 @@ public:
     float frame=0, persistent_frame=0, speed=1, dialogue_loop=-1;
     bool legacy=false, paused=false, waiting=false, dialogue=false, cinematic=false;
     unsigned revision=0,line_serial=0;
+    unsigned local_script_patches=0;
     struct AudioCue {std::string name;float gain=1;bool music=false;};
     std::vector<AudioCue> audio_cues;
     std::vector<std::string> music_messages;
@@ -193,13 +198,35 @@ public:
     Read core_read;
     std::string localization;
 
-    void load(Read core,Read ui, const SpriteBytes& gbs,const std::string& character="filia",const std::string& language="en") {
+    void load(Read core,Read ui, const SpriteBytes& gbs,const std::string& character="filia",const std::string& language="en",
+            Source input=Source::character,const std::string& cutscene_file={}) {
         const auto& selected=story_character(character);character_id=selected.id;character_name=selected.name;
+        source=input;
         core_read=std::move(core);scene=read_story_scene(gbs);
         localization=story_text(core_read("core/localization/"+language+"_loc.json"));
         route.clear();
         route_name.clear();
-        for(const auto& c:read_story_commands(story_text(core_read("core/arcade/story/"+std::string(selected.route)+".stm")),false)) {
+        std::string route_file="core/arcade/story/"+std::string(selected.route)+".stm";
+        if(source==Source::extras) {
+            // 0065636A -> 005C5300/005C5420: choose the character's route
+            // from the Extras TOC. Its fight path differs from the similarly
+            // named loose Extras fight and supplies Nightmare AI.
+            route_file.clear();
+            for(const auto& entry:read_story_commands(story_text(core_read("core/arcade/extras/extrasTOC.ini")))) {
+                if(entry.type!="File")continue;
+                const auto file="core/arcade/extras/"+entry.value;
+                for(const auto& c:read_story_commands(story_text(core_read(file)),false))
+                    if(c.type=="CharName"&&c.value==selected.route){route_file=file;break;}
+                if(!route_file.empty())break;
+            }
+            if(route_file.empty())throw std::runtime_error("Missing Extras route for "+std::string(selected.route));
+        }
+        if(source==Source::gallery) {
+            // 00627150 copies the selected catalog entry into
+            // CutsceneGeneral2013. Only this scene plays; no route award.
+            if(cutscene_file.empty())throw std::runtime_error("Missing Gallery cutscene");
+            route.push_back({"NewScene","core/"+cutscene_file});
+        }else for(const auto& c:read_story_commands(story_text(core_read(route_file)),false)) {
             if(c.type=="CharName")route_name=c.value;
             else if(c.type=="ArcadeNode"&&c.value!="Complete")route.push_back({});
             else if(c.type=="NodeType")route.back().type=c.value;
@@ -207,7 +234,7 @@ public:
             else if(c.type=="ProgessionUnlock")route.back().progression_unlock=c.value;
             else if(c.type=="TimelinePos")route.back().timeline=unsigned(std::stoul(c.value));
         }
-        if(route_name.empty())throw std::runtime_error("Story route has no character name");
+        if(source!=Source::gallery&&route_name.empty())throw std::runtime_error("Story route has no character name");
         // Use the same recovered FUN_0060c590/0060d8a0 catalog as CreditsNormal.
         // These projections remain available to route-only clients; the runtime
         // presents the typed catalog through OriginalCreditsPlayback.
@@ -219,6 +246,18 @@ public:
             credit_images.push_back(path);
             for(const auto& row:page.rows)credits.back().push_back(row.kind==CreditKind::paired?row.role+" "+row.text:row.text);
         }
+        audio_cues.clear();line_serial=0;route_index=0;
+        if(source==Source::extras) {
+            // 00656449 -> 0057B020 stores selector 1, the authored TimelinePos.
+            const auto first=std::find_if(route.begin(),route.end(),[](const auto& n){return n.timeline==1;});
+            if(first==route.end())throw std::runtime_error("Extras route has no first timeline entry");
+            route_index=std::size_t(first-route.begin());
+        }
+        if(source==Source::gallery)select_gallery_cutscene(cutscene_file);else enter();
+    }
+    void select_gallery_cutscene(const std::string& path) {
+        if(path.empty())throw std::runtime_error("Missing Gallery cutscene");
+        source=Source::gallery;route_name.clear();route={{"NewScene","core/"+path}};
         audio_cues.clear();line_serial=0;route_index=0;enter();
     }
     std::string localized(const std::string& key) const {
@@ -232,6 +271,7 @@ public:
     }
     void enter() {
         ++revision;text.clear();text_key.clear();speaker.clear();
+        local_script_patches=0;
         animation.clear();persistent.clear();layers.clear();next_speed=1;animation_order=next_order=0;pose.clear();pose_pivots.clear();portraits={};portrait_xl={};shots.clear();commands.clear();
         paused=waiting=dialogue=cinematic=legacy=false;speed=1;frame=0;dialogue_loop=-1;command_index=0;
         if(route_index>=route.size()){phase=Phase::complete;return;}
@@ -242,9 +282,20 @@ public:
             encounter=FightDefinition::read(read_story_commands(story_text(core_read(node.file)),false),character_id);
             return;
         }
-        phase=Phase::scene;commands=read_story_commands(story_text(core_read(node.file)));view.clear();
+        phase=Phase::scene;const auto script=story_text(core_read(node.file));commands=read_story_commands(script);view.clear();
         for(const auto& c:commands)if(c.type=="View")view=c.value;
         if(!scene.views.count(view))throw std::runtime_error("Missing story view: "+view);
+        // Local original-script repair, not native parity: hatworks.ini asks
+        // for Blumpkin02, absent in both installed depots (006B2450 returns 0).
+        // Its own commented alternative names this existing 99-frame clip.
+        // Keep the original data untouched and scope the substitution exactly.
+        if(source==Source::gallery&&node.file=="core/arcade/story/hatworks.ini"&&view=="ShotHandling"&&
+           !scene.views.at(view).clips.count("Blumpkin02")&&scene.views.at(view).clips.count("Parallax_00_01_02")&&
+           script.find("# Anim: Parallax_00_01_02")!=std::string::npos) {
+            for(auto& c:commands)if(c.type=="Anim"&&c.value=="Blumpkin02"){
+                c.value="Parallax_00_01_02";++local_script_patches;
+            }
+        }
         // Establish authored default state before starting the first command.
         const auto establish=[&](auto&& self,const auto& nodes)->void {for(const auto& n:nodes){pose[n.id]=n.transform;pose_pivots[n.id]={n.pivot_x,n.pivot_y};self(self,n.children);}};
         establish(establish,scene.views.at(view).nodes);pose_colors=scene.colors.at(view);

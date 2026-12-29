@@ -1,8 +1,8 @@
 # Completion quick wins
 
 This work prioritizes small, verifiable requirements within the larger remake
-goal. The fifteen checked items below are bounded acceptance milestones, not
-fifteen newly implemented features or completion of the 26 broad gates.
+goal. The sixteen checked items below are bounded acceptance milestones, not
+sixteen newly implemented features or completion of the 26 broad gates.
 Preview 12 remains the published release; the menu-binding correction below is
 subsequent development work on `codex/completion-quick-wins`.
 
@@ -175,6 +175,21 @@ The final tagged Windows/Linux jobs passed 28/29 CTests respectively, plus
 11 Linux launcher tests. Final public artifact identities and job links are in
 [the Preview 12 receipt](checkpoints/preview12.json). The local upgrade uses
 those final tagged installers, separately from the earlier branch preflight.
+
+## Marie route and Gallery movie milestone
+
+- [x] **Q16 — Marie 300% and isolated Gallery movies:** use the original Extras
+  TOC, preserve intro/loss/retry/victory/ending/credits, persist all full-unlock
+  records, and traverse all 181 Gallery movies without awarding Story progress.
+
+The [route ledger](gallery-routes.md) records one new recovered unlock component
+and shared route infrastructure, two existing host repairs and one separately
+counted original-script patch. Existing playback, boss AI, round settlement,
+saves and credits are verification credit. Nine focused CTests, four depot
+executions and 18,496 native comparisons pass; four renders match both depots.
+No complete native bodies, move destinations or reachable menu flows are added.
+The bounded total is **sixteen**, with all 26 broad gates still open. Gallery's
+browser/viewer, viewed writer, BGM UI and notification rendering remain next.
 
 ## First-batch accepted build and checks
 

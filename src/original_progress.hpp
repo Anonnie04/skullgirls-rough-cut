@@ -28,6 +28,28 @@ inline bool original_record_complete(const ProgressRecords& records,const std::s
     return found!=records.end()&&found->second=="C";
 }
 
+struct OriginalGalleryFullUnlock {
+    ProgressRecords writes;
+    std::array<std::string,2> notifications;
+};
+// 005AFB60 at 005B1D27..005B2443: the marked Troll victory unlocks the
+// catalog and completes every installed character's Gallery notices. These
+// are Gallery records, not fabricated Story or Arcade victories.
+inline OriginalGalleryFullUnlock original_gallery_full_unlock(bool available,
+        const ProgressRecords& records,const std::vector<std::string>& characters,
+        const std::array<std::string,2>& notifications={}) {
+    OriginalGalleryFullUnlock result{{},notifications};
+    if(!available||!original_record_complete(records,"StoryTroll")||
+       original_record_complete(records,"GalleryTroll"))return result;
+    result.writes["GalleryTroll"]="C";
+    for(const auto& character:characters)for(const auto* suffix:{"_Arcade","_Story"}) {
+        const auto key="Gallery"+character+suffix;
+        if(!original_record_complete(records,key))result.writes[key]="C";
+    }
+    result.notifications[result.notifications[0].empty()?0:1]="GalleryFullUnlock";
+    return result;
+}
+
 // 006230C0 counts the first fourteen character definitions, even when later
 // installed characters exist. Pass their actual record identifiers in order.
 inline std::array<unsigned,2> original_gallery_completion_counts(

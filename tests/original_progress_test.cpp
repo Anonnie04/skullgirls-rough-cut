@@ -18,6 +18,15 @@ int main(int argc,char**) try {
                 std::string criterion,value;unsigned stories,arcades;int all;
                 std::cin>>std::quoted(criterion)>>all>>stories>>arcades>>std::quoted(value);
                 std::cout<<original_gallery_unlocked(criterion,all!=0,stories,arcades,{{criterion,value}})<<'\n';
+            }else if(kind=='G') {
+                int available;std::size_t count;std::cin>>available>>count;
+                std::vector<std::string> characters(count);for(auto& c:characters)std::cin>>std::quoted(c);
+                ProgressRecords records;std::cin>>count;
+                for(std::size_t i=0;i<count;++i){std::string key,value;std::cin>>std::quoted(key)>>std::quoted(value);records[key]=value;}
+                std::array<std::string,2> notifications;for(auto& n:notifications)std::cin>>std::quoted(n);
+                const auto result=original_gallery_full_unlock(available!=0,records,characters,notifications);
+                std::cout<<result.writes.size();for(const auto& [key,value]:result.writes)std::cout<<' '<<std::quoted(key)<<' '<<std::quoted(value);
+                for(const auto& n:result.notifications)std::cout<<' '<<std::quoted(n);std::cout<<'\n';
             }else throw std::runtime_error("Unknown progress probe");
         }return 0;
     }
@@ -28,6 +37,9 @@ int main(int argc,char**) try {
     check(original_completion_records(1,8,true,true,"Arcade","Arcade",team).empty(),"Native session inhibition is retained");
     check(!original_gallery_unlocked("AllStory",false,13,0,{}),"Legacy aggregate requires fourteen");
     check(original_gallery_unlocked("AllStory",false,0,0,{{"AllStory","C"}}),"Unsatisfied aggregate retains literal-record fallback");
+    const auto full=original_gallery_full_unlock(true,{{"StoryTroll","C"},{"GalleryMarie_Arcade","C"}},{"Filia","Marie"},{"Previous",""});
+    check(full.writes.size()==4&&full.writes.at("GalleryTroll")=="C"&&full.notifications[1]=="GalleryFullUnlock","Troll win queues the native unlock without rewriting complete records");
+    check(!full.writes.count("StoryMarie")&&!full.writes.count("ArcadeMarie"),"Gallery unlock cannot fabricate mode victories");
     const auto directory=std::filesystem::temp_directory_path()/
         ("rough-cut-progress-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     check(std::filesystem::create_directory(directory),"Isolated save directory");

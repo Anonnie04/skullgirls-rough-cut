@@ -1,0 +1,867 @@
+{
+  "status": "passed_bounded_windows_marie_route_and_isolated_gallery_movies",
+  "base_commit": "c8fde774a9dbd2249540f32d9e22efd087970e94",
+  "milestones_closed": [
+    "Q16"
+  ],
+  "scope": "Corrected existing Marie 300% route and shared isolated Gallery movie adapter; Gallery menu remains unavailable",
+  "implementation_accounting": {
+    "new_reachable_menu_flows": 0,
+    "new_complete_native_function_bodies": 0,
+    "new_gameplay_destinations": 0,
+    "new_recovered_components": 1,
+    "components": [
+      "005AFB60 component 005B1D27..005B2443: Troll Gallery unlock writer and notification slots"
+    ],
+    "new_host_infrastructure": [
+      "Original Extras TOC route adapter",
+      "Isolated Gallery movie source"
+    ],
+    "repaired_existing_host_paths": [
+      "Wrong Marie 300% route/fight selection",
+      "Story ASCII control-whitespace handling"
+    ],
+    "local_original_script_patches": [
+      "Hatworks missing Blumpkin02: use script-commented Parallax_00_01_02 when available"
+    ],
+    "existing_code_verified": [
+      "Cutscene playback",
+      "Boss AI and health/clock rules",
+      "Loss/retry and actual KO settlement",
+      "Progress storage/reload",
+      "Credits and Extras return"
+    ]
+  },
+  "native": {
+    "progress": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b3d9eed391e52551cf4170bd7a60e7bf3fbbacd6335a38dbceb9ca6922e59168",
+      "scope": "Compare completion-record and Gallery-unlock decisions with the local original.\n\n005980B0 executes from entry through its record-writing branches, stopping\nbefore notification/achievement/result-menu consumers. Route-node lookup,\nthe session-inhibition query, formatting, record writes, allocation/free and\nstack-cookie services are supplied. Native branch ordering and string tests\nexecute unchanged. This is a decision component, not a complete function port.\n006230C0 executes UnlockCriteria at 00624EC1 through 0062538D (or 00623FFC for\nempty/unlock-all), with a supplied token and save-record lookup. Counts of\ncompleted legacy characters are inputs to this component.\n",
+      "cases": 7480,
+      "groups": {
+        "R": 5480,
+        "U": 2000
+      },
+      "mismatches": 0,
+      "failures": [],
+      "component_boundaries": {
+        "0x598b09": 352,
+        "0x598aa1": 1092,
+        "0x598b03": 4,
+        "0x598790": 1968,
+        "0x5982ce": 1008,
+        "0x598978": 1056,
+        "0x623ffc": 1125,
+        "0x62538d": 875
+      },
+      "supplied_services": {
+        "0x44e910": 7463,
+        "0x4b19e0": 12300,
+        "0x45da50": 3828,
+        "0x44ddf0": 684,
+        "0x6cd2a4": 684,
+        "0x53abc0": 8,
+        "0x4b7980": 1008,
+        "0x469fe0": 875,
+        "0x45d9c0": 575
+      },
+      "source_sha256": {
+        "src\\original_progress.hpp": "067f90dd7ead6422ea4e9dfe5e215447b5a7fa46b9536ac492d78464181659f8",
+        "src\\progress_records.hpp": "aac06e28427744674c234afe14965d5039ecf296093db4120957ebe521642244",
+        "tests\\original_progress_test.cpp": "deb7a3e098d14aae4806329250d15b4bfefeb97a120ca881c67da3bc3753761d",
+        "scripts\\compare-progress.py": "ecc6d92b9586c7e5b1bbbd6f73fa176203d38df6a8327b51098cbbe54c6fbd83"
+      }
+    },
+    "gallery": {
+      "scope": "Compare Gallery catalog parsing with the supplied original executable.\n\nExecutes 006230C0 at 006239EF..00625424, including native line reading,\ntokenization, field/path construction, criteria decisions, viewed flags and\n00625540 registered-tag selection. File opening, record lookup, map insertion/\nclear, vector copy-out, allocation/free, cookie and achievement services are\nsupplied. Initial completion counts, viewed pages and registered tags are inputs.\nAlso executes 00622440 from entry through its call to 006230C0, with category\nindex storage supplied. This compares parsing components, not the entire handler.\nCompletion-count probes enter 006230C0 itself with an empty catalog, seeded\ncharacter definitions in the installed _char_foits.txt order, and record lookup\nsupplied. Viewed-page initialization is outside this comparison: eight already\nnormalized pages are supplied. Case totals count compared entries, tag records\nand count tuples; they are not counts of complete native functions.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "catalog_sha256": "a9f592e8b22858e2a326fb11daf462de608b125a2ff31cc73666f237482f15a8",
+      "tags_sha256": "233ad846737b045b8e19d081232355f264eeeea9093d332b93f6e56a11d2223c",
+      "registered": [
+        "Guest Art",
+        "Key Art",
+        "Production Art",
+        "Action Shots",
+        "Posters",
+        "Lineup Shots",
+        "Cinematics",
+        "Cinematics II",
+        "Cinematics III",
+        "Story Art",
+        "Story Art II",
+        "Story Art III",
+        "Story Art IV",
+        "Environments",
+        "Arcade Sticks",
+        "Filia",
+        "Cerebella",
+        "Peacock",
+        "Parasoul",
+        "Ms. Fortune",
+        "Painwheel",
+        "Valentine",
+        "Double",
+        "Squigly",
+        "Big Band",
+        "Eliza",
+        "Eliza II",
+        "Beowulf",
+        "Beowulf II",
+        "Robo-Fortune",
+        "Annie",
+        "Umbrella",
+        "Black Dahlia",
+        "Marie",
+        "Fukua",
+        "BossMarie",
+        "Action Shot",
+        "Poster",
+        "Lineup Shot",
+        "Cinematic",
+        "Environment",
+        "Arcade Stick",
+        "Cinematic II",
+        "Cinematic III",
+        "Cinematic IV"
+      ],
+      "tag_definitions": [
+        {
+          "name": "Guest Art",
+          "main": true,
+          "subtags": [
+            "Guest Art"
+          ]
+        },
+        {
+          "name": "Key Art",
+          "main": true,
+          "subtags": [
+            "Key Art"
+          ]
+        },
+        {
+          "name": "Production Art",
+          "main": true,
+          "subtags": [
+            "Production Art"
+          ]
+        },
+        {
+          "name": "Action Shots",
+          "main": true,
+          "subtags": [
+            "Action Shot"
+          ]
+        },
+        {
+          "name": "Posters",
+          "main": true,
+          "subtags": [
+            "Poster"
+          ]
+        },
+        {
+          "name": "Lineup Shots",
+          "main": true,
+          "subtags": [
+            "Lineup Shot"
+          ]
+        },
+        {
+          "name": "Cinematics",
+          "main": true,
+          "subtags": [
+            "Cinematic"
+          ]
+        },
+        {
+          "name": "Cinematics II",
+          "main": true,
+          "subtags": [
+            "Cinematic II"
+          ]
+        },
+        {
+          "name": "Cinematics III",
+          "main": true,
+          "subtags": [
+            "Cinematic III"
+          ]
+        },
+        {
+          "name": "Story Art",
+          "main": true,
+          "subtags": [
+            "Story Art"
+          ]
+        },
+        {
+          "name": "Story Art II",
+          "main": true,
+          "subtags": [
+            "Story Art II"
+          ]
+        },
+        {
+          "name": "Story Art III",
+          "main": true,
+          "subtags": [
+            "Story Art III"
+          ]
+        },
+        {
+          "name": "Story Art IV",
+          "main": true,
+          "subtags": [
+            "Story Art IV"
+          ]
+        },
+        {
+          "name": "Environments",
+          "main": true,
+          "subtags": [
+            "Environment"
+          ]
+        },
+        {
+          "name": "Arcade Sticks",
+          "main": true,
+          "subtags": [
+            "Arcade Stick"
+          ]
+        },
+        {
+          "name": "Filia",
+          "main": true,
+          "subtags": [
+            "Filia"
+          ]
+        },
+        {
+          "name": "Cerebella",
+          "main": true,
+          "subtags": [
+            "Cerebella"
+          ]
+        },
+        {
+          "name": "Peacock",
+          "main": true,
+          "subtags": [
+            "Peacock"
+          ]
+        },
+        {
+          "name": "Parasoul",
+          "main": true,
+          "subtags": [
+            "Parasoul"
+          ]
+        },
+        {
+          "name": "Ms. Fortune",
+          "main": true,
+          "subtags": [
+            "Ms. Fortune"
+          ]
+        },
+        {
+          "name": "Painwheel",
+          "main": true,
+          "subtags": [
+            "Painwheel"
+          ]
+        },
+        {
+          "name": "Valentine",
+          "main": true,
+          "subtags": [
+            "Valentine"
+          ]
+        },
+        {
+          "name": "Double",
+          "main": true,
+          "subtags": [
+            "Double"
+          ]
+        },
+        {
+          "name": "Squigly",
+          "main": true,
+          "subtags": [
+            "Squigly"
+          ]
+        },
+        {
+          "name": "Big Band",
+          "main": true,
+          "subtags": [
+            "Big Band"
+          ]
+        },
+        {
+          "name": "Eliza",
+          "main": true,
+          "subtags": [
+            "Eliza"
+          ]
+        },
+        {
+          "name": "Eliza II",
+          "main": true,
+          "subtags": [
+            "Eliza II"
+          ]
+        },
+        {
+          "name": "Beowulf",
+          "main": true,
+          "subtags": [
+            "Beowulf"
+          ]
+        },
+        {
+          "name": "Beowulf II",
+          "main": true,
+          "subtags": [
+            "Beowulf II"
+          ]
+        },
+        {
+          "name": "Robo-Fortune",
+          "main": true,
+          "subtags": [
+            "Robo-Fortune"
+          ]
+        },
+        {
+          "name": "Annie",
+          "main": true,
+          "subtags": [
+            "Annie"
+          ]
+        },
+        {
+          "name": "Umbrella",
+          "main": true,
+          "subtags": [
+            "Umbrella"
+          ]
+        },
+        {
+          "name": "Black Dahlia",
+          "main": true,
+          "subtags": [
+            "Black Dahlia"
+          ]
+        },
+        {
+          "name": "Marie",
+          "main": true,
+          "subtags": [
+            "Marie"
+          ]
+        },
+        {
+          "name": "Fukua",
+          "main": true,
+          "subtags": [
+            "Fukua"
+          ]
+        },
+        {
+          "name": "BossMarie",
+          "main": true,
+          "subtags": [
+            "BossMarie"
+          ]
+        },
+        {
+          "name": "Action Shot",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Poster",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Lineup Shot",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Environment",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Arcade Stick",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic II",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic III",
+          "main": false,
+          "subtags": []
+        },
+        {
+          "name": "Cinematic IV",
+          "main": false,
+          "subtags": []
+        }
+      ],
+      "services": {
+        "0x44ddf0": 463432,
+        "0x51e240": 38,
+        "0x6cd2a4": 462985,
+        "0x6cd068": 282988,
+        "0x61aa30": 363,
+        "0x629e60": 22718,
+        "0x44e910": 7321,
+        "0x45d9c0": 7321,
+        "0x627300": 11125,
+        "0x472d80": 11137,
+        "0x5d1310": 1
+      },
+      "cases": 10440,
+      "scenarios": [
+        {
+          "scenario": "empty",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 1047,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "one",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 984,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "thirteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 399,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "legacy-fourteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 216,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "all-eighteen",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 4,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "dlc-only",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 835,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "unlock-all",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "troll-complete",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 1111
+        },
+        {
+          "scenario": "viewed-boundary",
+          "entries": 1111,
+          "tags": 45,
+          "locked": 0,
+          "unviewed": 431
+        },
+        {
+          "scenario": "edge-locked",
+          "entries": 5,
+          "tags": 3,
+          "locked": 2,
+          "unviewed": 5
+        },
+        {
+          "scenario": "edge-complete",
+          "entries": 5,
+          "tags": 3,
+          "locked": 1,
+          "unviewed": 5
+        },
+        {
+          "scenario": "edge-all",
+          "entries": 5,
+          "tags": 3,
+          "locked": 0,
+          "unviewed": 5
+        }
+      ],
+      "mismatches": 0,
+      "failures": [],
+      "test_sha256": "e6c429aaa2f5ceb107ca561f3a91248d3c484d802c4de1809754073abb45008b",
+      "source_sha256": {
+        "src\\original_gallery.hpp": "ed0871375b221f9a08834c0e6f6c4db800e15e818aeb3c0a7e9e8a7374eda1f8",
+        "src\\original_progress.hpp": "067f90dd7ead6422ea4e9dfe5e215447b5a7fa46b9536ac492d78464181659f8",
+        "tests\\original_gallery_test.cpp": "2ac789007276e2cf1645bf71637a5b4ddccd9195aebb96a977c63b5ec7809b6b",
+        "scripts\\compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "gallery-routes": {
+      "scope": "Compare the Troll Gallery-unlock writer with 005AFB60's original branch.\n\nExecutes 005B1D27..005B2443. Save lookup/write, formatting, allocation/free,\ncookie and achievement services are supplied. Native branches, exact string\ntests, character iteration and notification-slot selection execute unchanged.\nThis compares a component, not the complete manager or notification renderer.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b3d9eed391e52551cf4170bd7a60e7bf3fbbacd6335a38dbceb9ca6922e59168",
+      "cases": 576,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_progress.hpp": "067f90dd7ead6422ea4e9dfe5e215447b5a7fa46b9536ac492d78464181659f8",
+        "tests/original_progress_test.cpp": "deb7a3e098d14aae4806329250d15b4bfefeb97a120ca881c67da3bc3753761d",
+        "scripts/compare-gallery-routes.py": "293ed7fdb9ff4650a0c1919413cae5b8f3df7cb482e6229bf54b151d772095f9",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "scope": "Targeted route/progression build; prior full 172-test checkpoint remains separate.",
+    "manifest": "build/remake-gallery-routes/verified-build-3/manifest.json",
+    "manifest_sha256": "dd2fdaa95bc9f13ce2ae039525ae479c160e70d64bd97467a147319889c7621f",
+    "source_files": 378,
+    "binary_files": 11,
+    "native": {
+      "progress": {
+        "cases": 7480,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-routes\\progress-accepted-3.json"
+      },
+      "gallery": {
+        "cases": 10440,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-routes\\gallery-accepted-3.json"
+      },
+      "gallery-routes": {
+        "cases": 576,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-routes\\gallery-routes-accepted-3.json"
+      }
+    },
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "gallery-routes-test",
+        "exit_code": 0,
+        "seconds": 3.35
+      },
+      {
+        "depot": "data01",
+        "test": "lesson-moves-test",
+        "exit_code": 0,
+        "seconds": 8.35
+      },
+      {
+        "depot": "data02",
+        "test": "gallery-routes-test",
+        "exit_code": 0,
+        "seconds": 3.34
+      },
+      {
+        "depot": "data02",
+        "test": "lesson-moves-test",
+        "exit_code": 0,
+        "seconds": 8.39
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 79.11,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "-R",
+        "^(original-progress|original-gallery|gallery-routes|story|story-roster|lesson-moves|story-moves|story_roster-moves|arcade-moves)$",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-gallery-routes\\tests-accepted-3.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "9",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "79",
+        "timestamp": "2026-12-29T08:51:16"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af",
+        "ui-artgallery.gfs": "1c77537d3247f35c41cc1313b51e88c3c5152603792dd6bd182bd46aa46a5b13",
+        "story_art.gfs": "f985274c638a3f36f23c48b577bcf952a719de87e30a2caeff3d1cd6ce6bf8af"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20",
+        "ui-artgallery.gfs": "68e6eced5102252789481f6b248721d8f26ef919774fbf2126ccdf31cec4fd40",
+        "story_art.gfs": "71a7c03b1241a4b6e2a78dc6a1f798ecc68b6a0b1c8cff21cc4b7949f4421c37"
+      }
+    },
+    "images": {
+      "marie-intro.png": {
+        "data01": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+        "data02": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97"
+      },
+      "marie-fight.png": {
+        "data01": "7723b6c7919fec7dc84e2d0018ece367f761ae27a20dff844eb0e1b0c880ff05",
+        "data02": "7723b6c7919fec7dc84e2d0018ece367f761ae27a20dff844eb0e1b0c880ff05"
+      },
+      "marie-ending.png": {
+        "data01": "205c8ee0b4d662956dad084f334b06552ccfc63e581e386c0a3155fe17559402",
+        "data02": "205c8ee0b4d662956dad084f334b06552ccfc63e581e386c0a3155fe17559402"
+      },
+      "hatworks-fallback.png": {
+        "data01": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+        "data02": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "render_review": {
+    "status": "inspected",
+    "depot": "data01",
+    "other_depot_identical": true,
+    "scope": "Fixture inspection, not retail screenshot or timing equivalence",
+    "images": {
+      "marie-intro.png": "Squigly and Leviathan with classroom art and readable dialogue",
+      "marie-fight.png": "Both fighters, classroom stage, HUD and opening Showtime artwork visible",
+      "marie-ending.png": "Original second ending line with Marie and classroom art; first line intentionally over black",
+      "hatworks-fallback.png": "Supplied commented fallback clip visibly renders the authored scene"
+    }
+  },
+  "movie_sweep": {
+    "movies": 181,
+    "dialogue_lines": 3727,
+    "art_references": 1272,
+    "ticks": 151804,
+    "local_patches": 1
+  },
+  "separate_native_only_traces": {
+    "animation_lookup": 4,
+    "ascii_whitespace_tokenization": 18
+  },
+  "counts": {
+    "bounded_milestones": 16,
+    "broad_gates_open": 26,
+    "active_move_destinations_verified": 1630,
+    "original_inactive_move_destinations": 14,
+    "unresolved_move_destinations": 0,
+    "remaining_runtime_functions": null,
+    "initially_missing_menu_flows_still_unavailable": [
+      "Official Art Gallery",
+      "Replay Theater"
+    ]
+  },
+  "not_rerun": [
+    "Full CTest suite (prior accepted 172-test run separate)",
+    "216-bot matrix",
+    "Asset-backed Linux suite",
+    "Hardware acceptance",
+    "Preview 12 packaging"
+  ],
+  "remaining": [
+    "Gallery browser/viewer",
+    "Viewed writer and extension beyond original 1024 entries",
+    "BGM chooser and movie return to browser",
+    "Authored notification popup",
+    "Full original cutscene presentation/timing",
+    "Broad acceptance gates"
+  ],
+  "preserved_candidates": {
+    "1": "Missing Blumpkin02 stalls Gallery movie sweep",
+    "2": "Passed nine tests and comparisons but render/script review exposed dropped form-feed-prefixed dialogue; white fight fixture captured opening flash",
+    "3": "Whitespace repair plus independent dialogue-line regression and informative render captures accepted"
+  },
+  "evidence_sha256": {
+    "build/remake-gallery-routes/build-1.cmd": "f3629014f503d8024043ebe073d0e3aca305d97f6feed0cbf216a05409099ea0",
+    "build/remake-gallery-routes/build-1.log": "47c53eac2aad9eb7c1a18ecafd05bec30f2d79a5b3f0ace7fd7071dd6d10943a",
+    "build/remake-gallery-routes/build-2.cmd": "f3629014f503d8024043ebe073d0e3aca305d97f6feed0cbf216a05409099ea0",
+    "build/remake-gallery-routes/build-2.log": "5d1e3ae52ecbe548ed3edb4cfc731a8cf967f5a13da2f0e423ddfbe1155dc8bb",
+    "build/remake-gallery-routes/build-3.cmd": "f3629014f503d8024043ebe073d0e3aca305d97f6feed0cbf216a05409099ea0",
+    "build/remake-gallery-routes/build-3.log": "390722ecdbfaa44ac952119f6696fe8a0956a3093089d4714a8872fe3b5aeb9b",
+    "build/remake-gallery-routes/build-catalog-2.cmd": "319577b07620cf3df88334d6e509125b9be7b769eb716d651b63d61e7ef900f9",
+    "build/remake-gallery-routes/build-catalog-2.log": "f1ebc929358a00a7fb3379370f2b45871656f8f6fc51e9aa006837d5fe698658",
+    "build/remake-gallery-routes/build-catalog-3.log": "f663527a636167ed1fa1ea7305e6e9e4fd53155c4847b465fb166f23397b6c7b",
+    "build/remake-gallery-routes/candidate2/data01/gallery-routes-preview/hatworks-fallback.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-routes/candidate2/data01/gallery-routes-preview/marie-ending.png": "f3d69c108a63788f8038fdd58403cd458c352faca372a9efea60c0791c3714f7",
+    "build/remake-gallery-routes/candidate2/data01/gallery-routes-preview/marie-fight.png": "002b1b1f6466ac97163762416395e69da35a84bfa682630c38e8a22547191abd",
+    "build/remake-gallery-routes/candidate2/data01/gallery-routes-preview/marie-intro.png": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+    "build/remake-gallery-routes/candidate2/data01/gallery-routes-test.log": "93ee781aede0422fc5ae8118e0b933dceaef7f55bf70848f8a17254a4e922b46",
+    "build/remake-gallery-routes/candidate2/data01/lesson-moves-test.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "build/remake-gallery-routes/candidate2/data02/gallery-routes-preview/hatworks-fallback.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-routes/candidate2/data02/gallery-routes-preview/marie-ending.png": "f3d69c108a63788f8038fdd58403cd458c352faca372a9efea60c0791c3714f7",
+    "build/remake-gallery-routes/candidate2/data02/gallery-routes-preview/marie-fight.png": "002b1b1f6466ac97163762416395e69da35a84bfa682630c38e8a22547191abd",
+    "build/remake-gallery-routes/candidate2/data02/gallery-routes-preview/marie-intro.png": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+    "build/remake-gallery-routes/candidate2/data02/gallery-routes-test.log": "d0be13818f5f4187998139aab6e170b418f898f3dad1389f2b7de0c6ea6f6355",
+    "build/remake-gallery-routes/candidate2/data02/lesson-moves-test.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "build/remake-gallery-routes/candidate3/data01/gallery-routes-preview/hatworks-fallback.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-routes/candidate3/data01/gallery-routes-preview/marie-ending.png": "205c8ee0b4d662956dad084f334b06552ccfc63e581e386c0a3155fe17559402",
+    "build/remake-gallery-routes/candidate3/data01/gallery-routes-preview/marie-fight.png": "7723b6c7919fec7dc84e2d0018ece367f761ae27a20dff844eb0e1b0c880ff05",
+    "build/remake-gallery-routes/candidate3/data01/gallery-routes-preview/marie-intro.png": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+    "build/remake-gallery-routes/candidate3/data01/gallery-routes-test.log": "c3bfa3cce150161c22e615ec389d0034ad39ea78988ba37c54dd171266a75581",
+    "build/remake-gallery-routes/candidate3/data01/lesson-moves-test.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "build/remake-gallery-routes/candidate3/data02/gallery-routes-preview/hatworks-fallback.png": "ca556ec3cca7aaaac9ad3c2a95ad73184dfa2519042e2b4764b61ad33bdb2327",
+    "build/remake-gallery-routes/candidate3/data02/gallery-routes-preview/marie-ending.png": "205c8ee0b4d662956dad084f334b06552ccfc63e581e386c0a3155fe17559402",
+    "build/remake-gallery-routes/candidate3/data02/gallery-routes-preview/marie-fight.png": "7723b6c7919fec7dc84e2d0018ece367f761ae27a20dff844eb0e1b0c880ff05",
+    "build/remake-gallery-routes/candidate3/data02/gallery-routes-preview/marie-intro.png": "74ac1f902382ce127bb365aa5b949cf836d968c1f0d9b32bae0e399370089d97",
+    "build/remake-gallery-routes/candidate3/data02/gallery-routes-test.log": "7d6db104cf066e7ae9cd8d292e42e266f736219df77e8e16112f94b2183840a0",
+    "build/remake-gallery-routes/candidate3/data02/lesson-moves-test.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "build/remake-gallery-routes/catalog-2.log": "0ee2e73c38cb1c05edf11607b445d5f93303f160caa76d1b9fabebfd1eefce5a",
+    "build/remake-gallery-routes/catalog-3.log": "d0be13818f5f4187998139aab6e170b418f898f3dad1389f2b7de0c6ea6f6355",
+    "build/remake-gallery-routes/gallery-accepted-2/all-eighteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery-routes/gallery-accepted-2/all-eighteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/dlc-only-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery-routes/gallery-accepted-2/dlc-only-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-all-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-all-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-complete-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-complete-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-locked-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-2/edge-locked-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery-routes/gallery-accepted-2/empty-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-2/empty-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/legacy-fourteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery-routes/gallery-accepted-2/legacy-fourteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/one-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery-routes/gallery-accepted-2/one-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/thirteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery-routes/gallery-accepted-2/thirteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/troll-complete-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/troll-complete-records.txt": "cfed8725f4963290f288448d0aa2023046bf83a08e8c45217863e8c8a123b7bb",
+    "build/remake-gallery-routes/gallery-accepted-2/troll-complete-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/unlock-all-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-2/unlock-all-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2/viewed-boundary-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-2/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery-routes/gallery-accepted-2/viewed-boundary-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-2.json": "891d1e07adb47ef3cc40ae7975c5ca783376d25380e17a37870f7f2f453f96c5",
+    "build/remake-gallery-routes/gallery-accepted-2.log": "dbbc87dec0bd7d1c50db8446b75d15fd8824bcc79c126a773170f172e5e68ad9",
+    "build/remake-gallery-routes/gallery-accepted-3/all-eighteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/all-eighteen-records.txt": "0a17f62333fc0a4ac5de6ca25a09f80eb9e2ce887c1eda1c1ff59a7656df8cf7",
+    "build/remake-gallery-routes/gallery-accepted-3/all-eighteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/dlc-only-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/dlc-only-records.txt": "34690745c136543519678da0d8373c7d9883a0254618b774409e013a9e4b563d",
+    "build/remake-gallery-routes/gallery-accepted-3/dlc-only-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-all-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-all-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-complete-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-complete-records.txt": "29f3a88ba5bedaa69e4cb7128238cb02df69b23c766c9041072527f052067fef",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-complete-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-locked-catalog.ini": "66d747ee34a8209d09c199ab00587ea544d188c7780f29721d2defbe68d6e6f3",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-locked-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-3/edge-locked-tags.ini": "dd96fd207c03b872eb49ad27a6d27863752f09bab6dbe0525a6d6975df84bec9",
+    "build/remake-gallery-routes/gallery-accepted-3/empty-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/empty-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-3/empty-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/legacy-fourteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/legacy-fourteen-records.txt": "0f0e13a07bcd10b258ea8997946c3f0f62815b777a1d3818e457fba3eec264aa",
+    "build/remake-gallery-routes/gallery-accepted-3/legacy-fourteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/one-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/one-records.txt": "1a1e04c6d7396362cd895c63ff6e4d64e4fe0d107247077d0c3abca15d9bcade",
+    "build/remake-gallery-routes/gallery-accepted-3/one-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/thirteen-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/thirteen-records.txt": "35c64241dca020aaffee33d4950fc3c3671adb1ed77fb56e6709257d8f4ae5df",
+    "build/remake-gallery-routes/gallery-accepted-3/thirteen-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/troll-complete-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/troll-complete-records.txt": "cfed8725f4963290f288448d0aa2023046bf83a08e8c45217863e8c8a123b7bb",
+    "build/remake-gallery-routes/gallery-accepted-3/troll-complete-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/unlock-all-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/unlock-all-records.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "build/remake-gallery-routes/gallery-accepted-3/unlock-all-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3/viewed-boundary-catalog.ini": "5183288fd4efa2db383280ccddcbb1c1997783028f4fc566d7668372a0a7cc0a",
+    "build/remake-gallery-routes/gallery-accepted-3/viewed-boundary-records.txt": "909187026ec0f5f956ced107469c555cfeb5e497f002ca0a56208a883e04cad3",
+    "build/remake-gallery-routes/gallery-accepted-3/viewed-boundary-tags.ini": "9eef1d5c22f19ce8cddaa4c08aff03a65cce6162335bbe11fc9417380862eae3",
+    "build/remake-gallery-routes/gallery-accepted-3.json": "891d1e07adb47ef3cc40ae7975c5ca783376d25380e17a37870f7f2f453f96c5",
+    "build/remake-gallery-routes/gallery-accepted-3.log": "dbbc87dec0bd7d1c50db8446b75d15fd8824bcc79c126a773170f172e5e68ad9",
+    "build/remake-gallery-routes/gallery-routes-accepted-2.json": "6b627ccaed256d031ac47a5ea824430b1352358f7dbab12c210d52b8242c9dd3",
+    "build/remake-gallery-routes/gallery-routes-accepted-2.log": "5436cbbeea2eece99ac35901c646556f1a5657a803f76e663b8a5e8cc600bda2",
+    "build/remake-gallery-routes/gallery-routes-accepted-3.json": "6b627ccaed256d031ac47a5ea824430b1352358f7dbab12c210d52b8242c9dd3",
+    "build/remake-gallery-routes/gallery-routes-accepted-3.log": "5436cbbeea2eece99ac35901c646556f1a5657a803f76e663b8a5e8cc600bda2",
+    "build/remake-gallery-routes/missing-animation-native-1.log": "e1f203870443b730508f8d0ef589ef6b862328f17d991f94f16724008cceeef3",
+    "build/remake-gallery-routes/native-1.json": "6b627ccaed256d031ac47a5ea824430b1352358f7dbab12c210d52b8242c9dd3",
+    "build/remake-gallery-routes/native-1.log": "5436cbbeea2eece99ac35901c646556f1a5657a803f76e663b8a5e8cc600bda2",
+    "build/remake-gallery-routes/progress-accepted-2.json": "da6e3e4462fff30b243daf30afb29fdc94b876a4cd5a9838f3d4a764be1c9aaa",
+    "build/remake-gallery-routes/progress-accepted-2.log": "db35d459c19102b3687bde69917252ff4f29b85831b42e72a718b28baf899c07",
+    "build/remake-gallery-routes/progress-accepted-3.json": "da6e3e4462fff30b243daf30afb29fdc94b876a4cd5a9838f3d4a764be1c9aaa",
+    "build/remake-gallery-routes/progress-accepted-3.log": "db35d459c19102b3687bde69917252ff4f29b85831b42e72a718b28baf899c07",
+    "build/remake-gallery-routes/reference/animation-start.asm": "7308f9604871e2d4a7bd98c3cdb2cc1c02f9cfcdb74918d1c247e542e8f00667",
+    "build/remake-gallery-routes/reference/hatworks.ini": "bde85469d4602732320331fed690dcb0ebff971be2c89a309b045e3e875ec3f9",
+    "build/remake-gallery-routes/reference/missing-animation-native.json": "e1f203870443b730508f8d0ef589ef6b862328f17d991f94f16724008cceeef3",
+    "build/remake-gallery-routes/reference/SquiglyTrollOutro.ini": "0cef24ccf7652c2bcb3d29b691d60f6f550434182187f1e67f75cf369815343a",
+    "build/remake-gallery-routes/reference/story-control-whitespace.json": "7f1bb5196a22581f28ca591e8c6c14c244c89a028cee17c041f84016a95f48dc",
+    "build/remake-gallery-routes/reference/story-whitespace-native.json": "d786f0fb8839302a7ad5e86829b7dda1bd20ef7ea54a096c86a7dc6d3c1ca663",
+    "build/remake-gallery-routes/render-review-3.json": "83a98e3f42f5f32055e8b36dff3d6a191833caf052127fabed18a251d79156ca",
+    "build/remake-gallery-routes/tests-1.log": "6c754506523529a5c0f1dbb2d8ef16297d800df58eeb9b9d5350a61a0cf24e5a",
+    "build/remake-gallery-routes/tests-1.xml": "761c62fe20bb400f30d40e3eb6dfe4c7a1742301a114c24bfeae7f4ff992cc3f",
+    "build/remake-gallery-routes/tests-accepted-2.log": "981702fba9a1b77c51482fef92d07f6b5455246590bd3343fcf74eb52074dc03",
+    "build/remake-gallery-routes/tests-accepted-2.xml": "f8babc3057d16d2ce819075e2a48a0c85d05f3794ee95b04da2b886e94491e41",
+    "build/remake-gallery-routes/tests-accepted-3.log": "48f782db8e5b7eb16f5cfdb9472a5ea13f6d16b4835876ba256474322543e109",
+    "build/remake-gallery-routes/tests-accepted-3.xml": "9c5a4013df235d449ff130454e20bc247c3c77932dbbeb506942f769ebf097cb",
+    "build/remake-gallery-routes/trace-missing-animation.py": "c5fe64d96dcc16f36d51d73dafe44697d73a1e3d37bb38a425bdc369dd64e407",
+    "build/remake-gallery-routes/trace-story-whitespace.py": "9535532d0c309dc6d899e0d93f57d544351eb22015f8626686231fb54a00ed32",
+    "build/remake-gallery-routes/validate-2.py": "a9a10fadb518f5d28ab9a5a5082a35d67c6fb7818cd2b5aa6176ad996c63dbdd",
+    "build/remake-gallery-routes/validate-3.py": "88ca61b72f9b923c0f9158bbbc013a3c4305a74bf019ba8e5df1228d6562aaf9",
+    "build/remake-gallery-routes/validation-2.json": "5a0820605b519f3aa73deb1f5972387572c808e92957b89878c23395b7a1f3ed",
+    "build/remake-gallery-routes/validation-2.log": "a5d63c1204fd7eedfb50ff99787dba8c8cfd2b984fb381b159d6a2ea7adf6f5b",
+    "build/remake-gallery-routes/validation-3.json": "670716691fc8e1984db0a19994f0067c4e1c5cfe38cd5b908599acbf9b3f1e35",
+    "build/remake-gallery-routes/validation-3.log": "b8ac234be198d82493b0c391832101504febc17f570ff430b287c24fbcb907c6",
+    "build/remake-gallery-routes/verified-build-2/manifest.json": "946caf2c2a668fee2fd0f15a6076be04c3070f9e8793fc7fba9a1d8a55a35558",
+    "build/remake-gallery-routes/verified-build-3/manifest.json": "dd2fdaa95bc9f13ce2ae039525ae479c160e70d64bd97467a147319889c7621f",
+    "build/remake-gallery-routes/whitespace-native-1.log": "8022efcc49566abb0e0b2bc039e8b9bb92ed5f5e60c8ee413dd8f42da694d555"
+  }
+}
