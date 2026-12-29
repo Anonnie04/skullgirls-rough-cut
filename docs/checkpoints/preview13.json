@@ -1,6 +1,6 @@
 {
   "version": "0.1.0-preview.13",
-  "status": "preflight_passed_local_suite_pending",
+  "status": "validated_ready_for_tag",
   "preflight": {
     "commit": "ffebeef4a48bbef4ccb3c4e6709d6973d280a881",
     "run_id": 52538303419,
@@ -90,7 +90,12 @@
     "build/preview13/preflight-windows.log": "badb1eda2141101f52a5aac3b4abc46d1b12682979fed253476a96c93ef46618",
     "build/preview13/preflight-linux.log": "7814c4aeb1da9ce0ab71455c5b4d3530856b01a6769e41a5456869a0cb571cbd",
     "build/preview13/upgrade-preflight-3/receipt.json": "718b9062635f112a017196b6b16c9510df986703f64ebd6d4fb4bd4f5f16b649",
-    "scripts/test-windows-upgrade.ps1": "ed7a2ed2bb3f083491724e8b84540731ae27850d2a9f3c001225328a8fce1fb2"
+    "scripts/test-windows-upgrade.ps1": "ed7a2ed2bb3f083491724e8b84540731ae27850d2a9f3c001225328a8fce1fb2",
+    "build/preview13/build-all-1.log": "8d48ce99b3ecbe256b7117ab09c1d83135dd877d2f521cecd09d91e0e7b6e9de",
+    "build/preview13/build-all-2.log": "a91264b5a5bc4d3b29eb784154c9bf48ee046109a7fc3a816b3996285b72f47a",
+    "build/preview13/tests-all-1.log": "27730819b676026afc536d919ff2a4af4a4c59cd058a7cdac8bad1d966128f76",
+    "build/preview13/tests-all-1.xml": "dd2508daf252c800393a2a0c0b130eab66b7a18ac72cec73639ef70671a27b58",
+    "build/preview13/verified-local/manifest.json": "62f031c7c950ae064e00970f07de7f028f629281f048c3e10917d3dbcd5ec5c9"
   },
   "build_repair": {
     "kind": "existing_test_build_configuration",
@@ -99,5 +104,16 @@
     "cause": "MSVC C1128 object-file section limit in standalone team tests",
     "change": "Use /bigobj consistently for seven standalone team observers, including one optional target",
     "new_gameplay_implementations": 0
+  },
+  "local_suite": {
+    "build_exit_code": 0,
+    "tests": 181,
+    "failures": 0,
+    "skipped": 0,
+    "seconds": 359.7,
+    "manifest": "build/preview13/verified-local/manifest.json",
+    "manifest_sha256": "62f031c7c950ae064e00970f07de7f028f629281f048c3e10917d3dbcd5ec5c9",
+    "application_sha256": "974a1bfd2348d163c6c05d20ed0664ede6c76618494aff780df7c38d5d06d18b",
+    "scope": "Full Windows asset-backed CTest suite. Earlier native and bot receipts remain separate."
   }
 }
