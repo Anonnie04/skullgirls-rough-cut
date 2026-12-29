@@ -20,6 +20,8 @@
 #include "original_controller_remap.hpp"
 #include "original_gallery_controls.hpp"
 #include "original_gallery_bgm.hpp"
+#include "replay_file.hpp"
+#include "replay_host.hpp"
 #include "original_tournament.hpp"
 #include "progress_records.hpp"
 #include "original_controls_context.hpp"
@@ -9037,6 +9039,7 @@ struct Menu {
     }
 
     #include "netplay_menu.inc"
+    #include "replay_recording.inc"
 
     void toggle_dummy_recording() {
         dummy_armed = false;
@@ -10941,6 +10944,7 @@ struct Menu {
                locked.contains("Normal")&&locked.contains("Special")&&locked.contains("Super")&&locked.contains("Throw"))
                 inputs[side]={inputs[side].held&15u,0};
         }
+        replay_record_inputs(inputs);
         constexpr unsigned throw_buttons = (1u << 4) | (1u << 7);
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             const auto [held, attack_edges] = inputs[side];
@@ -11860,6 +11864,7 @@ struct Menu {
             if (intro_loading_pads[side].armed)
                 held[side] |= intro_loading_pads[side].previous & 0x3f0u;
         intro_loading_pads = {};
+        replay_begin_recording(held);
         practice_presentation = {};
         practice_presentation.phase = PracticePresentation::Phase::intro;
         start_match_graphics(true);
@@ -15474,6 +15479,12 @@ struct Menu {
 
     // Run one simulation step, from input and team actions through contact and effects.
     void practice_tick() {
+        if(practice_paused)return;
+        replay_record_begin_tick();
+        try {practice_tick_body();}catch(...){replay_record_abort_tick();throw;}
+        replay_record_end_tick();
+    }
+    void practice_tick_body() {
         if (practice_paused) return;
         if(lesson_active) {
             auto& status=tutor->lesson();
@@ -20357,6 +20368,7 @@ struct Menu {
         start_character_select();
     }
     void leave_local_versus(bool select){
+        replay_record.reset();replay_record_host={};replay_record_tick=false;replay_retry_saves();
         result_cursor=0;result_stage.reset();
         practice_paused=false;pause_page.reset();practice_snapshot.reset();
         practice_keys_held={};practice_keys_previous={};practice_attack_edges={};

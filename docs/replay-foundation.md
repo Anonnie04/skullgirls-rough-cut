@@ -110,3 +110,17 @@ The four Q18 groups are reverified separately: **9,273 existing component cases*
 for **9,657 total native comparisons**, all matching. The expanded focused CTest
 also passes. These components are not yet bound to the application's snapshot,
 recording or menu lifecycle and do not close another checkbox.
+
+The next [recording development checkpoint](checkpoints/replay-recording-development.json)
+connects live offline-versus recording to the actual input and round lifecycle.
+It captures applied inputs after delay/AI, includes intro/result frames, excludes
+pauses and abandoned rounds, and retains completed recordings across save failure.
+A bounded, versioned host trailer preserves exact held/queued-edge tuples and
+host initial state that the original packet alone cannot represent. This extension
+is host infrastructure; the original packet format remains independently verified.
+The expanded unit checks and a Filia/Robo-Fortune timed-round fixture pass on
+both depots: **12,635 frames and 303,333 trailer bytes per run**, including a
+failed-save/retry check. Recording is not yet enabled in the application entry
+points. Playback, checkpoint binding, menu integration, online recording,
+all-roster/team round trips and the full affected suite still remain. This is
+development progress, with no additional completed milestone or native-body credit.

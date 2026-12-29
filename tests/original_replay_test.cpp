@@ -2,6 +2,7 @@
 #include "original_replay_controls.hpp"
 #include "original_replay_playback.hpp"
 #include "replay_checkpoints.hpp"
+#include "replay_host.hpp"
 #include <chrono>
 #include <iostream>
 #include <string>
@@ -126,6 +127,16 @@ void unit() {
     const auto failed=[](){return std::shared_ptr<const int>{};};const auto checkpoint_count=snapshots.next_checkpoint;
     check(!snapshots.capture(false,cursor,random,playback,failed)&&snapshots.next_checkpoint==checkpoint_count,"Failed snapshot capture retains prior checkpoints");
     snapshots.clear();check(snapshots.checkpoints.empty()&&!snapshots.takeover&&!snapshots.next_checkpoint,"Replay exit releases all snapshots");
+    ReplayHostData host;host.initial.stage_tick=0x123456789abull;host.initial.next_entity=0x987654321ull;
+    host.initial.intro_cycle=9;host.initial.wins={1,2};host.initial.assists[1][2]=7;
+    host.frames.push_back({{{{3,16},{12,32}}},{{0x12345678,0xfedcba98}}});
+    const auto trailer=write_replay_host(host);const auto reloaded=read_replay_host(trailer,1);
+    check(reloaded&&write_replay_host(*reloaded)==trailer&&reloaded->initial.stage_tick==host.initial.stage_tick,"Host extension preserves exact opposite directions, released edges, initial state and both RNG streams");
+    check(!read_replay_host(round.trailer,1),"Original GGPO trailer is not mistaken for a host extension");
+    for(std::size_t length=8;length<trailer.size();++length){auto short_trailer=trailer;short_trailer.resize(length);rejected([&]{read_replay_host(short_trailer,1);},"Truncated host extension rejected before allocating");}
+    rejected([&]{read_replay_host(trailer,2);},"Host/native frame counts must agree");
+    auto invalid_trailer=trailer;invalid_trailer[8]=2;rejected([&]{read_replay_host(invalid_trailer,1);},"Unknown host adapter version rejected");
+    const auto native_input=replay_original_input({0,16},0);check(native_input.direction==8&&native_input.buttons[0]==0&&replay_host_input(native_input).held==16,"Original packet has native press semantics; trailer retains distinct host edge semantics");
     const std::string setup="Version original-test\nWorld Streets\nNumRounds 2\nMatchLength -2\nPlayer 1\nFighter Filia\nColor 7\nTransitionNum 13\nJPVO 1\nFighter Cerebella\nAltVO 1\nPlayer 2\nFighter Marie\nENVO 1\nRNG0 -2147483648\nRNG1 4294967295\nP1Name Local player\n";
     const auto metadata=read_replay_metadata(setup);
     check(metadata.fight.teams[0].size()==2&&metadata.fight.seconds==99&&metadata.fight.rounds==2&&

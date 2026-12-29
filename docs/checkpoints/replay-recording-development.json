@@ -1,0 +1,52 @@
+{
+  "status": "passed_recording_development_checks",
+  "bounded_milestones_closed": 18,
+  "broad_gates_open": 26,
+  "new_implementation": "Live offline-versus recording adapter and exact host-state trailer",
+  "new_native_component_credit": 0,
+  "new_complete_native_bodies": 0,
+  "new_move_destinations": 0,
+  "new_reachable_menu_flows": 0,
+  "existing_code_verified": [
+    "Applied input-delay path",
+    "Ordinary Filia/Robo-Fortune round settlement",
+    "Q18 paired-file storage and retry"
+  ],
+  "tests": {
+    "host_format_unit": "passed",
+    "live_data01": "passed",
+    "live_data02": "passed",
+    "frames_each": 12635,
+    "trailer_bytes_each": 303333,
+    "fighter_pairs": [
+      [
+        "filia",
+        "robofortune"
+      ]
+    ]
+  },
+  "application_recording_enabled": false,
+  "full_application_rebuilt": false,
+  "full_suite_rerun": false,
+  "remaining": [
+    "Replay simulation/snapshot integration",
+    "Deterministic record/playback round trips",
+    "Extras Replay Theater flow and app enablement",
+    "Rollback-safe online recording",
+    "All-roster/team and full-suite/platform acceptance"
+  ],
+  "source_manifest": "build/remake-replay-runtime/verified-recording-1/manifest.json",
+  "source_manifest_sha256": "3fd9eba51237bcec4bcd9229b3c3a3343485d566c1b6ae7250d551190b8b2b0e",
+  "source_files": 394,
+  "binary_files": 2,
+  "evidence_sha256": {
+    "build/remake-replay-runtime/build-recording-1.cmd": "1b3e111ee6b65483d966006692ccb71e5fe595139e32820af3980125dab44c12",
+    "build/remake-replay-runtime/build-recording-1.log": "438667b4a9250fb696f51b0b187ff34af6c798e67c53389992b46b435fb7b810",
+    "build/remake-replay-runtime/build-host-1.log": "6fcf47ea2e9e98c93324191f6b5b7856d6b52307591561cae72456fb6b279ce1",
+    "build/remake-replay-runtime/unit-host-1.log": "aa8d0e3a2903b989230cd2ca3e5e3a70f25b2b826d71ddc3b3879fe72ec0b35f",
+    "build/remake-replay-runtime/recording-candidate1/data01.log": "9b0d4623d2663c3e0978b7fcd369b18eb9523059bf044d1de584f962618e37cf",
+    "build/remake-replay-runtime/recording-candidate1/data02.log": "9b0d4623d2663c3e0978b7fcd369b18eb9523059bf044d1de584f962618e37cf",
+    "build/remake-replay-runtime/checkpoint-recording.md": "06c28cdefd4b08233e314a83a02c96d925863669732e980181d1fb79dce9a494",
+    "build/remake-replay-runtime/freeze-recording-1.py": "77e2f58c4a1d683473b73c20157be21dd7c0c5c0653fd3b6ca69fb61aa9047ce"
+  }
+}
