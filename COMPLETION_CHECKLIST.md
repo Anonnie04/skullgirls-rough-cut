@@ -60,10 +60,11 @@ validate full fights against original assets.
 ## Characters
 
 Current destination status: **1,630 active verified + 14 original-inactive +
-0 unresolved = 1,644 residual destinations accounted for**. The latest full
-accepted gameplay build passes **164/164 tests** and **216/216 bot matches**
-([current evidence](docs/remake-completion.md)). Controls integration has a
-separate candidate and does not inherit that full-build acceptance. The [current character audit](docs/character-completion-audit.md)
+0 unresolved = 1,644 residual destinations accounted for**. The corrected
+gameplay checkpoint passed **164/164 tests** and **216/216 bot matches**.
+The final Controls integration build separately passed **165/165 tests**
+([current evidence](docs/remake-completion.md)). Its source/binary pin remains
+separate from the earlier bot matrix and frozen-combat comparison receipts. The [current character audit](docs/character-completion-audit.md)
 reconciles these results with the six wider acceptance workstreams. The
 older per-character notes below retain historical scopes; do not count them
 as current missing implementations without checking the later evidence.

@@ -232,7 +232,7 @@ these fixtures pressed the old preview bindings without configuring them.
 The original defaults comparison passed **3,280 cases with zero mismatches**
 (`defaults-native-4.json`). All seven fixtures now explicitly select the
 preview layout, preserving their combat assertions and the runtime defaults.
-Their rebuild and the final full-suite rerun are pending. Candidate 4's failed
+Their rebuild and final full-suite rerun were pending at this checkpoint; the accepted result is recorded below. Candidate 4's failed
 run and inspected live Controls render remain pinned in `validation-all-4.json`. Prior full
 164-test / 216-match validation remains pinned separately. Linux key conversion
 changes are source-only so far: the installed Docker engine was stopped; starting
@@ -248,3 +248,32 @@ release jobs for branch validation. Publish the release tag after the corrected
 local tests and both package checks pass. The workflow publishes both installers
 together with checksums and the completion checklist. Publication does not close
 unresolved remake acceptance requirements.
+
+
+## Controls full-suite acceptance and Preview 12 preflight
+
+Candidate 6 passed the complete **165/165 Windows CTests** in **353.35 seconds**,
+with zero failures or skips. All seven legacy keyboard fixtures now explicitly
+configure their old preview layout. The interrupted candidate 5 run caught an
+editing error that commented out Painwheel's asset-load call; restoring that
+call changed only its test executable. No runtime source changed during these
+fixture repairs. `validation-all-5-interrupted.json` preserves that diagnostic.
+
+The full build is current. Candidate 6 pins 93 binaries and 355 source files in
+`build/remake-controls/verified-build-6/`; default build targets are distinguished
+from retained `EXCLUDE_FROM_ALL` observers. All source and binary hashes were
+checked after the full suite. `validation-all-6.json` records its logs, JUnit,
+native checks and render. The render is byte-identical to the inspected candidate
+4 image. The two native reader implementations and five existing gameplay
+repairs retain their separate counts; the seven fixture corrections add neither.
+
+[Preview 12 preflight](https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52451353823)
+passed on source `cc70c3b2feffd38dbff907348dce9d21606045cc`: 28 Windows CTests,
+29 Linux CTests and 11 Linux launcher tests, plus both package checks. This
+supersedes the earlier Linux source-only build status, but establishes no full
+Linux gameplay, real-device or graphical acceptance. The downloaded Windows
+installer passed local silent install, real-data path validation, missing-path
+rejection and uninstall. Original archive sizes/timestamps were unchanged;
+this is not a full archive-content comparison. The publication receipt is
+`docs/checkpoints/preview12.json`. Final notes and ledger changes are documentation
+only; the release tag workflow validates and publishes both platform installers.

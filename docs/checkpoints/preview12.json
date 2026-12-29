@@ -1,0 +1,84 @@
+{
+  "status": "validated_for_publication",
+  "version": "0.1.0-preview.12",
+  "preflight": {
+    "commit": "cc70c3b2feffd38dbff907348dce9d21606045cc",
+    "run_id": 52451353823,
+    "url": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52451353823",
+    "conclusion": "success",
+    "windows": {
+      "job_id": 162257971954,
+      "tests": 28,
+      "failures": 0,
+      "seconds": 14.73,
+      "package_install_uninstall": "passed",
+      "artifact_id": 18116435986,
+      "artifact_zip_sha256": "18db4cfc68291c4bf1fb95331b41cc76950a436cab99b657b5ccca42352e5e75"
+    },
+    "linux": {
+      "job_id": 162257972288,
+      "tests": 29,
+      "failures": 0,
+      "seconds": 2.83,
+      "launcher_tests": 11,
+      "package_extract_validate": "passed",
+      "artifact_id": 18114454083,
+      "artifact_zip_sha256": "96b40e0a5192dfbb50825eeb56faa24630c0c4f422b81f2186560cc20017a853"
+    },
+    "scope": "CI tests have no original game assets; they do not prove full Linux gameplay or real controller behavior."
+  },
+  "installed_windows_smoke": {
+    "invalid_path_exit_code": 1,
+    "scope": "Silent installation, installed CLI validation with local original archives, missing-path rejection, uninstall; no graphical or hardware acceptance.",
+    "uninstall_exit_code": 0,
+    "changed_original_archive_metadata": [],
+    "version": "0.1.0-preview.12",
+    "data_exit_code": 0,
+    "source_commit": "cc70c3b2feffd38dbff907348dce9d21606045cc",
+    "installed_exe_sha256": "c1113ecc68a3f6bd865b7ab706bbf0d009e13c4efe8aee6b86df9be03f24d129",
+    "status": "passed",
+    "installer_sha256": "fca48cce1105dda9b97ffd0e1cd8cb74ce9f8050413c44bbcd67d7c82e5960f0",
+    "install_exit_code": 0
+  },
+  "local_controls_suite": {
+    "status": "passed",
+    "build_exit_code": 0,
+    "tests": 165,
+    "failures": 0,
+    "skipped": 0,
+    "seconds": 353.35,
+    "scope": "Full Windows asset-backed CTest suite with live Controls. Earlier 216-match and frozen-replay gameplay evidence remains a separate binary pin.",
+    "manifest": "build/remake-controls/verified-build-6/manifest.json",
+    "new_native_function_bodies": 2,
+    "repaired_existing_gameplay_paths": 5,
+    "fixture_repairs": 7,
+    "files": {
+      "build/remake-controls/verified-build-6/manifest.json": "731dbc2d2022884bf937d3becbdfb38c6570d3d477299762a19310ddc2e35079",
+      "build/remake-controls/build-all-6.log": "7716162f3cd3b99cf3b8a8dd6decf324e08c7e941aae7e730baba5e4fc8c075b",
+      "build/remake-controls/build-fixture-6.log": "d189c6a6781b936afae35345639219c82e82d820cb3159d9766371df10710968",
+      "build/remake-controls/tests-all-6.log": "f246effdce4997fed68030ef299044f66caa4788a2c30d219166622c19b2f8e4",
+      "build/remake-controls/tests-all-6.xml": "f22a394aec229079f3b9bed7081b9f17e51d235339720a6112f5ae953fdb9da3",
+      "build/remake-controls/controls-live-6.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783",
+      "build/remake-controls/defaults-native-4.json": "46e3a65f286826a32355da353a44b4c0965a3ae4c3206810fe465a8a3bef6f07",
+      "build/remake-controls/input-original.json": "90781cb348967c6f6c7cb588b00537232490d71103c9d7fe637299fbe5060a17"
+    },
+    "junit_seconds": 353.0
+  },
+  "implementation_accounting": {
+    "destination_inventory": {
+      "active_verified": 1630,
+      "inactive_original": 14,
+      "unresolved": 0
+    },
+    "new_native_input_function_bodies_this_subpass": 2,
+    "existing_gameplay_paths_repaired_this_subpass": 5,
+    "verified_existing_controls_defaults_cases": 3280
+  },
+  "files": {
+    "build/preview12/preflight-windows.log": "f876a0ba8f6172f8e6019d2027441c836f092a6b1ba12498598b42506426b470",
+    "build/preview12/preflight-linux.log": "ddcbe96895afd70b7e97e97683fb6f40560ac1e4d6e27ed831f741881e8619ab",
+    "build/preview12/installed-smoke.json": "173487fd5b148f1501d073ba0a5f8281be30f6d3a3037adae0c5afb15ea95a11",
+    "build/preview12/check-installer.ps1": "67f026806f33a68e58ed592d43bee482e56f95c4d6bcee2671d0dc030947e116",
+    "build/preview12/preflight-windows/artifact.zip": "18db4cfc68291c4bf1fb95331b41cc76950a436cab99b657b5ccca42352e5e75"
+  }
+}

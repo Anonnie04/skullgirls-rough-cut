@@ -33,7 +33,7 @@
       "evidence": "build/remake-controls/input-original.json",
       "cases": 32864,
       "mismatches": 0,
-      "integration_evidence": "build/remake-controls/validation-live-2.json"
+      "integration_evidence": "build/remake-controls/validation-all-6.json"
     }
   ],
   "repaired_existing_paths": [
@@ -666,9 +666,47 @@
   },
   "publication": {
     "version": "0.1.0-preview.12",
-    "status": "preparing_corrected_tests",
+    "status": "validated_for_publication",
     "preflight_branch": "codex/preview-12",
     "base_commit": "b08371e20c99355d131521f1f1afc463e458155c",
-    "release_gate": "Full local asset-backed suite, then Windows/Linux branch package validation before pushing the version tag"
+    "release_gate": "Full local asset-backed suite, then Windows/Linux branch package validation before pushing the version tag",
+    "preflight_commit": "cc70c3b2feffd38dbff907348dce9d21606045cc",
+    "preflight_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52451353823",
+    "receipt": "docs/checkpoints/preview12.json"
+  },
+  "controls_full_5": {
+    "status": "interrupted_after_fixture_edit_error",
+    "exit_code": 1,
+    "reason": "The new Painwheel setup comment accidentally consumed the same-line asset-load call. Restore that call, rebuild this fixture, and rerun the full suite. No runtime source change.",
+    "manifest": "build/remake-controls/verified-build-5/manifest.json",
+    "files": {
+      "build/remake-controls/verified-build-5/manifest.json": "949bd7cde72ae6a1eac6274ccf7e9fde60327539fbc5ed873d12d956428b8707",
+      "build/remake-controls/build-all-5.log": "79a60385ddabd15e801f836ded7344a541a874e46908f8c106f429d8972f0567",
+      "build/remake-controls/tests-all-5.log": "8ff0ae3fd38737020cbca5aa152869247c8858fe042d03d369de75a319005be6"
+    }
+  },
+  "controls_full_6": {
+    "status": "passed",
+    "build_exit_code": 0,
+    "tests": 165,
+    "failures": 0,
+    "skipped": 0,
+    "seconds": 353.35,
+    "scope": "Full Windows asset-backed CTest suite with live Controls. Earlier 216-match and frozen-replay gameplay evidence remains a separate binary pin.",
+    "manifest": "build/remake-controls/verified-build-6/manifest.json",
+    "new_native_function_bodies": 2,
+    "repaired_existing_gameplay_paths": 5,
+    "fixture_repairs": 7,
+    "files": {
+      "build/remake-controls/verified-build-6/manifest.json": "731dbc2d2022884bf937d3becbdfb38c6570d3d477299762a19310ddc2e35079",
+      "build/remake-controls/build-all-6.log": "7716162f3cd3b99cf3b8a8dd6decf324e08c7e941aae7e730baba5e4fc8c075b",
+      "build/remake-controls/build-fixture-6.log": "d189c6a6781b936afae35345639219c82e82d820cb3159d9766371df10710968",
+      "build/remake-controls/tests-all-6.log": "f246effdce4997fed68030ef299044f66caa4788a2c30d219166622c19b2f8e4",
+      "build/remake-controls/tests-all-6.xml": "f22a394aec229079f3b9bed7081b9f17e51d235339720a6112f5ae953fdb9da3",
+      "build/remake-controls/controls-live-6.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783",
+      "build/remake-controls/defaults-native-4.json": "46e3a65f286826a32355da353a44b4c0965a3ae4c3206810fe465a8a3bef6f07",
+      "build/remake-controls/input-original.json": "90781cb348967c6f6c7cb588b00537232490d71103c9d7fe637299fbe5060a17"
+    },
+    "junit_seconds": 353.0
   }
 }

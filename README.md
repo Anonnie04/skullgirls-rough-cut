@@ -9,7 +9,7 @@ Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full ori
 - Integrated original-backed regular tags and completed the residual destination audit: 1,630 active destinations verified, 14 inactive in the supplied original, and zero unresolved destinations in that inventory.
 - Completed the bot engine interface and local script repairs, then corrected capture freezes, reaction timing, deferred helper movement and projectile hitstop across the roster.
 - Help & Options → Controls now opens the authored two-player editor, with Config All, individual bindings, shortcuts, Restore Defaults and saved profiles consumed by gameplay and menus.
-- The corrected gameplay checkpoint passed 216 bot matches and 164 tests. Its 20,166 combat replays and 1,208 shared regressions have zero unexplained differences after separately recorded original-fixture corrections. Controls integration has its own validation receipt.
+- The corrected gameplay checkpoint passed 216 bot matches and 164 tests. Its 20,166 combat replays and 1,208 shared regressions have zero unexplained differences after separately recorded original-fixture corrections. The final Controls integration build separately passes all 165 tests.
 
 This remains a preview. Controller Remap, Official Art Gallery, Replay Theater, Tournament Mode and broader gameplay/platform acceptance remain open. See the [Preview 12 release notes](docs/releases/0.1.0-preview.12.md) and [completion ledger](docs/remake-completion.md).
 
