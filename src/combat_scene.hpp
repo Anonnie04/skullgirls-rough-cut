@@ -33,7 +33,7 @@ struct CombatScene {
         unsigned font=0, alignment=0, vertical_alignment=0, text_fit=0;
         int text_tracking=0;
         std::uint32_t text_color=0xffffffff;
-        float text_scale_x=1, text_scale_y=1;
+        float text_scale_x=1, text_scale_y=1, text_leading=0;
         std::string text;
     };
     struct Glyph {
@@ -194,13 +194,15 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
             if (tag == "PRGG") node.children = self(self,at+116,end,word(at+112),depth+1);
             else if (tag == "RPSG") {
                 node.texture = word(at+112);
-                if(end-at>=132){node.flip_x=word(at+124)!=0;node.flip_y=word(at+128)!=0;}
+                // 006B4A40 reads both UV flip bits from the sprite's +7C
+                // flags word: bit 0 is horizontal, bit 1 is vertical.
+                if(end-at>=132){const auto flags=word(at+124);node.flip_x=(flags&1)!=0;node.flip_y=(flags&2)!=0;}
             } else if(tag=="LBLG") {
                 if(end-at<160||word(at+156)>end-at-160)throw std::runtime_error("Truncated combat label");
                 node.font=word(at+112);node.text_color=word(at+116);
                 node.text_scale_x=real(at+120);node.text_scale_y=real(at+124);
                 node.alignment=word(at+136);node.vertical_alignment=word(at+140);
-                node.text_tracking=int(word(at+148));node.text_fit=word(at+152);
+                node.text_leading=real(at+144);node.text_tracking=int(word(at+148));node.text_fit=word(at+152);
                 node.text=name(at+160,word(at+156));
             }
             result.push_back(std::move(node));

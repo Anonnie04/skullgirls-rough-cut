@@ -58,7 +58,20 @@ int main(int argc,char** argv)
         for(unsigned tick=0;tick<7;++tick){m.controls_frame(no_pads,true);m.practice_tick();}
         check(!m.controls_open&&m.practice_paused&&m.arcade->encounter==encounter&&m.hud_stats[0].life==health,
               "Controls cancel leaves the Survival encounter paused and unchanged");
+        m.practice_input(VK_UP,false);m.practice_input(VK_RETURN,false);
+        check(m.help_screen.active&&m.help_screen_scene,"Survival reaches the original Help screen");
+        m.controller_frame(no_pads,true,[](WPARAM){});m.practice_input(VK_ESCAPE,false);
+        for(unsigned tick=0;tick<5;++tick){m.controller_frame(no_pads,true,[](WPARAM){});m.practice_tick();}
+        check(!m.help_screen.active&&m.practice_paused&&m.arcade->encounter==encounter&&m.hud_stats[0].life==health,
+              "How to Play preserves the Survival encounter");
+        m.practice_input(VK_DOWN,false);m.practice_input(VK_DOWN,false);m.practice_input(VK_RETURN,false);
+        check(m.original_settings_open&&m.original_settings_ingame&&m.active_original_settings_rows().size()==8,"Survival opens the original paused Settings subset");
+        m.original_settings_input(VK_ESCAPE,false);
+        for(unsigned tick=0;tick<7;++tick){m.pause_panel_frame();m.practice_tick();}
+        check(!m.original_settings_open&&m.practice_paused&&m.arcade->encounter==encounter&&m.hud_stats[0].life==health,
+              "Settings preserves the Survival encounter");
         m.practice_input(VK_ESCAPE,false);
+        for(unsigned tick=0;tick<7;++tick)m.pause_panel_frame();
         m.practice_input(VK_ESCAPE,false);check(!m.practice_paused,"Arcade/Endless can resume");
         m.practice_input('R',false);check(m.practice_presentation.phase==Menu::PracticePresentation::Phase::none,"Training reset shortcut is disabled in modes");
         m.hud_stats[0].reset_life(7750);m.practice_teams[0].health[1].reset_life(0);m.practice_teams[0].health[2].reset_life(15500);

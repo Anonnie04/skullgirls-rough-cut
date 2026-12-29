@@ -97,10 +97,10 @@ suite or the 216-bot matrix. Their earlier accepted pins remain separate.
 
 ## Remaining acceptance
 
-The in-game Help shell reads the original three action labels. Its How to Play
-action currently retains host instructions, and Settings opens the existing
-full settings page. The original How to Play artwork and `optionsInGame.ini`
-subset remain open requirements. This milestone also excludes character-select
+At this checkpoint the in-game Help shell retained host instructions and
+opened the full settings page. The later [Q11/Q12 pass](ingame-help-settings.md)
+implements the original How to Play artwork and `optionsInGame.ini` subset,
+with its own immutable build and acceptance results. Q10 itself excludes character-select
 and online Controls entry, tutorial-specific pause layout, hardware glyph
 detection, physical-device checks, Linux gameplay and complete original pause
 presentation. The full remake's 26 broad gates remain open.

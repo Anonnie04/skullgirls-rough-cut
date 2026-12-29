@@ -9,9 +9,10 @@ Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full ori
 Help & Options → Controller Remap now uses the authored screen to assign two
 keyboard banks and up to five controllers. The [new flow and validation](docs/controller-remap.md)
 are separate from the published Preview 12 downloads. The [quick-win ledger](docs/completion-quick-wins.md)
-now has ten bounded milestones, including [Controls from offline pause menus](docs/controls-contexts.md).
-The latest pass matches 7,920 original context cases and passes thirteen focused
-Windows tests plus eight depot executions. Full remake acceptance remains open.
+now has twelve bounded milestones, including [Controls from offline pause menus](docs/controls-contexts.md)
+and [authored How to Play / paused Settings](docs/ingame-help-settings.md).
+The latest frozen Windows build passes all 169 tests, eight extra depot executions
+and 13,290 original-code comparisons. Full remake acceptance remains open.
 
 ## Changes in Preview 12
 

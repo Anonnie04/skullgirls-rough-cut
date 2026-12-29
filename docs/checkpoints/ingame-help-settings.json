@@ -1,0 +1,375 @@
+{
+  "status": "passed_bounded_windows_ingame_help_settings",
+  "base_commit": "4246869cefbccb2589984e65bb07d625b6b9c703",
+  "milestones_closed": [
+    "Q11",
+    "Q12"
+  ],
+  "scope": "Authored paused How to Play and Settings, shared text layout, scoped restore, and Windows regressions. Not full original UI/hardware/Linux acceptance.",
+  "implementation_accounting": {
+    "new_complete_native_function_bodies": 0,
+    "new_native_decision_layout_components": 3,
+    "new_shared_reachable_menu_flows": 2,
+    "new_gameplay_destinations": 0,
+    "new_gameplay_repairs": 0,
+    "components": [
+      "Help release/exit decisions, activation labels and completion token",
+      "Paused Restore Defaults branch",
+      "Multiline UI glyph layout"
+    ],
+    "repaired_existing_host_paths": [
+      "Sprite UV flip flags read from the same bitfield",
+      "Settings MP cancellation"
+    ],
+    "existing_code_verified": [
+      "Controls binding capture and persistence",
+      "Controller Remap",
+      "Audio/settings/input-delay consumers",
+      "Story and Survival progression",
+      "Other full-suite consumers"
+    ],
+    "host_integration": "Authored pause view and assets, shared asset loading, owner/input dispatch and animation return"
+  },
+  "native": {
+    "menus": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "81a0dee5837a9339833dca0af077218df576ae0f381dd22cf98ac44414e13e88",
+      "cases": 4650,
+      "groups": {
+        "S": 4608,
+        "C": 25,
+        "L": 1,
+        "D": 16
+      },
+      "mismatches": 0,
+      "failures": [],
+      "scope": "Compare in-game Help decisions/labels and paused Restore Defaults with x86.\n\nExecutes 0062BAF0, 0062BC30, 0062BF00 and paused 005B2470 through return.\nUI animation, label and screen-stack services are recorded fixtures. Settings\nallocation/lookup/free use bounded memory fixtures; native default value writes,\nscope branch, persistence flags and string scanning execute unchanged. This is\nnot verification of the full UI framework, settings store or unpaused defaults.\n",
+      "interception_hits": {
+        "006B2450": 596,
+        "005D6BF0": 5,
+        "006AE3B0": 19,
+        "006AA9F0": 19,
+        "0044DDF0": 112,
+        "0055FCA0": 160,
+        "006CD2A4": 112
+      },
+      "paused_default_writes": {
+        "OPT_INT_MASTER_VOL": "100",
+        "OPT_STR_FOCUS_MUTE": "No",
+        "OPT_INT_MUSIC": "100",
+        "OPT_INT_EFFECTS": "100",
+        "OPT_INT_VOICE": "100",
+        "OPT_INT_VOICECHAT": "100",
+        "OPT_STR_UI_SAFE_ZONE": "Full",
+        "OPT_INT_SCREEN_SIZE": "100",
+        "OPT_INT_OFFLINE_FRAME_DELAY": "0",
+        "OPT_STR_TOURNEY_HUD": "Off"
+      },
+      "source_sha256": {
+        "scripts\\compare-ingame-menus.py": "da8e52ea33fe4bcf7ba63126b9c53cc06ffeaa8c54662dd1e2fd42286dcd6f08",
+        "src\\original_ingame_help.hpp": "71ef72773a13f4ddd702f631cab076a4713dd4e147fa4d1c4f2a6c316a5dcd6c",
+        "src\\original_ingame_settings.hpp": "d0c31ef35cff03cb7ab1c83042857c14e4ce2a7aa0317cd63acc03d4540050ff",
+        "tests\\original_ingame_menu_test.cpp": "07851cab540ffd38ed0c30e0a742b34fac4987ffeaa16de4cf16cfbc064bfd39"
+      }
+    },
+    "text": {
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "1a8f342f81e4c6b38463a36f399aa0bc84e1d00f4d7673144f6d51ebdf8a3427",
+      "cases": 8640,
+      "mismatches": 0,
+      "failures": [],
+      "scope": "Compare recovered multiline bounds with the original 006B5D60.\n\nRuns entry through return with a sparse font fixture. Tokenization (previously\nverified separately), allocation, release, string length and vector capacity\nare supplied services. The original word/character grouping, line breaks,\nstrict height cutoff, spacing, tracking, leading and glyph bounds run normally.\nLine append is recorded. This does not certify atlas drawing or mode-4 ellipsis.\n",
+      "function": "006B5D60",
+      "interception_hits": {
+        "006AAD00": 8640,
+        "006AB410": 8640,
+        "006AB420": 25920,
+        "004DBB80": 8640,
+        "006A9560": 8640,
+        "006B5BD0": 8640,
+        "006B6F20": 9843
+      },
+      "input_sha256": "7c00f69b02afae2cfd59f5320960cbfc48923b492eb5aa6b186834dc1ca7f430",
+      "source_sha256": {
+        "scripts\\compare-ui-text.py": "f74cf9e51ee9e8cb7fd1264ef7fb1a0905ef0a7a8a48f653e5ac99acb68f4433",
+        "src\\original_ui_text.hpp": "f670b16a1e04a1fec7ca8abd14dbf80e83898fac8e25a20e07f53c136362f68a",
+        "tests\\original_ui_text_test.cpp": "88cefa5f7f12df0bc4d5a979d919e6cb39ccf1e31029e19b48e3290cc957f31a"
+      }
+    }
+  },
+  "original_reference": {
+    "pause_view": "0067B6D0 kind 7",
+    "submenu_dispatch": "0066FBB0",
+    "help_entry": [
+      "0066FBB0",
+      "005D5440",
+      "005D6A16",
+      "0043B640",
+      "0062B8E0"
+    ],
+    "help_update": "0062BAF0",
+    "help_labels": "0062BC30",
+    "help_completion": "0062BF00",
+    "combined_input": "004586D0 / 004587A0",
+    "xinput_activity": "0051EF00",
+    "paused_defaults": "005B2470",
+    "settings_apply": "005B9800",
+    "text_layout": "006B5D60",
+    "font_character_wrap": "006B4FD0",
+    "fitting_height_alignment": [
+      "006B6AE0",
+      "006B6A30",
+      "006B51A0"
+    ],
+    "sprite_flip_flags": "006B4A40 +7C bit 0 horizontal / bit 1 vertical"
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "manifest": "build/remake-ingame-help-settings/verified-build-3/manifest.json",
+    "manifest_sha256": "f5d55b4d9299227959078a33d2cf4c8fd4f2459a26155e81dc3f8778aa81d0e3",
+    "source_files": 368,
+    "binary_files": 97,
+    "native": {
+      "menus": {
+        "cases": 4650,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-ingame-help-settings\\menus-native-3.json"
+      },
+      "text": {
+        "cases": 8640,
+        "mismatches": 0,
+        "report": "F:\\Steam\\skullgirls-decomp\\build\\remake-ingame-help-settings\\text-native-3.json"
+      }
+    },
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 3.21
+      },
+      {
+        "depot": "data01",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 2.32
+      },
+      {
+        "depot": "data01",
+        "test": "story-moves-test",
+        "exit_code": 0,
+        "seconds": 10.01
+      },
+      {
+        "depot": "data01",
+        "test": "arcade-moves-test",
+        "exit_code": 0,
+        "seconds": 17.71
+      },
+      {
+        "depot": "data02",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 3.19
+      },
+      {
+        "depot": "data02",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 2.36
+      },
+      {
+        "depot": "data02",
+        "test": "story-moves-test",
+        "exit_code": 0,
+        "seconds": 9.75
+      },
+      {
+        "depot": "data02",
+        "test": "arcade-moves-test",
+        "exit_code": 0,
+        "seconds": 17.41
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 629.2,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-ingame-help-settings\\tests-all-3.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "169",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "629",
+        "timestamp": "2026-12-29T06:50:22"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "counts_unchanged": {
+    "active_verified_destinations": 1630,
+    "original_inactive_destinations": 14,
+    "unresolved_destinations": 0,
+    "remaining_runtime_function_count": null,
+    "broad_gates_open": 26
+  },
+  "history": {
+    "candidate1": "Build and controller/settings smoke passed; image inspection found missing multiline text.",
+    "candidate2": "Build, controller smoke and five focused CTests passed; localized image inspection found incorrect sprite flip flags.",
+    "native_fixture1": "Screen-pop service needed callee stack cleanup; original 0062BF00 disassembly corrected the fixture only."
+  },
+  "render_inspection": {
+    "cross_depot_equal": {
+      "controls.png": true,
+      "help-es.png": true,
+      "help-jp.png": true,
+      "help.png": true,
+      "ingame-0.png": true,
+      "ingame-1.png": true,
+      "ingame-2.png": true,
+      "remap.png": true,
+      "settings.png": true
+    },
+    "inspected": [
+      "candidate3/data01/help.png",
+      "candidate3/data01/help-es.png",
+      "candidate3/data01/help-jp.png",
+      "candidate3/data01/settings.png",
+      "candidate3/data01/controls.png",
+      "candidate3/data01/remap.png",
+      "candidate3/data01/ingame-0.png",
+      "candidate3/data01/ingame-1.png",
+      "candidate3/data01/ingame-2.png"
+    ],
+    "scope": "Final fixture render inspection, not original-game screenshot equivalence or complete localization acceptance. Help description wraps and its bottom border no longer crosses the bottom labels.",
+    "existing_q10_byte_identical": {
+      "controls.png": true,
+      "remap.png": true,
+      "ingame-0.png": true,
+      "ingame-1.png": true,
+      "ingame-2.png": true
+    }
+  },
+  "remaining": [
+    "Full original pause and tutorial presentation",
+    "Character-select/online Controls entry",
+    "Other Help hardware views and physical-device behavior",
+    "Full localization and scene-stack/timing parity",
+    "Mode-4 text ellipsis",
+    "Asset-backed Linux acceptance",
+    "Gallery, Replay Theater and Tournament Mode",
+    "All 26 broad gates"
+  ],
+  "prior_checkpoints": {
+    "bot_216_rerun": false,
+    "published_release": "0.1.0-preview.12",
+    "published_source_unchanged": true
+  },
+  "files": {
+    "build/remake-ingame-help-settings/build-all-3.cmd": "6843bcc57ad9774651460fcd56ef09eba36e39ebb7a745d2843402369575870b",
+    "build/remake-ingame-help-settings/build-all-3.log": "1201612f3c9d66bd4d9d65d546d5d36e053a9da8441e706fc395f6352bf9de69",
+    "build/remake-ingame-help-settings/build-live-1.cmd": "08a795af91ede4a78fd538a6d73dcabda9b1bd34a61ad4e9cd9373d3a724043f",
+    "build/remake-ingame-help-settings/build-live-1.log": "6919258f565f7ccec160884bc0dad72cec53d1519408e505eeed6dba3f4309c6",
+    "build/remake-ingame-help-settings/build-live-2.cmd": "b952f43bf18a7f500a3b69457bc9a33d711ada0e1e6d0db26059d7fc091270a9",
+    "build/remake-ingame-help-settings/build-live-2.log": "87a5f9610a8bb05f9bcabf0fe80f2b9058205273f341b10fa37835149a236092",
+    "build/remake-ingame-help-settings/build-native-1.cmd": "b4dbb7df82ae268214743fb2c39b8d981860f91a681dc323818004ce891f0965",
+    "build/remake-ingame-help-settings/build-native-1.log": "feeb56d6b9c1bd2f213b068f337a6cf9cfef0bc17e7672a827238557aa816490",
+    "build/remake-ingame-help-settings/build-pause-scene.log": "6fbab68b42c24928c4eececf753082f1a9e985455707b139419774bddbd0aea5",
+    "build/remake-ingame-help-settings/build-scene-2.log": "2078759b16ef1eda9f813d273107b084286f7aa0f696b1868270dc0900d6f013",
+    "build/remake-ingame-help-settings/build-scene-3.log": "6fbab68b42c24928c4eececf753082f1a9e985455707b139419774bddbd0aea5",
+    "build/remake-ingame-help-settings/build-scene-4.log": "6fbab68b42c24928c4eececf753082f1a9e985455707b139419774bddbd0aea5",
+    "build/remake-ingame-help-settings/build-scene-5.log": "6fbab68b42c24928c4eececf753082f1a9e985455707b139419774bddbd0aea5",
+    "build/remake-ingame-help-settings/build-scene-6.log": "6fbab68b42c24928c4eececf753082f1a9e985455707b139419774bddbd0aea5",
+    "build/remake-ingame-help-settings/build-scene.cmd": "74619430cc3621b08cc0f447d04db5ae357eb29821a9ca037f067da1b3a8bf74",
+    "build/remake-ingame-help-settings/build-scene.log": "6fbab68b42c24928c4eececf753082f1a9e985455707b139419774bddbd0aea5",
+    "build/remake-ingame-help-settings/build-text-1.cmd": "e23b6bd65680d28129adf2ab52b7ae4bbc4f8d62605d3cbaaacf6adcd9e83397",
+    "build/remake-ingame-help-settings/build-text-1.log": "251b3dfd0b81fe6262f3df7446b9329ed1c187b41e0277f36544cff128801a1f",
+    "build/remake-ingame-help-settings/candidate3/data01/arcade-moves-test.log": "642530b0a1195f8f7df4612bc4b23b0ac936e10afef57dd7a0be7f4950d06435",
+    "build/remake-ingame-help-settings/candidate3/data01/controller-moves-test.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-ingame-help-settings/candidate3/data01/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-ingame-help-settings/candidate3/data01/help-es.png": "6e59431760832a84dd7c174a7e6f91f1d8e452e606ed2a43a4f40231da205625",
+    "build/remake-ingame-help-settings/candidate3/data01/help-jp.png": "ca0c9bd2b7c29cbb7ff931816d38099741a44ca326a592b3972f8a04e47f5d5b",
+    "build/remake-ingame-help-settings/candidate3/data01/help.png": "d803419c3e2ad5c8ceba2ba1eb968f316174762e9efc0c3e29d20d65752cb353",
+    "build/remake-ingame-help-settings/candidate3/data01/ingame-0.png": "ba441f8181f766a29bd91b2dd526e2aa2728c3acd43363f48d0b32f0dc82b035",
+    "build/remake-ingame-help-settings/candidate3/data01/ingame-1.png": "c2ad92a00cffe646d63e2908cfd9278e1ec5d0f6c084de1a300961277e9495f2",
+    "build/remake-ingame-help-settings/candidate3/data01/ingame-2.png": "7fc0c137e235b829a511109de7b7c57b81b85ad043a261b5ccd85bd2ddf44ae2",
+    "build/remake-ingame-help-settings/candidate3/data01/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-ingame-help-settings/candidate3/data01/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/remake-ingame-help-settings/candidate3/data01/settings.png": "77cca5fe1f7693c040c4d75c7cdb0566997605a1bf9da00667aad8764434d595",
+    "build/remake-ingame-help-settings/candidate3/data01/story-moves-test.log": "21ac68f88c2bc4e9a2b49551b5593d358165712ada00674b93fe08dddc5a2751",
+    "build/remake-ingame-help-settings/candidate3/data02/arcade-moves-test.log": "642530b0a1195f8f7df4612bc4b23b0ac936e10afef57dd7a0be7f4950d06435",
+    "build/remake-ingame-help-settings/candidate3/data02/controller-moves-test.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-ingame-help-settings/candidate3/data02/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-ingame-help-settings/candidate3/data02/help-es.png": "6e59431760832a84dd7c174a7e6f91f1d8e452e606ed2a43a4f40231da205625",
+    "build/remake-ingame-help-settings/candidate3/data02/help-jp.png": "ca0c9bd2b7c29cbb7ff931816d38099741a44ca326a592b3972f8a04e47f5d5b",
+    "build/remake-ingame-help-settings/candidate3/data02/help.png": "d803419c3e2ad5c8ceba2ba1eb968f316174762e9efc0c3e29d20d65752cb353",
+    "build/remake-ingame-help-settings/candidate3/data02/ingame-0.png": "ba441f8181f766a29bd91b2dd526e2aa2728c3acd43363f48d0b32f0dc82b035",
+    "build/remake-ingame-help-settings/candidate3/data02/ingame-1.png": "c2ad92a00cffe646d63e2908cfd9278e1ec5d0f6c084de1a300961277e9495f2",
+    "build/remake-ingame-help-settings/candidate3/data02/ingame-2.png": "7fc0c137e235b829a511109de7b7c57b81b85ad043a261b5ccd85bd2ddf44ae2",
+    "build/remake-ingame-help-settings/candidate3/data02/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-ingame-help-settings/candidate3/data02/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/remake-ingame-help-settings/candidate3/data02/settings.png": "77cca5fe1f7693c040c4d75c7cdb0566997605a1bf9da00667aad8764434d595",
+    "build/remake-ingame-help-settings/candidate3/data02/story-moves-test.log": "13c9096dcb9056c85d2756b1590fc5b226cd1481f35aa940e76cf6dfdaad6090",
+    "build/remake-ingame-help-settings/controller-1.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-ingame-help-settings/controller-2.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "build/remake-ingame-help-settings/help-1.png": "cc69905c48b3d3c8536be85963aec150c05d70d10988f56e8dab2f7a48e9949e",
+    "build/remake-ingame-help-settings/help-2-es.png": "bbec40249d1e2602dd8f2531ded6f03381250b909efa92c2bc0f09311ac22e75",
+    "build/remake-ingame-help-settings/help-2-jp.png": "4eac32bac5b61a69c6edd1e9ebb541e85d15c2ced863c859dd0d45b71bde6c39",
+    "build/remake-ingame-help-settings/help-2.png": "a06f7c1a4e207b84501f46ede2c721391017ae49295b490560e1d46f62f472e6",
+    "build/remake-ingame-help-settings/help-entry-reference.cpp": "f16c6525f1b4b32bea0dc40ddba300c63f6f2deef9d5ccbc0469a2a2eb008b25",
+    "build/remake-ingame-help-settings/help-update-disassembly.txt": "8fd760f87da16d3a72c1e65da22f11165af02920c1a31e11912a4cc0d5c560e2",
+    "build/remake-ingame-help-settings/menus-native-3.json": "62957d5b03bff5e6de0e87c5e1a7c2a6af42a3d9d5df952de6a4f6ae4486d629",
+    "build/remake-ingame-help-settings/menus-native-3.log": "285610597502167123db96bfe09345a0321982cbe2c3dfab6a54257347e6885e",
+    "build/remake-ingame-help-settings/native-1.log": "4370ea9389f64b911d8c78b4cfd2885ed253ffcb79b4f54318fbd7af8ff53833",
+    "build/remake-ingame-help-settings/native-2.json": "62957d5b03bff5e6de0e87c5e1a7c2a6af42a3d9d5df952de6a4f6ae4486d629",
+    "build/remake-ingame-help-settings/native-2.log": "285610597502167123db96bfe09345a0321982cbe2c3dfab6a54257347e6885e",
+    "build/remake-ingame-help-settings/restore-defaults.cpp": "e120d108f1ad12c771f2ee9e7ae3a4eb485d6a70096ef287fc0e7689dd320823",
+    "build/remake-ingame-help-settings/scene-help-2.txt": "21aa7b39ef8d129bd7b28f0cd93a7f4c08590a9e84cfd649eed27d282e9d9a2c",
+    "build/remake-ingame-help-settings/scene-help-3.txt": "21aa7b39ef8d129bd7b28f0cd93a7f4c08590a9e84cfd649eed27d282e9d9a2c",
+    "build/remake-ingame-help-settings/scene-help-4.txt": "83f778ba7fea6353bc32805b3fafb7b7917f0479f029ffdaf11c43de934dbdd6",
+    "build/remake-ingame-help-settings/scene-help-5.txt": "c8a036a79ff9a106b54e45bade6746c457b15ea9dd7f955402fa00fe2b7ddbe9",
+    "build/remake-ingame-help-settings/scene-help.txt": "3b16d0250434eebdd8fdb2d5bbd6ddfed1eaf519e8fcc7411b638535826b0d5d",
+    "build/remake-ingame-help-settings/scene-pause.txt": "9002426ac7049f3b0fb43adff1de90484370e873a6f045fc172a7a9e975196bd",
+    "build/remake-ingame-help-settings/scene-probe.cpp": "724d2e3884979bb98684ec4f802aeeced08c47e1b52963cfee65ce38e5faa299",
+    "build/remake-ingame-help-settings/settings-1.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/remake-ingame-help-settings/settings-1.png": "77cca5fe1f7693c040c4d75c7cdb0566997605a1bf9da00667aad8764434d595",
+    "build/remake-ingame-help-settings/settings-2.png": "77cca5fe1f7693c040c4d75c7cdb0566997605a1bf9da00667aad8764434d595",
+    "build/remake-ingame-help-settings/sprite-draw-reference.cpp": "d3270a3487ddf3cae12c4e86e3b1b3bdf57509596b90ad738b88cdd8dd5f80ce",
+    "build/remake-ingame-help-settings/tests-all-3.log": "86793aa62df06f77bd3b528be13211b36cbd5f26b69c273119b13027e477e4dd",
+    "build/remake-ingame-help-settings/tests-smoke-2.log": "59509156a53737c425c4aa7b18125df8f0cd88933e4198d70fbca09b49883d01",
+    "build/remake-ingame-help-settings/text-layout-reference.cpp": "fc7f294d09e2d1dfeb49acfe7d2028a8b5eb53456ec7a4c6f0304aac8526e5b8",
+    "build/remake-ingame-help-settings/text-native-1.json": "820216babfffad6f5cce359ae75f1555acdf93f3b120fb6157e1acfa086603f8",
+    "build/remake-ingame-help-settings/text-native-1.log": "03fa83431ad4c260b0633d26d5777532f1fac17a1024654efd0f5b9e40f16e07",
+    "build/remake-ingame-help-settings/text-native-3.json": "c6ddcba2d82ab09cea59694ebd043e62ec1ef3c0f0596545e3d4c34244d4f48a",
+    "build/remake-ingame-help-settings/text-native-3.log": "03fa83431ad4c260b0633d26d5777532f1fac17a1024654efd0f5b9e40f16e07",
+    "build/remake-ingame-help-settings/validate-all-3.log": "c3f64471a94e18cd3ec9c33633c5d7effe505ac9cfea6287cdead8b3c0995189",
+    "build/remake-ingame-help-settings/validate-all-3.py": "3a4758b47a63cd80f6b8b0c7b54c1cdfeb8451f61db3fca91936e51a3113178c",
+    "build/remake-ingame-help-settings/validation-all-3.json": "be90e0edce20e8cd01f15c7d4a325fd1fe4e29f2881597cdd515660b68aea091",
+    "build/remake-ingame-help-settings/write-receipt-3.py": "8ad4ea6506364e443a4fdf46ca6754d31c7a7d035ad83f6fa973bb6d170e3fae",
+    "build/remake-ingame-help-settings/verified-build-3/manifest.json": "f5d55b4d9299227959078a33d2cf4c8fd4f2459a26155e81dc3f8778aa81d0e3"
+  }
+}

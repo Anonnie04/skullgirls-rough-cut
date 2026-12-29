@@ -219,11 +219,79 @@ void in_game_controls(Menu& m){
   check(m.controls_keyboard.blocked['Q']&&m.practice_keys_held==std::array<unsigned,2>{},"Held capture input cannot leak back into the match");
   m.controls_key_event('Q',false);skullgirls::ControlsProfile saved;saved.load(file);
   check(saved.tables.keyboard[1][8].code=='Q',"In-game Controls saves the owner binding");
-  m.practice_input(VK_ESCAPE,false);m.practice_input(VK_ESCAPE,false);
+  m.practice_input(VK_ESCAPE,false);
+  for(unsigned tick=0;tick<7;++tick)m.pause_panel_frame();
+  m.practice_input(VK_ESCAPE,false);
   check(!m.practice_paused,"Back returns through pause to the same match");
   m.practice_key('Q',true);check(m.practice_attack_edges[1]==16,"Saved in-game P2 binding reaches combat");m.practice_key('Q',false);
  }
  m.release_practice_inputs();m.controls_profile=original_profile;m.controls_file=original_file;m.cpu_quick_match=false;m.local_versus=false;
+}
+void in_game_help(Menu& m){
+ m.practice_paused=true;m.pause_owner=1;m.open_pause_help();
+ m.practice_input('F',false);
+ check(m.help_screen.active&&m.help_screen_scene&&m.pause_help_error.empty(),"Authored How to Play opens from the original Help action");
+ const auto* bottom=m.help_screen_scene->scene.find("Bottom");const auto* right=m.help_screen_scene->scene.find("Right");
+ check(bottom&&bottom->flip_y&&!bottom->flip_x&&right&&right->flip_x&&!right->flip_y,"Original sprite flags distinguish the bottom and right border UV flips");
+ const auto combat_tick=m.combat_presentation.tick;const auto x=m.practice_players[0].practice_x;
+ std::array<skullgirls::ControllerSample,2> pads{};
+ const auto frame=[&]{m.controller_frame(pads,true,[](WPARAM){});};
+ // The opening controller's held button must be released before dismissal.
+ pads[1].connected=true;pads[1].buttons=1;
+ for(unsigned tick=0;tick<8;++tick){frame();m.practice_tick();}
+ check(m.help_screen.active&&m.help_screen.phase==0,"Opening controller activity keeps the native Help release gate armed");
+ pads[1].buttons=0;frame();
+ check(m.help_screen.phase==1&&m.combat_presentation.tick==combat_tick&&m.practice_players[0].practice_x==x,"Neutral input arms Help while combat stays paused");
+ m.help_screen_tick=30;
+#ifdef _WIN32
+ if(const auto* output=std::getenv("SKULLGIRLS_INGAME_HELP_CAPTURE")){
+  Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_help_screen(graphics);
+  const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+  check(image.Save(std::filesystem::path(output).c_str(),&png,nullptr)==Gdiplus::Ok,"How to Play screenshot saved");
+ }
+#endif
+ m.practice_input(VK_RETURN,false);frame();
+ check(m.help_screen.phase==1,"Start does not replace the original Help accept/cancel packet");
+ m.practice_input('A',false); // The original combines both keyboard banks.
+ for(unsigned tick=0;tick<4;++tick)frame();
+ check(m.help_screen.active&&m.help_screen.phase==2,"Help retains its authored reverse Intro before returning");
+ frame();
+ check(!m.help_screen.active&&m.practice_paused&&m.pause_help_cursor==0&&m.pause_page==Menu::PauseOption::help,"Help returns to the same paused action after five frames");
+ const auto original_preferences=m.audio_preferences;
+ skullgirls::SpriteArchive core(m.game_data/"core.gfs");
+ for(const char* language:{"Spanish","Japanese"}){
+  m.audio_preferences.original_settings["OPT_STR_GAME_LANGUAGE"]=language;m.load_settings_localization(core);
+  m.help_screen_scene.reset();m.open_help_screen();m.help_screen.phase=1;m.help_screen_tick=30;
+  check(m.help_screen.active&&m.pause_help_error.empty(),"Localized Help loads its authored font pages");
+  auto description=*m.help_screen_scene->scene.find("Text");if(m.active_language=="jp")description.font=38;
+  const auto& font=m.help_screen_scene->scene.fonts.at(description.font);
+  const auto text=skullgirls::original_credits_text(m.ui_localization.text("HowToPlayDescription",""));
+  const auto glyphs=skullgirls::original_ui_glyphs(description,font,text);
+  check(!glyphs.empty()&&glyphs.back().y>glyphs.front().y,"Localized Help description uses multiple authored text lines");
+#ifdef _WIN32
+  if(const auto* output=std::getenv("SKULLGIRLS_INGAME_HELP_CAPTURE")){
+   const auto base=std::filesystem::path(output);const auto path=base.parent_path()/(base.stem().string()+"-"+m.active_language+".png");
+   Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_help_screen(graphics);
+   const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+   check(image.Save(path.c_str(),&png,nullptr)==Gdiplus::Ok,"Localized How to Play screenshot saved");
+  }
+#endif
+  m.help_screen.active=false;
+ }
+ m.audio_preferences=original_preferences;m.load_settings_localization(core);m.help_screen_scene.reset();
+ m.open_original_settings(true);m.pause_panel_tick=30;
+#ifdef _WIN32
+ if(const auto* output=std::getenv("SKULLGIRLS_INGAME_SETTINGS_CAPTURE")){
+  Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_original_settings(graphics);
+  const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+  check(image.Save(std::filesystem::path(output).c_str(),&png,nullptr)==Gdiplus::Ok,"In-game Settings screenshot saved");
+ }
+#endif
+ m.original_settings_input(VK_ESCAPE,false);for(unsigned tick=0;tick<7;++tick)m.pause_panel_frame();
+ check(!m.original_settings_open&&m.practice_paused,"Authored Settings returns without resuming combat");
+ m.practice_input(VK_ESCAPE,false);for(unsigned tick=0;tick<7;++tick)m.pause_panel_frame();
+ m.practice_input(VK_ESCAPE,false);check(!m.practice_paused,"Authored Help menu returns through pause to combat");
+ m.physical_controllers={};m.release_practice_inputs();
 }
 #ifdef _WIN32
 void live(){
@@ -244,5 +312,5 @@ try{
 #ifdef _WIN32
  if(argc>2){live();}else
 #endif
- {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);remap_screen(*m);integration(*m);in_game_controls(*m);std::cout<<"Controls UI, persistence, controller remap, mapping and integration tests passed\n";}}
+ {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);remap_screen(*m);integration(*m);in_game_controls(*m);in_game_help(*m);std::cout<<"Controls UI, in-game Help/settings, persistence, controller remap, mapping and integration tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

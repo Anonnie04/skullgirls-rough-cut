@@ -38,8 +38,20 @@ uses the original owner/activation branches and gameplay assets. The
 [context ledger](docs/controls-contexts.md) records 7,920 matching native cases,
 thirteen passing focused Windows tests and eight depot executions. New credit
 is one decision component and one shared flow; existing capture, persistence
-and mode behavior remain separate verification credit. Original in-game Help
-artwork/settings subset, other entry contexts and broad acceptance remain open.
+and mode behavior remain separate verification credit. The follow-on below
+handles the original in-game Help artwork/settings subset; other entry contexts
+and broad acceptance remain open.
+
+**Authored in-game Help and paused Settings** close Q11/Q12, bringing the
+bounded milestone total to twelve. The [shared ledger](docs/ingame-help-settings.md)
+records two new reachable flows and three recovered behavior/layout components,
+plus separate repairs to sprite flip flags and Settings MP cancellation.
+The final frozen Windows Release build passes **169/169 tests**, eight additional
+depot executions and **13,290 native comparisons with zero mismatches**.
+Its 368 source files, 97 binaries, logs and nine inspected cross-depot images are
+pinned. Existing Controls, persistence, remapping and mode behavior are verified,
+not recounted as new implementations. No move destination count changes; all
+26 broad gates remain open. The earlier 216-bot evidence remains separate.
 
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is

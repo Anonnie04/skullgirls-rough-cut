@@ -15,17 +15,6 @@
         return int(side)>=controls_context.first_player&&int(side)<controls_context.first_player+int(controls_context.panes);
     }
     unsigned controls_pane_index(unsigned side) const {return side-unsigned(controls_context.first_player);}
-    std::vector<skullgirls::OriginalSetting> pause_help_rows;
-    unsigned pause_help_cursor=0;
-    bool pause_help_details=false;
-    void open_pause_help() {
-        if(pause_help_rows.empty()) {
-            skullgirls::SpriteArchive ui(game_data/"ui.gfs");
-            const auto bytes=ui.read("ui/config/Options/helpInGame.ini");
-            pause_help_rows=skullgirls::read_original_settings(std::string(bytes.begin(),bytes.end()));
-        }
-        pause_page=PauseOption::help;pause_help_cursor=0;pause_help_details=false;
-    }
     void open_pause_controls() {
         // 006832A0: local Versus (0) and Training (7) expose both players;
         // other offline game types use the saved menu owner. The single-player
@@ -36,37 +25,6 @@
         // 005D6979 selects kind 16 before 006832A0 sets pane activation.
         open_controls(skullgirls::original_controls_context(4,submode,int(pause_owner),pause_owner?16:15));
     }
-    bool pause_help_input(WPARAM key,bool repeated) {
-        if(pause_help_rows.empty())open_pause_help();
-        const bool accept=!repeated&&(key==VK_RETURN||key=='A'||key=='Z');
-        const bool back=!repeated&&(key==VK_ESCAPE||key=='S'||key=='X');
-        if(pause_help_details){if(back||accept)pause_help_details=false;return true;}
-        const unsigned count=unsigned(pause_help_rows.size())+1;
-        if(back||(accept&&pause_help_cursor+1==count)){pause_page.reset();return true;}
-        if(key==VK_UP||key==VK_DOWN){pause_help_cursor=(pause_help_cursor+(key==VK_UP?count-1:1))%count;return true;}
-        if(!accept)return true;
-        const auto& action=pause_help_rows.at(pause_help_cursor).keyword;
-        if(action=="ACT_BUTTONCONFIG")open_pause_controls();
-        else if(action=="optionsInGame.ini"){original_settings_open=true;original_settings_cursor=0;}
-        else if(action=="ACT_HELPSCREENINGAME")pause_help_details=true;
-        return true;
-    }
-    void paint_pause_help(Gdiplus::Graphics& dc) const {
-        draw_text(dc,L"Help & Options",{395,213,490,42},30,Gdiplus::StringAlignmentCenter);
-        if(pause_help_details) {
-            // Retain the existing host help page; original HowToPlay artwork
-            // is a separate presentation requirement from Controls entry.
-            draw_text(dc,L"Use Controls to view or change either player's bindings.\nR: reset Training position\nF6 / F7: save / load Training state\nF8 / F9: record / play dummy input",
-                {394,266,492,180},23,Gdiplus::StringAlignmentNear);
-        }else for(unsigned row=0;row<=pause_help_rows.size();++row) {
-            const float y=270.f+row*48.f;
-            if(row==pause_help_cursor){Gdiplus::Pen outline(Gdiplus::Color(255,164,20,18),2);dc.DrawRectangle(&outline,388.f,y,504.f,40.f);}
-            const auto label=row==pause_help_rows.size()?L"Back":story_wide(ui_localization.text(pause_help_rows[row].text,pause_help_rows[row].text));
-            draw_text(dc,label.c_str(),{394,y+2,492,36},26,Gdiplus::StringAlignmentNear);
-        }
-        draw_text(dc,L"Esc: back",{394,520,492,38},22,Gdiplus::StringAlignmentNear);
-    }
-
     void load_controls_profile() {
         controls_file=audio_preferences_file.parent_path()/"rough-cut-controls.ini";
         controls_profile=skullgirls::ControlsProfile{};
@@ -124,27 +82,7 @@
         }
         controls_menu.rows=skullgirls::read_original_settings(std::string(config.begin(),config.end()));
         controls_scene=std::make_unique<skullgirls::ControlsScene>(win.read("ui/Win/"+controls_context.asset),controls_context.view);
-        controls_textures.clear();controls_fonts.clear();
-        std::set<unsigned> used_textures,used_fonts;
-        const auto collect=[&](auto&& self,const auto& nodes)->void {
-            for(const auto& node:nodes){if(node.texture)used_textures.insert(node.texture);if(node.font)used_fonts.insert(node.font);self(self,node.children);}
-        };collect(collect,controls_scene->scene.nodes);
-        for(const auto& [name,id]:controls_scene->scene.texture_names) {
-            if(!used_textures.count(id)||id==0xf001ffffu||id==0xe901ffffu)continue;
-            auto path="ui/Win/"+name;path.replace(path.size()-4,4,".dds");
-            auto texture=std::make_unique<Texture>();texture->load(win.read(path));
-            controls_textures.emplace(id,std::move(texture));
-        }
-        if(active_language=="jp")for(auto [from,to]:{std::pair{6u,48u},{15u,38u},{35u,44u},{18u,46u}})
-            if(used_fonts.count(from))used_fonts.insert(to);
-        for(unsigned id:used_fonts) {
-            const auto& font=controls_scene->scene.fonts.at(id);
-            for(unsigned page=0;page<font.pages;++page) {
-                auto texture=std::make_unique<Texture>();
-                texture->load(win.read("ui/Win/Fonts/"+font.name+"_"+std::to_string(page)+".dds"));
-                controls_fonts.emplace(std::make_pair(id,page),std::move(texture));
-            }
-        }
+        load_authored_ui_assets(controls_scene->scene,win,controls_textures,controls_fonts);
         controls_keyboard_side=unsigned(controls_context.first_player)+unsigned(controls_context.panes==2&&!controls_context.activated[0]&&controls_context.activated[1]);
         controls_tick=0;controls_close_ticks={};controls_open=true;unavailable=false;controls_error.clear();
         // The activating input cannot become the first Config All binding.
@@ -248,7 +186,7 @@
             color.m[3][3]*=float(node.text_color>>24)/255;
             Gdiplus::ImageAttributes attr;attr.SetColorMatrix(&color);
             const auto& font=scene.fonts.at(node.font);
-            for(const auto& q:skullgirls::original_credits_glyphs(node,font,skullgirls::original_credits_text(node.text))) {
+            for(const auto& q:skullgirls::original_ui_glyphs(node,font,skullgirls::original_credits_text(node.text))) {
                 const auto& g=*q.glyph;const auto found=fonts.find({node.font,g.page});
                 if(found==fonts.end()||!g.width||!g.height)continue;
                 const auto& atlas=*found->second;const float sx=float(atlas.width)/font.width,sy=float(atlas.height)/font.height;

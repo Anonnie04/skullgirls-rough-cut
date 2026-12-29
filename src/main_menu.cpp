@@ -19,6 +19,9 @@
 #include "controls_scene.hpp"
 #include "original_controller_remap.hpp"
 #include "original_controls_context.hpp"
+#include "original_ingame_help.hpp"
+#include "original_ingame_settings.hpp"
+#include "original_ui_text.hpp"
 #include "original_controls_glyph.hpp"
 #include "controller_windows.hpp"
 #include "controller_linux.hpp"
@@ -10747,6 +10750,8 @@ struct Menu {
         for(unsigned side=0;side<2;++side)if(controller_slots[side]>=0&&controller_slots[side]<5)
             samples[side]=physical_controllers[controller_slots[side]];
         if(controls_open){controls_frame(samples,focused);return;}
+        if(help_screen.active){help_screen_frame(samples,focused);return;}
+        pause_panel_frame();
         struct DispatchScope {Menu& menu;bool previous;unsigned side;~DispatchScope(){menu.dispatching_controller=previous;menu.dispatching_controller_side=side;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller,dispatching_controller_side};
         dispatching_controller=true;
         if(credits_open()) {
@@ -11036,6 +11041,7 @@ struct Menu {
     }
 
     bool practice_input(WPARAM key, bool repeated, bool shift = false) {
+        if(help_screen_input(key,repeated))return true;
         if(controls_open)return controls_input(key,repeated);
         const auto command=controls_gameplay_command(key);
         if(command!=key) {
@@ -19853,6 +19859,7 @@ struct Menu {
     }
 
     void paint_practice_pause(Gdiplus::Graphics& dc) const {
+        if(pause_page==PauseOption::help){paint_pause_help(dc);return;}
         Gdiplus::SolidBrush dim(Gdiplus::Color(190, 0, 0, 0));
         dc.FillRectangle(&dim, 0, 0, 1280, 720);
         training_frame.draw(dc, 352, 184, 576, 404);
@@ -19868,7 +19875,7 @@ struct Menu {
             paint_command_list(dc);
             return;
         }
-        if(pause_page==PauseOption::help){paint_pause_help(dc);return;}
+
         const auto* heading = pause_page ? pause_options[static_cast<std::size_t>(*pause_page)] : local_versus?L"LOCAL VERSUS":L"PLAYER 1 PAUSE";
         draw_text(dc, heading, {512, 213, 256, 42}, 30, Gdiplus::StringAlignmentCenter);
         if (!pause_page || *pause_page == PauseOption::options) {
@@ -20700,6 +20707,7 @@ struct Menu {
         submenu = open;
     }
     #include "credits_menu.inc"
+    #include "ingame_help_menu.inc"
     #include "controls_menu.inc"
     #include "controller_remap_menu.inc"
     bool story_select=false;
@@ -21212,17 +21220,25 @@ struct Menu {
     }
     bool original_settings_input(WPARAM key,bool repeated) {
         if(!original_settings_open||audio_settings)return false;
+        if(original_settings_ingame&&pause_panel_closing)return true;
+        const auto& rows=active_original_settings_rows();
         if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
         const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
-        const auto count=original_settings_rows.size()+1;
-        if(key==VK_ESCAPE||key=='X'||(accept&&original_settings_cursor+1==count)){original_settings_open=false;return true;}
+        const auto count=rows.size()+1;
+        // 004587A0 combines both MP and MK into the native menu cancel packet.
+        if(key==VK_ESCAPE||key=='S'||key=='X'||(accept&&original_settings_cursor+1==count)){if(original_settings_ingame)close_pause_panel();else original_settings_open=false;return true;}
         if(key==VK_UP)original_settings_cursor=(original_settings_cursor+count-1)%count;
         else if(key==VK_DOWN)original_settings_cursor=(original_settings_cursor+1)%count;
-        else if(original_settings_cursor<original_settings_rows.size()&&(accept||key==VK_LEFT||key==VK_RIGHT)){
-            const auto& row=original_settings_rows[original_settings_cursor];if(!original_setting_supported(row))return true;
+        else if(original_settings_cursor<rows.size()&&(accept||key==VK_LEFT||key==VK_RIGHT)){
+            const auto& row=rows[original_settings_cursor];if(!original_setting_supported(row))return true;
             if(row.keyword=="voiceSettings.ini"){if(accept){audio_settings=true;audio_cursor=0;}return true;}
             if(row.keyword=="ACT_RESTORE_DEFAULTS"){
                 if(!accept)return true;
+                if(original_settings_ingame){
+                    skullgirls::original_restore_ingame_settings(audio_preferences.original_settings);
+                    audio_preferences.effects=audio_preferences.music=audio_preferences.voices=1;
+                    save_original_settings();return true;
+                }
                 std::map<std::string,std::string> video_values;
                 for(const auto& setting:original_video_rows){const auto saved=audio_preferences.original_settings.find(setting.keyword);if(saved!=audio_preferences.original_settings.end())video_values.emplace(*saved);}
                 audio_preferences=skullgirls::AudioPreferences{};audio_preferences.original_settings=std::move(video_values);
@@ -21251,18 +21267,24 @@ struct Menu {
         return true;
     }
     void paint_original_settings(Gdiplus::Graphics& dc) const {
+        if(original_settings_ingame){
+            paint_practice(dc,false);paint_pause_options(dc,original_ingame_settings_rows,unsigned(original_settings_cursor),"GameOptions");
+            if(audio_save_failed)draw_text(dc,L"Settings could not be saved. Changes apply until you quit.",{80,685,1120,25},18,Gdiplus::StringAlignmentCenter);
+            return;
+        }
+        const auto& rows=active_original_settings_rows();
         if(background)dc.DrawImage(background.get(),0,0,1280,720);
         training_frame.draw(dc,352,70,576,580);
         draw_text(dc,L"GAME SETTINGS",{352,100,576,40},30,Gdiplus::StringAlignmentCenter);
-        const auto count=original_settings_rows.size()+1;
+        const auto count=rows.size()+1;
         constexpr std::size_t visible=12;
         const auto first=original_settings_cursor>=visible?original_settings_cursor-visible+1:0;
         for(std::size_t i=first;i<std::min(first+visible,count);++i){const float y=155+float(i-first)*36;
             if(i==original_settings_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,35.f);}
-            const bool back=i==original_settings_rows.size();
-            const auto label=back?L"Back":skullgirls::original_setting_label(original_settings_rows[i].text);
+            const bool back=i==rows.size();
+            const auto label=back?L"Back":skullgirls::original_setting_label(rows[i].text);
             draw_text(dc,label.c_str(),{397,y+3,315,31},21,Gdiplus::StringAlignmentNear);
-            if(!back){const auto& row=original_settings_rows[i];const auto value=original_setting_supported(row)?skullgirls::original_setting_label(original_setting_value(row.keyword)):L"Unavailable";
+            if(!back){const auto& row=rows[i];const auto value=original_setting_supported(row)?skullgirls::original_setting_label(original_setting_value(row.keyword)):L"Unavailable";
                 draw_text(dc,value.c_str(),{705,y+3,175,31},20,Gdiplus::StringAlignmentFar);}
         }
         draw_text(dc,L"↑ / ↓: select    ← / →: change    A / Z / Enter: select    Esc: back",{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
@@ -21363,7 +21385,7 @@ struct Menu {
         else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Controls"){open_controls();}
         else if(selected==7&&option.keyword=="ControllerRemap"){open_controller_remap();}
-        else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
+        else if(selected==7&&option.keyword=="Settings")open_original_settings();
         else if(selected==7&&option.keyword=="VideoSettings"){open_video_settings();}
         else if(selected==7&&option.keyword=="Movelist"){open_main_menu_commands();}
         else if(selected==6&&(option.keyword=="Tutorials"||option.keyword=="Trials"))
@@ -21384,6 +21406,8 @@ struct Menu {
         load_controls_profile();
         {const auto bytes=ui.read("ui/config/Options/options.ini");
         original_settings_rows=skullgirls::read_original_settings(std::string(bytes.begin(),bytes.end()));
+        const auto in_game=ui.read("ui/config/Options/optionsInGame.ini");
+        original_ingame_settings_rows=skullgirls::read_original_settings(std::string(in_game.begin(),in_game.end()));
         const auto voice=ui.read("ui/config/Options/voiceSettings.ini");
         original_voice_rows=skullgirls::read_original_settings(std::string(voice.begin(),voice.end()));
         const auto video=ui.read("ui/config/Options/videoOptionsSTEAM.ini");
@@ -21900,6 +21924,7 @@ struct Menu {
         if(audio_settings){paint_audio_settings(dc);return;}
         if(controller_remap_open){paint_controller_remap(dc);return;}
         if(controls_open){paint_controls(dc);return;}
+        if(help_screen.active){paint_help_screen(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
         if(main_menu_commands_open){
             if(background)dc.DrawImage(background.get(),0,0,1280,720);
@@ -22150,6 +22175,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         menu.controls_key_event(wparam,false);
         if(menu.controller_remap_input(wparam,false))return 0;
         if(menu.controls_input(wparam,false,false))return 0;
+        if(menu.help_screen_input(wparam,false,false))return 0;
         if(menu.credits_input(wparam,false,false))return 0;
         if (menu.practice_load.valid()) {
             menu.intro_loading_key(wparam, false);
@@ -22169,6 +22195,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         menu.controls_key_event(wparam,true,(lparam & (1L<<30))!=0);
         if(menu.controller_remap_input(wparam,true)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.controls_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
+        if(menu.help_screen_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.credits_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.practice_load.valid()) {
             if (!(lparam & (1L << 30))) menu.intro_loading_key(wparam, true);

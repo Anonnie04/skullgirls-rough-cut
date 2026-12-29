@@ -217,7 +217,19 @@ int main(int argc,char** argv)
  for(unsigned tick=0;tick<7;++tick){m->controls_frame(no_pads,true);m->practice_tick();}
  check(!m->controls_open&&m->practice_paused&&m->story->route_index==1&&m->hud_stats[0].life==story_health,
        "Controls cancel cannot retry or advance the Story encounter");
- emit(VK_ESCAPE);m->pause_cursor=0;
+ emit(VK_UP);emit(VK_RETURN);
+ check(m->help_screen.active&&m->help_screen_scene,"Story How to Play reaches the original Help screen");
+ m->controller_frame(no_pads,true,emit);emit(VK_ESCAPE);
+ for(unsigned tick=0;tick<5;++tick){m->controller_frame(no_pads,true,emit);m->practice_tick();}
+ check(!m->help_screen.active&&m->practice_paused&&m->story->route_index==1&&m->hud_stats[0].life==story_health,
+       "How to Play returns without advancing Story");
+ emit(VK_DOWN);emit(VK_DOWN);emit(VK_RETURN);
+ check(m->original_settings_open&&m->original_settings_ingame&&m->active_original_settings_rows().size()==8,"Story opens the original paused Settings subset");
+ m->original_settings_input(VK_ESCAPE,false);
+ for(unsigned tick=0;tick<7;++tick){m->pause_panel_frame();m->practice_tick();}
+ check(!m->original_settings_open&&m->practice_paused&&m->story->route_index==1&&m->hud_stats[0].life==story_health,
+       "Settings returns to paused Story without retry or damage");
+ emit(VK_ESCAPE);for(unsigned tick=0;tick<7;++tick)m->pause_panel_frame();m->pause_cursor=0;
  emit(VK_RETURN);
  check(!m->practice_paused,"Start resumes Story combat");
  const auto settle=[&](bool p1_loses,bool p2_loses){

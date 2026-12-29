@@ -378,3 +378,32 @@ tutorial pause layout, hardware and Linux acceptance remain open. There are
 now **ten bounded quick-win milestones**; all 26 broad gates remain open.
 The earlier full-suite and 216-bot evidence is not a rerun of this binary.
 Preview 12 remains the published release.
+
+## Authored in-game Help and paused Settings
+
+Q11/Q12 close two more bounded milestones, for **twelve total**. The original
+`HelpScreenInGame` chain, `PauseOptions` view and `optionsInGame.ini` now provide
+authored How to Play and the paused Settings subset. `005B2470`'s paused defaults
+preserve match rules, language, voices and Controls. The shared `006B5D60` layout
+supports authored newlines and wrapping. The [ledger](ingame-help-settings.md)
+records the full original routes and remaining UI/hardware/platform scope.
+
+New credit: **two shared reachable flows and three recovered behavior/layout
+components**. Existing repairs: sprite UV flip bits (`006B4A40`) and normalized
+MP cancellation (`004587A0`). No complete native function body or move destination
+is newly counted. Existing Controls, persistence, remapping and mode behavior
+remain separate verification credit.
+
+The accepted candidate-3 Windows Release build passes **169/169 CTests in
+629.17 seconds**, with zero failures/skips, and **8/8 additional depot runs**.
+All **13,290 native comparison cases match** against its frozen binaries.
+The [receipt](checkpoints/ingame-help-settings.json) pins **368 source files and
+97 binaries**; all nine inspected render fixtures match between `data01` and
+`data02`. Existing Controls/Remap images also match Q10 byte-for-byte.
+
+Candidate 1's overflowing text and candidate 2's sprite border defect are
+preserved alongside the final fixes and original-function references. This
+new full-suite checkpoint is separate from the earlier 216-bot matrix, which
+was not rerun for this UI pass. The 1,630 active / 14 original-inactive /
+zero unresolved destination counts remain unchanged; all 26 broad gates remain
+open. Preview 12 remains the published release.

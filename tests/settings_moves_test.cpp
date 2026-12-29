@@ -16,7 +16,7 @@ struct SettingsAudioProbe final:skullgirls::AudioOutput {
  skullgirls::StoryVoiceStatus story_voice_status()override{return voice;}
 };
 void check(bool ok,const char* text){if(!ok)throw std::runtime_error(text);}
-std::size_t row(Menu& menu,const char* key){const auto found=std::find_if(menu.original_settings_rows.begin(),menu.original_settings_rows.end(),[&](const auto& r){return r.keyword==key;});check(found!=menu.original_settings_rows.end(),"Native row exists");return found-menu.original_settings_rows.begin();}
+std::size_t row(Menu& menu,const char* key){const auto& rows=menu.active_original_settings_rows();const auto found=std::find_if(rows.begin(),rows.end(),[&](const auto& r){return r.keyword==key;});check(found!=rows.end(),"Native row exists");return found-rows.begin();}
 void choose(Menu& menu,const char* key,WPARAM keypress){menu.original_settings_cursor=row(menu,key);menu.original_settings_input(keypress,false);}
 }
 #ifdef _WIN32
@@ -111,6 +111,33 @@ int main(int argc,char** argv)
   choose(*m,"OPT_INT_MASTER_VOL",VK_RIGHT);choose(*m,"OPT_INT_MASTER_VOL",VK_RIGHT);check(m->original_setting_value("OPT_INT_MASTER_VOL")=="0","Native choice overflow wraps to zero");
   m->original_settings_cursor=0;m->original_settings_input(VK_UP,false);check(m->original_settings_cursor==m->original_settings_rows.size(),"Up wraps to Back");
   m->original_settings_input(VK_RETURN,false);check(!m->original_settings_open,"Back returns to main menu");
+
+  // The original paused branch restores shared settings without resetting
+  // the match's rules, language, voice selection or controls.
+  m->practice_paused=true;m->pause_owner=1;m->open_pause_help();m->pause_help_cursor=2;
+  m->pause_help_input(VK_RETURN,false);
+  check(m->original_settings_open&&m->original_settings_ingame&&m->active_original_settings_rows().size()==8,"In-game Settings uses its original eight rows");
+  check(std::none_of(m->active_original_settings_rows().begin(),m->active_original_settings_rows().end(),[](const auto& r){return r.keyword=="OPT_INT_NUM_ROUNDS"||r.keyword=="voiceSettings.ini";}),"Paused Settings excludes main-menu rules and voice pages");
+  m->audio_preferences.original_settings["OPT_INT_NUM_ROUNDS"]="7";
+  m->audio_preferences.original_settings["OPT_STR_TIME_LIMIT"]="Infinity";
+  m->audio_preferences.original_settings["OPT_STR_GAME_LANGUAGE"]="Spanish";
+  const auto preserved=m->audio_preferences;const auto controls=m->controls_profile.tables.keyboard;
+  choose(*m,"OPT_INT_MUSIC",VK_LEFT);choose(*m,"OPT_INT_OFFLINE_FRAME_DELAY",VK_RIGHT);
+  check(probe->preferences.music==m->audio_preferences.music&&m->original_setting_value("OPT_INT_OFFLINE_FRAME_DELAY")=="1","In-game changes reach existing audio and delay consumers");
+  choose(*m,"ACT_RESTORE_DEFAULTS",VK_RETURN);
+  check(m->audio_preferences.music==1&&probe->preferences.music==1&&m->original_setting_value("OPT_INT_OFFLINE_FRAME_DELAY")=="0","Paused native defaults apply to live consumers");
+  check(m->original_setting_value("OPT_INT_NUM_ROUNDS")=="7"&&m->original_setting_value("OPT_STR_TIME_LIMIT")=="Infinity"&&m->original_setting_value("OPT_STR_GAME_LANGUAGE")=="Spanish","Paused restore preserves match rules and language");
+  check(m->audio_preferences.story_japanese==preserved.story_japanese&&m->audio_preferences.character_japanese==preserved.character_japanese&&m->audio_preferences.announcer==preserved.announcer,"Paused restore preserves voice choices");
+  for(unsigned side=0;side<2;++side)for(unsigned action=0;action<20;++action)
+   check(m->controls_profile.tables.keyboard[side][action].code==controls[side][action].code&&m->controls_profile.tables.keyboard[side][action].gamepad==controls[side][action].gamepad,"Settings restore preserves Controls");
+  const auto paused_saved=skullgirls::read_audio_preferences(prefs);
+  check(paused_saved.original_settings.at("OPT_INT_NUM_ROUNDS")=="7"&&paused_saved.original_settings.at("OPT_INT_OFFLINE_FRAME_DELAY")=="0","Paused defaults persist without overwriting match rules");
+  m->original_settings_input('S',false);
+  for(unsigned tick=0;tick<6;++tick)m->pause_panel_frame();
+  check(m->original_settings_open,"Settings retains the authored seven-frame outro");m->pause_panel_frame();
+  check(!m->original_settings_open&&!m->original_settings_ingame&&m->practice_paused&&m->pause_help_cursor==2,"Settings returns to the same Help row without resuming combat");
+  m->pause_help_input(VK_ESCAPE,false);for(unsigned tick=0;tick<7;++tick)m->pause_panel_frame();
+  m->practice_paused=false;
 
   // Video edits are staged until Apply, and rejected modes preserve previous preferences.
   check(m->original_video_rows.size()==5,"Native video page loaded");

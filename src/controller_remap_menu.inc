@@ -25,29 +25,7 @@
         auto scene=std::make_unique<skullgirls::CombatScene>(
             skullgirls::read_combat_scene(win.read("ui/Win/Main.gbs"),"Controller_Choice"));
         for(auto& [name,clip]:scene->animations)clip.native_timing=true;
-        std::set<unsigned> used_textures,used_fonts;
-        const auto collect=[&](auto&& self,const auto& nodes)->void {
-            for(const auto& node:nodes) {
-                if(node.texture)used_textures.insert(node.texture);
-                if(node.font)used_fonts.insert(node.font);
-                self(self,node.children);
-            }
-        };collect(collect,scene->nodes);
-        controller_remap_textures.clear();controller_remap_fonts.clear();
-        for(const auto& [name,id]:scene->texture_names)if(used_textures.count(id)&&id!=0xf001ffffu&&id!=0xe901ffffu) {
-            auto path="ui/Win/"+name;path.replace(path.size()-4,4,".dds");
-            auto texture=std::make_unique<Texture>();texture->load(win.read(path));
-            controller_remap_textures.emplace(id,std::move(texture));
-        }
-        if(active_language=="jp") {used_fonts.insert(44);used_fonts.insert(46);}
-        for(unsigned id:used_fonts) {
-            const auto& font=scene->fonts.at(id);
-            for(unsigned page=0;page<font.pages;++page) {
-                auto texture=std::make_unique<Texture>();
-                texture->load(win.read("ui/Win/Fonts/"+font.name+"_"+std::to_string(page)+".dds"));
-                controller_remap_fonts.emplace(std::make_pair(id,page),std::move(texture));
-            }
-        }
+        load_authored_ui_assets(*scene,win,controller_remap_textures,controller_remap_fonts);
         controller_remap_scene=std::move(scene);
     }catch(const std::exception& e){controller_remap_error=e.what();controller_remap_scene.reset();}
 

@@ -56,7 +56,16 @@ depot test executions. These checks do not close any whole subsystem below.
   binding capture/save, untouched-pane closure and seven-frame exit are checked.
   [Reference and acceptance](docs/controls-contexts.md): 7,920 native cases with
   zero mismatches, thirteen focused Windows tests and eight depot executions.
-  Original in-game Help/settings, other entry contexts and broad acceptance remain open.
+  See Q11/Q12 below for the follow-on Help/settings work; other entry contexts
+  and broad acceptance remain open.
+
+- [x] **Original in-game How to Play (development, Q11)** — Authored artwork,
+  localization, release gate, combined accept/cancel and five-frame return.
+- [x] **Paused Settings (development, Q12)** — Original eight-row page, scoped
+  defaults, persistence and return without changing the enclosing encounter.
+  The [shared reference and acceptance](docs/ingame-help-settings.md) records
+  13,290 matching native cases, 169/169 Windows CTests and eight depot executions.
+  Full original presentation, hardware, Linux and the broad gates remain open.
 
 ## Engine and combat
 
@@ -163,7 +172,7 @@ On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending 
 | M04 | Partial | Local Arcade loads eight random fights, original BossMarie and credits; retry retains the encounter. [Evidence and scope](docs/arcade-endless.md). | Complete retail match/presentation, random eligibility/order and progression/record parity, including Linux asset-backed verification. |
 | M05 | Partial | [Survival](docs/arcade-endless.md) loops after BossMarie. The local build also includes CPU Quick Match, [all 26 challenges](docs/encounter-comparison.md#challenges) and the separate Marie 300% fight. | Verify full Survival and challenge playthroughs, rule boundaries, results and records. |
 | M06 | Partial | [Preview 8 lesson runtime](docs/lessons-and-quick-match.md) loads 44 tutorials and 72 trials. Basic Attacks has a live completion and progress reload test. | Verify every objective and opponent, assist and move restrictions, presentation, resets, progression and Linux gameplay. |
-| M07 | Partial | Title/main menu, selections, settings, Credits, all 19 Help command lists, the 23-row Controls editor, offline pause Controls and Help Controller Remap are reachable. Gallery, Replay Theater and Tournament Mode remain unavailable. | Finish remaining menu flows, original in-game Help/settings, remaining Controls/controller-choice entry contexts and full presentation/platform acceptance. |
+| M07 | Partial | Title/main menu, selections, settings, Credits, all 19 Help command lists, the 23-row Controls editor, offline pause Controls, Help Controller Remap and [authored in-game Help/paused Settings](docs/ingame-help-settings.md) are reachable. Gallery, Replay Theater and Tournament Mode remain unavailable. | Finish remaining menu flows, original pause presentation, remaining Controls/controller-choice entry contexts and full presentation/platform acceptance. |
 | M08 | Partial | Settings, Controls profiles, lesson completions and challenge wins use separate Rough Cut files. Controls migration, transactional reload and failed saves have bounded checks. | Complete progression, unlocks, records, migration and failure handling. Original save compatibility remains unverified. |
 | M09 | Partial | [Original settings](docs/original-settings.md), voices, video options and localization consumers exist. | Exercise every supported consumer, platform mode switch and translated layout against original behavior. |
 | M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. [Active Hunger/ammunition displays and normal/Perfect round-end artwork](docs/presentation.md) are implemented. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |

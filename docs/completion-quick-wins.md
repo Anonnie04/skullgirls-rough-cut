@@ -1,8 +1,8 @@
 # Completion quick wins
 
-This pass prioritizes small, verifiable requirements within the larger remake
-goal. These are bounded acceptance milestones, not eight newly implemented
-features or completion of the 26 broad engine, mode, network and platform gates.
+This work prioritizes small, verifiable requirements within the larger remake
+goal. The twelve checked items below are bounded acceptance milestones, not
+twelve newly implemented features or completion of the 26 broad gates.
 Preview 12 remains the published release; the menu-binding correction below is
 subsequent development work on `codex/completion-quick-wins`.
 
@@ -66,6 +66,26 @@ persistence and mode behavior are verification credit. The [context ledger](cont
 records the remaining original Help/settings, other entry contexts, hardware
 and platform work. The bounded milestone total is now **ten**.
 
+- [x] **Q11 — Authored in-game How to Play:** open the original Help artwork
+  and nineteen localized labels, retain its controller-release gate, dismiss
+  through the combined accept/cancel inputs and return after reverse Intro.
+  English, Spanish and Japanese fixture renders are inspected.
+- [x] **Q12 — Paused Settings:** use the original eight-row subset and scoped
+  Restore Defaults, preserve match rules/language/voices/Controls, save changes
+  and return to the same paused Help entry. Actual Story and Survival encounters
+  remain paused and unchanged through both new screens.
+
+Q11/Q12 add **two shared reachable flows and three recovered behavior/layout
+components**, with zero new complete native bodies or move destinations. Shared
+sprite flip flags and Settings MP cancellation are two repairs to existing host
+paths. Controls, saves, remapping and other consumers receive separate verification
+credit. The [Help/settings ledger](ingame-help-settings.md) records **13,290
+matching native cases, 169/169 passing Windows CTests and eight additional depot
+executions**, pinned to 368 source files and 97 binaries. All nine inspected
+images match across both depots. The bounded milestone total is now **twelve**;
+the 26 broad gates remain open, and the previous 216-bot matrix is not a rerun
+of this UI build.
+
 ## First-batch reference and repair
 
 Original `004587A0` reads the assigned keyboard bank through `004544B0` and
@@ -123,7 +143,7 @@ The final tagged Windows/Linux jobs passed 28/29 CTests respectively, plus
 [the Preview 12 receipt](checkpoints/preview12.json). The local upgrade uses
 those final tagged installers, separately from the earlier branch preflight.
 
-## Accepted build and checks
+## First-batch accepted build and checks
 
 The Windows application and affected tests rebuilt successfully. All **7/7
 focused CTests** passed in **55.77 seconds**: runtime-data,
@@ -147,9 +167,11 @@ batch. The reusable upgrade check is new test infrastructure.
 
 ## Still open
 
-Controller Remap, Official Art Gallery, Replay Theater and Tournament Mode
-remain unavailable. Controls still needs in-game entry, original device-style
-selection and hardware/platform acceptance. Both-depot Windows tests do not
+Official Art Gallery, Replay Theater and Tournament Mode remain unavailable.
+Help Controller Remap, offline pause Controls, authored How to Play and paused
+Settings now have the separate follow-on acceptance recorded above. Controls
+still needs other original entry contexts, device-style selection and
+hardware/platform acceptance. Both-depot Windows tests do not
 establish Linux gameplay, graphics/audio/controller hardware parity, corrupt
 archive handling, or complete save compatibility/progression. Full combat,
 team, network and mode acceptance remain in the main checklist.
