@@ -32,7 +32,14 @@ struct FukuaPlayback : CerebellaPlayback {
     }
 
     void start(unsigned target) {
+        // The on-hit stop/recovery records continue the same j.RH input
+        // window. 0049876d can cache HP pressed before contact once their
+        // bit-0 cancel gate opens; entering the internal record must not
+        // discard that earlier input by resetting the host age bound.
+        const auto input_age=age;
+        const bool roundhouse_followup=move>=113 && move<=116 && target>=114 && target<=116;
         CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;state.variables[0x36]=script_defaults().variables[0x36];
+        if(roundhouse_followup)age=input_age;
     }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
@@ -50,10 +57,7 @@ struct FukuaPlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
+        const FoitRecordTimerTick timer_tick{state};
         // Held records update the sweep's velocity before drag, the
         // drill counters and the sustained fireball's descent clamp.
         if ((move == 106 || move == 149 || move == 150 || move == 165 || move == 182) && ticks && record)
@@ -73,6 +77,12 @@ struct FukuaPlayback : CerebellaPlayback {
                 // The first Super Drill Kick marker also advances its hit ordinal.
                 if (!ticks && value(0x3a) && move == 182) apply_tick_override(moves);
                 if (value(0x3a) || value(0x6f)) flush_capture_damage();
+                // 00498ae0 scans rapid-fire and crouch-chain links on the
+                // immediate recovery marker before its next visible frame.
+                if (!ticks && value(0x3a) && move >= 91 && move <= 119) {
+                    const auto next=transition(moves,move,[](unsigned id){return id>=91 && id<=119;});
+                    if(next!=move) {start(next);state.move_categories=moves.categories.at(move);}
+                }
                 if (!ticks && value(0x3a) && (move == 108 || (move >= 144 && move <= 146) || move == 148)) {
                     const auto next=recheck();
                     if (next!=move) {start(next);state.move_categories=moves.categories.at(move);}

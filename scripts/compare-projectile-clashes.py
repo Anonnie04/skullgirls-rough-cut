@@ -606,7 +606,7 @@ def main():
             expected.update((t, i) for t in range(10, 46) for i in range(16))
             if guards != expected:
                 raise RuntimeError("Incomplete mirror and Filia helper samples")
-        elif len(guards) != 748 or {trial for trial, _ in guards} != set(range(46)):
+        elif len(guards) != 750 or {trial for trial, _ in guards} != set(range(46)):
             raise RuntimeError("Incomplete helper samples")
     bubble_samples, bubble_trials, bubble_hits = set(), set(), 0
     if args.bubble_trace:

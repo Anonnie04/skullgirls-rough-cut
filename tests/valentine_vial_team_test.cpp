@@ -68,7 +68,7 @@ int run(Menu& m,unsigned limit) {
         require(loaded==level&&loaded_flags==(1u<<kind),"Legal inputs must earn the requested vial level and type");
         step(32|256);
         wait([&]{const auto& t=m.practice_teams[side];const auto& p=m.practice_players[side];
-            return t.active_slot==1&&!t.tag&&!t.departing&&!t.assist_cooldown&&!p.tag_entry_ticks;},
+            return t.active_slot==1&&!t.tag&&!t.departing&&!t.assist_cooldown&&!p.tag_entry_ticks&&!p.sequel_entry;},
             "Real tag input must reach recovered Filia");
         for(unsigned tick=0;tick<180;++tick)step();
         const auto bench=m.practice_valentine_vials(side,0);
@@ -89,7 +89,7 @@ int run(Menu& m,unsigned limit) {
             trace.str("");trace.clear();
             step(32|256);
             wait([&]{const auto& t=m.practice_teams[side];const auto& p=m.practice_players[side];
-                return t.active_slot==0&&!t.tag&&!t.departing&&p.valentine&&p.valentine->move==20&&!p.tag_entry_ticks;},
+                return t.active_slot==0&&!t.tag&&!t.departing&&p.valentine&&p.valentine->move==20&&!p.tag_entry_ticks&&!p.sequel_entry;},
                 "Real return tag must recover in Valentine's Stand");
             const float returned=m.practice_players[side].valentine->value(0x63);
             const unsigned returned_flags=flags(*m.practice_players[side].valentine);

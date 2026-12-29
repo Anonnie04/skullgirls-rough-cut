@@ -50,6 +50,8 @@ struct CerebellaPlayback {
     float contact_height = 0;
     std::optional<unsigned> frozen_command;
     float meter_remainder = 0;
+    std::uint32_t script_random_state = 1;
+    bool uses_script_random = false;
 
     void publish_meter(unsigned& meter) {
         const float exact=std::clamp(state.team_variables[0x42].value_or(float(meter)*100+meter_remainder),0.0f,500.0f);
@@ -58,6 +60,9 @@ struct CerebellaPlayback {
     }
 
     void bind_defaults(const FoitMoveTable& table) {
+        if (!state.voice_choice) state.voice_choice=0;
+        state.category_definitions = &table.categories;
+        state.category_move = move;
         if (character_defaults) return;
         auto authored = std::make_shared<FoitScriptState>(defaults());
         for (unsigned i = 0; i < table.initial_variables.size(); ++i)
@@ -121,20 +126,15 @@ struct CerebellaPlayback {
         frozen_command.reset();
         movement.reset();record_duration=0;
         state.variables[0x3d]=record_protection=0.f;
-        // 0049cdf0 clears the extra ground offset even on self links.
-        state.variables[0x8e]=0.f;
+        state.enter_move(target, script_defaults(), move);
         move = target;
+#ifdef SKULLGIRLS_FOIT_MOVE_OBSERVER
+        SKULLGIRLS_FOIT_MOVE_OBSERVER(state,target);
+#endif
         record = ticks = age = 0;
         // FUN_0049cdf0 resets the move's contact counters. An inherited
         // descriptor stays consumed until a record clears or replaces it.
         if (!hit) hit_resolved = false;
-        // FUN_0049cdf0 runs for conditional links and default successors,
-        // including a move's link back to itself.
-        state.variables[0x01] = state.variables[0x02] = state.variables[0x03] = 0.0f;
-        state.variables[0x36] = script_defaults().variables[0x36];
-        state.variables[0x37] = script_defaults().variables[0x37];
-        state.variables[0x6f] = state.variables[0x84] = 0.0f;
-        state.variables[0x85] = 1.0f;
     }
 
     void report_contact(bool blocked,bool point=true) {
@@ -204,12 +204,12 @@ struct CerebellaPlayback {
 
     template<class Accept>
     unsigned transition(const FoitMoveTable& moves, unsigned source, Accept accept,
-                        unsigned oldest = FoitInputHistory{}.size() - 1) const {
-        for (const auto& link : moves.transitions[source]) {
-            if (link.target != source && accept(link.target) && state.permits(moves,link.target) &&
-                match_foit_condition(link.condition, inputs, facing_right, state, oldest)) return link.target;
-        }
-        return source;
+                        unsigned /*oldest*/ = FoitInputHistory{}.size() - 1) const {
+        // 004985C0 passes the authored buffer and slot 8d delay. Move age
+        // does not truncate input history when a controller changes moves.
+        const auto selected=select_foit_transition(moves.transitions[source],inputs,facing_right,state,
+            [&](unsigned target){return target!=source && accept(target) && state.permits(moves,target);});
+        return selected?moves.transitions[source][*selected].target:source;
     }
 
     // A marker can award team meter before 0049876d scans the same input
@@ -294,7 +294,15 @@ struct CerebellaPlayback {
 
     void apply(const std::vector<FoitExpression>& script) {
         const float previous_facing = value(0x38);
-        for(const auto& expression:script) {
+        for(auto expression:script) {
+            // 0048BE70 resolves each random operand with one draw from
+            // the match's 15-bit stream before evaluating the assignment.
+            for(auto* operand:{&expression.left,&expression.right})if(uses_script_random && operand->flags==4) {
+                float limit;std::memcpy(&limit,&operand->value,4);
+                script_random_state=script_random_state*0x41c64e6du+0x3039u;
+                const float value=std::trunc(limit*float((script_random_state>>16)&0x7fffu)/32768.f);
+                operand->flags=0;std::memcpy(&operand->value,&value,4);
+            }
             if(expression.destination.flags==0x11 || expression.destination.flags==0x30 || expression.destination.flags==0x32) {
                 apply_foit_opponent_expression(expression,state,script_defaults());continue;
             }
@@ -382,7 +390,7 @@ struct CerebellaPlayback {
         // scans the immediate links. Preserve the writes on that record
         // even when Uncrouching or a directional fall wins the same tick.
         const bool recovery = entry == MotionEntry::recovery || entry == MotionEntry::recovery_after_timers;
-        playback.initialize_before_links = entry != MotionEntry::successor;
+        playback.initialize_before_links = entry != MotionEntry::successor && entry != MotionEntry::successor_after_timers;
         playback.consume_immediate_ticks = recovery;
         // Guard recovery and air-dash startup use immediate records.
         // A zero lockout can take the dash link on this very update.
@@ -418,11 +426,13 @@ struct CerebellaPlayback {
         playback.x=value(0xa0);playback.y=value(0xa1);
         if(state.opponent_bits)playback.opponent.bits=*state.opponent_bits;
         if(state.opponent_variables)playback.opponent.variables=*state.opponent_variables;
-        if(!record&&!ticks)playback.start(move);
+        // The adapter already performed 0049cdf0 on entry. This is a
+        // transfer of that same actor, not another move entry; restarting
+        // here would replace slot 28 with the incoming move itself.
         // The common native evaluator reads this character's move/default
         // tables. The host integrates once after records and live variants.
-        // Some attack adapters already advanced the timers before
-        // dispatching an expired clip. Each timer ticks only once.
+        // Attack adapters own the post-record timer tick across a
+        // recovery handoff. Each timer ticks only once.
         playback.advance_authored(state, false, 0.f, {}, nullptr, entry);
         state=playback.state;visual=std::move(playback.visual);move=playback.move;
         record=playback.record;ticks=playback.ticks;record_duration=playback.record_duration;
@@ -462,6 +472,7 @@ struct CerebellaPlayback {
     void animate(const FoitMoveTable& moves, bool follow_successors = true) {
         bind_defaults(moves);
         if(follow_successors && animate_movement(moves,stand,normals))return;
+        const FoitRecordTimerTick timer_tick{state};
         if (move == 558 && value(0xa9) <= 0) start(559);
         // Rush Punch writes speed on every tick of its sliding record.
         // The capture controller consumes throw markers separately.
@@ -492,7 +503,23 @@ struct CerebellaPlayback {
                     }, age ? age - 1 : 63);
                     if (next != move) start(next);
                 }
+                // 0049A7F0 rescans after the glide marker enables A8.
+                // Releasing HP on that marker exits before its next pose.
+                if (follow_successors && value(0x3a) && (move==127 || move==128)) {
+                    const auto next=transition(moves,move,[](unsigned id){return id==128 || id==129;});
+                    if(next!=move)start(next);
+                }
                 if (const auto next = meter_link(moves); next != move) start(next);
+                // SpecialRun_End enables KaraShowtime on its immediate
+                // stop marker. 00498AE0 rescans before the stop pose; the
+                // two-button command must not be consumed as plain RunStop.
+                if(follow_successors && value(0x3a) && move<moves.names.size() &&
+                   moves.names[move]=="SpecialRun_End") {
+                    const auto next=transition(moves,move,[&](unsigned id){
+                        return id<moves.names.size() && moves.names[id]=="KaraShowtime";
+                    });
+                    if(next!=move)start(next);
+                }
             } else if (follow_successors) {
                 // The jump dispatch records are immediate. Select their directional link
                 // before following the neutral successor in the same update.
@@ -501,11 +528,12 @@ struct CerebellaPlayback {
                     // immediate record before selecting recovery.
                     if (move == 229 && id == 230) return true;
                     if (move == 309 && id == 456) return true;
+                    if ((move==127 && id==128) || (move==128 && id==129)) return true;
                     return (move == 55 || move == 57 || move == 60 || move == 94 || move == 95) &&
                         id >= 61 && id <= 93;
                 });
-                const auto successor = move == 127 && (held & 4u) ? 128u : moves.successors[move];
-                const auto entry = attacking() ? MotionEntry::recovery : MotionEntry::successor;
+                const auto successor = moves.successors[move];
+                const auto entry = attacking() ? MotionEntry::recovery_after_timers : MotionEntry::successor_after_timers;
                 start(target != move ? target : successor);
                 if (animate_movement(moves, stand, normals, entry)) return;
             } else {
@@ -520,14 +548,15 @@ struct CerebellaPlayback {
     }
 
     void integrate(float& x, float& height, float& velocity, float left, float right, float floor = 0.f,
-                   bool collide_with_floor = true, std::array<float,2> pending = {}) {
+                   bool collide_with_floor = true, std::array<float,2> pending = {}, bool horizontal_first = false) {
         const int mode = int(value(0x3b));
         const float horizontal = value(0x9e);
-        const float dx = pending[0] + (mode == 4 ? 0.f : facing_right ? horizontal : -horizontal);
+        float dx = pending[0] + (mode == 4 ? 0.f : facing_right ? horizontal : -horizontal);
+        if(horizontal_first)dx=std::clamp(dx,left-x,right-x);
         const float dy = pending[1] + (mode == 4 ? 0.f : value(0x9f));
         const auto step = collide_with_floor ? foit_floor_step(height, dx, dy, value(0x8e), value(5) != 0, floor)
                                              : FoitFloorStep{dx, (height + floor + dy) - floor, false};
-        x = std::clamp(x + step.horizontal, left, right);
+        x = horizontal_first ? x + step.horizontal : std::clamp(x + step.horizontal, left, right);
         height = step.height;
         state.variables[5] = step.contact ? 1.f : 0.f;
         contact_height = step.contact ? height : 0.f;

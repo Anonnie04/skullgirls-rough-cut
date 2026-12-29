@@ -33,6 +33,7 @@ struct PainwheelPlayback : CerebellaPlayback {
         case 159: return 161;
         case 185: case 187: case 189: return move + 1;
         case 191: case 194: case 197: return move + 2;
+        case 192: case 195: case 198: return move + 1;
         case 225: return 227;
         default: return 0;
         }
@@ -55,8 +56,7 @@ struct PainwheelPlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         if(animate_movement(moves,stand,normals))return;
-        for (auto slot : {0x80, 0x82, 0x89, 0x8a})
-            if (value(slot) > 0) state.variables[slot] = value(slot) - 1;
+        const FoitRecordTimerTick timer_tick{state};
         const auto internal = transition(moves, move, [&](unsigned id) {
             return ((move==177 || move==237) && (id==179 || id==238)) ||
                 (move==149 && id==150) || (move==234 && id==235);

@@ -15,9 +15,9 @@ inline bool intro_button_link(const FoitEffectPlayback& body, unsigned held, uns
         const auto& condition = link.condition;
         if (condition.steps.empty()) continue;
         const auto& keys = condition.steps.front().buttons;
-        // Peacock's Car checks the synthesized Two Punch or Two Kick state.
-        const auto last = body.table->entity_name == "Peacock" ? keys.end() : keys.begin() + 6;
-        if (std::all_of(keys.begin(), last, [](auto b) { return b == 10; })) continue;
+        // 0049876D evaluates the aggregate button slots too. Fukua's
+        // Messatsu, Big Band's Q and Peacock's Car use two-button holds.
+        if (std::all_of(keys.begin(), keys.end(), [](auto b) { return b == 10; })) continue;
         if (match_foit_condition(condition, history, body.facing_right, body.state))
             return true;
     }

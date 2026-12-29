@@ -3,7 +3,7 @@
 The [work queue](RECOMP_TASKS.md) tracks the active investigation, next
 tasks and verified results.
 
-**Preview 8 · 14 December 2026**
+**Preview 12 · 29 December 2026**
 
 The repository's
 [first-page checklist](README.md#completion-checklist) summarizes this document.
@@ -51,13 +51,22 @@ validate full fights against original assets.
 | E05 | Partial | [Combat/input host](src/main_menu.cpp), [live test suite](tests/). | Compare normals, specials, supers, cancel windows, buffering/negative edges, collision and hit/block outcomes in both facings and air/ground states. |
 | E06 | Partial | Throws, captures, guard, pushblock, tech and burst paths exist. | Original-reference coverage for defense, IPS/undizzy, armor, invulnerability, recovery, corner and simultaneous-contact edge cases. |
 | E07 | Partial | Local Versus supports teams, assists, tags, [team supers](docs/projectiles-and-menu-2026-12-14.md#team-supers), rounds, KO/timeouts and rematches. See [mode notes](docs/project.md#local-versus-match-flow-2026-11-27). | Exhaustive solo/team ratios, DHC/alpha counters, incoming, double KO, draw/tiebreaker and resource behavior. |
-| E08 | Partial | [Original AI runtime](docs/original-ai.md), [18-script tests](tests/original_ai_test.cpp), [live CPU test](tests/cpu_moves_test.cpp). | Compare full matches at all six ordinary difficulties; complete the original child/projectile graph and remaining consumed state. Boss/debug/tutorial scripting is not certified. |
+| E08 | Verified, bounded | [AI acceptance](docs/ai-completion-handoff.md): 216/216 full host fights across all 18 fighters, six difficulties and both orientations; 224 original API cases; 30 local script-patch families; rollback checks. | Full-match retail comparisons, remaining unconsumed entity fields, and wider decision coverage remain separate. Boss/debug/tutorial scripting is not certified by this CPU matrix. |
 
 
 - [x] **Local Versus results menu** — Select rematch, character select, direct stage change or main menu. The [Windows tests](docs/encounter-comparison.md#local-versus) cover keyboard and controller input, canceling a stage change, and retaining palettes.
 - [ ] **Hit recovery and wall bounce** — Match the retail stun update order and route ordinary wall-bounce hits through the authored impact, rebound and fall. [Retail function and move-record comparison](docs/character-follow-up.md#hit-recovery-and-wall-bounce-comparison).
 
 ## Characters
+
+Current destination status: **1,630 active verified + 14 original-inactive +
+0 unresolved = 1,644 residual destinations accounted for**. The latest full
+accepted gameplay build passes **164/164 tests** and **216/216 bot matches**
+([current evidence](docs/remake-completion.md)). Controls integration has a
+separate candidate and does not inherit that full-build acceptance. The [current character audit](docs/character-completion-audit.md)
+reconciles these results with the six wider acceptance workstreams. The
+older per-character notes below retain historical scopes; do not count them
+as current missing implementations without checking the later evidence.
 
 The [per-character verification queue](CHARACTER_PARITY.md) tracks the
 bounded first pass and outstanding cases. Full character acceptance below

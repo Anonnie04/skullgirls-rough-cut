@@ -45,9 +45,6 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         state.variables[0x1b]=1.0f;throw_damage_slot=0x73;defer_throw_damage=true;
     }
     void start(unsigned target) {
-        // The native selector copies the preceding move ID into slot 28
-        // before the new move evaluates any of its conditional records.
-        state.variables[0x28]=float(move);
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         const bool carry=(move==118&&target==119)||(move==119&&target==120)||(move==120&&target==121)||
             (move==121&&target==121)||(move==501&&target==502)||(move==502&&target==503);
@@ -91,28 +88,32 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         }
         return e;
     }
-    bool matches(FoitCondition condition,unsigned oldest=63,const FoitMoveTable* table=nullptr) const {
+    std::optional<unsigned> match(FoitCondition condition,unsigned oldest=63,const FoitMoveTable* table=nullptr) const {
         for(auto& step:condition.steps)for(auto& test:step.tests) {
             test=bind_opponent(test);
             if(table && (test.opcode==0x20 || test.opcode==0x21) &&
                test.left.flags==1 && test.left.value==0x28 && test.destination.flags==0x24) {
                 const auto previous=native_integer(value(0x28));
-                if(previous<0 || std::size_t(previous)>=table->categories.size())return false;
+                if(previous<0 || std::size_t(previous)>=table->categories.size())return std::nullopt;
                 const auto& tags=table->categories[previous];
                 const bool found=std::find(tags.begin(),tags.end(),test.destination.value)!=tags.end();
                 test={0x12,true,{0,found?0x3f800000u:0u},{0,0},{0,test.opcode==0x20?0x3f800000u:0u}};
             }
         }
-        return match_foit_condition(condition,inputs,facing_right,state,oldest).has_value();
+        if(condition.reject)for(auto& test:condition.reject->tests)test=bind_opponent(test);
+        return match_foit_condition(condition,inputs,facing_right,state,oldest);
+    }
+    bool matches(FoitCondition condition,unsigned oldest=63,const FoitMoveTable* table=nullptr) const {
+        return match(std::move(condition),oldest,table).has_value();
     }
     template<class Accept>
-    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
-        // A reserve arrives with a selected move. Its opening marker sets
-        // ammunition availability before the first scan for a reload.
+    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned /*oldest*/=63) const {
+        // The reserve opening marker publishes ammunition before selection.
         if(source==move && !record && !age && !value(0x1b) && attacking())return source;
-        for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest,&moves))return link.target;
-        return source;
+        const auto choice=select_foit_transition(moves.transitions[source],
+            [&](unsigned target){return target!=source&&accept(target)&&state.permits(moves,target);},
+            [&](const FoitCondition& condition){return match(condition,63,&moves);},&state);
+        return choice?moves.transitions[source][*choice].target:source;
     }
     void apply(const std::vector<FoitExpression>& script) {
         for(const auto& e:script) {
@@ -207,16 +208,6 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
-        // The reload waits for timer 80 to expire. Its catch link reads
-        // the decremented value even when the flick record is sustained.
-        if (move==188 && ticks && value(0x80)==0) {
-            const auto next=transition(moves,move,[](unsigned id){return id==189;});
-            if(next!=move) { start(next);state.move_categories=moves.categories.at(move); }
-        }
         const bool continuing=ticks!=0&&record!=0;
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {
@@ -240,7 +231,9 @@ struct BlackDahliaPlayback : CerebellaPlayback {
                     }
                 }
                 if (!ticks && value(0x3a) && value(0x1b) &&
-                    (move==108 || move==181 || (move>=190 && move<=192))) {
+                    ((move>=106 && move<=133) || move==181 || (move>=190 && move<=192))) {
+                    // 0049A7F0's immediate normal markers open follow-up
+                    // flags before 0049876D rescans this tick's input.
                     const auto next=recheck();
                     if (next!=move) { start(next);state.move_categories=moves.categories.at(move); }
                 }
@@ -262,7 +255,7 @@ struct BlackDahliaPlayback : CerebellaPlayback {
                 });
                 const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
-                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }
@@ -294,6 +287,13 @@ struct BlackDahliaPlayback : CerebellaPlayback {
         apply_tick(moves);
         flush_capture_damage();
         state.variables[0x3a] = 0.0f;
+        // 0049B931..0049BA07 runs after the final immediate record.
+        // CommandJump writes 80 on takeoff; the following buffered shot
+        // must see that first decrement on the same update.
+        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
+            const auto timer=value(slot);
+            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
+        }
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }
 };

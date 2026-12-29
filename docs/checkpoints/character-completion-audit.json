@@ -1,0 +1,576 @@
+{
+  "updated": "2026-12-28T13:14:21.909549+00:00",
+  "scope": "Destination classification unchanged; current AI/build acceptance refreshed, with no new destination implementation credit",
+  "residual_counts": {
+    "total": 1644,
+    "confirmed": 1630,
+    "active_total": 1630,
+    "inactive_original": 14,
+    "unresolved": 0,
+    "accounted": 1644,
+    "counts": {
+      "historical_verified": 290,
+      "existing_destination_verified": 1234,
+      "inactive_original": 14,
+      "new_destination_path": 106
+    }
+  },
+  "larger_input_inventory": {
+    "characters": 17,
+    "total": 2415,
+    "previously_witnessed": 771,
+    "residual_active_verified": 1630,
+    "active_with_bounded_evidence": 2401,
+    "inactive_original": 14,
+    "ordered_input_links": 204592,
+    "unique_conditions_within_tables": 16951,
+    "unproved_ordered_link_count": null,
+    "scope": "Joined historical and residual evidence, not every incoming link or latest-build acceptance; Filia separate"
+  },
+  "inactive_destinations": [
+    {
+      "character": "parasoul",
+      "target": 66,
+      "name": "DoubleJump_Start",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "parasoul.prepared-body.66.0",
+            "parasoul.prepared-body.66.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "parasoul.prepared-body.66.0",
+            "parasoul.prepared-body.66.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "zero_jump_allowance",
+        "finding": "7C starts at zero; every root writer preserves nonpositivity; every incoming link requires positive 7C",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "parasoul",
+      "target": 206,
+      "name": "j.TearToss_RapidFire2_L",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "parasoul.prepared-body.206.0",
+            "parasoul.prepared-body.206.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "parasoul.prepared-body.206.0",
+            "parasoul.prepared-body.206.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "closed_entry_graph",
+        "finding": "No external link or successor enters this component; native move-entry callers are reviewed separately",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "parasoul",
+      "target": 207,
+      "name": "j.TearToss_RapidFire2_M",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "parasoul.prepared-body.207.0",
+            "parasoul.prepared-body.207.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "parasoul.prepared-body.207.0",
+            "parasoul.prepared-body.207.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "closed_entry_graph",
+        "finding": "No external link or successor enters this component; native move-entry callers are reviewed separately",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "parasoul",
+      "target": 208,
+      "name": "j.TearToss_RapidFire2_H",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "parasoul.prepared-body.208.0",
+            "parasoul.prepared-body.208.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "parasoul.prepared-body.208.0",
+            "parasoul.prepared-body.208.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "closed_entry_graph",
+        "finding": "No external link or successor enters this component; native move-entry callers are reviewed separately",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "painwheel",
+      "target": 68,
+      "name": "DoubleJump_Start",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "painwheel.prepared-body.68.0",
+            "painwheel.prepared-body.68.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "painwheel.prepared-body.68.0",
+            "painwheel.prepared-body.68.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "zero_jump_allowance",
+        "finding": "7C starts at zero; every root writer preserves nonpositivity; every incoming link requires positive 7C",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "painwheel",
+      "target": 233,
+      "name": "s.HSF",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "painwheel.prepared-body.233.0",
+            "painwheel.prepared-body.233.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "painwheel.prepared-body.233.0",
+            "painwheel.prepared-body.233.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "unset_flag",
+        "finding": "Reset starts with zero flags; authored writers clear or copy an unset prerequisite",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "painwheel",
+      "target": 535,
+      "name": "DHC4",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-dhc-typed/report.json",
+          "cases": [
+            "painwheel.p1.dhc-535.r.injected-bit17",
+            "painwheel.p1.dhc-535.l.injected-bit17",
+            "painwheel.p2.dhc-535.r.injected-bit17",
+            "painwheel.p2.dhc-535.l.injected-bit17"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-dhc/report.json",
+          "cases": [
+            "painwheel.p1.dhc-535.r.injected-bit17",
+            "painwheel.p1.dhc-535.l.injected-bit17",
+            "painwheel.p2.dhc-535.r.injected-bit17",
+            "painwheel.p2.dhc-535.l.injected-bit17"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "unset_flag",
+        "finding": "Reset starts with zero flags; authored writers clear or copy an unset prerequisite",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "eliza",
+      "target": 69,
+      "name": "DoubleJump_Start",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "eliza.prepared-body.69.0",
+            "eliza.prepared-body.69.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "eliza.prepared-body.69.0",
+            "eliza.prepared-body.69.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "zero_jump_allowance",
+        "finding": "7C starts at zero; every root writer preserves nonpositivity; every incoming link requires positive 7C",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "eliza",
+      "target": 241,
+      "name": "s.Sek_SuperLunge_Start_As_Sek_Chained",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "eliza.prepared-body.241.0",
+            "eliza.prepared-body.241.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "eliza.prepared-body.241.0",
+            "eliza.prepared-body.241.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "unset_flag",
+        "finding": "Reset starts with zero flags; authored writers clear or copy an unset prerequisite",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "eliza",
+      "target": 242,
+      "name": "s.Sek_SuperLunge_Start_As_Sek",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "eliza.prepared-body.242.0",
+            "eliza.prepared-body.242.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "eliza.prepared-body.242.0",
+            "eliza.prepared-body.242.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "unset_flag",
+        "finding": "Reset starts with zero flags; authored writers clear or copy an unset prerequisite",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "beowulf",
+      "target": 69,
+      "name": "DoubleJump_Start",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "beowulf.prepared-body.69.0",
+            "beowulf.prepared-body.69.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "beowulf.prepared-body.69.0",
+            "beowulf.prepared-body.69.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "zero_jump_allowance",
+        "finding": "7C starts at zero; every root writer preserves nonpositivity; every incoming link requires positive 7C",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "annie",
+      "target": 68,
+      "name": "DoubleJump_Start",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "annie.prepared-body.68.0",
+            "annie.prepared-body.68.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "annie.prepared-body.68.0",
+            "annie.prepared-body.68.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "zero_jump_allowance",
+        "finding": "7C starts at zero; every root writer preserves nonpositivity; every incoming link requires positive 7C",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "annie",
+      "target": 130,
+      "name": "s.HP_2nd_ForceNewChain",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "annie.prepared-body.130.0",
+            "annie.prepared-body.130.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "annie.prepared-body.130.0",
+            "annie.prepared-body.130.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "reset_before_followup",
+        "finding": "Move128 record zero clears AC before its follow-up scan; no subsequent writer in that move or asynchronous owner writer sets it",
+        "legal_entry_credit": false
+      }
+    },
+    {
+      "character": "marie",
+      "target": 218,
+      "name": "s.Taunt_TurnaroundVersion_End",
+      "body_evidence": [
+        {
+          "report": "build/destination-completion/foundation-inactive-body-team/report.json",
+          "cases": [
+            "marie.prepared-body.218.0",
+            "marie.prepared-body.218.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        },
+        {
+          "report": "build/destination-completion/final-inactive-bodies/report.json",
+          "cases": [
+            "marie.prepared-body.218.0",
+            "marie.prepared-body.218.1"
+          ],
+          "scope": "Explicit prepared state; no legal-entry or new-implementation credit"
+        }
+      ],
+      "entry_evidence": {
+        "report": "build/destination-completion/final-entry-proof/report.json",
+        "kind": "closed_entry_graph",
+        "finding": "No external link or successor enters this component; native move-entry callers are reviewed separately",
+        "legal_entry_credit": false
+      }
+    }
+  ],
+  "this_update": {
+    "new_implementations": 0,
+    "new_legal_entry_proofs": 0,
+    "reclassified_inactive_original": 14,
+    "runtime_changes": false,
+    "accounting_guard_tests_passed": 7
+  },
+  "current_acceptance": {
+    "trace_sha256": "2f81523370e9ce85a07af3cb24939b78ae77d994f9fc2839651be5743f46ac6b",
+    "full_ctest": {
+      "passed": 164,
+      "failed": 0,
+      "total": 164,
+      "failed_tests": [],
+      "elapsed_seconds": 860.67
+    },
+    "ai": {
+      "characters": 18,
+      "difficulties": 6,
+      "orientations": 2,
+      "matches": 216,
+      "match_failures": 0,
+      "ctests": 164,
+      "native_api_cases": 224,
+      "script_patch_families": 30,
+      "gameplay_ticks": 1643077,
+      "rollback_replay_ticks": 19440,
+      "outcomes": {
+        "knockout": 184,
+        "timeout": 32
+      }
+    },
+    "ai_receipt": "docs/checkpoints/ai-completion.json",
+    "scope": "Current full build and bounded AI/Story-startup validation; wider combat banks retain their prior pins"
+  },
+  "broader_prior_acceptance": {
+    "build": "C64",
+    "trace_sha256": "2f17c3b1ac4181cc8fd34f89ada0e2f30c7bcd653dde972e4f8c74782db83faf",
+    "combat": {
+      "cases": 20166,
+      "checked": 3174528,
+      "gameplay_differences": 0,
+      "rollback_differences": 0
+    },
+    "shared_regressions": {
+      "cases": 1208,
+      "checked": 147464,
+      "rollback_differences": 0
+    },
+    "attests_latest_runtime": false
+  },
+  "remaining_acceptance_workstreams": [
+    "Common-build revalidation",
+    "Ordered input routes and boundary coverage",
+    "Live defense and recovery",
+    "Complete teams and retained state",
+    "Mixed-character interactions",
+    "Character presentation"
+  ],
+  "remaining_acceptance_workstream_count": 6,
+  "full_retail_equivalence_signed_off": 0,
+  "full_retail_equivalence_still_open": 18,
+  "additional_missing_runtime_function_count": null,
+  "missing_function_count_note": "No unresolved destination in the audited inventory. Broader acceptance scopes can expose corrections; their outstanding implementation count is not yet established.",
+  "evidence_sha256": {
+    "build/destination-completion/progress-ledger.json": "1e11300b1dbe4ea5e877163143ad2fb1a4da418acc42db6627e9638539c30afe",
+    "scripts/roster_destination_progress.py": "276dd9b6be90b3a2f859bc43595949703e6c35583216946f7ff03014889ee0a4",
+    "tests/roster_destination_audit_test.py": "86d1aebb65b48a500cb4c477954e634ccfd475edb5bb65fb5727ab1ab59c0cd6",
+    "build/destination-completion/final-entry-proof/report.json": "9123bb76dbc1495796fab9867cba50aaf3ef2ec3ab4356cdbbfd2abd03e4d594",
+    "build/destination-completion/final-inactive-bodies/report.json": "62df62d312994537e7b95068437cc0767bd984c5bf4747373d9afd38539232f7",
+    "build/destination-completion/final-inactive-dhc/report.json": "e873d2fde0a750bf9a8e7ad77439f5dfb445f144c26cee7eaa89d965fa98d0c7",
+    "build/roster-move-coverage62/annie.json": "fb01b5448344fc3f22e28df5707d556b736248bde359c5a87a9a521941b64687",
+    "build/roster-move-coverage62/beowulf.json": "c6142c8a2d787905008b47365c3127317a04e5e8c95f9b8fb7f3718b0fbca57f",
+    "build/roster-move-coverage62/bigband.json": "960355befac38300722ad3a9b5f48c90d323bf0db242f972f8f514de9d79174d",
+    "build/roster-move-coverage62/blackdahlia.json": "8361da657249c42d2c2ca783a7fe9682203afc4a9a55b78b6a24bb53bb819dcc",
+    "build/roster-move-coverage62/cerebella.json": "e62776552a080b8177c2442e1ec17f81c0b296600b720f5f8fb3f01d5ad8be56",
+    "build/roster-move-coverage62/double.json": "6554a0a2d7b12446b978503bc88a05205affad6873b894c7815c71bbe9bb90b6",
+    "build/roster-move-coverage62/eliza.json": "f1d7259121abd1a84d13e02b045460c9f16b637d8963b6117d354d546af820d5",
+    "build/roster-move-coverage62/fukua.json": "405a9bf1ba81b856eb251b2fc74b4dc2e0044a30d1314d0e3dbeb07021f5ab7c",
+    "build/roster-move-coverage62/marie.json": "96bfa71776edc37a7b1de8663a267056c54f63fc52be28ac150111f5b44331de",
+    "build/roster-move-coverage62/msfortune.json": "c6ec054d1847a21e0d7893f5964a230e4c1982053c2eb6eee0bdecea07661b9f",
+    "build/roster-move-coverage62/painwheel.json": "eccd36f0c1603a8ca813d735b4b69c0c1d3b736fb3c3207c933711e7bc6d787c",
+    "build/roster-move-coverage62/parasoul.json": "d05e11403782fcb2f279d83aa8ba925ebaa368fd90b83ae6e3df7a954359d48b",
+    "build/roster-move-coverage62/peacock.json": "cf36e0c1464a6af788cd15aee720c8b97b7998464fa1f6b0f52a2f0d9ae1bbac",
+    "build/roster-move-coverage62/robofortune.json": "2348e0d2fa0be0c5204d047ff11100e5f114560ba889d52fa09c6975181f576b",
+    "build/roster-move-coverage62/squigly.json": "0f2f82b3daf35a248bf0734c1f07f535b406474f0d9c6ac91ff5a38931dda116",
+    "build/roster-move-coverage62/umbrella.json": "377b2829dc827d234855a08cbbe530993aadc40649bf03cfe3aaea33b03459b9",
+    "build/roster-move-coverage62/valentine.json": "b87380401b286ac471e99d93c1c655e5b18f5c8911c1be36e3d7e6e5ac5097df",
+    "build/destination-completion/linked-final-validation.json": "4ab3db1f8660f25c6d124fe9a9cfcd3b99b21ba199819129bef6a1e1b16212ef",
+    "build/destination-completion/build-test-linked-final.log": "dcfd85cbe4c8af6c43732b9ea0db6b5f87143794124c90eb1adbca45b68c7dff",
+    "src/main_menu.cpp": "6c51971ce47a846b9c55d9b0c57423ee382259e656ea38efeaff7e739c87b908",
+    "src/foit_effects.hpp": "a924c6c1b46f7a6c30acf654312745580faf9201b1c0944620cfe49849a72e97",
+    "build/roster-c64-firstpass-validation.json": "6cef6e6ec94f65c7db3552d276c3c6485851746ed716d4790c3523429df3a7e5",
+    "docs/checkpoints/ai-completion.json": "620e1997a98e0e67bad24e5695264dc50ce365ca85dfaed752097d532d90fe19"
+  },
+  "prior_combat_acceptance": {
+    "trace_sha256": "dfeaa9418900c577c7e8249300042f6defb1b5af618dde95623a846a024ef833",
+    "full_ctest": {
+      "passed": 163,
+      "failed": 0,
+      "total": 163,
+      "failed_tests": [],
+      "elapsed_seconds": 185.63
+    },
+    "combat": {
+      "cases": 160,
+      "verified": 40,
+      "gameplay_differences": 0,
+      "verified_scope": "Unique requested destinations observed in this regression; not new implementation credit",
+      "reports": "linked-final-regression/combat/summary.json"
+    },
+    "tags": {
+      "umbrella": {
+        "counts": {
+          "matched": 4,
+          "different": 0,
+          "unreached": 0
+        },
+        "cases": 4,
+        "report": "linked-final-tags/umbrella/report.json",
+        "restored_replays_matched": 4
+      },
+      "marie": {
+        "counts": {
+          "matched": 4,
+          "different": 0,
+          "unreached": 0
+        },
+        "cases": 4,
+        "report": "linked-final-tags/marie/report.json",
+        "restored_replays_matched": 4
+      }
+    }
+  }
+}

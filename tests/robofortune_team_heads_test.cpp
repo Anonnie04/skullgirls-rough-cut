@@ -44,7 +44,7 @@ int run(Menu& menu,std::istream& input) {
             const auto& point=menu.practice_players[side];
             Row row;
             row.active=team.active_slot;
-            row.complete=!team.tag&&!team.departing&&!team.assist_cooldown&&!point.tag_entry_ticks;
+            row.complete=!team.tag&&!team.departing&&!team.assist_cooldown&&!point.tag_entry_ticks&&!point.sequel_entry;
             if(point.robofortune) {
                 row.move=int(point.robofortune->move);row.free=point.robofortune->value(0x6a);
                 row.rotation=point.robofortune->state.bits[23].value_or(false);
@@ -86,8 +86,13 @@ int run(Menu& menu,std::istream& input) {
                 std::sort(ordinals.begin(),ordinals.end());
                 std::vector<float> expected;
                 for(unsigned ordinal=4-count;ordinal<=3;++ordinal)expected.push_back(float(ordinal));
-                if(ordinals!=expected)
+                if(ordinals!=expected) {
+                    std::cerr<<"HEAD_QUERY "<<id<<" tick="<<tick<<" active="<<menu.practice_teams[side].active_slot
+                        <<" live="<<ordinary.back().heads<<" actual=";
+                    for(float v:ordinals)std::cerr<<v<<',';
+                    std::cerr<<" expected=";for(float v:expected)std::cerr<<v<<',';std::cerr<<'\n';
                     throw std::runtime_error("Original AI reserve predicates must retain all living Headrone children");
+                }
             }
             if(id=="robofortune.vs-robofortune.p1.heads-3.l"&&tick>=400&&tick<=940&&
                 (tick%20==0||(tick>=858&&tick<=862))) {

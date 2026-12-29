@@ -1,5 +1,14 @@
 # Remaining character acceptance
 
+**Current status:** the residual destination inventory is accounted for:
+**1,630 active verified, 14 original-inactive, zero unresolved**. The current
+build passed **164/164 tests** and [216/216 bot matches](ai-completion-handoff.md).
+The [current completion audit](character-completion-audit.md)
+groups the outstanding acceptance work into six shared workstreams and
+supersedes the work assignments, pending integration and failure counts
+below. Those sections record the historical C60–C64 work; they are not a
+current instruction to launch agents or reimplement resolved paths.
+
 The user-scoped [C64 first pass](roster-first-pass64.md) is complete: all 17
 complete default suites, the frozen combat survey and shared regressions pass.
 The user deferred the wider move/team/presentation requirements below to a

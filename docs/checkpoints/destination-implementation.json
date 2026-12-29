@@ -1,0 +1,172 @@
+{
+  "created_utc": "2026-12-26T21:14:05.940367+00:00",
+  "scope": "Bounded residual-destination entry and replay acceptance; full original-function/context coverage remains open",
+  "residual_baseline": 1644,
+  "confirmed_implemented_destinations": 290,
+  "new_authored_dash_paths": 17,
+  "existing_paths_newly_verified": 273,
+  "unverified_or_incomplete": 1354,
+  "all_destinations_complete": false,
+  "full_character_acceptance": false,
+  "characters": {
+    "parasoul": {
+      "verified_legal_input_trace": 18,
+      "not_yet_verified": 78
+    },
+    "peacock": {
+      "verified_legal_input_trace": 21,
+      "not_yet_verified": 73
+    },
+    "umbrella": {
+      "verified_legal_input_trace": 4,
+      "not_yet_verified": 76
+    },
+    "cerebella": {
+      "verified_legal_input_trace": 14,
+      "not_yet_verified": 78
+    },
+    "msfortune": {
+      "verified_legal_input_trace": 14,
+      "not_yet_verified": 81
+    },
+    "painwheel": {
+      "verified_legal_input_trace": 8,
+      "not_yet_verified": 80
+    },
+    "valentine": {
+      "verified_legal_input_trace": 23,
+      "not_yet_verified": 76
+    },
+    "double": {
+      "verified_legal_input_trace": 14,
+      "not_yet_verified": 67
+    },
+    "squigly": {
+      "verified_legal_input_trace": 28,
+      "not_yet_verified": 86
+    },
+    "bigband": {
+      "verified_legal_input_trace": 16,
+      "not_yet_verified": 69
+    },
+    "fukua": {
+      "verified_legal_input_trace": 17,
+      "not_yet_verified": 70
+    },
+    "eliza": {
+      "verified_legal_input_trace": 17,
+      "not_yet_verified": 106
+    },
+    "beowulf": {
+      "verified_legal_input_trace": 24,
+      "not_yet_verified": 106
+    },
+    "robofortune": {
+      "verified_legal_input_trace": 11,
+      "not_yet_verified": 85
+    },
+    "annie": {
+      "verified_legal_input_trace": 24,
+      "not_yet_verified": 78
+    },
+    "blackdahlia": {
+      "verified_legal_input_trace": 15,
+      "not_yet_verified": 78
+    },
+    "marie": {
+      "verified_legal_input_trace": 22,
+      "not_yet_verified": 67
+    }
+  },
+  "runtime_changes": [
+    "17 authored dash dispatchers",
+    "voice query 0x36",
+    "team-category query 0x2f",
+    "measured positive regular-tag dispatch, retained actors, order and rollback"
+  ],
+  "tests": {
+    "ctest_passed": 22,
+    "ctest_failed": 0,
+    "ctest_names": [
+      "foit-script",
+      "foit-categories",
+      "foit-entity-queries",
+      "filia-moves",
+      "cerebella-moves",
+      "peacock-moves",
+      "parasoul-moves",
+      "msfortune-moves",
+      "painwheel-moves",
+      "robofortune-moves",
+      "valentine-moves",
+      "squigly-moves",
+      "fukua-moves",
+      "double-moves",
+      "bigband-moves",
+      "eliza-moves",
+      "beowulf-moves",
+      "annie-moves",
+      "umbrella-moves",
+      "marie-moves",
+      "blackdahlia-moves",
+      "netplay-moves"
+    ],
+    "python_unit_tests_passed": 7,
+    "native_entity_query_cases": 2336,
+    "native_category_cases": 2063,
+    "destination_input_cases": 1114,
+    "explicitly_targeted_destinations": 277,
+    "incidental_destinations": 13,
+    "regression_cases": 20166,
+    "regression_frames": 3174528,
+    "gameplay_or_rollback_differences": 0,
+    "changed_regression_grades": 0,
+    "original_unreached_or_unsupported": "Retained from the sealed C64 references; not promoted to acceptance"
+  },
+  "original_executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+  "original_foit_sha256": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20",
+  "binaries": {
+    "build/roster-current-release/filia-trace.exe": "c61934cedd1dcef9cef22afe72bcabb0281360e1c6e3138c9a1729b9e03a18e4",
+    "build/roster-current-release/regular-tag-trace.exe": "79d9d2cfce871d6d76605725ba663298d4ee187f209aa3306499f05cb3ae5d10",
+    "build/roster-current-release/skullgirls-main-menu.exe": "fcbd13c91aafa5d85c99b17eb2826f51490e9c395d336642d1cf0324b3092557"
+  },
+  "sources": {
+    "CMakeLists.txt": "c8922b13e91e053ea4bfe96acba9cb922ebe671f9024bf3bc4b6bcd71675e7b4",
+    "src/main_menu.cpp": "153f92cfedd73eb9f96e98bb5971f80af6494cc3f7765ee964ddbe6d853f22ca",
+    "src/cerebella.hpp": "d6742a599942cd99db9d13554490ac82142c9a494d6f8b2fcdde14d3bf4d484a",
+    "src/foit_effects.hpp": "2d389ca7d2574dd4a66bb6bd758a1bdfa11f0d54ec69c9d4c3fbba6b80ff7401",
+    "src/foit_script.cpp": "d9335eecaf41e8490bb2d53a536fd5c04b4a3a12a2eedb780ad57321cfe852b1",
+    "src/foit_script.hpp": "451ca0412171527d0115b826744d2056d76b84de4bf5d2ab60578aa1d5508dd2",
+    "src/netplay_hash.hpp": "2c04f015489ef0ca707ce016afad3f5d2a807553a029636c60e765ce2551c863",
+    "src/netplay_menu.inc": "22fb22f7c6898e504a0009bbc51e0003eeb52f2cab71dd1ae2f33028549bb891",
+    "tests/filia_trace.cpp": "c3c535648394ebb3462683ac41284c62d58514e60c24a46f94c31d95a68e1c07",
+    "tests/cerebella_moves_test.cpp": "8d607f8fc727c9107d04d45f72aff0e0c50f9f543074a1b01e2686e677154243",
+    "tests/foit_entity_queries_test.cpp": "a88569d2fcb71e1cfd0dc77e510eee500622f3ef320cdebd8c21f359b002661c",
+    "tests/regular_tag_three.cpp": "51a250fd79ad9a45bf3ab4658ea01e21076a4d2d155711f38b23144c1d7aee47",
+    "tests/regular_tag_test.cpp": "2237d702217c0d92c9b762f56c6aafce410a63f5c9f02d509e7e310c236752c3",
+    "tests/tag_contact_body.inc": "aec0ee1ade4be94941e37f641f924e5d9c34089f79ef57db54a569cd7b792fea",
+    "tests/tag_contact_observation.inc": "b26552b18d3a2c6524ae5729fbd7bdf7b7622ace87eb6ff4bf5bce893b2ce77d",
+    "scripts/compare-foit-entity-queries.py": "b09454b6649aa349cbbfa1626b4e64413642b05920897dd420b134bcd50358c1",
+    "scripts/verify-roster-destinations.py": "f1db42ec37774af370d3c29edee613788354becc7f8878819e12b76d8205d7fb",
+    "scripts/roster_destination_implementation.py": "8f74d5e2fc5713088da3b36b7ff4ff2cd1e96ea7489a591d4d392eddd0077caf"
+  },
+  "reports": {
+    "build/destination-implementation/implementation-ledger.json": "073a19b3838db1ae4b7f0068e72579b7555c1c099736c0862565d1a39db0c096",
+    "build/destination-implementation/entries-positive/summary.json": "cad21954769e6efd79114e940b653f523cfc2e3f645b6cfbef3624900029c314",
+    "build/destination-implementation/frozen-replay/summary.json": "1d61de9fb592cca1e6713f39d62be310527b27158720e8fe291ced3bca375cc3",
+    "build/destination-implementation/filia-replay/report.json": "f63c94c8fb4e228f0b28e4f5c734c46b81651abfc1d0abb6be38d1ff2a7fc0f0",
+    "build/destination-implementation/ctest-final.xml": "640c1618f25ecd839902a29eb78df349805ffe39ebb52b264826bec21b1e37a8",
+    "build/destination-implementation/entity-queries-final.json": "2838628398d7e775600489b9e125ca0790cafb374cd6aaddf16b869614cb2abc",
+    "build/destination-implementation/categories-final.json": "ff6cd80834b3afe548569a84877a9a466df73d25c88136c14f833348c6b33fa6",
+    "build/destination-implementation/tags/three-comparison.json": "a451c17f5ed7ed6890d97ee7a01dbdab16349e007b09c84b22b7da0a839d7482",
+    "build/destination-implementation/tags/contacts-comparison.json": "8adba4f48164174f3046d768f17d09825b65325e74717a0cde6ce94d5c43a2fa",
+    "build/destination-implementation/tags/clocks-comparison.json": "4623609e4025084e9b7e319de55f920e5dd516c17b0d18c95795a175247e0115",
+    "build/destination-implementation/tags/manifest.json": "be96984b8a19b145bf4f0646939c9dd42a8cd01916ecf83bedfd7803f5065e9f"
+  },
+  "limitations": [
+    "Every incoming ordinal/context is not proved by destination coverage",
+    "Umbrella ground-throw return-entry observation remains incomplete",
+    "Regular-tag IPS/captured tail, negative rotation and mixed handoffs remain open",
+    "Non-default voice/palette combinations and complete team/assist scenarios are not fully accepted"
+  ]
+}

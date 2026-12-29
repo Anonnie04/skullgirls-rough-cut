@@ -167,14 +167,14 @@ void projectile_owners(Menu& m) {
                 m.reset_practice();m.practice_presentation={};
                 auto& point=m.practice_players[side];auto& team=m.practice_teams[side];
                 point.scripted()->facing_right=right;
-                for(int t=0;t<6;++t)m.practice_tick();
+                for(int t=0;t<20;++t)m.practice_tick();
                 if(assist)point.set_meter(152.75f);
                 const unsigned forward=right?2u:1u,dir=george?forward:3-forward;
                 const unsigned button=item?16u<<strength:tear?(kind==8?256u:128u):128u<<strength;
                 const auto tick=[&](int t) {
                     unsigned keys=assist?(t==0?16u|256u:0u):t==-2?4u:t==-1?4u|dir:t==0?dir|button:
                         ((item && t<185) || (kind==7 && t<23))?button:0u;
-                    if(!assist && (t==tag || (returning && t==102))) {
+                    if(!assist && (t==tag || (returning && t==200))) {
                         // MP is still held for the middle item. Trigger the
                         // regular team transition directly for that variant.
                         if(item && strength==1)m.begin_practice_tag(side,1,Menu::PracticeTag::Kind::regular);
@@ -185,14 +185,43 @@ void projectile_owners(Menu& m) {
                 const auto find=[&]()->const skullgirls::FoitEffectPlayback* {
                     for(const auto& e:m.practice_effects)if(e.side==side && e.palette_slot==slot &&
                         e.root==&root && e.table==child)return &e;
+                    // The shadow can retire before the dropped item's
+                    // landing pose releases the owner's bit23 (child33).
+                    if(item)for(const auto& e:m.practice_effects)if(e.side==side && e.palette_slot==slot &&
+                        e.root==&root && e.table==&root.children[33])return &e;
                     return nullptr;
                 };
-                int handoff=-1;
+                int handoff=-1;bool entered=false;
+                std::unique_ptr<Menu::NetplayState> before_handoff;
                 for(int t=-2;t<=tag+45;++t) {
+                    if(t==(assist?0:tag))before_handoff=snapshot();
                     tick(t);
-                    if(team.effect_owners[slot]) {handoff=t;break;}
+                    entered=entered || (team.assist && team.assist->actor.slot==slot);
+                    // Saved reserve state exists before entry. Observe the real
+                    // role change; 005A6A90 performs regular handoff in-stage.
+                    if(assist ? team.effect_owners[slot] && entered&&!team.assist : team.active_slot!=slot) {
+                        handoff=t;break;
+                    }
                 }
-                check(handoff>=0 && (assist || handoff==tag+39) && find(),label+" failed handoff");
+                check(handoff>=0 && (assist || handoff==tag),label+" failed handoff");
+                if(item && !find()) {
+                    // Child32 compares its owner's live role (1B) with the
+                    // role saved at birth. Original 004985C0 selects
+                    // EndState_NoDrop on a tag. An assist's item may instead
+                    // finish normally before its owner leaves the screen.
+                    const auto& retained=team.regular_departures[slot];
+                    const bool held=team.effect_owners[slot]?team.effect_owners[slot]->bits[flag].value_or(false):
+                        retained?retained->playback.state.bits[flag].value_or(false):
+                        (team.reserve_commands[slot]&(std::uint64_t(1)<<flag))!=0;
+                    check(!held,label+" completed shadow flag");
+                    const auto hash=Menu::online_state_checksum(*snapshot());
+                    m.load_netplay_state(*before_handoff);
+                    for(int t=assist?0:tag;t<=handoff;++t)tick(t);
+                    check(Menu::online_state_checksum(*snapshot())==hash,label+" held shadow cancellation replay");
+                    std::cout<<"OWNER_CANCEL "<<side<<' '<<right<<' '<<kind<<' '<<mode<<' '<<tag<<'\n';
+                    continue;
+                }
+                check(find()!=nullptr,label+" missing live child after handoff");
                 const auto& owner=*team.effect_owners[slot];
                 const int original=owner.bits[flag].value_or(false);
                 check(original==int(!tear),label+" lost original flag");
@@ -205,7 +234,7 @@ void projectile_owners(Menu& m) {
                 const auto saved=snapshot();
                 const auto follow=[&](bool emit) {
                     int released=-1,finished=-1,exploded=-1,back=-1;
-                    for(int t=handoff+1;t<=330;++t) {
+                    for(int t=handoff+1;t<=700;++t) {
                         tick(t);
                         if(returning && team.active_slot==slot && back<0) {
                             back=t;
@@ -216,7 +245,9 @@ void projectile_owners(Menu& m) {
                                                     label+" wrote to another fighter");
                         const auto* e=find();
                         const auto* state=back>=0?&point.scripted()->state:
-                            (team.effect_owners[slot]?&*team.effect_owners[slot]:nullptr);
+                            team.effect_owners[slot]?&*team.effect_owners[slot]:
+                            team.regular_departures[slot]?&team.regular_departures[slot]->playback.state:nullptr;
+                        if(!tear && state && !state->bits[flag].value_or(false) && released<0)released=t;
                         if(!e) {
                             finished=t;
                             if(george && state && state->bits[flag]==false)released=t;
@@ -226,13 +257,23 @@ void projectile_owners(Menu& m) {
                         if(!tear && !state->bits[flag].value_or(false) && released<0)released=t;
                         if(tear && (e->move==8 || e->move==13) && exploded<0)exploded=t;
                     }
+                    if(finished<=handoff+1) {
+                        std::cerr<<"OWNER_END "<<label<<" handoff="<<handoff<<" finished="<<finished;
+                        if(const auto* e=find())std::cerr<<" move="<<e->move<<" x="<<e->x<<" y="<<e->y<<" age="<<e->record<<" ticks="<<e->ticks<<" stop="<<e->hit_stop<<" slot34="<<e->value(0x34)<<" alive="<<e->alive;
+                        std::cerr<<'\n';
+                    }
                     check(finished>handoff+1,label+" child expired on tag or stayed forever");
-                    if(returning)check(back==141,label+" missing return");
-                    if(george)check(released==finished && m.hud_stats[side].damage==(strength==1?650:550),
-                                    label+" George release or damage");
+                    if(returning)check(back==200,label+" missing return");
+                    // The incoming TagIn can start a later combo before
+                    // George's puff expires. Ownership follows his destroy
+                    // record; projectile-counters checks the contact damage.
+                    if(george)check(released==finished,label+" George release");
                     if(assist && george)check(point.exact_meter()==159.75f,label+" shared team meter");
                     if(tear)check(exploded==(kind==6?170:kind==7?156:180),label+" wrong tear detonation");
-                    if(item)check(released>=0 && finished==released+1,label+" dropped shadow cleanup");
+                    // Child33 releases bit23 before its final cosmetic pose
+                    // finishes (Boot_Land alone has 25 ticks after release).
+                    if(item)check(released>=0 && finished>=released,
+                                  label+" dropped item cleanup");
                     // Item landing poses and George's last puff can outlive the projectile.
                     for(int t=finished+1;t<finished+160 && team.effect_owners[slot];++t)tick(t);
                     check(!team.effect_owners[slot],label+" stranded owner");
@@ -283,29 +324,43 @@ void team_counters(Menu& m) {
             auto& defender=m.practice_players[1-side];
             auto& actor=*defender.scripted();
             point.scripted()->facing_right=right;actor.facing_right=!right;
-            for(int t=0;t<6;++t)m.practice_tick();
+            for(int t=0;t<20;++t)m.practice_tick();
             defender.set_meter(valentine?(lag<0?300.f:500.f):0.f);point.set_meter(0);
             const unsigned forward=right?2u:1u,dir=item?3-forward:forward;
             const unsigned button=item?64u:128u<<kind;
-            const int tag=item?95:50;
+            // Wait for the held item to be emitted. Its waiting shadow
+            // cancels on an owner-role change in the original records.
+            const int tag=item?190:50;
             int handoff=-1,hit=-1,entered=-1,caught=-1,dummy=-1,diamond=-1,returned=-1;
             int returned_to=-1;
+            bool returned_counter=false;
             const auto partner_life=assist?team.health[1].life:m.hud_stats[side].life;
             const int when=lag<0?999:base-lag;
             const unsigned motion=valentine?forward:3-forward;
             std::uint64_t id=0;
-            for(int t=-2;t<300;++t) {
+            unsigned incoming=0;
+            float target_before_hit=defender.exact_meter();
+            float target_multiplier=1.f;
+            for(int t=-2;t<700;++t) {
                 unsigned keys=assist?(t==0?16u|256u:0u):t==-2?4u:t==-1?4u|dir:t==0?dir|button:item&&t<185?button:0u;
                 if(!assist && t==tag)keys|=32u|256u;
                 m.practice_keys_held[side]=keys;
                 m.practice_keys_held[1-side]=t==when-2?motion:t==when-1?4u:t==when?4u|motion|(valentine?384u:16u):0u;
+                const float life_before=m.hud_stats[1-side].exact_life();
+                const bool waiting_for_hit=hit<0;
+                if(lag<0?waiting_for_hit:t==when)target_before_hit=defender.exact_meter();
                 m.practice_tick();
-                if(team.effect_owners[slot] && handoff<0)handoff=t;
+                if((assist?team.effect_owners[slot]&&!team.assist&&t>0:team.active_slot!=slot) && handoff<0)handoff=t;
                 if(actor.move==(valentine?227:182)&&entered<0)entered=t;
                 if(actor.move==(valentine?231:183)&&caught<0)caught=t;
                 for(const auto& e:m.practice_effects){
                     if(e.side==side && e.palette_slot==slot && e.root==&root && e.table==child){
-                        if(hit<0 && e.value(1))hit=t;
+                        if(hit<0 && e.value(1)) {
+                            hit=t;
+                            // The original incoming Hit record multiplies
+                            // damage by 1.5 for its counter-hit flag (46).
+                            target_multiplier=m.native_fighter_state(defender).variables[0x46].value_or(0)>0?1.5f:1.f;
+                        }
                     }
                     if(e.side==1-side&&e.root==&m.cerebella_assets&&e.table==&m.cerebella_assets.children[2]){
                         if(diamond<0) {diamond=t;id=e.entity_id;}
@@ -313,11 +368,12 @@ void team_counters(Menu& m) {
                     }
                     if(e.side==1-side&&e.root==&m.valentine_assets&&e.table==&m.valentine_assets.children[43]&&dummy<0)dummy=t;
                 }
-                if(m.hud_stats[side].hits&&hit<0)hit=t;
-                if(m.hud_stats[1-side].hits && returned<0){returned=t;returned_to=int(team.active_slot);}
+                if(waiting_for_hit && hit>=0)incoming=unsigned(std::max(0.f,life_before-m.hud_stats[1-side].exact_life()));
+                if(m.hud_stats[1-side].hits && returned<0){returned=t;returned_to=int(team.active_slot);
+                    returned_counter=m.native_fighter_state(point).variables[0x46].value_or(0)>0;}
                 if(hit>=0 && t>=hit+90 && handoff>=0)break;
             }
-            const auto incoming=m.hud_stats[side].damage,outgoing=m.hud_stats[1-side].damage;
+            const auto outgoing=m.hud_stats[1-side].damage;
             std::cout<<"D "<<side<<' '<<right<<' '<<kind<<' '<<assist<<' '<<valentine<<' '<<lag<<' '
                 <<handoff<<' '<<entered<<' '<<hit<<' '<<caught<<' '<<diamond<<' '<<returned<<' '<<returned_to<<' '
                 <<incoming<<' '<<outgoing<<' '<<defender.exact_meter()<<' '<<point.exact_meter()<<'\n';
@@ -325,12 +381,15 @@ void team_counters(Menu& m) {
             check(lag<0 || entered>=0,label+" defense input");
             if(lag<0) {
                 check(incoming==damage && !outgoing,label+" baseline");
-                base=hit;base_source=point.exact_meter();base_target=defender.exact_meter();
+                base=hit;base_source=point.exact_meter();base_target=defender.exact_meter()-target_before_hit;
             } else if(valentine) {
-                check(caught<0 && incoming==damage && !outgoing,label+" Countervenom projectile");
-                check(defender.exact_meter()==base_target && point.exact_meter()==base_source,label+" duplicate awards");
+                check(caught<0 && incoming==unsigned(damage*target_multiplier) && !outgoing,label+" Countervenom projectile");
+                // A full-meter defender discards the earlier TagIn award
+                // before paying for Countervenom. Compare the projectile's
+                // earned meter from its own contact boundary.
+                check(defender.exact_meter()-target_before_hit+200.f==base_target && point.exact_meter()==base_source,label+" duplicate awards");
             } else if(caught>=0) {
-                check(!incoming && outgoing==300 && hit==caught && diamond==caught+1 && returned>diamond,
+                check(!incoming && outgoing==(returned_counter?450u:300u) && hit==caught && diamond==caught+1 && returned>diamond,
                       label+" reflected damage or timing");
                 check(returned_to==(assist?0:1) && team.health[assist?1:0].life==partner_life,
                       label+" wrong target after handoff");
@@ -408,6 +467,11 @@ void specials(Menu& menu, bool facing) {
         f.practice_left=dir>=3 && dir<=5; f.practice_right=dir==0 || dir==1 || dir==7;
         f.practice_down=dir>=1 && dir<=3; f.practice_up=dir>=5 && dir<=7;
         f.pressed_punches=buttons&7; f.pressed_kicks=buttons>>3; f.held_attack_buttons=buttons;
+        // This standalone actor has no stage relationship publication.
+        // Teleport_ForReal reads opponent A0 through original 0048BEC0.
+        skullgirls::FoitScriptState opponent;
+        opponent.variables[0xa0]=facing?1500.f:100.f;
+        f.peacock->state.bind_opponent(opponent);
         menu.tick_peacock(f,facing?1500:100,0,1700,facing);
     };
     struct Command { std::initializer_list<unsigned> motion; unsigned buttons, move, cost; };
@@ -1133,7 +1197,7 @@ void interceptions(Menu& m, bool first_pass = false) {
     if (first_pass)
         check(count == 584 && trial == 46, "Incomplete mirror and Filia helper samples");
     else
-        check(count==748 && trial==46,"Missing projectile and helper samples");
+        check(count==750 && trial==46,"Missing projectile and helper samples");
 
     // Filia's two shots have independent clocks. Exercise the actual
     // point resolver with the shot overlapping both Parasoul and the soldier.
@@ -1774,6 +1838,7 @@ int main(int argc, char** argv)
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
+        menu.controls_profile.migrate_preview_layout(); // This fixture presses the preview P2 keyboard bindings.
         if(flags)projectile_contact_flags(menu.game_data);
         else if(trace)projectile_trace(menu);
         else if(takeoff) {

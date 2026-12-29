@@ -15,7 +15,7 @@ HOOKS = {
         "c66988825a89fe73a6c1a22fa726d59288b014fcd705972675a86c3c8e9c5886",
         "08da89a9b3311ed604b0103ff0555060d0d80f1f51dbaf540bf74c6c3809dc30"),
 }
-CAPTURES = frozenset(("parasoul", "umbrella", "eliza", "fukua", "squigly"))
+CAPTURES = frozenset(("parasoul", "umbrella", "eliza", "fukua", "squigly", "marie"))
 
 
 def configure(oracle):

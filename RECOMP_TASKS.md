@@ -7,6 +7,15 @@ only the situations it exercises.
 
 ## Current work
 
+**Full remake completion is active.** The user requested completion of the
+remaining supported functionality. The [current task](docs/remake-completion.md)
+starts from the accepted [bot-gameplay checkpoint](docs/bot-gameplay-handoff.md),
+revalidates shared runtime behavior and groups actual gaps across combat,
+modes, menus, presentation, networking and platforms. Its ledger keeps new
+implementations, repairs and existing verification separate. Historical pause
+and gameplay-deferral notes below are superseded by this authorization; their
+evidence and unresolved requirements are retained.
+
 **Non-gameplay completion.** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining

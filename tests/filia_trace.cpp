@@ -1,10 +1,76 @@
 #ifndef _WIN32
 #define SKULLGIRLS_NO_MAIN
 #endif
+#include "../src/foit_script.hpp"
+void trace_move_entry(const skullgirls::FoitScriptState&,unsigned);
+#define SKULLGIRLS_FOIT_MOVE_OBSERVER trace_move_entry
 #include "../src/main_menu.cpp"
 #include <iomanip>
 #include <iostream>
 #include <sstream>
+namespace {
+Menu* entry_menu=nullptr;
+bool entry_enabled=false,entry_mode=false;
+bool team_entry_mode=false;
+bool reserve_entry_mode=false;
+bool sequel_entry_mode=false;
+const skullgirls::FoitMoveTable* sequel_entry_table=nullptr;
+unsigned sequel_entry_side=0;
+bool engine_state_mode=false;
+std::string entry_case;
+unsigned entry_tick=0;
+}
+void trace_move_entry(const skullgirls::FoitScriptState& state,unsigned move) {
+    if(!entry_enabled || !entry_menu)return;
+    for(unsigned side=0;side<2;++side) {
+        const auto& fighter=entry_menu->practice_players[side];
+        const auto* actor=fighter.scripted();
+        const auto matches=[&](const auto& playback){return playback && &playback->state==&state;};
+        if((actor && (&actor->state==&state || matches(actor->movement))) ||
+           matches(fighter.reaction_playback) || matches(fighter.throw_playback) ||
+           matches(fighter.special_playback) || matches(fighter.blockbuster_playback) ||
+           matches(fighter.sequel_entry)) {
+            if(sequel_entry_mode)
+                std::cerr<<"DHCENTRY "<<entry_case<<' '<<entry_tick<<' '<<side<<' '<<move<<'\n';
+            else if(team_entry_mode)
+                std::cerr<<"TEAM_POINT "<<entry_case<<' '<<entry_tick<<' '<<side<<' '
+                         <<entry_menu->practice_teams[side].active_slot<<' '<<move<<'\n';
+            else std::cerr<<"ENTRY "<<entry_case<<' '<<entry_tick<<' '<<side<<' '<<move<<'\n';
+            if(engine_state_mode) {
+                std::cerr<<std::setprecision(9)<<"ENTRYSTATE "<<entry_case<<' '<<entry_tick<<' '<<side<<' '<<move;
+                for(const auto& value:state.variables)std::cerr<<' '<<value.value_or(0.f);
+                std::cerr<<' ';
+                for(const auto& bit:state.bits)std::cerr<<(bit.value_or(false)?'1':'0');
+                std::cerr<<'\n';
+            }
+            return;
+        }
+        if(team_entry_mode)for(unsigned slot=0;slot<3;++slot) {
+            const auto& reserve=entry_menu->practice_teams[side].regular_departures[slot];
+            if(reserve && &reserve->playback.state==&state) {
+                std::cerr<<"RESERVE "<<entry_case<<' '<<entry_tick<<' '<<side<<' '<<slot<<' '<<move<<'\n';
+                return;
+            }
+        }
+        if(reserve_entry_mode) {
+            const auto& assist=entry_menu->practice_teams[side].assist;
+            if(!assist)continue;
+            const auto& reserve=assist->fighter;
+            const auto* playback=reserve.scripted();
+            if((playback && (&playback->state==&state || matches(playback->movement))) ||
+               matches(reserve.throw_playback) || matches(reserve.reaction_playback)) {
+                std::cerr<<"ASSIST "<<entry_case<<' '<<entry_tick<<' '<<side<<' '
+                         <<assist->actor.slot<<' '<<move<<'\n';
+                return;
+            }
+        }
+    }
+    // start_practice_sequel constructs the incoming actor locally, then
+    // transfers it to the point slot. Observe its actual start() too.
+    if(sequel_entry_mode && sequel_entry_table &&
+       state.category_definitions==&sequel_entry_table->categories && state.variables[0x1b]==0.f)
+        std::cerr<<"DHCENTRY "<<entry_case<<' '<<entry_tick<<' '<<sequel_entry_side<<' '<<move<<'\n';
+}
 namespace {
 #include "combat_fixture.inc"
 
@@ -45,6 +111,7 @@ int remaining_ticks(const Menu::PracticeFighter& fighter, const skullgirls::Cere
 
 struct Observation {
     Cursor cursor;
+    std::optional<Cursor> capture_cursor;
     std::optional<std::uint64_t> capture_helper;
     unsigned held = 0, previous_pose = 0, dash_elapsed = 0, guard_elapsed = 0;
     float vx = 0;
@@ -62,6 +129,35 @@ struct Observation {
         const auto* source = grab ? &*grab : nullptr;
         const bool pending = victim.reaction_playback && !victim.reaction_playback->record;
         const auto previous = std::exchange(capture_helper, std::nullopt);
+        const auto prior_cursor = std::exchange(capture_cursor, std::nullopt);
+        // A zero-selector unlink can also return the captor to Stand and
+        // destroy its controller in this update. The victim still displays
+        // its last Throw_Stun record until its independent exit scan.
+        if (!source && pending && prior_cursor) {
+            auto released = *prior_cursor;
+            // A signed final attachment can choose a different record
+            // before the captor returns to Stand. Its published 6F retains
+            // that selector; only a zero unlink keeps the preceding one.
+            const auto* owner = m.practice_players[1 - side].scripted();
+            if (owner && owner->value(0x6f) < 0)
+                released.record = std::abs(int(owner->value(0x6f))) - 1;
+            const auto& table = m.practice_move_table(victim);
+            if (released.move >= 0 && unsigned(released.move) < table.animations.size() &&
+                released.record >= 0 && unsigned(released.record) < table.animations[released.move].size() &&
+                table.animations[released.move][released.record].sprites[1] == victim.sprite())
+                capture_cursor = cursor = released;
+            else if (released.move >= 0 && unsigned(released.move) < table.animations.size()) {
+                const auto& records = table.animations[released.move];
+                const auto shown = std::find_if(records.begin(), records.end(), [&](const auto& record) {
+                    return record.sprites[1] == victim.sprite();
+                });
+                if (shown != records.end())
+                    capture_cursor = cursor = {released.move, int(shown-records.begin()), 0};
+            }
+            const auto& state = victim.reaction_playback->state;
+            vx = state.variables[0x9e].value_or(0.f) * state.variables[0x38].value_or(1.f);
+            return;
+        }
         if (!source && !previous && victim.throw_phase != Menu::PracticeFighter::ThrowPhase::grabbed) return;
         if (!source || !source->captured_target) {
             const auto* captured = m.captured_visual_state(side);
@@ -84,7 +180,7 @@ struct Observation {
         if (stun < table.animations.size() && record >= 0 &&
             unsigned(record) < table.animations[stun].size() &&
             table.animations[stun][record].sprites[1] == victim.sprite())
-            cursor = {int(stun), record, 0};
+            capture_cursor = cursor = {int(stun), record, 0};
         vx = source->capture_state.variables[0x9e].value_or(0.f) * (victim.throw_facing_right ? 1.f : -1.f);
     }
 
@@ -268,7 +364,13 @@ struct Observation {
 void write_actor(const Menu& m, unsigned side, const Observation& obs) {
     const auto& f = m.practice_players[side];
     const auto& stats = m.hud_stats[side];
-    const float vx = f.hurt_group >= 0 || f.blockstun ? f.recoil_x : obs.vx;
+    const bool captured=f.throw_phase==Menu::PracticeFighter::ThrowPhase::grabbed || f.fenrir_captured;
+    // Attachment displacement is not the captured actor's script velocity.
+    // This also covers the unpaired Filia runner, which has no capture cursor
+    // sampling pass. Read the same live bank used to render the held victim.
+    const auto* held = captured ? m.captured_visual_state(side) : nullptr;
+    const float vx = held ? held->variables[0x9e].value_or(0.f) * held->variables[0x38].value_or(1.f) :
+        !captured && (f.hurt_group >= 0 || f.blockstun) ? f.recoil_x : obs.vx;
     std::cout << '\t' << obs.cursor.move << '\t' << obs.cursor.record << '\t' << obs.cursor.left
         << '\t' << f.sprite() << '\t' << f.practice_x << '\t' << f.jump_height
         << '\t' << vx << '\t' << f.jump_velocity << '\t' << !f.mirror(m.practice_facing_right(side))
@@ -357,7 +459,10 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
     m.practice_stage_tick = 0;
     m.next_effect_id = 1;
     if (paired) {
-        m.training_rng_state = 1;
+        // The historical child fixtures explicitly seed DAT_00C5EFE4
+        // with one (roster_projectiles / roster_spawn_scene). Valentine's
+        // point-only tool-choice fixture uses the original reset value.
+        m.training_rng_state = first == "valentine" || opponent == "valentine" ? 0u : 1u;
         m.training_random.seed(1);
         m.versus_match = {};
     }
@@ -365,6 +470,11 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
     m.practice_players[0].set_meter(float(meter1));
     m.practice_players[1].set_meter(float(meter2));
     input >> std::ws;
+    if (input.peek() == 'S') {
+        input.get();
+        if (!(input >> m.training_rng_state)) throw std::runtime_error("Bad scene seed for " + id);
+        input >> std::ws;
+    }
     if (input.peek() == 'R') {
         input.get();
         // Filia's original protocol is R<move>. Paired streams must
@@ -377,8 +487,36 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
         if (!(input >> source)) throw std::runtime_error("Bad recovery setup for " + id);
         setup_recovery(m, player - 1, source);
     }
+    // Explicit diagnostic entry for authored bodies with no live producer.
+    // This protocol must never be credited as a from-neutral destination.
+    input >> std::ws;
+    if(input.peek()=='P') {
+        input.get();
+        unsigned source;float height;char separator;
+        if(!(input>>source>>separator>>height) || separator!=':' || height<0 || height>1000)
+            throw std::runtime_error("Bad prepared body entry for "+id);
+        auto& fighter=m.practice_players[0];
+        auto* actor=fighter.scripted();
+        const auto& table=m.practice_move_table(fighter);
+        if(!actor || source>=table.animations.size())
+            throw std::runtime_error("Unsupported prepared body entry for "+id);
+        actor->bind_defaults(table);
+        actor->facing_right=fighter.jump_facing_right=m.practice_facing_right(0);
+        fighter.ground_facing=actor->facing_right?1:-1;
+        fighter.jump_height=height;
+        fighter.jump_velocity=fighter.jump_horizontal=0;
+        actor->start(source);
+    }
+    unsigned lock_begin=unsigned(count);
+    input >> std::ws;
+    if(input.peek()=='L') {
+        input.get();
+        if(!(input>>lock_begin) || lock_begin>=unsigned(count))
+            throw std::runtime_error("Bad prepared stage lock for "+id);
+    }
     std::array<Observation,2> observations{};
     for (int tick = 0; tick < count; ++tick) {
+        m.practice_presentation.buttons_locked=unsigned(tick)>=lock_begin;
         if (restore && tick == count / 3) {
             // Advance a divergent prediction, then restore both simulation and
             // input history. The caller compares every subsequent checksum
@@ -412,7 +550,36 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
             burst_connected[side] = f.burst_connected;
             frozen[side] = f.hit_stop || (m.practice_super_frozen() && !m.fighter_visuals(f).freeze);
         }
+        entry_menu=&m;entry_case=id;entry_tick=unsigned(tick);entry_enabled=entry_mode;
         m.practice_tick();
+        entry_enabled=false;
+        if(engine_state_mode)for(unsigned side=0;side<2;++side) {
+            const auto& state=m.native_fighter_state(m.practice_players[side]);
+            std::cerr<<std::setprecision(std::numeric_limits<float>::max_digits10)
+                     <<"STATE "<<id<<' '<<tick<<' '<<side;
+            for(const auto& value:state.variables)
+                std::cerr<<' '<<value.value_or(std::numeric_limits<float>::quiet_NaN());
+            std::cerr<<' ';
+            for(const auto& bit:state.bits)std::cerr<<(bit?(*bit?'1':'0'):'?');
+            std::cerr<<'\n';
+            for(const auto& child:m.practice_effects) {
+                if(!child.alive || child.side!=side || !child.table)continue;
+                std::cerr<<"CHILD "<<id<<' '<<tick<<' '<<side<<' '<<child.entity_id<<' '
+                         <<child.table->entity_name<<' '<<child.move<<' '<<child.record<<' '<<child.ticks
+                         <<' '<<child.x<<' '<<child.y;
+                for(unsigned slot:{0x36u,0x37u,0x3bu,0x7au,0x7cu,0x7du,0x7eu,0x9eu,0x9fu,0xadu})
+                    std::cerr<<' '<<child.value(slot);
+                std::cerr<<'\n';
+            }
+            if(const auto& actor=m.practice_players[side].beowulf) {
+                std::cerr<<"WINDOW "<<id<<' '<<tick<<' '<<side<<' '<<actor->age;
+                for(const auto& link:m.beowulf_assets.transitions[actor->move])
+                    if(actor->matches(link.condition))
+                        std::cerr<<' '<<link.target<<':'<<actor->matches(link.condition,actor->age?actor->age-1:63)
+                                 <<':'<<actor->state.permits(m.beowulf_assets,link.target);
+                std::cerr<<'\n';
+            }
+        }
         std::cout << id << '\t' << tick;
         for (unsigned side = 0; side < 2; ++side) {
             auto& obs = observations[side];
@@ -488,6 +655,22 @@ void replay(Menu& m, std::istream& input, const std::string& id, bool paired, bo
 // desired move or reserve. The player starts with two healthy partners.
 void reserve_restore(Menu& m);
 
+void prepare_ready_reserves(Menu& m,unsigned side) {
+    // Match the original isolated fixtures' already-ready reserve context.
+    // Live newly spawned actors retain their authored 15-tick startup.
+    auto& team=m.practice_teams[side];
+    m.advance_regular_departure(side);
+    for(auto& reserve:team.regular_departures)if(reserve) {
+        auto& p=reserve->playback;
+        p.start(m.named_record(*p.root,"Offscreen_Idle_Loop"));
+        p.state.variables[0x81]=0.f;p.state.variables[0x96]=1.f;
+        p.state.variables[0x1c]=p.state.variables[0x22]=1.f;
+        if(team.effect_owners[reserve->slot])*team.effect_owners[reserve->slot]=p.state;
+    }
+    auto& state=m.native_fighter_state(m.practice_players[side]);
+    state.variables[0x1c]=state.variables[0x22]=1.f;
+}
+
 int trace_team(Menu& m, bool roster_probe = false, bool restore = false) {
     for (std::string id; std::cin >> id;) {
         std::string name = "filia";
@@ -522,18 +705,26 @@ int trace_team(Menu& m, bool roster_probe = false, bool restore = false) {
             point.begin_guard_stun(false, false, 3, right);
             point.blockstun = 20;
         }
+        // Match TeamActions.configure's prepared, ready offscreen actors.
+        // A real newly spawned reserve has definition timer81=15 and is
+        // deliberately unavailable until those startup ticks have elapsed.
+        prepare_ready_reserves(m,side);
+        entry_menu=&m;entry_case=id;entry_enabled=team_entry_mode;
         bool accepted = false;
         std::cout << id;
         for (unsigned t = 0; t < count; ++t) {
-            if (restore && t == count / 2) reserve_restore(m);
+            entry_tick=t;
+            if (restore && t == count / 2) {
+                entry_enabled=false;reserve_restore(m);entry_enabled=team_entry_mode;
+            }
             unsigned mask;
             if (!(std::cin >> mask) || mask > 1023) throw std::runtime_error("Bad team input for " + id);
             m.practice_keys_held[side] = mask;
             m.practice_tick();
-            if (!accepted && (team.tag || team.assist)) {
+            if (!accepted && (team.tag || team.assist || team.active_slot!=0)) {
                 const char* action = team.assist ? "assist" :
-                    team.tag->kind == Menu::PracticeTag::Kind::guard ? "stunt" : "tag";
-                const auto slot = team.assist ? team.assist->actor.slot : team.tag->incoming.slot;
+                    team.tag && team.tag->kind == Menu::PracticeTag::Kind::guard ? "stunt" : "tag";
+                const auto slot = team.assist ? team.assist->actor.slot : team.tag ? team.tag->incoming.slot : team.active_slot;
                 std::cout << ' ' << t << ' ' << action << ' ' << slot << ' ' << point.exact_meter();
                 accepted = true;
             }
@@ -541,12 +732,14 @@ int trace_team(Menu& m, bool roster_probe = false, bool restore = false) {
                 std::cout << ' ' << point.sprite() << ' ' << point.practice_x;
         }
         if (!accepted) std::cout << " -1 none 0 " << point.exact_meter();
+        entry_enabled=false;
         std::cout << '\n';
     }
     return 0;
 }
 
 #include "roster_team.inc"
+#include "roster_regular_followup.inc"
 
 enum class AssistProbe { action, grab, strike, punch };
 #include "roster_reserve.inc"
@@ -826,11 +1019,14 @@ int main(int argc, char** argv) try {
     std::cout << std::setprecision(std::numeric_limits<float>::max_digits10);
     const std::string option = argc == 3 ? argv[2] : "";
     const bool resources = option == "--roster-resources" || option == "--roster-resources-restore";
-    const bool paired = resources || option == "--roster" || option == "--restore";
+    engine_state_mode=option=="--roster-engine-state";
+    entry_mode = engine_state_mode || option == "--roster-destinations" || option == "--roster-destinations-restore";
+    const bool paired = entry_mode || resources || option == "--roster" || option == "--restore";
     if (argc == 3 && !paired) {
         const bool rollback = option.size() >= 8 && option.compare(option.size()-8, 8, "-restore") == 0;
         const auto mode = rollback ? option.substr(0, option.size()-8) : option;
         if (mode == "--roster-named-assists") return trace_reserve_actions(*m, AssistProbe::action, rollback);
+        if (mode == "--roster-assist-destinations") {reserve_entry_mode=true;return trace_reserve_actions(*m, AssistProbe::action, rollback);}
         if (mode == "--roster-assist-punch") return trace_reserve_actions(*m, AssistProbe::punch, rollback);
         if (mode == "--roster-assist-throws") return trace_reserve_actions(*m, AssistProbe::grab, rollback);
         if (mode == "--roster-assist-strikes") return trace_reserve_actions(*m, AssistProbe::strike, rollback);
@@ -838,10 +1034,14 @@ int main(int argc, char** argv) try {
         if (mode == "--roster-live-stunts") return trace_stunts(*m, rollback, true);
         if (mode == "--roster-live-stunts-visible") return trace_stunts(*m, rollback, true, true);
         if (mode == "--roster-live-team-visible") return trace_stunts(*m, rollback, true, true, true);
+        if (mode == "--roster-sequel-destinations") {sequel_entry_mode=true;return trace_reserve_sequels(*m, rollback);}
+        if (mode == "--roster-sequel-destinations-prepared") {sequel_entry_mode=true;return trace_reserve_sequels(*m, rollback, true);}
         if (mode == "--roster-sequels") return trace_reserve_sequels(*m, rollback);
         if (mode == "--roster-sequels-prepared") return trace_reserve_sequels(*m, rollback, true);
         if (option == "--team") return trace_team(*m);
         if (mode == "--roster-team") return trace_team(*m, true, rollback);
+        if (mode == "--roster-team-destinations") {team_entry_mode=true;return trace_team(*m, true, rollback);}
+        if (mode == "--roster-regular-followups") return trace_regular_followups(*m, rollback);
         if (option == "--roster-assist-names") return trace_roster_assist_names(*m);
         if (option == "--roster-assists") return trace_roster_assists(*m);
         if (option == "--named-assists") return trace_named_assists(*m, AssistProbe::action);
@@ -865,7 +1065,7 @@ int main(int argc, char** argv) try {
             std::cout << '\t' << prefix << "tear_" << i << '_' << name;
     }
     std::cout << "\tleft\tright\tcamera\tzoom\teffects" << (paired ? "\tholding\tp2_holding\tchecksum\n" : "\n");
-    const bool restore = option == "--restore" || option == "--roster-resources-restore";
+    const bool restore = option == "--restore" || option == "--roster-resources-restore" || option == "--roster-destinations-restore";
     for (std::string id; std::cin >> id;) replay(*m, std::cin, id, paired, restore, resources);
     return 0;
 } catch (const std::exception& e) {

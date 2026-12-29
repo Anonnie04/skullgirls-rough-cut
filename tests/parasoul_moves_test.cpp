@@ -41,6 +41,7 @@ void counter_deadline(Menu& m) {
                         m.practice_keys_held = m.practice_keys_previous = m.practice_attack_edges = {};
                         m.next_effect_id = 1;
                         m.practice_stage_tick = 0;
+                        m.training_rng_state = 1; m.training_random.seed(1);
                         m.online_competitive = true;
                         m.online_rules.emplace().teams[side].assists = {0, 0, 1};
                         m.practice_starts[side] = right ? 1500.f : 2250.f;
@@ -95,11 +96,17 @@ void counter_deadline(Menu& m) {
                             if (tick == when) {
                                 paid = before - (accepted ? 100.f : 0.f);
                                 check(point.exact_meter() == paid, "Counter exact debit/rejection " + label);
-                                check(bool(team.tag) == (accepted || regular) && (!team.tag || team.tag->incoming.slot == slot),
+                                check(regular ? (!team.tag && team.active_slot == slot) :
+                                      (bool(team.tag) == accepted && (!team.tag || team.tag->incoming.slot == slot)),
                                       "Counter pending slot/rejection " + label);
                                 if (regular) {
+                                    // 005A6A90 exchanges existing actors in-stage. The
+                                    // outgoing TagOut now lives in the retained bank.
+                                    const auto& outgoing=team.regular_departures[0];
                                     check(!point.blockstun && point.guard_phase == Menu::PracticeFighter::GuardPhase::none &&
-                                          point.parasoul && !point.parasoul->reacting && point.parasoul->move == 469 + slot,
+                                          outgoing && outgoing->playback.value(0x1b)==0.f &&
+                                          outgoing->playback.value(0x93)==float(slot) && outgoing->playback.value(0x94)==1.f &&
+                                          m.parasoul_assets.names[outgoing->playback.move].rfind("TagOut",0)==0,
                                           "Expired guard selects ordinary TagOut without counter debit " + label);
                                 }
                             }
@@ -119,10 +126,11 @@ void counter_deadline(Menu& m) {
                             if (!accepted && !regular)
                                 check(!team.tag && team.active_slot == 0, "Expired guard cannot queue a counter " + label);
                             if (regular && tick >= when)
-                                check(team.tag && team.tag->kind == Menu::PracticeTag::Kind::regular &&
-                                      team.active_slot == 0 && point.exact_meter() == paid,
-                                      "Regular tag retains outgoing startup and does not charge counter meter " + label);
-                            checksums.push_back(Menu::online_state_checksum(m.capture_netplay_state()));
+                                check(!team.tag && team.active_slot == slot && team.regular_departures[0] &&
+                                      point.exact_meter() == paid,
+                                      "Regular tag retains its outgoing actor and does not charge counter meter " + label);
+                            auto snapshot=std::make_unique<Menu::NetplayState>(m.capture_netplay_state());
+                            checksums.push_back(Menu::online_state_checksum(*snapshot));
                         }
                         if (accepted) {
                             check(!point.sequel_entry && point.parasoul && point.parasoul->move == 209 + slot,
@@ -784,6 +792,7 @@ int main(int argc, char** argv)
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
+        menu.controls_profile.migrate_preview_layout(); // This fixture presses the preview P2 keyboard bindings.
         if(deadline)counter_deadline(menu);
         else if(trace)projectile_trace(menu);
         else {

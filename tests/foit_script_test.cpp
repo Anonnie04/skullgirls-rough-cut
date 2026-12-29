@@ -23,10 +23,50 @@ skullgirls::FoitInputStep step(std::uint8_t direction)
 
 }
 
-int main()
+int main(int argc,char** argv)
 {
     using namespace skullgirls;
     try {
+        if(argc==2 && std::string_view(argv[1])=="--timers") {
+            constexpr unsigned slots[]{0x80,0x81,0x82,0x89,0x8a};
+            std::uint32_t bits;
+            while(std::cin>>bits) {
+                FoitScriptState state;
+                for(unsigned i=0;i<5;++i) {
+                    if(i)std::cin>>bits;
+                    float value;std::memcpy(&value,&bits,sizeof(value));state.variables[slots[i]]=value;
+                }
+                advance_foit_record_timers(state);
+                for(unsigned i=0;i<5;++i) {
+                    const float value=*state.variables[slots[i]];std::memcpy(&bits,&value,sizeof(bits));
+                    std::cout<<(i?" ":"")<<bits;
+                }
+                std::cout<<'\n';
+            }
+            return 0;
+        }
+        if(argc==2 && std::string_view(argv[1])=="--select") {
+            unsigned count;
+            while(std::cin>>count) {
+                std::vector<FoitTransition> links;
+                for(unsigned i=0;i<count;++i) {
+                    unsigned flags,buffer,direction,button;
+                    std::cin>>flags>>buffer>>direction>>button;
+                    auto input=step(std::uint8_t(direction));
+                    if(button<6)input.buttons[button]=0;
+                    FoitCondition condition{1,std::uint16_t(buffer),std::uint8_t(flags),{input},{}};
+                    links.push_back({std::uint16_t(i),condition});
+                }
+                FoitInputHistory history;
+                for(auto& input:history) {
+                    unsigned direction,pressed;std::cin>>direction>>pressed;
+                    input=foit_input_sample(direction,pressed,pressed,0);
+                }
+                const auto selected=select_foit_transition(links,history,true,FoitScriptState{},[](unsigned){return true;});
+                std::cout<<(selected?int(*selected):-1)<<'\n';
+            }
+            return 0;
+        }
         {
             // These identifiers have an all-ones float exponent. The
             // interpreter passes each complete word to the child selector.
@@ -542,6 +582,27 @@ int main()
             check(controller.variables[0x7f]==1 && controller.native_hit_pending==false,"Pending-hit consume cancels the hit once");
             apply_foit_assignment({0x2b,false,{1,0},{0,0},{1,0x7f}},controller);
             check(controller.variables[0x7f]==0,"An already consumed hit cannot be consumed again");
+        }
+        {
+            // 004989B5: a stage button lock rejects an earlier ordinary
+            // command, but accepts an authored exception or flag-2 link.
+            FoitScriptState locked;
+            locked.buttons_locked=true;locked.variables[0x1b]=1.f;
+            std::vector<std::vector<std::uint32_t>> tags={{},{95925708u}};
+            locked.category_definitions=&tags;
+            std::vector<FoitTransition> links(2);
+            links[0].target=0;links[1].target=1;
+            const auto choose=[&] {
+                return select_foit_transition(links,[](unsigned){return true;},
+                    [](const FoitCondition&){return std::optional<unsigned>{0};},&locked);
+            };
+            check(choose()==1,"Stage lock selects OKWithButtonsLocked despite earlier input match");
+            links[0].condition.flags=2;
+            check(choose()==0,"Flag-2 transition remains available during the stage lock");
+            links[0].condition.flags=0;locked.variables[0x1b]=0.f;
+            check(choose()==0,"Offscreen selectors are exempt from the point button lock");
+            locked.variables[0x1b]=1.f;locked.buttons_locked=false;
+            check(choose()==0,"Ordinary priority is restored when the stage unlocks");
         }
         return 0;
     } catch (const std::exception& error) {

@@ -154,10 +154,7 @@ struct BigBandPlayback : CerebellaPlayback {
         const bool contact_tick=move==204&&record!=0;
         if(contact_tick)apply_tick(moves);
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
+        const FoitRecordTimerTick timer_tick{state};
         if(level_five())return animate_level_five(moves);
         // Brass Knuckles and A-Train update motion on held records.
         // Timpani's loop decrements A8 on each of its four-tick records.

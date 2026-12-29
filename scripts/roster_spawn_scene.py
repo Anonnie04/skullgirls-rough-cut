@@ -94,7 +94,9 @@ class _Body(entities._Child, _Projectile):
         super().__init__(manager, carrier, dict(spawn, script=[]),
                          (BASE-entities.ACTORS)//entities.STRIDE + slot, deck)
         n = self.native
-        n.put(self.actor + 0x2d0, "B", 0)
+        # 0049A260 allocates through 005A83F0 -> 00495F80, whose
+        # 00491850(1) marks a live actor. 00491C30(0) creates definitions,
+        # not child instances. Keep the live flag established by _Child.
         # 0049A412 binds a distinct spawner and owner. 0049A44F selects
         # the captured actor ahead of the carrier's last contact.
         contact = _read(carrier, 0x2dc) or _read(carrier, 0x2e0)

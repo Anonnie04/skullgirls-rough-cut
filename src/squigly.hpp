@@ -34,14 +34,15 @@ struct SquiglyPlayback : CerebellaPlayback {
     void start(unsigned target) {
         // Divekick authors its hit on the immediate final startup record;
         // Divekick_Dive inherits that descriptor instead of defining a new one.
-        const bool dive=target==272 && (move==271 || move==272);
+        const bool carry=(target==272 && (move==271 || move==272)) ||
+            (target==290 && (move==289 || move==290));
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         CerebellaPlayback::start(target);state.variables[0x09]=0.0f;state.variables[0x36]=script_defaults().variables[0x36];
-        if(dive){hit=previous_hit;hit_resolved=resolved;}
+        if(carry){hit=previous_hit;hit_resolved=resolved;}
     }
 
     bool attacking() const { return move >= first_attack && move <= last_attack; }
-    unsigned grab_successor() const { return move==144?145u:move==152?154u:move==286?287u:0; }
+    unsigned grab_successor() const { return move==144?145u:move==152?154u:move==286?287u:move==290?292u:0; }
 
     void animate(const FoitMoveTable& moves) { animate(moves, []{}); }
 
@@ -50,13 +51,15 @@ struct SquiglyPlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
-        // j.MK can shorten a held record after contact. Rising Dragon
-        // decrements its rise counter on every visible tick of the loop.
-        if ((move == 137 || move == 242) && ticks && record)
+        const FoitRecordTimerTick timer_tick{state};
+        // 0049a7f0 evaluates held-record variants too. Stance startup
+        // latches a different button in AF for its late-cancel selector;
+        // j.MK and Rising Dragon also change while a record is held.
+        // The charged dash records reapply 9E before horizontal drag;
+        // 0049a7f0 runs those scripts on every held tick, too.
+        if ((move == 137 || move == 242 || move == 290 || (move >= 165 && move <= 168) ||
+             (move >= 174 && move <= 179) || (move >= 217 && move <= 220) ||
+             (move >= 226 && move <= 231)) && ticks && record)
             CerebellaPlayback::load_frame(moves.animations.at(move).at(record - 1), true);
         unsigned passes = 0;
         while (!ticks && passes++ < 32) {

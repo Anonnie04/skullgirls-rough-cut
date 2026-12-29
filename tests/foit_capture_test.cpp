@@ -151,6 +151,34 @@ void verify(){
     child.captured_target=false;
     child.apply({{0x19,false,{0x24,0x12345678u},{0,0},{1,0xac}}},{});
     check(child.value(0xac)==0.0f,"A missing capture relation returns the native zero point");
+    // 004984b0 accumulates record offsets before 0049c7b0 commits them to
+    // both captor and victim. A child uses the same staged world origin.
+    for(bool nested:{false,true})for(bool authored:{false,true})for(float facing:{1.f,-1.f}) {
+        FoitMoveTable root,motion;
+        motion.animations.resize(1);motion.animations[0].resize(2);
+        motion.scripts.resize(1);motion.transitions.resize(1);motion.tick_overrides.resize(1);
+        motion.successors={0};motion.names={"LinkedMotion"};
+        auto& first=motion.animations[0][0];first.ticks=1;
+        first.script={{3,false,{1,0xa0},{0,bits(20)},{1,0xa0}},
+                      {2,false,{1,0xa1},{0,bits(5)},{1,0xa1}},
+                      {1,false,{0,bits(1)},{0,0},{1,0x3a}}};
+        auto& second=motion.animations[0][1];second.ticks=4;
+        second.script={{1,false,{1,0xa0},{0,0},{1,0xac}},
+                       {1,false,{1,0xa1},{0,0},{1,0xad}}};
+        FoitEffectPlayback linked;linked.initialize(motion);
+        linked.root=nested?&root:&motion;linked.authored_timeline=authored;linked.combat_entity=true;
+        linked.independent_capture_damage=true;linked.captured_target=true;
+        linked.x=1000.25f;linked.y=30.25f;
+        linked.state.variables[0x38]=facing;linked.state.variables[0x3b]=3.f;
+        linked.state.variables[0x9e]=1.5f;linked.state.variables[0x9f]=2.f;
+        std::array<float,2> step{};
+        linked.advance({},true,false,100.f,nullptr,&step);
+        check(linked.value(0xac)==1000.25f && linked.value(0xad)==130.25f,
+            "Immediate capture records must reread the uncommitted world origin");
+        check(step[0]==-18.5f*facing && step[1]==7.f &&
+            linked.x==1000.25f+step[0] && linked.y==37.25f,
+            "Child and fighter captures must propagate authored offsets and velocity together");
+    }
 }
 }
 int main(int argc,char** argv){try{

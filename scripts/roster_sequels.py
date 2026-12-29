@@ -55,7 +55,7 @@ def requests(binary, data, trials, restore=False):
             yield c, list(map(float, values))
 
 
-def cases(binary, data, character, *, prepared=False):
+def cases(binary, data, character, *, prepared=False, spaced_commands=False):
     moves = load_table(character, binary.with_name("skullgirls-foit-dump" + runner.EXT), data)["moves"]
     source = next(m for m in moves if m["name"] == "Offscreen_Idle_Loop")
     paths = {}
@@ -67,6 +67,21 @@ def cases(binary, data, character, *, prepared=False):
         tests = entry["condition"]["steps"][0]["tests"]
         rotation = any(test[2] == [1, 0x23] for test in tests)
         keys = _stream(entry["condition"])
+        if spaced_commands and (character, move['index']) in (('bigband', 531), ('squigly', 587)):
+            # Their long super motions overlap the four-frame kara-assist
+            # chords. Release opposite button families outside that window;
+            # the full original selector must still accept the super.
+            expanded, previous_buttons, previous_tick = [], 0, -100
+            for mask in keys:
+                buttons = mask & 0x3f0
+                opposite = ((buttons & 0x70 and previous_buttons & 0x380) or
+                            (buttons & 0x380 and previous_buttons & 0x70))
+                if opposite:
+                    expanded.extend([0] * max(0, 5 - (len(expanded) - previous_tick)))
+                expanded.append(mask)
+                if buttons:
+                    previous_buttons, previous_tick = buttons, len(expanded) - 1
+            keys = expanded
         if rotation:
             keys = [F, D, B, U | keys[-1]]
         paths.setdefault(move["index"], ([*IDLE, *keys], rotation))

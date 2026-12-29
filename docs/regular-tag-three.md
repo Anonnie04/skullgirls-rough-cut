@@ -1,5 +1,10 @@
 # Three-member original handoff candidate
 
+This candidate is now integrated into the shared runtime and has passed its
+original panels on the combined build. See the
+[implementation checkpoint](roster-destination-implementation.md). The
+candidate history and remaining full-function dependencies below are retained.
+
 Candidate24 passes every declared panel and has been handed to the parent for
 the combined build and regressions. Older failed candidates21 and23 remain
 sealed. This is a finite original-backed milestone, not full-function or full

@@ -84,7 +84,7 @@ def _descriptor(scene, source, target):
     guards.append([17, True, [1, 64], [0, 0], [0, 0]])
     if (hit["child_on_hit"] != 65 or hit["hit_flags"] != 27 or hit["scripts"][2:] != [[], guards]
             or target.slot(0x1b) != 1):
-        raise UnsupportedTransition(f"unexpected Sekhmet descriptor in move {source.current}")
+        raise UnsupportedTransition(f"unexpected Sekhmet descriptor in move {source.current}: {hit['child_on_hit']}, {hit['hit_flags']}, {hit['scripts'][2:]}, recipient {target.slot(0x1b)}")
     attacks, hurts = scene.world(source, 0), scene.world(target, 1)
     for top, bottom, left, right in attacks:
         for high, low, start, end in hurts:
@@ -94,7 +94,7 @@ def _descriptor(scene, source, target):
 
 
 class _Blood(_Request):
-    """A grounded Axe can issue the child-65 request on an unguarded point."""
+    """Observe the original child-65 request and its resulting birth state."""
     entered = False
 
     def _birth_inputs(self):
@@ -106,17 +106,20 @@ class _Blood(_Request):
     def capture(self, raw, position):
         # 004A1211, before the incoming script uses last-contact life.
         origin, = struct.unpack("<I", raw.mem_read(self.target.actor + 0x2e0, 4))
-        if origin != self.source.actor or self.source.slot(0x8b):
+        if origin != self.source.actor or (self.source.slot(0x8b) and not getattr(self.source, '_resource_blood', False)):
             raise UnsupportedTransition("unexpected blood owner or existing drop")
+        self.previous_drops = self.source.slot(0x8b)
         self.at_request = self._birth_inputs()
         return super().capture(raw, position)
 
     def enter(self, request):
         if self.at_request != self._birth_inputs():
             raise UnsupportedTransition("changed blood birth inputs during reaction")
+        existing = tuple(self.manager.live)
         super().enter(request)
-        if (self.source.slot(0x8b) != 1 or len(self.manager.live) != 1
-                or self.manager.live[0].child != 65 or self.manager.live[0].current != 1):
+        added = [child for child in self.manager.live if child not in existing]
+        if (self.source.slot(0x8b) != self.previous_drops + 1 or len(added) != 1
+                or added[0].child != 65 or added[0].current != 1):
             raise UnsupportedTransition("unexpected blood birth state")
         self.entered = True
 
@@ -175,7 +178,8 @@ def _install_strikes(scene):
 
     def strike(source, target):
         nonlocal pending, installed, confirmed, receiver
-        if (not getattr(source, "_sek_summon", False) or source.current not in (217, 220, 226)
+        if (not getattr(source, "_sek_summon", False) or
+                (source.current not in (217, 220, 226, 231) and not getattr(source, "_resource_blood", False))
                 or source.hit["child_on_hit"] == -2):
             return ordinary(source, target)
         if pending is not None or receiver is not None:
@@ -186,10 +190,11 @@ def _install_strikes(scene):
             # hit-time recipient and a fresh seeded scene. Keep other
             # overlaps, guards and pre-existing blood outside this replay.
             manager = source.spawn_objects
-            if (source.current != 226 or source.hit["damage"] != 1000
+            extended = getattr(source, '_resource_blood', False)
+            if (manager.target is not target or (not extended and (
+                    source.current != 226 or source.hit["damage"] != 1000
                     or target.tables.arguments[2] != "filia" or target.current != target.tables.stand
-                    or target.last_keys or source.last_keys or manager.live or manager.target is not target
-                    or source.slot(0x8b)):
+                    or target.last_keys or source.last_keys or manager.live or source.slot(0x8b)))):
                 raise UnsupportedTransition(f"Sekhmet blood contact in move {source.current}")
             receiver = _Blood(manager, source, target, 65)
             try:

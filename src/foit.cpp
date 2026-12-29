@@ -455,11 +455,16 @@ void read_move_table(Reader& reader, std::size_t file_size, std::size_t sprite_c
     table.successors.reserve(count);
     table.transitions.reserve(count);
     table.scripts.reserve(count);
+    table.metadata.reserve(count);
     for (unsigned i = 0; i < count; ++i) {
         const auto flags = reader.number(1);
         if (flags & ~15u) throw std::runtime_error("Invalid FOIT animation flags");
-        if (flags & 12) reader.take(4);
-        reader.take(1);
+        auto& metadata = table.metadata.emplace_back();
+        if (flags & 12) {
+            metadata.group = reader.number(4);
+            metadata.group_reference = !(flags & 4);
+        }
+        metadata.type = static_cast<std::uint8_t>(reader.number(1));
         auto& categories=table.categories.emplace_back();
         if(flags&2) {const auto n=reader.number(1);for(unsigned j=0;j<n;++j)categories.push_back(reader.number(4));}
         const auto transitions = reader.number(2);

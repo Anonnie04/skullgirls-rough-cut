@@ -24,12 +24,19 @@ void bubble_return(Menu& m) {
             if(t==47)check(flag(),"Bubble failed to arm");
             for(const auto& e:m.practice_effects)if(e.table==bubble && e.move==3)id=e.entity_id;
         }
+        bool holding=false;
+        for(const auto& e:m.practice_effects)if(e.entity_id==id)holding=e.move>=3 && e.move<=5;
         check(id && (change?(team.active_slot==1 && team.effect_owners[0] &&
-              team.effect_owners[0]->bits[16].value_or(false)):flag()),"Missing bubble owner");
+              team.effect_owners[0]->bits[16].value_or(false)==holding):flag()),"Missing bubble owner");
         const auto save=[&]{return snapshot_on_heap(m);};
         const auto off=save();
+        int ready_tick=244;
         const auto resume=[&](){
-            for(int t=100;t<244;++t)tick(change && t==102?32u|256u:0u);
+            // Parasoul's authored entry ends at 153. Submit the return
+            // after that handback and wait for Umbrella's actual entry.
+            for(int t=100;t<244;++t)tick(change && t==154?32u|256u:0u);
+            ready_tick=244;
+            while(p.sequel_entry && ready_tick<500){tick(0);++ready_tick;}
             check(team.active_slot==0 && p.umbrella && !team.effect_owners[0],"Umbrella return");
             return Menu::online_state_checksum(*save());
         };
@@ -37,11 +44,12 @@ void bubble_return(Menu& m) {
         m.load_netplay_state(*off);
         check(resume()==returned,"Bubble tag rollback");
         const auto ready=save();
-        for(int when:{246,260,278,320,321,322,329})for(unsigned key:{128u,256u,512u}){
-            if(key!=256 && when!=246 && when!=320)continue;
+        for(int offset:{2,16,34,76,77,78,85})for(unsigned key:{128u,256u,512u}){
+            if(key!=256 && offset!=2 && offset!=76)continue;
+            const int when=ready_tick+offset;
             m.load_netplay_state(*ready);
             int before=-1,move=-1,src=-1,selected=-1,armed=-1,count=0;
-            for(int t=244;t<=when+25;++t) {
+            for(int t=ready_tick;t<=when+25;++t) {
                 if(t==when){
                     before=flag();src=p.umbrella->move;
                     for(const auto& e:m.practice_effects)if(e.entity_id==id)move=e.move;
@@ -53,7 +61,8 @@ void bubble_return(Menu& m) {
                 count=std::max(live,count);
             }
             const int requested=key==128?205:key==256?206:208;
-            check(before==(when<=321) && armed==(when<321) && count==1,"Bubble lifetime on return");
+            if(!change)check(before==(when<=321) && armed==(when<321) && count==1,"Bubble lifetime on return");
+            else check(before==int(move>=3 && move<=5) && count==int(before || key==256),"Bubble lifetime after authored tag contact");
             check((selected==requested)==(key!=256 || !before),"Unexpected bubble command on return");
             std::cout<<"U "<<side<<' '<<right<<' '<<gap<<' '<<change<<' '<<when<<' '<<key<<' '<<move<<' '
                      <<before<<' '<<src<<' '<<selected<<' '<<armed<<' '<<count<<'\n';
@@ -185,6 +194,9 @@ void command_returns(Menu& m) {
             }
             const auto label=std::string(z.name)+" child "+std::to_string(z.child);
             check(armed>=0 && tag>armed && back>tag,label+" missing tag or return");
+            if(after!=saved || (after && !alive))
+                std::cerr<<label<<" side="<<side<<" right="<<right<<" gap="<<gap
+                    <<" tag="<<tag<<" back="<<back<<" saved="<<saved<<" after="<<after<<" alive="<<alive<<'\n';
             check(after==saved && (!after || alive),label+" lost or inherited another command flag");
             check(gone<0 || (cleared>=back && cleared<=gone),label+" flag persisted after removal");
             if(saved)++held;else ++expired;

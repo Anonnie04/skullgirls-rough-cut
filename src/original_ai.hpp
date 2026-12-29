@@ -11,6 +11,7 @@ struct AiSprite {
     std::array<float,0xb1> defaults{};
     float x=0,y=0;
     std::uint64_t id=0,hit_id=0,last_attacker=0;
+    unsigned hit_stun=0,hit_type=0;
     std::vector<std::uint32_t> tags,assist_tags;
     std::vector<AiSprite> children;
 };
@@ -41,6 +42,8 @@ public:
     OriginalAi(const OriginalAi&)=delete;
     OriginalAi& operator=(const OriginalAi&)=delete;
     AiInput tick(const AiFrame& frame);
+    // 00532D70 consumes the same match RNG as authored move scripts.
+    AiInput tick(const AiFrame& frame,std::uint32_t& shared_random);
     void reset(std::uint32_t seed=1);
     void load_lesson(const std::string& path);
     LessonProgress& lesson();
@@ -50,6 +53,7 @@ public:
     const std::string& error() const;
     const std::string& diagnostic() const;
     const std::vector<std::string>& modules() const;
+    const std::vector<std::string>& patches() const;
     const std::vector<AiWrite>& writes() const;
     // Tests can exercise the recovered engine API without redistributing scripts.
     void load(const std::string& script,const std::string& name="AI probe");

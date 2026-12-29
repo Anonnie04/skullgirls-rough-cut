@@ -5,7 +5,7 @@ import struct
 from filia_reference import UnsupportedTransition, _Projectile
 
 
-_MOVES = {"annie": 207, "bigband": 127}
+_MOVES = {"annie": (207, 210, 211, 212), "bigband": (127,)}
 CHARACTERS = frozenset(_MOVES)
 
 
@@ -16,7 +16,7 @@ def affects(case, frames=None, reason=None):
     if not frames:
         return True
     move = "move" if case.get("player") == 1 else "p2_move"
-    return any(row.get(move) == _MOVES[name] for row in frames)
+    return any(row.get(move) in _MOVES[name] for row in frames)
 
 
 def _motion(point, start, end):
@@ -38,7 +38,14 @@ def configure(oracle):
     def contact(source, target):
         result = strike(source, target)
         if (result is not False or isinstance(source, _Projectile) or
-                _MOVES.get(source.tables.arguments[2]) != source.current or not target.slot(0xcb)):
+                source.current not in _MOVES.get(source.tables.arguments[2], ()) or not target.slot(0xcb)):
+            return result
+        # North Knuckle's slam stages an airborne position correction.
+        # The same 0058C810 live-body pass commits CA/CB during hitstop.
+        if source.tables.arguments[2] == "annie" and source.current in (210, 211, 212):
+            if target.support or target.slot(0x39) or target.holding or target.slot(0x34) <= 0:
+                raise UnsupportedTransition("unexpected airborne slam displacement")
+            target.pending_slam = (target.slot(0xca), target.slot(0xcb))
             return result
         if (target.move["name"] != "Hit_Tripped" or target.slot(0x34) <= 0 or
                 target.slot(0x39) or target.slot(0xca) or target.slot(0xcb) <= 0 or
@@ -55,6 +62,17 @@ def configure(oracle):
 
     def freeze(point, keys):
         frozen(point, keys)
+        if getattr(point, "pending_slam", None):
+            if (point.slot(0xca), point.slot(0xcb)) != point.pending_slam:
+                raise UnsupportedTransition("slam displacement changed during freeze")
+            _motion(point, 0x58c810, 0x58c82d)
+            cpu = point.native.cpu
+            point.x, y = struct.unpack("<ff", cpu.mem_read(point.actor + 0x2f4, 8))
+            point.y = y - point.native.floor
+            point.support, = struct.unpack("<H", cpu.mem_read(point.actor + 0x346, 2))
+            if point.slot(0xca) or point.slot(0xcb):
+                raise UnsupportedTransition("slam motion was not committed")
+            point.pending_slam = None
         if not getattr(point, "pending_trip", None):
             return
         if point.slot(0x39) or point.slot(0xca) or point.slot(0xcb) != point.pending_trip:

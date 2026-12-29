@@ -1,0 +1,229 @@
+    skullgirls::ControlsProfile controls_profile;
+    skullgirls::ConfiguredKeyboard controls_keyboard;
+    skullgirls::ControlsMenuState controls_menu;
+    std::filesystem::path controls_file;
+    std::unique_ptr<skullgirls::ControlsScene> controls_scene;
+    std::map<unsigned,std::unique_ptr<Texture>> controls_textures;
+    std::map<std::pair<unsigned,unsigned>,std::unique_ptr<Texture>> controls_fonts;
+    bool controls_open=false, dispatching_controller=false;
+    unsigned controls_keyboard_side=0, controls_tick=0;
+    std::array<unsigned,2> controls_close_ticks{};
+    std::string controls_error;
+
+    void load_controls_profile() {
+        controls_file=audio_preferences_file.parent_path()/"rough-cut-controls.ini";
+        controls_profile=skullgirls::ControlsProfile{};
+        // Existing preview installations retain their two-player layout.
+        if(std::filesystem::exists(audio_preferences_file))controls_profile.migrate_preview_layout();
+        if(std::filesystem::exists(controls_file))try {controls_profile.load(controls_file);}
+        catch(const std::exception& e){controls_error=e.what();}
+    }
+    void controls_key_event(WPARAM key,bool down,bool repeated=false) {
+        if(!dispatching_controller)controls_keyboard.event(unsigned(key),down,repeated);
+    }
+    skullgirls::ControlsProfile::Input controls_keyboard_input(unsigned side) const {
+        skullgirls::OriginalControlsPad pad;
+        pad.assigned=controller_mappers[side].connected;
+        return controls_profile.input(side,pad,controls_keyboard.state);
+    }
+    bool controls_key_binding(unsigned side,unsigned action,WPARAM key) const {
+        const auto slot=controls_profile.keyboard_slots.at(side);
+        if(slot<0||slot>=2)return false;
+        const auto& binding=controls_profile.tables.keyboard[slot][action];
+        return !binding.gamepad&&binding.code==int(key);
+    }
+    WPARAM controls_menu_key(WPARAM key,unsigned side=0,bool second_player_codes=false) const {
+        if(dispatching_controller||key==VK_RETURN||key==VK_ESCAPE)return key;
+        // 004587A0 combines the configured keyboard directions, LP/LK accept,
+        // MP/MK cancel and Start/Select with fixed controller menu buttons.
+        constexpr WPARAM logical[]{VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,VK_UP,VK_DOWN,VK_LEFT,VK_RIGHT,
+            'A','S','D','Z','X','C',VK_RETURN,VK_ESCAPE};
+        constexpr WPARAM second[]{'I','K','J','L','I','K','J','L',
+            'V','B','N','F','G','H',VK_RETURN,VK_ESCAPE};
+        for(unsigned action=0;action<16;++action)
+            if(controls_key_binding(side,action,key))return second_player_codes?second[action]:logical[action];
+        return key;
+    }
+    WPARAM controls_gameplay_command(WPARAM key,bool online=false) const {
+        if(dispatching_controller)return key;
+        for(unsigned side=0;side<(online?1u:2u);++side) {
+            if(controls_key_binding(side,14,key))return VK_RETURN;
+            if(controls_key_binding(side,15,key))return online?VK_ESCAPE:VK_BACK;
+        }
+        return key;
+    }
+    void open_controls() try {
+        skullgirls::SpriteArchive ui(game_data/"ui.gfs"),win(game_data/"ui-win.gfs");
+        const auto config=ui.read("ui/config/Options/buttonconfigCOMP_Desktop.ini");
+        controls_menu={};
+        controls_menu.rows=skullgirls::read_original_settings(std::string(config.begin(),config.end()));
+        controls_scene=std::make_unique<skullgirls::ControlsScene>(win.read("ui/Win/Options.gbs"));
+        controls_textures.clear();controls_fonts.clear();
+        for(const auto& [name,id]:controls_scene->scene.texture_names) {
+            if(id==0xf001ffffu||id==0xe901ffffu)continue;
+            auto path="ui/Win/"+name;path.replace(path.size()-4,4,".dds");
+            auto texture=std::make_unique<Texture>();texture->load(win.read(path));
+            controls_textures.emplace(id,std::move(texture));
+        }
+        for(unsigned id:{6u,15u,35u,38u,44u,48u}) {
+            if(active_language!="jp"&&id>=38)continue;
+            const auto& font=controls_scene->scene.fonts.at(id);
+            for(unsigned page=0;page<font.pages;++page) {
+                auto texture=std::make_unique<Texture>();
+                texture->load(win.read("ui/Win/Fonts/"+font.name+"_"+std::to_string(page)+".dds"));
+                controls_fonts.emplace(std::make_pair(id,page),std::move(texture));
+            }
+        }
+        controls_keyboard_side=controls_tick=0;controls_close_ticks={};controls_open=true;unavailable=false;
+        // The activating input cannot become the first Config All binding.
+        controls_keyboard.next_frame();
+    }catch(const std::exception& e){controls_error=e.what();controls_scene.reset();controls_open=true;}
+
+    void controls_close(unsigned side,bool save) {
+        if(controls_menu.panes[side].closed)return;
+        if(save)try {controls_profile.save(controls_file);controls_error.clear();}
+        catch(const std::exception& e){controls_error=e.what();return;}
+        controls_menu.close(side);
+    }
+    void controls_command(unsigned side,WPARAM key) {
+        if(controls_menu.panes[side].closed)return;
+        if(!controls_scene){if(key==VK_ESCAPE)controls_open=false;return;}
+        auto& pane=controls_menu.panes[side];
+        if(controls_menu.capturing(side)) {
+            if(key==VK_ESCAPE){pane.capture={};pane.capture.waiting=true;pane.prompt.clear();}
+            return;
+        }
+        if(key==VK_ESCAPE){controls_close(side,false);return;}
+        if(key==VK_UP||key==VK_DOWN){controls_menu.move(side,key==VK_UP?-1:1);return;}
+        if(key==VK_LEFT||key==VK_RIGHT){controls_menu.change(side,key==VK_LEFT?-1:1,controls_profile);return;}
+        if(key==VK_RETURN||key=='A'||key=='Z') {
+            if(controls_menu.rows[pane.cursor].keyword=="ACT_SET_BUTTONS")controls_close(side,true);
+            else controls_menu.activate(side,controls_profile);
+        }
+    }
+    bool controls_input(WPARAM key,bool repeated,bool down=true) {
+        if(!controls_open)return false;
+        if(!down)return true;
+        if(key==9&&!repeated&&!controls_menu.capturing(controls_keyboard_side)) {
+            controls_keyboard_side=1-controls_keyboard_side;return true;
+        }
+        const auto side=controls_keyboard_side;
+        if(controls_menu.panes[side].closed)return true;
+        if(controls_menu.capturing(side)) {
+            if(key==VK_ESCAPE&&!repeated)controls_command(side,key);
+            return true;
+        }
+        const auto row=controls_menu.panes[side].cursor;
+        auto command=controls_menu_key(key,side);
+        if(command=='S'||command=='X')command=VK_ESCAPE;
+        if(repeated&&command!=VK_UP&&command!=VK_DOWN&&command!=VK_LEFT&&command!=VK_RIGHT)return true;
+        // Shortcut rows consume configured attacks as macro edits, not cancel.
+        if((row==2||row==3)&&key!=VK_ESCAPE&&command==VK_ESCAPE)return true;
+        controls_command(side,command);return true;
+    }
+    void controls_frame(const std::array<skullgirls::ControllerSample,2>& samples,bool focused) {
+        ++controls_tick;
+        for(unsigned side=0;side<2;++side) {
+            auto& mapper=controller_mappers[side];
+            const auto frame=mapper.update(samples[side],focused,controls_profile,side);
+            if(controls_menu.panes[side].closed) {++controls_close_ticks[side];continue;}
+            if(!focused)continue;
+            skullgirls::OriginalControlsKeyboard keyboard;
+            if(side==controls_keyboard_side)keyboard=controls_keyboard.state;
+            const bool was_capturing=controls_menu.capturing(side);
+            controls_menu.capture_frame(side,mapper.pad,keyboard,controls_profile);
+            if(was_capturing||controls_menu.panes[side].capture.waiting)continue;
+            controls_menu.macro_frame(side,mapper.pad,keyboard,controls_profile);
+            if(controls_menu.rows.empty())continue;
+            const auto row=controls_menu.panes[side].cursor;
+            if(frame.pressed&8)controls_command(side,VK_UP);
+            else if(frame.pressed&4)controls_command(side,VK_DOWN);
+            else if(frame.pressed&1)controls_command(side,VK_LEFT);
+            else if(frame.pressed&2)controls_command(side,VK_RIGHT);
+            else if(frame.buttons_pressed&(1u<<1)) {
+                if(row!=2&&row!=3)controls_command(side,VK_ESCAPE);
+            }else if(frame.start_pressed)controls_close(side,true);
+            else if((frame.buttons_pressed&1)&&row!=2&&row!=3)controls_command(side,VK_RETURN);
+        }
+        controls_keyboard.next_frame();
+        // 0067D380 starts each authored outro; leave only after both finish.
+        if(controls_scene&&controls_menu.finished()&&
+            controls_close_ticks[0]>=controls_scene->scene.animations.at("P1MenuOutro").frames&&
+            controls_close_ticks[1]>=controls_scene->scene.animations.at("P2MenuOutro").frames) {
+            controls_open=false;controls_keyboard.clear();
+            controller_held={};for(auto& mapper:controller_mappers)mapper.inhibit();
+        }
+    }
+    void paint_controls_node(Gdiplus::Graphics& dc,skullgirls::CombatScene::Node node,float opacity=1) const {
+        if(active_language=="jp") {if(node.font==6)node.font=48;else if(node.font==15)node.font=38;else if(node.font==35)node.font=44;}
+        const auto& t=node.transform;opacity*=t.opacity;if(opacity<=0)return;
+        const auto saved=dc.Save();dc.TranslateTransform(t.x,t.y);dc.RotateTransform(t.rotation);dc.TranslateTransform(-t.pivot_x,-t.pivot_y);
+        if(node.flip_x){dc.TranslateTransform(t.width,0);dc.ScaleTransform(-1,1);}
+        if(node.flip_y){dc.TranslateTransform(0,t.height);dc.ScaleTransform(1,-1);}
+        Gdiplus::ColorMatrix color{};color.m[0][0]=t.color[0];color.m[1][1]=t.color[1];color.m[2][2]=t.color[2];color.m[3][3]=opacity;color.m[4][4]=1;
+        if(node.font) {
+            color.m[0][0]*=float((node.text_color>>16)&255)/255;
+            color.m[1][1]*=float((node.text_color>>8)&255)/255;
+            color.m[2][2]*=float(node.text_color&255)/255;
+            color.m[3][3]*=float(node.text_color>>24)/255;
+            Gdiplus::ImageAttributes attr;attr.SetColorMatrix(&color);
+            const auto& font=controls_scene->scene.fonts.at(node.font);
+            for(const auto& q:skullgirls::original_credits_glyphs(node,font,skullgirls::original_credits_text(node.text))) {
+                const auto& g=*q.glyph;const auto found=controls_fonts.find({node.font,g.page});
+                if(found==controls_fonts.end()||!g.width||!g.height)continue;
+                const auto& atlas=*found->second;const float sx=float(atlas.width)/font.width,sy=float(atlas.height)/font.height;
+                dc.DrawImage(atlas.pixels(),Gdiplus::RectF(q.x,q.y,q.width,q.height),g.x*sx,g.y*sy,g.width*sx,g.height*sy,Gdiplus::UnitPixel,&attr);
+            }
+        }else if(node.texture==0xf001ffffu||node.texture==0xe901ffffu) {
+            Gdiplus::SolidBrush brush(Gdiplus::Color(BYTE(opacity*255),BYTE(t.color[0]*255),BYTE(t.color[1]*255),BYTE(t.color[2]*255)));
+            dc.FillRectangle(&brush,0.f,0.f,t.width,t.height);
+        }else if(const auto found=controls_textures.find(node.texture);found!=controls_textures.end()) {
+            Gdiplus::ImageAttributes attr;attr.SetColorMatrix(&color);
+            dc.DrawImage(found->second->pixels(),Gdiplus::RectF(0,0,t.width,t.height),0,0,float(found->second->width),float(found->second->height),Gdiplus::UnitPixel,&attr);
+        }
+        for(const auto& child:node.children)paint_controls_node(dc,child,opacity);
+        dc.Restore(saved);
+    }
+    void paint_controls(Gdiplus::Graphics& dc) const {
+        if(background)dc.DrawImage(background.get(),0,0,1280,720);
+        if(controls_scene) {
+            auto fade=*controls_scene->scene.find("BGFade");controls_scene->animate(fade,"OnActivate");
+            if(controls_menu.finished())controls_scene->animate(fade,"BGFadeout",float(std::min(controls_close_ticks[0],controls_close_ticks[1])));
+            paint_controls_node(dc,fade);
+            for(unsigned side=0;side<2;++side) {
+                const auto& p=controls_menu.panes[side];
+                const auto outro=controls_scene->scene.animations.at(side?"P2MenuOutro":"P1MenuOutro").frames;
+                if(p.closed&&controls_close_ticks[side]>=outro)continue;
+                auto pane=controls_scene->pane(side,p.closed?controls_close_ticks[side]:controls_tick,p.closed);
+                const std::string prefix=side?"P2":"P1";
+                skullgirls::OriginalCreditsScene::label(pane,prefix+"TitleTxt",ui_localization.text("All_Config_COMP","Controls"));
+                const unsigned first=p.cursor<11?0:p.cursor-10;
+                controls_scene->animate(pane,prefix+(first?"MenuUpOn":"MenuUpOff"),float(controls_tick%55));
+                controls_scene->animate(pane,prefix+(first+11<controls_menu.rows.size()?"MenuDownOn":"MenuDownOff"),float(controls_tick%55));
+                const std::array<int,5> styles{0,0,7,7,7};
+                const auto labels=skullgirls::original_controls_detected_labels(side,side,styles,controls_profile.settings,controls_profile.tables).labels;
+                paint_controls_node(dc,pane);
+                if(p.closed)continue;
+                for(unsigned slot=0;slot<11&&first+slot<controls_menu.rows.size();++slot) {
+                    const unsigned index=first+slot;const auto& row=controls_menu.rows[index];
+                    std::array<float,2> position{};
+                    if(!skullgirls::OriginalCreditsScene::position(pane,prefix+"Slot"+std::to_string(slot+1),0,0,position))continue;
+                    std::string value;
+                    if(index>=5&&index<=20)value=labels[index-5];
+                    else if(index==2||index==3)value=controls_profile.value(index==2?"OPT_STR_MACRO1":"OPT_STR_MACRO2",side);
+                    else value=controls_profile.value(row.keyword,side);
+                    auto instance=controls_scene->row(row.type=="Advance",index==p.cursor,
+                        ui_localization.text(row.text,row.text),ui_localization.text(value,value),controls_menu.capturing(side)&&index==p.cursor);
+                    // 00675FE0 copies the slot's absolute position via 006AE310
+                    // onto the row instance. Nesting it under the slot applies
+                    // the authored 50-pixel pivot twice.
+                    instance.transform.x=position[0];instance.transform.y=position[1];
+                    paint_controls_node(dc,instance);
+                }
+                if(!p.prompt.empty())draw_text(dc,story_wide(p.prompt).c_str(),{float(side?660:44),595,576,54},18,Gdiplus::StringAlignmentCenter);
+            }
+        }
+        const auto hint=L"Tab: keyboard player "+std::to_wstring(controls_keyboard_side+1)+L"    Enter: select    Accept: save    Esc: back";
+        draw_text(dc,hint.c_str(),{40,660,1200,26},18,Gdiplus::StringAlignmentCenter);
+        if(!controls_error.empty())draw_text(dc,story_wide(controls_error).c_str(),{40,690,1200,25},17,Gdiplus::StringAlignmentCenter);
+    }

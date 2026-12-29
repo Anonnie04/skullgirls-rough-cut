@@ -130,6 +130,14 @@ struct FoitMoveTable {
         int offset;
     };
     std::vector<Assist> assists;
+    // FUN_004927d0: definition +14, +18 and +1c. The group field is
+    // an IPS group when group_reference is false, a reference otherwise.
+    struct MoveMetadata {
+        std::uint32_t group = 0;
+        bool group_reference = false;
+        std::uint8_t type = 0;
+    };
+    std::vector<MoveMetadata> metadata;
     const Assist* find_assist(const std::string& name) const {
         // Alternate input patterns can share a name. FUN_00450dd0 takes the first.
         for(const auto& assist:assists)if(assist.name==name)return &assist;

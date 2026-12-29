@@ -82,6 +82,10 @@ class _Reserve(Reserve):
                 if index not in self.tables.visual or spawn["script"]:
                     self.spawn_objects.spawn(self, spawn)
                 continue
+            if getattr(self, 'full_child_clocks', False):
+                child = self.spawn_objects.spawn(self, spawn)
+                self.children.append((index, child.x))
+                continue
             scratch = copy(self.native)
             scratch.entity += 0x60000
             x, y = spawn_at(scratch, self.right, spawn, self.x, self.y, self.slot(0xA4), self.slot(0xA5))
@@ -133,6 +137,7 @@ def grounded(oracle, c):
         raise ValueError("Changed name mapping")
     reserve = _Reserve(n, table, right, 1500 if right else 2250, gap, 500)
     reserve.probe, reserve.children = c["probe"], []
+    reserve.full_child_clocks = c.get('full_child_clocks', False)
     reserve.configure(1, False, source, c["player"])
     n.put(reserve.actor + 0x2000 + 0x64, "f", 3 - c["player"])
     n.put(reserve.actor + 0x2000 + 0x280, "ff", reserve.enemy_x, n.floor)
@@ -185,6 +190,11 @@ def _run(oracle, c, result):
         # No point pair or wall clipping runs in the isolated grounded
         # fixture. In particular a stale camera must not relocate the actor.
         reserve.paired = False
+        if reserve.full_child_clocks:
+            # Retain actual point/opponent relations for child initializer
+            # and parent writes. The isolated action still has no collision
+            # or camera pass, just as the matching host probe declares.
+            lead, target = actors(oracle, c, reserve)
         install_categories(oracle, (reserve,))
     else:
         lead, target = actors(oracle, c, reserve)
@@ -221,6 +231,8 @@ def _run(oracle, c, result):
             row.update(tick=tick, selected=result["dispatch"][2],
                        children=len(reserve.children), child_x=reserve.children[0][1] if reserve.children else 0)
             frames.append({k: row[k] for k in FIELDS["named"]})
+            if reserve.full_child_clocks:
+                reserve.spawn_objects.advance()
             continue
         mask = c["defense"] if strike else LP | LK if tick == c["defense"] else 0
         if attached:

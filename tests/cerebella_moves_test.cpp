@@ -492,17 +492,21 @@ void verify_training(Menu& menu)
     menu.reset_practice();
     auto& team = menu.practice_teams[0];
     for (const std::size_t expected : {1u, 0u, 2u}) {
-        menu.practice_players[0].pressed_punches = menu.practice_players[0].pressed_kicks = expected == 2 ? 4 : 2;
-        menu.sample_practice_team_actions();
-        check(team.tag.has_value(), "Mixed teams can start a regular tag");
-        for (unsigned i = 0; i < 160 && team.tag; ++i) menu.advance_practice_tags();
-        check(team.active_slot == expected, "Mixed teams select the requested reserve");
+        for(unsigned i=0;i<160 && menu.native_fighter_state(menu.practice_players[0]).variables[0x1c].value_or(0.f)<=0.f;++i)
+            menu.practice_tick();
+        menu.practice_keys_held[0] = expected == 2 ? 64|512 : 32|256;
+        menu.practice_tick();
+        menu.practice_keys_held[0] = 0;
+        for (unsigned i = 0; i < 160 && team.active_slot != expected; ++i) menu.practice_tick();
+        check(team.active_slot == expected, "Mixed teams select the requested reserve " + std::to_string(expected) +
+            ", got " + std::to_string(team.active_slot));
         check(menu.practice_players[0].cerebella.has_value() == (expected != 1), "Tag preserves the incoming character type");
         for (unsigned i = 0; i < 160; ++i) menu.practice_tick();
     }
-    menu.practice_players[0].pressed_punches = 1;
-    menu.practice_players[0].pressed_kicks = 2;
-    menu.sample_practice_team_actions();
+    // Offscreen_Idle selects Assist_Called from the shared input history.
+    menu.practice_keys_held[0] = 16 | 256;
+    menu.practice_tick();
+    menu.practice_keys_held[0] = 0;
     check(team.assist.has_value(), "Cerebella can call a mixed-team assist");
     for (unsigned i = 0; i < 400 && team.assist; ++i) menu.advance_practice_assists(0, 1700);
     check(!team.assist, "Mixed-team assist returns offscreen");
@@ -1016,6 +1020,7 @@ int main(int argc, char** argv)
         auto fixture = std::make_unique<Menu>();
         auto& menu = *fixture;
         menu.game_data = argv[1];
+        menu.controls_profile.migrate_preview_layout(); // This fixture presses the preview P2 keyboard bindings.
         menu.load_cerebella();
         if(gorilla) {
             verify_gorilla(menu);

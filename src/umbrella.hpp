@@ -90,15 +90,20 @@ struct UmbrellaPlayback : CerebellaPlayback {
         }
         return e;
     }
-    bool matches(FoitCondition condition,unsigned oldest=63) const {
+    std::optional<unsigned> match(FoitCondition condition,unsigned oldest=63) const {
         for(auto& step:condition.steps)for(auto& test:step.tests)test=bind_opponent(test);
-        return match_foit_condition(condition,inputs,facing_right,state,oldest).has_value();
+        if(condition.reject)for(auto& test:condition.reject->tests)test=bind_opponent(test);
+        return match_foit_condition(condition,inputs,facing_right,state,oldest);
+    }
+    bool matches(FoitCondition condition,unsigned oldest=63) const {
+        return match(std::move(condition),oldest).has_value();
     }
     template<class Accept>
-    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
-        for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest))return link.target;
-        return source;
+    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned /*oldest*/=63) const {
+        const auto choice=select_foit_transition(moves.transitions[source],
+            [&](unsigned target){return target!=source&&accept(target)&&state.permits(moves,target);},
+            [&](const FoitCondition& condition){return match(condition);},&state);
+        return choice?moves.transitions[source][*choice].target:source;
     }
     void apply(const std::vector<FoitExpression>& script) {
         for(const auto& e:script) {

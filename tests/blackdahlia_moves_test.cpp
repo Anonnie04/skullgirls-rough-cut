@@ -94,7 +94,7 @@ void ammunition_teams(Menu& m) {
   step(32|256);
   wait([&]{return m.practice_teams[side].active_slot==1&&!m.practice_teams[side].tag&&
                     !m.practice_teams[side].departing&&!m.practice_teams[side].assist_cooldown&&
-                    !m.practice_players[side].tag_entry_ticks;},"Dahlia's real tag input reaches recovered Filia");
+                    !m.practice_players[side].tag_entry_ticks&&!m.practice_players[side].sequel_entry;},"Dahlia's real tag input reaches recovered Filia");
   check(m.practice_dahlia_ammunition(side,0)==spent,"Spent ammunition remains visible on the bench");
   const auto cpu=m.original_ai_frame(3);
   check(cpu.characters[side*3+1]&&cpu.characters[side*3+1]->state.variables[0x63]==spent,
@@ -123,7 +123,7 @@ void ammunition_teams(Menu& m) {
     step(32|256);
     wait([&]{return m.practice_teams[side].active_slot==0&&!m.practice_teams[side].tag;},
          "Dahlia returns through a real tag input");
-    wait([&]{return m.practice_players[side].blackdahlia&&m.practice_players[side].blackdahlia->move==21;},
+    wait([&]{return !m.practice_players[side].sequel_entry&&m.practice_players[side].blackdahlia&&m.practice_players[side].blackdahlia->move==21;},
          "Dahlia's incoming attack returns to Stand");
     check(m.practice_dahlia_ammunition(side,0)==spent-float(route==1?2:1)*1000000.f,
           "Incoming tag attack consumes a stored chamber without refilling the cylinder");

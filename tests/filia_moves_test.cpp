@@ -773,28 +773,25 @@ void verify_stunt_double(Menu& menu, int filia)
     menu.fighters[0] = {filia, filia, filia};
     for (const bool falling : {false, true}) {
         menu.reset_practice();
+        // Newly created reserves execute the original 15-tick offscreen
+        // startup before they may select AlphaCounter.
+        for (unsigned i = 0; i < 20; ++i) menu.practice_tick();
         auto& fighter = menu.practice_players[0];
-        fighter.hurt_group = air_mid;
-        fighter.burst_available = true;
+        fighter.blockstun = 20;
+        fighter.guard_phase = Menu::PracticeFighter::GuardPhase::stun;
+        fighter.guard_stance = falling ? Menu::PracticeFighter::GuardStance::airborne :
+            Menu::PracticeFighter::GuardStance::standing;
+        fighter.hurt_facing_right = menu.practice_facing_right(0);
         fighter.jump_height = falling ? 240.0f : 0.0f;
         const auto meter = fighter.tension;
-        menu.practice_key('A', true);
-        menu.practice_tick();
-        menu.practice_key('A', false);
-        check(fighter.burst_ticks != 0, "Training starts the burst before Stunt Double");
-        if (falling) {
-            for (unsigned i = 0; i < 150 && !fighter.burst_fall_tick; ++i) menu.practice_tick();
-            check(fighter.burst_fall_tick != 0, "Training enters the airborne burst fall");
-        }
         const std::array<WPARAM, 3> keys{VK_RIGHT, WPARAM(falling ? 'D' : 'S'), WPARAM(falling ? 'C' : 'X')};
         for (auto key : keys) menu.practice_key(key, true);
         menu.practice_tick();
         for (auto key : keys) menu.practice_key(key, false);
         const auto& team = menu.practice_teams[0];
         const std::size_t expected_slot = falling ? 2 : 1;
-        check(team.tag && team.tag->from_burst && team.tag->incoming.slot == expected_slot,
-            "Stunt Double cancels burst and selects the requested teammate");
-        check(!fighter.burst_ticks && !fighter.burst_fall_tick, "Outgoing fighter stops the burst on Stunt Double");
+        check(team.tag && team.tag->kind == Menu::PracticeTag::Kind::guard && team.tag->incoming.slot == expected_slot,
+            "Stunt Double cancels blockstun and selects the requested teammate");
         const auto assist = menu.practice_assist_move(0, expected_slot);
         for (unsigned i = 0; i < 120 && team.tag; ++i) menu.practice_tick();
         check(team.active_slot == expected_slot && fighter.tension == meter - 1 && fighter.active_normal == assist.move,
@@ -802,11 +799,25 @@ void verify_stunt_double(Menu& menu, int filia)
     }
     menu.reset_practice();
     auto& fighter = menu.practice_players[0];
-    fighter.burst_ticks = Fighter::burst_clip.duration();
+    for (unsigned i = 0; i < 20; ++i) menu.practice_tick();
+    fighter.blockstun = 20;
+    fighter.guard_phase = Menu::PracticeFighter::GuardPhase::stun;
     fighter.tension = 0;
     for (const WPARAM key : {WPARAM(VK_RIGHT), WPARAM('S'), WPARAM('X')}) menu.practice_key(key, true);
     menu.practice_tick();
-    check(!menu.practice_teams[0].tag && fighter.burst_ticks, "Stunt Double cannot tag without meter");
+    check(!menu.practice_teams[0].tag && fighter.blockstun, "Stunt Double cannot tag without meter");
+    // Original AlphaCounter links require point 3C != 0 and 35 > 0.
+    // Burst_ForReal and Burst_Fall author 3C = 0, so neither permits it.
+    for(bool falling:{false,true}) {
+        menu.practice_keys_held={};menu.reset_practice();
+        for(unsigned i=0;i<20;++i)menu.practice_tick();
+        fighter.burst_ticks=falling?0:Fighter::burst_clip.duration();
+        fighter.burst_fall_tick=falling?1:0;
+        fighter.jump_height=falling?240.f:0.f;
+        menu.practice_keys_held[0]=2|32|256;
+        menu.practice_tick();
+        check(!menu.practice_teams[0].tag,"Burst cannot satisfy the original AlphaCounter guard prerequisite");
+    }
 }
 
 }

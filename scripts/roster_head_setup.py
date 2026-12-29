@@ -10,9 +10,11 @@ _FAMILIES = frozenset((*range(157, 167), *range(209, 214)))
 
 
 def affects(case, frames=None, reason=None):
-    """Select the surveyed bowl, recall and super attempts, including controls."""
-    return case.get("character") in CHARACTERS and any(
-        case.get(k) in _FAMILIES for k in ("source", "source_move", "primary_target", "expected_move"))
+    """Every neutral Fortune scene begins after the original CreateHead."""
+    # The destination may be a headless Rekka rather than Head Bowl itself.
+    # Selecting initialization by the requested final move omitted its live
+    # owner relationship even when the legal input prefix detached the head.
+    return case.get("character") in CHARACTERS
 
 
 def _setup(manager):

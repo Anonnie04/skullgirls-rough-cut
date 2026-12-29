@@ -13,6 +13,39 @@ void setup(Menu& m,std::string_view name){
     m.practice_width=1700;m.practice_height=2000;m.practice_floor=64;m.practice_starts={700,1000};
     m.reset_practice();m.practice_presentation={};
 }
+void handoffs(Menu& m){
+    for(const float undizzy:{0.f,47.f}) {
+        setup(m,"filia");
+        auto& owner=m.practice_players[0];auto& victim=m.practice_players[1];
+        owner.script_state.variables[0x26]=13.f;
+        owner.script_state.variables[0x53]=0.8f;
+        victim.script_state.variables[0x26]=undizzy;
+        victim.script_state.variables[0x53]=0.625f;
+        victim.set_meter(470.f);
+        // The contact dispatcher marks the victim before transferring its
+        // bank. Publishing an empty controller here used to reset undizzy
+        // to the table's 240 limit and reduce the first throw's damage.
+        victim.throw_phase=Menu::PracticeFighter::ThrowPhase::grabbed;
+        m.start_authored_grab(0,owner,123);
+        auto& grab=*owner.throw_playback;
+        check(grab.state.variables[0x26]==13.f && grab.state.variables[0x53]==0.8f,
+            "Throw handoff must retain the owner's live combo state");
+        check(grab.capture_state.variables[0x26]==undizzy &&
+            grab.capture_state.variables[0x53]==0.625f && grab.capture_state.variables[0x42]==470.f,
+            "Throw handoff must retain the victim's live undizzy, scaling and meter");
+        check(&m.related_fighter_state(victim)==&grab.capture_state,
+            "Related-actor lookup must use the initialized capture bank");
+        const auto& table=m.practice_move_table(victim);
+        const auto entry=unsigned(std::find(table.names.begin(),table.names.end(),"Throw_Stun")-table.names.begin());
+        auto& first=m.start_victim_reaction(victim,grab.capture_state,entry);
+        first.state.variables[0x26]=31.f;
+        // Replacing a controller must also be safe when its own bank is
+        // the source of the next reaction.
+        auto& next=m.start_victim_reaction(victim,first.state,entry);
+        check(next.state.variables[0x26]==31.f && next.state.variables[0x53]==0.625f,
+            "Reaction replacement must snapshot its outgoing state before destruction");
+    }
+}
 void reactions(Menu& m,std::string_view name){
     struct Case{unsigned exit,reaction;const char* expected;};
     for(const auto test:{Case{1,10,"Hit_Crumple"},Case{1,9,"Sliding_Loop"},
@@ -73,6 +106,7 @@ int main(int argc,char** argv)
     int result=0;try{
         auto menu=std::make_unique<Menu>();menu->game_data=argv[1];
         menu->load_movement_frames();menu->load_squigly();menu->load_parasoul();
+        handoffs(*menu);
         for(auto name:{"filia","squigly","parasoul"})reactions(*menu,name);
         std::cout<<"Original throw exit dispatch, both facings, interruption and state restore passed\n";
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';result=1;}

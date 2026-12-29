@@ -180,10 +180,7 @@ struct DoublePlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return {};
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
+        const FoitRecordTimerTick timer_tick{state};
         if(morphing()||moai())return animate_super(moves,floor);
         // s.MP tests the live contact count on the held attack record.
         // Its immediate flag skips the remaining whiff poses on a hit or block.
@@ -203,6 +200,13 @@ struct DoublePlayback : CerebellaPlayback {
                 if (const auto next = meter_link(moves); next != move) {
                     start(next);
                     state.move_categories = moves.categories[move];
+                }
+                // 00498AE0 scans again after immediate records. Normal
+                // recovery markers enable the repeat/crouch links through
+                // bit 0 before the next visible record is loaded.
+                if(value(0x3a) && move>=111 && move<=131) {
+                    const auto next=transition(moves,move,[](unsigned target){return target>=111 && target<=131;});
+                    if(next!=move) {start(next);state.move_categories=moves.categories[move];}
                 }
             }
             else {

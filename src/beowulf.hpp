@@ -41,12 +41,18 @@ struct BeowulfPlayback : CerebellaPlayback {
         state.variables[0x1b]=1.0f;throw_damage_slot=0x73;defer_throw_damage=true;
     }
     void start(unsigned target) {
+        // 0049876d retains the buffered direction change across the
+        // Tackle loop's self-entry. Its 81 gate may open several frames
+        // after that restart, while the original button is still buffered.
+        const auto input_age=age;
+        const bool tackle_loop=target==move && move>=218 && move<=225;
         const auto* previous_hit=hit;const bool resolved=hit_resolved;
         const bool carry=(target==235&&(move==234||move==235))||(target==238&&(move==237||move==238))||
             (target==193&&move==192)||(target==198&&move==197)||
             (target==153&&(move==152||move==153))||(target==158&&(move==157||move==158))||
             (target==160&&(move==159||move==160))||(target==593&&(move==592||move==593));
         CerebellaPlayback::start(target);state.variables[0x09]=captured_target?1.0f:0.0f;
+        if(tackle_loop)age=input_age;
         cached_link=std::numeric_limits<unsigned>::max();
         state.variables[0x36]=script_defaults().variables[0x36];state.variables[0xa4]=state.variables[0xa5]=1.0f;
         if(carry){hit=previous_hit;hit_resolved=resolved;}
@@ -81,20 +87,21 @@ struct BeowulfPlayback : CerebellaPlayback {
         }
         return e;
     }
-    bool matches(FoitCondition condition,unsigned oldest=63) const {
+    std::optional<unsigned> match(FoitCondition condition,unsigned oldest=63) const {
         for(auto& step:condition.steps)for(auto& test:step.tests)test=bind_opponent(test);
         if(condition.reject)for(auto& test:condition.reject->tests)test=bind_opponent(test);
-        return match_foit_condition(condition,inputs,facing_right,state,oldest).has_value();
+        return match_foit_condition(condition,inputs,facing_right,state,oldest);
+    }
+    bool matches(FoitCondition condition,unsigned oldest=63) const {
+        return match(std::move(condition),oldest).has_value();
     }
     template<class Accept>
-    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63,bool* selected=nullptr) const {
-        if(selected)*selected=false;
-        for(const auto& link:moves.transitions[source])
-            if(accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest)) {
-                if(selected)*selected=true;
-                return link.target;
-            }
-        return source;
+    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned /*oldest*/=63,bool* selected=nullptr) const {
+        const auto choice=select_foit_transition(moves.transitions[source],
+            [&](unsigned target){return accept(target)&&state.permits(moves,target);},
+            [&](const FoitCondition& condition){return match(condition);},&state);
+        if(selected)*selected=choice.has_value();
+        return choice?moves.transitions[source][*choice].target:source;
     }
     void apply(const std::vector<FoitExpression>& script) {
         for(const auto& e:script) {

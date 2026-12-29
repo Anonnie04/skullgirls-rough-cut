@@ -2,7 +2,16 @@
 
 Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
-**Latest preview: [0.1.0-preview.11](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.11)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.11/Skullgirls-Rough-Cut-0.1.0-preview.11-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.11/Skullgirls-Rough-Cut-0.1.0-preview.11-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.11/SHA256SUMS.txt)
+**Latest preview: [0.1.0-preview.12](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.12)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/Skullgirls-Rough-Cut-0.1.0-preview.12-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/Skullgirls-Rough-Cut-0.1.0-preview.12-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/SHA256SUMS.txt)
+
+## Changes in Preview 12
+
+- Integrated original-backed regular tags and completed the residual destination audit: 1,630 active destinations verified, 14 inactive in the supplied original, and zero unresolved destinations in that inventory.
+- Completed the bot engine interface and local script repairs, then corrected capture freezes, reaction timing, deferred helper movement and projectile hitstop across the roster.
+- Help & Options → Controls now opens the authored two-player editor, with Config All, individual bindings, shortcuts, Restore Defaults and saved profiles consumed by gameplay and menus.
+- The corrected gameplay checkpoint passed 216 bot matches and 164 tests. Its 20,166 combat replays and 1,208 shared regressions have zero unexplained differences after separately recorded original-fixture corrections. Controls integration has its own validation receipt.
+
+This remains a preview. Controller Remap, Official Art Gallery, Replay Theater, Tournament Mode and broader gameplay/platform acceptance remain open. See the [Preview 12 release notes](docs/releases/0.1.0-preview.12.md) and [completion ledger](docs/remake-completion.md).
 
 ## Changes in Preview 11
 
@@ -81,7 +90,7 @@ See the [encounter and results audit](docs/encounter-comparison.md) and [lesson 
 
 **Preview 8 passed 121 Windows x64 tests and 12 comparison groups against the installed original.** The [verification log](RECOMP_TASKS.md#verification-log) records the scope and remaining gaps. The [combat report](docs/combat-runtime-2026-12-14.md) covers the Training replays, 44,010 box transforms and 352,080 edge checks. The [encounter report](docs/encounter-comparison.md) covers 137,518 other comparison cases and 155 encounter starts. Full matches and Linux gameplay remain open. The [Preview 6 combat audit](docs/combat-failures-2026-12-13.md) records the earlier results.
 
-[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.11.md)
+[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.12.md)
 
 Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.
 
@@ -94,8 +103,8 @@ Windows Setup requires 64-bit Windows 10 or 11 and asks for the original Skullgi
 The installers and their checksums are also available from [GitHub Packages](https://github.com/users/Anonnie04/packages?repo_name=skullgirls-rough-cut) as OCI artifacts. With ORAS installed:
 
 ```sh
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.11
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.11
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.12
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.12
 ```
 
 Single Player → Story Mode follows all 18 routes

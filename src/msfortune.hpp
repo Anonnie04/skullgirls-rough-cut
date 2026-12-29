@@ -34,6 +34,7 @@ struct MsFortunePlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves, Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
+        const FoitRecordTimerTick timer_tick{state};
         bind_categories(moves);
         // A held j.MK record can acquire contact during hitstop. Its
         // variant clamps upward velocity once on the next active tick.
@@ -69,7 +70,7 @@ struct MsFortunePlayback : CerebellaPlayback {
                 // loop. Its immediate successor is the normal landing.
                 const bool recover = attacking() || move == 424;
                 start(target != move ? target : moves.successors.at(move));
-                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 bind_categories(moves);
             }
         }

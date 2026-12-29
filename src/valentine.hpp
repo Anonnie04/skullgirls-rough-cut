@@ -14,6 +14,7 @@ struct ValentinePlayback : CerebellaPlayback {
     // Poison controllers and Countervenom use native hit/source callbacks.
     // Countervenom uses the last contact's point and reserve slots to select the dummy.
     ValentinePlayback() {
+        uses_script_random=true;
         mirror_script_positions=true;
         for (auto& bit : state.bits) bit = false;
         state.variables[0x44] = 1.0f;
@@ -38,6 +39,7 @@ struct ValentinePlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
+        const FoitRecordTimerTick timer_tick{state};
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         record_overrun = 0;
         const bool continuing=ticks!=0&&record!=0;
@@ -79,7 +81,7 @@ struct ValentinePlayback : CerebellaPlayback {
                 });
                 const bool recover = attacking();
                 start(target != move ? target : moves.successors.at(move));
-                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
+                if (recover && animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
                 if(move<moves.categories.size())state.move_categories=moves.categories[move];
             }
         }

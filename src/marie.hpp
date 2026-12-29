@@ -88,15 +88,20 @@ struct MariePlayback : CerebellaPlayback {
         }
         return e;
     }
-    bool matches(FoitCondition condition,unsigned oldest=63) const {
+    std::optional<unsigned> match(FoitCondition condition,unsigned oldest=63) const {
         for(auto& step:condition.steps)for(auto& test:step.tests)test=bind_opponent(test);
-        return match_foit_condition(condition,inputs,facing_right,state,oldest).has_value();
+        if(condition.reject)for(auto& test:condition.reject->tests)test=bind_opponent(test);
+        return match_foit_condition(condition,inputs,facing_right,state,oldest);
+    }
+    bool matches(FoitCondition condition,unsigned oldest=63) const {
+        return match(std::move(condition),oldest).has_value();
     }
     template<class Accept>
-    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned oldest=63) const {
-        for(const auto& link:moves.transitions[source])
-            if(link.target!=source&&accept(link.target)&&state.permits(moves,link.target)&&matches(link.condition,oldest))return link.target;
-        return source;
+    unsigned transition(const FoitMoveTable& moves,unsigned source,Accept accept,unsigned /*oldest*/=63) const {
+        const auto choice=select_foit_transition(moves.transitions[source],
+            [&](unsigned target){return target!=source&&accept(target)&&state.permits(moves,target);},
+            [&](const FoitCondition& condition){return match(condition);},&state);
+        return choice?moves.transitions[source][*choice].target:source;
     }
     void apply(const std::vector<FoitExpression>& script) {
         for(const auto& e:script) {
@@ -177,10 +182,7 @@ struct MariePlayback : CerebellaPlayback {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
-        for(auto slot:{0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
+        const FoitRecordTimerTick timer_tick{state};
         const bool continuing=ticks!=0&&record!=0;
         // SkeletonOrb writes a world-space displacement on every marker.
         // Reload the original height before each record, then commit once.
@@ -264,10 +266,6 @@ struct MariePlayback : CerebellaPlayback {
         tick_record();
         if (pending_y != 0.f) state.variables[0xa1] = (origin + pending_y) - floor;
         flush_capture_damage();
-        // 0049B941 consumes the timer after the immediate record loop.
-        // Taunt installs it on the marker before entering the held pose.
-        const auto timer = value(0x80);
-        if (timer != 0.f) state.variables[0x80] = timer > 0 ? std::max(0.f,timer-1.f) : std::min(0.f,timer+1.f);
         state.variables[0x3a] = 0.0f;
         age = std::min(age + 1, static_cast<unsigned>(inputs.size()));
     }

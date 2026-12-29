@@ -51,7 +51,7 @@ static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFigh
     if(actor)h.fields(bool(actor->frozen_command),actor->frozen_command.value_or(0));
     if(actor){h.fields(actor->move,actor->record,actor->ticks,actor->age,actor->pose,actor->held,actor->facing_right,
         actor->hit_resolved,actor->marker_threat,actor->reacting,actor->captured_target,actor->release_target,actor->capture_attached,
-        actor->throw_damage,actor->record_duration,actor->record_protection,actor->contact_height,actor->meter_remainder,actor->inputs);
+        actor->throw_damage,actor->record_duration,actor->record_protection,actor->contact_height,actor->meter_remainder,actor->script_random_state,actor->uses_script_random,actor->inputs);
         h.script(actor->state);h.script(actor->target_state);h.visual(actor->visual);
         h.add(bool(actor->movement));if(actor->movement)h.effect(*actor->movement);
     }
@@ -64,6 +64,7 @@ static void hash_online_fighter(skullgirls::LogicalNetHash& h,const PracticeFigh
     h.add(bool(f.reaction_playback));if(f.reaction_playback)h.effect(*f.reaction_playback);
     const bool robo_reaction=f.robofortune && f.robofortune->reaction;
     h.add(robo_reaction);if(robo_reaction)h.effect(*f.robofortune->reaction);
+    h.add(f.regular_tag_entry);
     h.add(f.ringlet_spikes.size());
     for(const auto& p:f.ringlet_spikes)
         h.fields(p.x,p.facing_right,p.attack_instance,p.palette_slot,p.frame,p.tick,p.hit,p.spin,
@@ -79,7 +80,7 @@ static std::uint32_t online_state_checksum(const NetplayState& state){
     skullgirls::LogicalNetHash h;const auto& s=state.simulation;
     h.fields(s.stage_tick,s.camera_center,s.camera_bottom,s.boundary_center,s.camera_zoom,
         s.training_rng,s.recent_dummy_contact,state.held,state.previous,state.edges,state.commands,state.simulation_frame,state.end_frame,state.next_entity,state.paused,
-        s.presentation.phase,s.presentation.tick,s.presentation.defeated,s.intro_cycle,s.win_cycle,
+        s.presentation.phase,s.presentation.buttons_locked,s.presentation.tick,s.presentation.defeated,s.intro_cycle,s.win_cycle,
         s.versus.remaining_ticks,s.versus.timeout,s.versus.round_awarded,s.versus.match_over,s.versus.wins);
     std::ostringstream rng;rng<<s.cpu_rng;h.add(rng.str());
     const auto travel=[&](const PracticeTeamTravel& t){h.fields(t.x,t.height,t.facing_right,t.motion,t.ticks,t.span,t.pose,t.landing_ticks,
@@ -88,7 +89,7 @@ static std::uint32_t online_state_checksum(const NetplayState& state){
         const auto& box=s.push_boxes[side];
         h.add(bool(box));if(box)h.fields(box->x,box->y,box->edges);
         hash_online_fighter(h,s.fighters[side]);const auto& team=s.teams[side];const auto& stats=s.stats[side];
-        h.fields(team.active_slot,team.assist_cooldown,stats.life,stats.life_remainder,stats.recoverable_life,stats.last_hit,stats.damage,stats.maximum,
+        h.fields(team.active_slot,team.assist_cooldown,team.assist_combo_lock,stats.life,stats.life_remainder,stats.recoverable_life,stats.last_hit,stats.damage,stats.maximum,
             stats.hits,stats.blocked_hits,stats.total_hits,stats.total_blocks,stats.combo,stats.combo_attacks,
             s.inputs[side].entries,s.inputs[side].count,s.inputs[side].last);
         for(const auto& health:team.health)h.fields(health.life,health.life_remainder,health.recoverable_life);
@@ -111,6 +112,8 @@ static std::uint32_t online_state_checksum(const NetplayState& state){
             travel(team.assist->actor.travel);}
         h.add(bool(team.tag));if(team.tag){h.fields(team.tag->incoming.slot,team.tag->kind,team.tag->startup_tick,team.tag->from_burst);travel(team.tag->incoming.travel);
             h.add(bool(team.tag->forced_exit));if(team.tag->forced_exit)travel(*team.tag->forced_exit);}
+        h.add(team.regular_order);
+        for(const auto& d:team.regular_departures){h.add(bool(d));if(d){h.fields(d->slot,d->instance);h.effect(d->playback);}}
         h.add(bool(team.departing));if(team.departing){h.add(team.departing->slot);travel(team.departing->travel);}
         const auto& intro=s.presentation.actors[side];h.fields(intro.variant,intro.initial_pose,intro.pose,intro.facing_right);
         h.add(bool(intro.intro));if(intro.intro)h.effect(*intro.intro);
@@ -347,6 +350,13 @@ bool handle_online_input(WPARAM key,bool repeated){
         return true;
     }
     if(network_mode && online_loaded){
+        const auto command=controls_gameplay_command(key,true);
+        if(command!=key) {
+            controls_key_event(key,true);
+            struct AliasScope {bool& flag;bool old;~AliasScope(){flag=old;}} alias{dispatching_controller,dispatching_controller};
+            dispatching_controller=true;
+            return handle_online_input(command,repeated);
+        }
         if(online_command_list){
             if((key==VK_ESCAPE||key==0x71)&&!repeated){online_command_list=false;pause_page.reset();return true;}
             command_input(key,key==VK_RETURN||key=='A'||key=='Z',key==VK_ESCAPE||key=='X'||key=='S');return true;
@@ -356,8 +366,12 @@ bool handle_online_input(WPARAM key,bool repeated){
         if(key==0x71&&!repeated){online_command_list=true;online_held=online_controller=0;pause_page=PauseOption::commands;command_page=CommandPage::menu;command_menu_cursor=command_character_cursor=command_move_cursor=0;return true;}
         if(key==VK_RETURN&&!repeated){if(online_lobby->state().side<2)online_commands|=1;return true;}
         if(online_lobby->state().side<2 && !online_help){
-            constexpr std::array<WPARAM,10> keys{VK_LEFT,VK_RIGHT,VK_DOWN,VK_UP,'A','S','D','Z','X','C'};
-            const auto found=std::find(keys.begin(),keys.end(),key);if(found!=keys.end()){const unsigned bit=1u<<unsigned(found-keys.begin());if(!repeated && !(online_held&bit))online_edges|=bit&~15u;online_held|=bit;}
+            if(!dispatching_controller) {
+                controls_key_event(key,true);
+                const auto held=controls_keyboard_input(0).held;
+                if(!repeated)online_edges|=held&~online_held&0x3f0u;
+                online_held=held;
+            }
         }
         return true;
     }
@@ -423,8 +437,9 @@ bool handle_online_input(WPARAM key,bool repeated){
     return true;
 }
 void online_key_up(WPARAM key){
-    constexpr std::array<WPARAM,10> keys{VK_LEFT,VK_RIGHT,VK_DOWN,VK_UP,'A','S','D','Z','X','C'};
-    const auto found=std::find(keys.begin(),keys.end(),key);if(found!=keys.end())online_held&=~(1u<<unsigned(found-keys.begin()));
+    if(dispatching_controller)return;
+    controls_key_event(key,false);
+    online_held=controls_keyboard_input(0).held;
 }
 void paint_online(Gdiplus::Graphics& dc)const{
     if(background)dc.DrawImage(background.get(),0,0,1280,720);

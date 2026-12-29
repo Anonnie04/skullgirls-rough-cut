@@ -108,7 +108,7 @@ void counter_dummy(Menu& m) {
   m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};m.reset_practice();m.practice_presentation={};
   auto& f=m.practice_players[0];auto& a=*f.valentine;auto& d=m.practice_players[1];
   f.tension=5;d.tension=0;a.facing_right=right;
-  for(int i=0;i<6;++i)m.practice_tick();
+   for(int i=0;i<6;++i)m.practice_tick();
   if(type>=0){a.state.bits[23+type]=true;a.state.variables[0x63]=3;}
   if(kind==reserve)d.practice_x=right?2500:1250;
   const unsigned back=right?1u:2u;
@@ -170,7 +170,7 @@ void revival_flow(Menu& m) {
   m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
   m.reset_practice();m.practice_presentation={};
   auto& team=m.practice_teams[0];auto& f=m.practice_players[0];
-  for(int i=0;i<6;++i)m.practice_tick();
+   for(int i=0;i<6;++i)m.practice_tick();
   // A point KO must keep its location through the incoming tag.
   m.hud_stats[0].reset_life(0);
   for(int i=0;i<400 && team.active_slot==0;++i)m.practice_tick();
@@ -231,7 +231,8 @@ void revival_edges(Menu& m) {
   m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
   m.reset_practice();m.practice_presentation={};
   auto& team=m.practice_teams[0];auto& f=m.practice_players[0];
-  for(int i=0;i<6;++i)m.practice_tick();
+  // Allow the authored reserve startup to reach Offscreen_Idle_Loop.
+  for(int i=0;i<20;++i)m.practice_tick();
   if(mode==2) {
    m.practice_keys_held[0]=17u<<4;m.practice_tick();m.practice_keys_held[0]=0;
    for(int i=0;i<220 && team.assist && team.assist->phase!=Menu::PracticeAssist::Phase::acting;++i)

@@ -10,7 +10,7 @@ from functools import partial
 from filia_reference import UnsupportedTransition, _Throw
 from roster_special_capture import _pointer
 
-CHARACTERS = frozenset({"cerebella", "fukua", "umbrella"})
+CHARACTERS = frozenset({"cerebella", "fukua", "umbrella", "beowulf"})
 _HANDOFFS = {
     ("cerebella", 166): ("s.GorillaThrow", 167, "Gorilla_Pull"),
     ("cerebella", 218): ("s.SuperThrow", 219, "SuperThrow_Throw1"),

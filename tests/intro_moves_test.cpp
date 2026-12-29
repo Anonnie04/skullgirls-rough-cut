@@ -140,6 +140,7 @@ void umbrella_entrances(Menu& menu) {
     }
 }
 void filia_choices(Menu& menu) {
+    menu.controls_profile.migrate_preview_layout(); // Preserve the fixture's explicit P2 B-key choice.
     menu.intro_loading_key('A', true);
     menu.intro_loading_key('A', false);
     select(menu, "filia", 0);
@@ -173,15 +174,15 @@ void filia_choices(Menu& menu) {
 
     skullgirls::ControllerSample pad;
     pad.connected = true;
-    menu.intro_loading_pads[0].update(pad, true);
+    menu.intro_loading_pads[0].update(pad, true, menu.controls_profile, 0);
     pad.buttons = 1u << 3; // MP selects Bow.
-    menu.intro_loading_pads[0].update(pad, true);
+    menu.intro_loading_pads[0].update(pad, true, menu.controls_profile, 0);
     select(menu, "filia", 0);
     for (unsigned t = 0; t <= 7; ++t) menu.practice_tick();
     check(scene.actors[0].intro->move == 527, "Controller button selects the same intro as keyboard");
-    menu.intro_loading_pads[0].update(pad, true);
+    menu.intro_loading_pads[0].update(pad, true, menu.controls_profile, 0);
     pad.buttons = 0;
-    menu.intro_loading_pads[0].update(pad, true);
+    menu.intro_loading_pads[0].update(pad, true, menu.controls_profile, 0);
     select(menu, "filia", 0);
     check(scene.actors[0].intro->move == 524, "Controller release clears the pending choice");
 }

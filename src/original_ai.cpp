@@ -1,4 +1,5 @@
 #include "original_ai.hpp"
+#include "original_ai_patches.hpp"
 extern "C" {
 #include "lua.h"
 #include "lauxlib.h"
@@ -78,11 +79,13 @@ struct OriginalAi::Impl {
     std::string diagnostic;
     std::optional<LessonProgress> lesson;
     std::vector<std::string> loaded;
+    std::vector<std::string> applied_patches;
     std::uint32_t rng=1;
     int init=LUA_NOREF,update=LUA_NOREF;
     bool started=false;
     unsigned instructions=0;
-    struct Step {int direction=8;unsigned buttons=0,pressed=0;};
+    struct Step {int direction=8;unsigned buttons=0,pressed=0,released=0,any=0;std::uint64_t id=0;};
+    std::uint64_t next_input_id=1;
     std::map<std::string,std::deque<Step>> sequences;
     std::deque<Step> motion;
     std::optional<Step> direct;
@@ -143,7 +146,13 @@ struct OriginalAi::Impl {
     static int hit_info(lua_State* l) {
         const auto* s=sprite(l);
         if(!s||!s->hit_id){lua_pushnil(l);return 1;}
-        lua_newtable(l);lua_pushnumber(l,lua_Number(s->hit_id));lua_setfield(l,-2,"ref");return 1;
+        // 00536790 reads actor +378, even before the descriptor connects.
+        // The reference identifies that descriptor, not a contact counter.
+        lua_newtable(l);lua_pushnumber(l,lua_Number(s->hit_id));lua_setfield(l,-2,"ref");
+        lua_pushnumber(l,s->hit_stun);lua_setfield(l,-2,"hitstun");
+        static constexpr const char* types[]={"none","high","low","mid","grab"};
+        if(s->hit_type<std::size(types))lua_pushstring(l,types[s->hit_type]);else lua_pushnil(l);
+        lua_setfield(l,-2,"hittype");return 1;
     }
     static int index(lua_State* l) {
         const auto key=lower(luaL_checkstring(l,2));
@@ -245,12 +254,60 @@ struct OriginalAi::Impl {
     static int floor_height(lua_State* l){lua_pushnumber(l,self(l).frame.floor);return 1;}
     static int difficulty(lua_State* l){lua_pushinteger(l,self(l).frame.difficulty);return 1;}
     static int complete(lua_State* l){lua_pushboolean(l,self(l).motion.empty());return 1;}
+    struct InputHandle {std::uint64_t id;};
+    static Step& input_step(lua_State* l) {
+        const auto* handle=static_cast<InputHandle*>(luaL_checkudata(l,1,"RoughCut.AiInput"));
+        auto& queue=self(l).motion;
+        const auto found=std::find_if(queue.begin(),queue.end(),[&](const auto& step){return step.id==handle->id;});
+        if(found==queue.end())luaL_error(l,"Queued AI input has expired");
+        return *found;
+    }
+    static int next_input(lua_State* l) {
+        auto& p=self(l);
+        // 0053A2C0 returns a mutable reference to the next queued sample.
+        if(p.motion.empty()){lua_pushnil(l);return 1;}
+        auto* handle=static_cast<InputHandle*>(lua_newuserdata(l,sizeof(InputHandle)));
+        handle->id=p.motion.front().id;
+        luaL_getmetatable(l,"RoughCut.AiInput");lua_setmetatable(l,-2);return 1;
+    }
+    static int input_button(lua_State* l) {
+        auto& step=input_step(l);const auto button=lower(luaL_checkstring(l,2));
+        static const std::map<std::string,unsigned> buttons={{"jab",0},{"lp",0},{"wp",0},{"strong",1},{"mp",1},
+            {"fierce",2},{"hp",2},{"short",3},{"lk",3},{"wk",3},{"fwd",4},{"mk",4},{"rh",5},{"hk",5}};
+        const auto found=buttons.find(button);
+        if(found==buttons.end())return luaL_error(l,"Unrecognized button name");
+        const unsigned bit=16u<<found->second;
+        if(lua_gettop(l)==2) {
+            lua_pushstring(l,step.pressed&bit?"pressed":step.released&bit?"released":
+                step.buttons&bit?"down":step.any&bit?"any":"up");return 1;
+        }
+        if(lua_gettop(l)!=3)return luaL_error(l,"Unsupported number of arguments for button state");
+        const auto value=lower(luaL_checkstring(l,3));
+        if(value!="pressed"&&value!="released"&&value!="down"&&value!="up"&&value!="any")return luaL_error(l,"Unrecognized button state");
+        step.buttons&=~bit;step.pressed&=~bit;step.released&=~bit;step.any&=~bit;
+        if(value=="pressed"){step.buttons|=bit;step.pressed|=bit;}
+        else if(value=="down")step.buttons|=bit;
+        else if(value=="released")step.released|=bit;
+        else if(value=="any")step.any|=bit;
+        return 0;
+    }
+    static int input_direction(lua_State* l) {
+        auto& step=input_step(l);static constexpr const char* names[]={"f","df","d","db","b","ub","u","uf","n","x"};
+        if(lua_gettop(l)==1){if(step.direction>=0&&step.direction<10)lua_pushstring(l,names[step.direction]);else lua_pushnil(l);return 1;}
+        if(lua_gettop(l)!=2)return luaL_error(l,"Unsupported number of arguments for direction");
+        const auto name=lower(luaL_checkstring(l,2));
+        for(unsigned i=0;i<std::size(names);++i)if(name==names[i]){step.direction=int(i);return 0;}
+        return luaL_error(l,"Unrecognized direction");
+    }
+    void stamp_motion(){for(auto& step:motion)step.id=next_input_id++;}
     static int add_input(lua_State* l) {
-        auto& p=self(l);Step s;s.direction=luaL_checkint(l,1);
+        // 00532AD0 uses the native permissive number conversion. In particular,
+        // Beowulf's authored holdDirFor("B",10) supplies nonnumeric text -> 0.
+        auto& p=self(l);Step s;s.direction=int(lua_tointeger(l,1));
         if(s.direction<0||s.direction>8)return luaL_error(l,"AI direction must be 0..8");
-        for(int i=2;i<=lua_gettop(l);++i){const int b=luaL_checkint(l,i);if(b<0||b>5)return luaL_error(l,"AI button must be 0..5");s.buttons|=16u<<b;}
+        for(int i=2;i<=lua_gettop(l);++i){const int b=int(lua_tointeger(l,i));if(b<0||b>5)return luaL_error(l,"AI button must be 0..5");s.buttons|=16u<<b;}
         if(p.motion.size()>=4096)return luaL_error(l,"AI input queue is full");
-        s.pressed=s.buttons;p.motion.push_back(s);return 0;
+        s.pressed=s.buttons;s.id=p.next_input_id++;p.motion.push_back(s);return 0;
     }
     static std::deque<Step> parse_motion(const std::string& text) {
         std::deque<Step> result;std::size_t start=0;
@@ -269,6 +326,7 @@ struct OriginalAi::Impl {
                 else if(auto b=buttons.find(token);b!=buttons.end()) {
                     if(!release)s.buttons|=16u<<b->second;
                     if(!held&&!release)s.pressed|=16u<<b->second;
+                    if(release)s.released|=16u<<b->second;
                 }
                 else throw std::runtime_error("Unsupported AI motion token: "+token);
                 if(next==std::string::npos)break;pos=next+1;
@@ -280,7 +338,7 @@ struct OriginalAi::Impl {
     }
     static int do_motion(lua_State* l) {
         auto& p=self(l);const std::string text=luaL_checkstring(l,1);
-        try{p.motion=parse_motion(text);}catch(const std::exception& e){p.failure=e.what();}
+        try{p.motion=parse_motion(text);p.stamp_motion();}catch(const std::exception& e){p.failure=e.what();}
         if(!p.failure.empty())return luaL_error(l,"%s",p.failure.c_str());return 0;
     }
     static int print(lua_State* l) {
@@ -299,7 +357,8 @@ struct OriginalAi::Impl {
         SpriteBytes bytes;
         try{bytes=p.reader(p.lesson && name=="TutorialLib" ? "core/training/TutorialLib.lua" : "core/AI/"+name+".lua");}catch(const std::exception& e){p.failure=e.what();}
         if(bytes.empty())return luaL_error(l,"AI module missing: %s",name.c_str());
-        const int status=luaL_loadbuffer(l,reinterpret_cast<const char*>(bytes.data()),bytes.size(),name.c_str());
+        const auto source=patch_original_ai_module(name,std::string(bytes.begin(),bytes.end()),p.applied_patches);
+        const int status=luaL_loadbuffer(l,source.data(),source.size(),name.c_str());
         if(status)return lua_error(l);
         p.loaded.push_back(name);return 1;
     }
@@ -320,6 +379,8 @@ struct OriginalAi::Impl {
                 const auto value=bytes[offset+6+b];
                 if(value==0||value==3)step.buttons|=16u<<b;
                 if(value==0)step.pressed|=16u<<b;
+                if(value==1)step.released|=16u<<b;
+                if(value==10)step.any|=16u<<b;
             }
             steps.push_back(step);
         }
@@ -338,7 +399,7 @@ struct OriginalAi::Impl {
         auto& p=self(l);const std::string name=luaL_checkstring(l,1);
         auto it=p.sequences.find(name);
         if(it==p.sequences.end())return luaL_error(l,"Sequence has not been loaded: %s",name.c_str());
-        p.motion=it->second;return 0;
+        p.motion=it->second;p.stamp_motion();return 0;
     }
     static int lesson_ui(lua_State* l) {
         auto& ui=*self(l).lesson;
@@ -403,9 +464,14 @@ struct OriginalAi::Impl {
         luaL_newmetatable(lua,"RoughCut.AiSprite");lua_pushcfunction(lua,index);lua_setfield(lua,-2,"__index");
         lua_pushcfunction(lua,new_index);lua_setfield(lua,-2,"__newindex");
         lua_pushcfunction(lua,equal);lua_setfield(lua,-2,"__eq");lua_pop(lua,1);
+        luaL_newmetatable(lua,"RoughCut.AiInput");
+        lua_pushvalue(lua,-1);lua_setfield(lua,-2,"__index");
+        lua_pushcfunction(lua,input_button);lua_setfield(lua,-2,"button");
+        lua_pushcfunction(lua,input_direction);lua_setfield(lua,-2,"direction");lua_pop(lua,1);
         bind("getChar",get_char);bind("hash",hash_text);bind("random",random);bind("print",print);bind("stprint",print);
         bind("levelDimensions",dimensions);bind("floorHeight",floor_height);bind("getDifficulty",difficulty);
         bind("addInput",add_input);bind("doMotion",do_motion);bind("sequenceComplete",complete);
+        bind("getNextInput",next_input);
         bind("loadSequence",load_sequence);bind("playSequence",play_sequence);
         lua_pushboolean(lua,1);lua_pushcclosure(lua,set_callback,1);lua_setglobal(lua,"setInit");
         lua_pushboolean(lua,0);lua_pushcclosure(lua,set_callback,1);lua_setglobal(lua,"setUpdate");
@@ -448,6 +514,8 @@ struct OriginalAi::Saved {
     std::optional<Impl::Step> direct;
     std::map<std::string,std::deque<Impl::Step>> sequences;
     std::vector<std::string> loaded;
+    std::vector<std::string> applied_patches;
+    std::uint64_t next_input_id=1;
     std::string failure;
     std::string diagnostic;
     std::optional<LessonProgress> lesson;
@@ -468,6 +536,12 @@ LessonProgress& OriginalAi::lesson(){return impl_->lesson.value();}
 OriginalAi::OriginalAi(Reader reader,std::uint32_t seed):impl_(std::make_unique<Impl>(std::move(reader),seed)){}
 OriginalAi::~OriginalAi()=default;
 AiInput OriginalAi::tick(const AiFrame& frame){return impl_->tick(frame);}
+AiInput OriginalAi::tick(const AiFrame& frame,std::uint32_t& shared_random){
+    impl_->rng=shared_random;
+    const auto input=impl_->tick(frame);
+    shared_random=impl_->rng;
+    return input;
+}
 void OriginalAi::reset(std::uint32_t seed){auto r=impl_->reader;impl_=std::make_unique<Impl>(std::move(r),seed);}
 OriginalAi::Snapshot OriginalAi::save()const {
     auto saved=std::make_shared<Saved>();auto& p=*impl_;
@@ -477,7 +551,8 @@ OriginalAi::Snapshot OriginalAi::save()const {
         saved->blocks.push_back({block.data.get(),{bytes,bytes+block.size}});
     }
     saved->frame=p.frame;saved->motion=p.motion;saved->direct=p.direct;saved->sequences=p.sequences;
-    saved->lesson=p.lesson;saved->loaded=p.loaded;saved->failure=p.failure;saved->diagnostic=p.diagnostic;saved->rng=p.rng;saved->previous=p.previous;
+    saved->lesson=p.lesson;saved->loaded=p.loaded;saved->applied_patches=p.applied_patches;saved->next_input_id=p.next_input_id;
+    saved->failure=p.failure;saved->diagnostic=p.diagnostic;saved->rng=p.rng;saved->previous=p.previous;
     saved->writes=p.writes;
     saved->init=p.init;saved->update=p.update;saved->started=p.started;return saved;
 }
@@ -493,12 +568,14 @@ void OriginalAi::restore(const Snapshot& saved) {
     p.free_blocks.clear();
     for(std::size_t i=0;i<p.allocations.size();++i)if(!p.allocations[i].active)p.free_blocks.emplace(p.allocations[i].capacity,i);
     p.frame=saved->frame;p.motion=saved->motion;p.direct=saved->direct;p.sequences=saved->sequences;
-    p.lesson=saved->lesson;p.loaded=saved->loaded;p.failure=saved->failure;p.diagnostic=saved->diagnostic;p.rng=saved->rng;p.previous=saved->previous;
+    p.lesson=saved->lesson;p.loaded=saved->loaded;p.applied_patches=saved->applied_patches;p.next_input_id=saved->next_input_id;
+    p.failure=saved->failure;p.diagnostic=saved->diagnostic;p.rng=saved->rng;p.previous=saved->previous;
     p.init=saved->init;p.update=saved->update;p.started=saved->started;p.instructions=0;p.writes=saved->writes;
 }
 const std::string& OriginalAi::error()const{return impl_->failure;}
 const std::string& OriginalAi::diagnostic()const{return impl_->diagnostic;}
 const std::vector<std::string>& OriginalAi::modules()const{return impl_->loaded;}
+const std::vector<std::string>& OriginalAi::patches()const{return impl_->applied_patches;}
 const std::vector<AiWrite>& OriginalAi::writes()const{return impl_->writes;}
 void OriginalAi::load(const std::string& script,const std::string& name){impl_->load(script,name);}
 }

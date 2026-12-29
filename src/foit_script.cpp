@@ -110,6 +110,16 @@ std::optional<std::uint32_t> operand_word(FoitOperand operand, const FoitScriptS
     return word;
 }
 
+std::optional<unsigned> category_index(FoitOperand operand, const FoitScriptState& state)
+{
+    if (operand.flags != 1) return std::nullopt;
+    if (operand.value == 0x27 && state.category_move) return state.category_move;
+    const auto value = read_operand(operand,state);
+    const auto index = value ? script_integer(*value) : std::nullopt;
+    if (!index || *index < 0) return std::nullopt;
+    return unsigned(*index);
+}
+
 // FUN_0048ce00 compares operands A and C. Operand B belongs to arithmetic.
 std::optional<bool> compare(const FoitExpression& expression, const FoitScriptState& state)
 {
@@ -118,14 +128,22 @@ std::optional<bool> compare(const FoitExpression& expression, const FoitScriptSt
     // FUN_00491b40 tests the current move's category list, not a numeric hash.
     const auto* category_state=expression.left.flags==1?&state:
         expression.left.flags==0x81?state.last_contact.get():nullptr;
-    if((expression.opcode==0x20 || expression.opcode==0x21) && category_state &&
-       expression.left.value==0x27 && expression.destination.flags==0x24 && category_state->move_categories) {
-        const auto& tags=*category_state->move_categories;
-        const bool found=std::find(tags.begin(),tags.end(),expression.destination.value)!=tags.end();
-        return expression.opcode==0x20?found:!found;
+    if((expression.opcode==0x20 || expression.opcode==0x21) && category_state) {
+        const auto found=foit_category_matches(*category_state,expression.left,expression.destination,state);
+        if(found)return expression.opcode==0x20?*found:!*found;
     }
     if (expression.opcode == 0x32 && expression.left.flags == 1) {
         return foit_palette_matches(state, expression.destination, state);
+    }
+    if (expression.opcode == 0x36) {
+        if (expression.left.flags==1 || expression.left.flags==9) return foit_voice_matches(state,expression.destination,state);
+        if (expression.left.flags==0x81 && state.last_contact)
+            return foit_voice_matches(*state.last_contact,expression.destination,state);
+        if (expression.left.flags==0x11) {
+            FoitScriptState other;other.voice_choice=state.opponent_voice_choice;
+            return foit_voice_matches(other,expression.destination,state);
+        }
+        return std::nullopt;
     }
     if (expression.opcode == 0x16 || expression.opcode == 0x17) {
         const auto left = operand_word(expression.left, state);
@@ -284,11 +302,51 @@ bool test_foit_expressions(const std::vector<FoitExpression>& expressions, const
     return true;
 }
 
+void advance_foit_record_timers(FoitScriptState& state)
+{
+    // 0049B931..0049BA07: signed integer countdown after record scripts.
+    // Slot 80 writes a truncated zero; the other four preserve fractions
+    // whose integer conversion is zero.
+    for(const auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
+        auto& value=state.variables[slot];
+        if(!value || (slot==0x80 && *value==0.f))continue;
+        const auto timer=script_integer(*value).value_or(std::numeric_limits<std::int32_t>::min());
+        if(timer || slot==0x80)*value=float(timer>0?timer-1:timer<0?timer+1:0);
+    }
+}
+
+std::optional<bool> foit_category_matches(const FoitScriptState& actor, FoitOperand move,
+                                         FoitOperand category, const FoitScriptState& variables)
+{
+    const auto hash=operand_word(category,variables);
+    if(!hash)return std::nullopt;
+    if(!actor.runtime_entity)return false; // 00491b40, before 0069dc70
+    move.flags=1;
+    const auto index=category_index(move,actor);
+    auto tags=index?actor.categories(*index):std::nullopt;
+    if(!tags && move.value==0x27)tags=actor.move_categories;
+    if(!tags)return std::nullopt;
+    return std::find(tags->begin(),tags->end(),*hash)!=tags->end();
+}
+
 float foit_horizontal_drag(float velocity,float friction)
 {
     if(velocity>friction)return velocity-friction;
     if(velocity < -friction)return velocity+friction;
     return 0.0f;
+}
+
+float foit_assist_availability(std::optional<std::uint8_t> move_type,
+                              const FoitScriptState& point, bool team_locked)
+{
+    if(move_type) {
+        const auto flags=script_integer(point.variables[0x8f].value_or(0.f)).value_or(INT32_MIN);
+        if(flags & 0x800)return -1.f;
+        if(*move_type==0)return 0.f;
+        if(*move_type==1)return -1.f;
+        if(*move_type==3 && !(point.variables[0x7e].value_or(0.f)>0.f))return 0.f;
+    }
+    return team_locked?0.f:1.f;
 }
 
 float foit_named_point(const FoitScriptState& state, std::uint32_t name, bool y, bool transformed)
@@ -317,11 +375,62 @@ std::optional<bool> foit_palette_matches(const FoitScriptState& state, FoitOpera
     return state.palette->number == *requested;
 }
 
+std::optional<bool> foit_voice_matches(const FoitScriptState& state,FoitOperand number,
+                                      const FoitScriptState& variables)
+{
+    if(!state.voice_choice)return std::nullopt;
+    const auto value=read_operand(number,variables);
+    const auto requested=value?script_integer(*value):std::nullopt;
+    if(!requested)return std::nullopt;
+    return *state.voice_choice==*requested;
+}
+
+std::optional<bool> foit_team_category(const FoitScriptState& state,FoitOperand category,
+                                      const FoitScriptState& variables)
+{
+    // 0048c260:2f resolves the selected entity's team, then scans all three
+    // order entries. A missing actor contributes no categories.
+    const auto side=state.variables[0x19]?script_integer(*state.variables[0x19]):std::nullopt;
+    const auto tag=operand_word(category,variables);
+    if(!side || !tag)return std::nullopt;
+    if(*side!=1 && *side!=2)return false;
+    const auto& team=state.team_categories[*side-1];
+    if(!team)return std::nullopt;
+    for(unsigned i=0;i<team->size();++i) {
+        const auto current=state.team_member==i && state.category_move ? state.categories(*state.category_move) : std::nullopt;
+        const auto& tags=current?*current:(*team)[i];
+        if(std::find(tags.begin(),tags.end(),*tag)!=tags.end())return true;
+    }
+    return false;
+}
+
 static void assign_with_bits(const FoitExpression& expression, FoitScriptState& state,
     decltype(FoitScriptState::bits)& bits)
 {
     if (expression.comparison) return;
     std::optional<float> pending_result;
+    if ((expression.opcode==0x76 || expression.opcode==0x77) && expression.left.flags==1) {
+        // 0048c260 -> 0069dd30: adding an existing dynamic tag returns 0.
+        // Removal searches only the actor's dynamic vector, leaving authored
+        // tags untouched. The callback runs even if its result is unwritable.
+        const auto index=category_index(expression.left,state);
+        const auto tag=operand_word(expression.right,state);
+        if (!index || !tag || !state.category_definitions || *index>=state.category_definitions->size()) return;
+        auto entry=state.added_categories.find(*index);
+        bool changed=false;
+        if (expression.opcode==0x76) {
+            if (entry==state.added_categories.end())
+                entry=state.added_categories.emplace(*index,std::vector<std::uint32_t>{}).first;
+            auto& tags=entry->second;
+            if (std::find(tags.begin(),tags.end(),*tag)==tags.end()) { tags.push_back(*tag);changed=true; }
+        } else if (entry!=state.added_categories.end()) {
+            auto& tags=entry->second;
+            const auto found=std::find(tags.begin(),tags.end(),*tag);
+            if (found!=tags.end()) { tags.erase(found);changed=true; }
+            if (tags.empty()) state.added_categories.erase(entry);
+        }
+        pending_result=float(changed);
+    }
     if((expression.opcode==0x2a || expression.opcode==0x2b) && expression.left.flags==1 && state.native_hit_pending) {
         pending_result=float(*state.native_hit_pending);
         if(expression.opcode==0x2b)state.native_hit_pending=false;
@@ -370,6 +479,13 @@ static void assign_with_bits(const FoitExpression& expression, FoitScriptState& 
         return;
     }
 
+    if ((expression.opcode==0x2f || expression.opcode==0x36) && expression.left.flags==1) {
+        const auto result=expression.opcode==0x2f ? foit_team_category(state,expression.right,state) :
+            foit_voice_matches(state,expression.right,state);
+        if(result)store(float(*result));
+        return;
+    }
+
     // Native named-point queries resolve the entity and hash, not arithmetic operands.
     if ((expression.opcode == 0x28 || expression.opcode == 0x29 ||
          expression.opcode == 0x2c || expression.opcode == 0x2d) &&
@@ -382,18 +498,18 @@ static void assign_with_bits(const FoitExpression& expression, FoitScriptState& 
     }
     const auto* category_state=expression.left.flags==1?&state:
         expression.left.flags==0x81?state.last_contact.get():nullptr;
-    const auto* categories=expression.left.flags==0x11 ? &state.opponent_categories :
-        category_state ? &category_state->move_categories : nullptr;
-    if((expression.opcode==0x26 || expression.opcode==0x27) &&
-       categories && expression.left.value==0x27 && *categories) {
+    if(expression.opcode==0x26 || expression.opcode==0x27) {
         // FUN_00491b40 takes the category word by value. Motor Brigade
         // reads the hash from the same slot that receives the boolean.
-        const auto category=operand_word(expression.right,state);
-        if(!category)return;
-        const auto& tags=**categories;
-        const bool found=std::find(tags.begin(),tags.end(),*category)!=tags.end();
-        const bool result=expression.opcode==0x26?found:!found;
-        store(float(result));
+        FoitScriptState opponent;
+        if(expression.left.flags==0x11) {
+            opponent.runtime_entity=state.opponent_runtime_entity;
+            opponent.move_categories=state.opponent_categories;
+            category_state=&opponent;
+        }
+        if(!category_state)return;
+        const auto found=foit_category_matches(*category_state,expression.left,expression.right,state);
+        if(found)store(float(expression.opcode==0x26?*found:!*found));
         return;
     }
     const auto left = read_operand(expression.left, state);
@@ -563,11 +679,11 @@ void apply_foit_capture_expression(const FoitExpression& original, FoitScriptSta
         if (!value) return;
         expression.opcode = 1; expression.left = number(*value); expression.right = {0, 0};
     } else if ((original.left.flags == 0x41 || (destination_captured && original.left.flags == 1)) && context &&
-        (expression.opcode == 0x32 || expression.opcode == 0x28 || expression.opcode == 0x29 ||
+        (expression.opcode == 0x32 || expression.opcode == 0x36 || expression.opcode == 0x2f || expression.opcode == 0x28 || expression.opcode == 0x29 ||
          expression.opcode == 0x2c || expression.opcode == 0x2d || expression.opcode == 0x26 || expression.opcode == 0x27)) {
         // These operations query an entity, rather than reading its numeric slot.
         std::optional<float> result;
-        if(expression.opcode==0x32) {
+        if(expression.opcode==0x32 || expression.opcode==0x36) {
             auto argument=original.right;
             const auto* argument_state=source(argument);
             if(!argument_state)return;
@@ -575,14 +691,14 @@ void apply_foit_capture_expression(const FoitExpression& original, FoitScriptSta
             else if(argument.flags==0x60 || argument.flags==0x62)argument.flags=0x20;
             const auto value=read_operand(argument,*argument_state);
             if(!value)return;
-            if(const auto match=foit_palette_matches(*context,number(*value),state))result=float(*match);
+            const auto match=expression.opcode==0x32?foit_palette_matches(*context,number(*value),state):foit_voice_matches(*context,number(*value),state);
+            if(match)result=float(*match);
         } else if(original.right.flags==0x24) {
-            if(expression.opcode==0x26 || expression.opcode==0x27) {
-                if(original.left.value==0x27 && context->move_categories) {
-                    const auto& tags=*context->move_categories;
-                    const bool found=std::find(tags.begin(),tags.end(),original.right.value)!=tags.end();
-                    result=float(expression.opcode==0x26?found:!found);
-                }
+            if(expression.opcode==0x2f) {
+                if(const auto match=foit_team_category(*context,original.right,state))result=float(*match);
+            } else if(expression.opcode==0x26 || expression.opcode==0x27) {
+                const auto found=foit_category_matches(*context,original.left,original.right,state);
+                if(found)result=float(expression.opcode==0x26?*found:!*found);
             } else result=foit_named_point(*context,original.right.value,
                 expression.opcode==0x29 || expression.opcode==0x2d,
                 expression.opcode==0x28 || expression.opcode==0x29);

@@ -32,9 +32,7 @@ int run(Menu& m,unsigned limit) {
                  <<' '<<p.jump_velocity<<' '<<(p.beowulf?int(p.beowulf->move):-1)
                  <<' '<<(p.beowulf?p.beowulf->value(0x64):-1.f)<<' '
                  <<Menu::online_state_checksum(m.capture_netplay_state())<<'\n';
-            require(!m.hud_stats[0].total_hits&&!m.hud_stats[1].total_hits&&
-                    !m.hud_stats[0].total_blocks&&!m.hud_stats[1].total_blocks,
-                    "Far Hype/tag control must remain free of contacts");
+
         };
         const auto wait=[&](auto ready,const char* message) {
             for(unsigned i=0;i<1500;++i){if(ready())return;step();}
@@ -46,11 +44,17 @@ int run(Menu& m,unsigned limit) {
         for(unsigned i=0;i<80;++i)step();
         require(m.practice_players[side].beowulf&&m.practice_players[side].beowulf->move==21,
                 "Legal LP release must recover before the first tag");
+        // Acquisition is contact-free. Original TagIn_Swing (594) can hit
+        // after stage separation; it does not write Hype64. Keep the full
+        // contact-inclusive checksum replay and exact resource assertions.
+        require(!m.hud_stats[0].total_hits&&!m.hud_stats[1].total_hits&&
+                !m.hud_stats[0].total_blocks&&!m.hud_stats[1].total_blocks,
+                "Hype acquisition control must remain free of contacts");
         const auto loaded=m.practice_players[side].beowulf->value(0x64);
         require(hold?(loaded>0&&loaded<=3):loaded==0,"Legal LP inputs must earn the Hype control");
         step(32|256);
         wait([&]{const auto& t=m.practice_teams[side];const auto& p=m.practice_players[side];
-            return t.active_slot==1&&!t.tag&&!t.departing&&!t.assist_cooldown&&!p.tag_entry_ticks;},
+            return t.active_slot==1&&!t.tag&&!t.departing&&!t.assist_cooldown&&!p.tag_entry_ticks&&!p.sequel_entry;},
             "Legal outgoing tag must recover to Filia");
         for(unsigned i=0;i<180;++i)step();
         const auto prefix=trace.str();const auto saved=m.capture_netplay_state();
@@ -65,7 +69,7 @@ int run(Menu& m,unsigned limit) {
         const auto follow=[&] {
             trace.str("");trace.clear();step(32|256);
             wait([&]{const auto& t=m.practice_teams[side];const auto& p=m.practice_players[side];
-                return t.active_slot==0&&!t.tag&&!t.departing&&p.beowulf&&p.beowulf->move==21&&!p.tag_entry_ticks;},
+                return t.active_slot==0&&!t.tag&&!t.departing&&p.beowulf&&p.beowulf->move==21&&!p.tag_entry_ticks&&!p.sequel_entry;},
                 "Legal return tag must recover to Beowulf Stand");
             for(unsigned i=0;i<60;++i)step();
             return std::pair{m.practice_players[side].beowulf->value(0x64),trace.str()};

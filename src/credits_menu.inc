@@ -96,10 +96,15 @@
         if(!down){credits_keys.erase(key);return true;}
         if(repeated)return true;
         if(!credits_error.empty()){if(key==VK_ESCAPE)close_credits();return true;}
-        if(key==VK_RETURN){credits_playback->toggle_pause();credits_control_edge=true;}
-        else if(key==VK_ESCAPE||key=='X'||key=='S'){credits_playback->cancel();credits_control_edge=true;}
-        else for(const auto& bindings:practice_bindings)
-            if(std::find(bindings.begin()+4,bindings.end(),key)!=bindings.end())credits_keys.insert(key);
+        auto command=controls_menu_key(key);
+        if(command==key)command=controls_menu_key(key,1);
+        if(command==VK_RETURN){credits_playback->toggle_pause();credits_control_edge=true;}
+        else if(command==VK_ESCAPE||command=='X'||command=='S'){credits_playback->cancel();credits_control_edge=true;}
+        else {
+            controls_key_event(key,true);
+            for(unsigned side=0;side<2;++side)
+                if(controls_keyboard_input(side).held&0x3f0u)credits_keys.insert(key);
+        }
         if(credits_playback->phase==2)close_credits();
         return true;
     }

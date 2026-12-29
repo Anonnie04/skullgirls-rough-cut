@@ -17,7 +17,7 @@ import sys
 DIGEST = "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509"
 
 
-def read_rows(path, challenges):
+def read_rows(path, challenges, subset=False):
     rows = {}
     raw = path.read_bytes()
     encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
@@ -42,8 +42,10 @@ def read_rows(path, challenges):
     if challenges:
         if set(rows) != {("challenge", n) for n in range(1, 27)}:
             raise ValueError("Expected all 26 challenge starts")
-    elif len(rows) != 129 or len({actor for actor, _ in rows}) != 18:
+    elif not subset and (len(rows) != 129 or len({actor for actor, _ in rows}) != 18):
         raise ValueError("Expected 129 unique startup rows from all 18 routes")
+    if not rows:
+        raise ValueError("No startup rows")
     return rows
 
 
@@ -54,7 +56,7 @@ def commands(text):
             yield pair
 
 
-def check_routes(archive, entries, rows):
+def check_routes(archive, entries, rows, subset=False):
     """Require each route to exercise exactly its installed fight nodes, in place."""
     expected = {}
     for name, (start, size) in entries.items():
@@ -70,6 +72,10 @@ def check_routes(archive, entries, rows):
                 fight = value == "Fight"
             elif key == "FileName" and fight:
                 expected[route.stem.lower(), position] = "core/" + value
+    if subset:
+        if any(key not in expected for key in rows):
+            raise ValueError("Unknown Story route position in subset")
+        expected = {key: expected[key] for key in rows}
     if expected != {key: row[0] for key, row in rows.items()}:
         raise ValueError("Startup rows do not match the installed Story routes")
     return len(set(expected.values()))
@@ -134,6 +140,8 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--challenges", action="store_true",
                         help="Read the challenge-moves log and ui.gfs instead of Story routes")
+    parser.add_argument("--subset", action="store_true",
+                        help="Validate only the supplied Story startup rows; no full-route coverage claim")
     args = parser.parse_args()
     if args.module_dir:
         sys.path.insert(0, str(args.module_dir.resolve()))
@@ -145,7 +153,9 @@ def main():
     raw = args.exe.read_bytes()
     if hashlib.sha256(raw).hexdigest() != DIGEST:
         parser.error("Original executable SHA-256 differs from the verified build")
-    rows = read_rows(args.log, args.challenges)
+    if args.challenges and args.subset:
+        parser.error("--subset applies only to Story startup rows")
+    rows = read_rows(args.log, args.challenges, args.subset)
     source = args.data / ("ui.gfs" if args.challenges else "core.gfs")
     listing = subprocess.run([str(args.gfs.resolve()), str(source.resolve())], capture_output=True,
                              encoding="utf-8", errors="replace", check=True, timeout=60).stdout
@@ -184,7 +194,7 @@ def main():
         if args.challenges:
             catalog = challenge_overrides(archive, entries, rows)
         else:
-            unique_files = check_routes(archive, entries, rows)
+            unique_files = check_routes(archive, entries, rows, args.subset)
         for key, (name, ticks, teams) in rows.items():
             if args.challenges:
                 seconds, life, meter = catalog[name]
@@ -240,6 +250,7 @@ def main():
 
     report = {"executable_sha256": DIGEST, "cases": len(rows), "fighter_slots": slots,
               "mode": "challenges" if args.challenges else "story",
+              "coverage": "selected_startup_rows" if args.subset else "complete_routes",
               "mismatch_count": len(mismatches), "mismatches": mismatches[:20],
               "scope": "Startup, shared base life, offline 99-count settings. Excludes match simulation."}
     if not args.challenges:

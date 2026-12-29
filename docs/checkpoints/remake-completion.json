@@ -1,0 +1,674 @@
+{
+  "status": "active",
+  "objective": "Complete supported remake functionality and all required acceptance gates",
+  "baseline": {
+    "path": "docs/checkpoints/bot-gameplay.json",
+    "sha256": "9b420958b0fb8e0de9d5acc8fc528da19bff28b6337a7d19f6c593f6c9303088"
+  },
+  "destination_inventory": {
+    "active_verified": 1630,
+    "inactive_original": 14,
+    "unresolved": 0
+  },
+  "missing_function_count": null,
+  "confirmed_missing_flows": [
+    "Controls",
+    "Controller Remap",
+    "Official Art Gallery",
+    "Replay Theater",
+    "Tournament Mode"
+  ],
+  "new_implementations": [
+    {
+      "id": "controls_input_readers",
+      "kind": "new_function_bodies",
+      "count": 2,
+      "status": "native_verified_live_integrated",
+      "original": [
+        "004544B0",
+        "004545B0"
+      ],
+      "source": "src/original_controls_input.hpp",
+      "runtime_integrated": true,
+      "evidence": "build/remake-controls/input-original.json",
+      "cases": 32864,
+      "mismatches": 0,
+      "integration_evidence": "build/remake-controls/validation-live-2.json"
+    }
+  ],
+  "repaired_existing_paths": [
+    {
+      "id": "reaction_pause",
+      "status": "focused_verified",
+      "original": [
+        "00499980",
+        "00499A61..00499AB2"
+      ],
+      "description": "Synchronize reaction pause copies on every frozen host tick"
+    },
+    {
+      "id": "impact_velocity",
+      "status": "focused_verified",
+      "original": [
+        "0049A7F0"
+      ],
+      "description": "Publish vertical velocity after all immediate impact records"
+    },
+    {
+      "id": "projectile_ground_entry",
+      "status": "focused_verified",
+      "original": [
+        "0049E470",
+        "0049A7F0"
+      ],
+      "description": "Select grounded impact from incoming stance before scratch velocity"
+    },
+    {
+      "id": "capture_delta",
+      "status": "focused_verified",
+      "original": [
+        "0049B7CB",
+        "004984B0",
+        "0049C7B0"
+      ],
+      "description": "Separate deferred helper displacement from absolute carrier origin; include in rollback hash"
+    },
+    {
+      "id": "child_owner_stop_phase",
+      "status": "focused_verified",
+      "original": [
+        "0058C040",
+        "0058C103",
+        "0058E260",
+        "00499980"
+      ],
+      "description": "Read pre-contact owner hitstop in the deferred child clock pass"
+    }
+  ],
+  "existing_code_verified": [
+    {
+      "scope": "622 existing Filia scenarios / 99,792 frames, including corrected capture observer",
+      "evidence": "filia_7",
+      "new_implementation_credit": 0
+    },
+    {
+      "scope": "1,208 existing shared regressions / 147,464 frames with rollback",
+      "evidence": "shared_regression_7",
+      "new_implementation_credit": 0
+    },
+    {
+      "scope": "Four existing Bite chains and eight Valentine air throws against original functions",
+      "evidence": [
+        "capture_chain_7",
+        "air_throw_7"
+      ],
+      "new_implementation_credit": 0
+    }
+  ],
+  "requirements": [
+    {
+      "id": "E01",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E02",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E03",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E04",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E05",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E06",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E07",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "E08",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M01",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M02",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M03",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M04",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M05",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M06",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M07",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M08",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M09",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "M10",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "N01",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "N02",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "N03",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "N04",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "P01",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "P02",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "P03",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    },
+    {
+      "id": "P04",
+      "status": "acceptance_open",
+      "missing_function_count": null
+    }
+  ],
+  "active_work": {
+    "name": "Controls live integration and remaining acceptance",
+    "build_log": "build/remake-completion/build-all-7-resumed.log",
+    "pending": [
+      "Finish full Windows build and run all 165 CTests",
+      "Pin final Controls source/binaries, tests and inspected render",
+      "Finish Controls in-game entry, device/style behavior, hardware and Linux acceptance",
+      "Continue four missing main-menu flows and broader acceptance"
+    ],
+    "build_note": "Initial 2-worker build intentionally interrupted at target 26/117; resumed with 6 workers after confirming 60 GB free memory. Retain both logs; interruption is not a compiler failure.",
+    "command_sessions": {
+      "84246": "Full Windows build of Controls candidate 4; build/remake-controls/build-all-4.log"
+    }
+  },
+  "pending_panels": [
+    "Ordered routes and full live interactions",
+    "Complete supported modes and objectives",
+    "Missing menu flows and save/settings consumers",
+    "Original presentation comparisons",
+    "Windows/Linux network, hardware and package acceptance"
+  ],
+  "evidence": {
+    "frozen_roster": {
+      "path": "build/remake-completion/frozen-roster/summary.json",
+      "sha256": "22bcc0c9b20486f10e16ea0bb7e09d90436d9529cc5c2ca4c676686b5c5f3af7"
+    },
+    "candidate_3": {
+      "path": "build/remake-completion/reaction-candidate-3/manifest.json",
+      "sha256": "6853ad1192d226dbda67e4d8f55846d2aab11ee0b078a68e76c48efa10e22992"
+    },
+    "filia_3": {
+      "path": "build/remake-completion/filia-reactions-3/report.json",
+      "sha256": "78979644bb27791b0032d9c581a5e89e7178c10bf0d2e666f7d789ea721bc8f1"
+    },
+    "timer_contracts": {
+      "path": "build/remake-completion/reaction-timer-original.json",
+      "sha256": "28285fd32a8134f06995a2ddf6eda62574a633b4462eadb48b18897fca8e6c1e"
+    },
+    "candidate_5": {
+      "path": "build/remake-completion/reaction-candidate-5/manifest.json",
+      "sha256": "c44252f51248c0bc225157c0ac13d0628cc0188f1d77b781e0225b1ea2bf66bd"
+    },
+    "operation_5": {
+      "path": "build/remake-completion/operation-native-5/valentine/report.json",
+      "sha256": "f2fd0038bc91a1e87f6eec9aac018b31fca6e7cdd485a3b6f790073ac93a419d"
+    },
+    "filia_5": {
+      "path": "build/remake-completion/filia-reactions-5/report.json",
+      "sha256": "95f902f37492af2de2082fae6362c24f1c41d1b7668932f9065390c83d3a61d7"
+    },
+    "candidate_6": {
+      "path": "build/remake-completion/reaction-candidate-6/manifest.json",
+      "sha256": "07678774eb2a17a691a16c3efc91ca3093a43bf883a0ff1aeb501c621b64b152"
+    },
+    "peacock_6": {
+      "path": "build/remake-completion/peacock-remaining-native-6/peacock/report.json",
+      "sha256": "e46f240c180d773802ade0fb10e1c7e225e9f7d4c4369e8f924e490b9dff078a"
+    },
+    "shared_regression_5": {
+      "path": "build/remake-completion/frozen-regression-5/summary.json",
+      "sha256": "28b59766fd6abe7390728c8c172c1b4336d20f5173c6767742efdc3a5e3d4e95"
+    },
+    "candidate_7": {
+      "path": "build/remake-completion/reaction-candidate-7/manifest.json",
+      "sha256": "6b1bc63d483cc7178fa5b8c97378a82431ed9148f19e20981d18c3d20fce9666"
+    },
+    "peacock_7": {
+      "path": "build/remake-completion/peacock-remaining-native-7/peacock/report.json",
+      "sha256": "98c871e4a795e172a5cdb55cb32567acedebd10f1371d840cbb0bef7c7e9a742"
+    },
+    "filia_7": {
+      "path": "build/remake-completion/filia-reactions-7/report.json",
+      "sha256": "9b6dea83fcc481c5e87d07122b88703bc73a615a7036d1dd1698f36fa757a001"
+    },
+    "shared_regression_7": {
+      "path": "build/remake-completion/frozen-regression-7/summary.json",
+      "sha256": "e208025ce8a669341b1c7bd2679f0ed1e6055e76b19e127bcc7f76c7288ea790"
+    },
+    "capture_chain_7": {
+      "path": "build/remake-completion/bite-chain-7/report.json",
+      "sha256": "cc93c21023251e5f6411c1b195dbf2a7a0ae3021a50bde443dd56589eea2ced8"
+    },
+    "air_throw_7": {
+      "path": "build/remake-completion/air-release-7/valentine/report.json",
+      "sha256": "4dd9c561acd90b5b660d2f4adde1a32bb44c14e5668fce7cc3d2226ea2c7cb13"
+    }
+  },
+  "focused_results": {
+    "candidate": 3,
+    "cases": 402,
+    "checked_frames": 102732,
+    "matched_actions": 280,
+    "equal_original_misses": 56,
+    "different": 66,
+    "rollback_differences": 0,
+    "pending_groups": {
+      "peacock": 42,
+      "valentine": 24
+    },
+    "operation_candidate_5": {
+      "cases": 24,
+      "matched_actions": 16,
+      "equal_original_misses": 8,
+      "checked_frames": 7608,
+      "differences": 0,
+      "rollback_differences": 0
+    },
+    "filia_candidate_5": {
+      "cases": 622,
+      "checked_frames": 99792,
+      "differences": 0,
+      "order_differences": 0
+    },
+    "peacock_candidate_6": {
+      "cases": 42,
+      "checked_frames": 14468,
+      "matched_actions": 8,
+      "different": 34,
+      "rollback_differences": 0
+    },
+    "combined_latest": {
+      "cases": 402,
+      "checked_frames": 102732,
+      "matched_actions": 330,
+      "equal_original_misses": 72,
+      "different": 0,
+      "rollback_differences": 0,
+      "scope": "Mixed candidate focused coverage; superseded by completed same-build common_runtime_7 evidence"
+    },
+    "filia_candidate_7": {
+      "cases": 622,
+      "checked_frames": 99792,
+      "different": 0,
+      "order_differences": 0
+    },
+    "regression_candidate_7": {
+      "scope": "Frozen original roster timelines; full remake acceptance remains open",
+      "simulator_sha256": "2e0eac231c29027e6ecf787c0318a345e0fd31696f0e870077cdb783a1232ce7",
+      "source_checkpoint_sha256": "6b1bc63d483cc7178fa5b8c97378a82431ed9148f19e20981d18c3d20fce9666",
+      "characters": 17,
+      "cases": 1208,
+      "checked": 147464,
+      "gameplay_differences": 0,
+      "rollback_differences": 0,
+      "unexplained_grade_changes": 0,
+      "reports": {
+        "annie": "51ecc1303725d7f34807a9cf23aaa4a1c217c6ac485a4f3d2d9cad7adbb7508d",
+        "beowulf": "8cba9520a0d602086f09a4db472a93cc7012e649aef38575d0e5befd8d58a389",
+        "bigband": "7725ecc7813b5520f04a6a0802b9b66e770ca7972e539cbb66592e8719b3635f",
+        "blackdahlia": "c28223144d57b6271c841673464851b60c4f4b8a9c13a62aa2225de790dbe0af",
+        "cerebella": "6d62cbfa24b6cf3b3f804d730ff92b71e37bb72781f2aab1627e4c28467729b5",
+        "double": "1c315e579c0624b59f29030721431732155fc696a5edf6467172d7d843249a44",
+        "eliza": "83960cf21ac58bd3e2b34e713cd0de3032ede34a92ece84e161fe94995a4f7c5",
+        "fukua": "8919ae0538a3537feb58de1c3ead5563ce28fdb653ecdeb1007ef0d59f8f15bb",
+        "marie": "812c62bb1bdbf248acecf23a5d392bb4eedd70526611a33c5517e39ecff5ba58",
+        "msfortune": "73bdca3c3bfd17226de3479a5997abf432ed54e504a370c43cc59a479708b320",
+        "painwheel": "6bbb8fc74c0aba0cbd4394e5d8f876241506b58769837f14de1b023fcdb13191",
+        "parasoul": "704165178504b93302b8c01d96f02238ef560270e43326047e2586455b3bae88",
+        "peacock": "c9a33509c26b3c5cd112aedf31a91767c63bb41aeb5561604abca2fb826ade59",
+        "robofortune": "b6c707a11d2fdfcb86971ffc008395677bc2b0ffd562902f7128aba1a8d54ce3",
+        "squigly": "c0f4c94653d063937553f97644522b0b9ba87e593d68f9b099670a382df55f67",
+        "umbrella": "a47a01c92c73afa303849f410cf96640a9f3ad647c8912c6bce2593adae7609c",
+        "valentine": "e3a4893a27801be0c9f1e3aefddae63f84cc5460015d48aadfbf6d5a02f160fe"
+      }
+    }
+  },
+  "test_infrastructure": [
+    {
+      "id": "frozen_roster_replay",
+      "status": "executed",
+      "path": "scripts/remake_frozen_replay.py"
+    },
+    {
+      "id": "frozen_filia_replay",
+      "status": "executed",
+      "path": "scripts/remake_filia_replay.py"
+    },
+    {
+      "id": "capture_velocity_observation",
+      "status": "verified_622_frozen_cases",
+      "path": "tests/filia_trace.cpp"
+    },
+    {
+      "id": "projectile_native_pause",
+      "status": "focused_verified_8_jhk_cases",
+      "path": "scripts/peacock_projectiles.py",
+      "original": [
+        "00499A61..00499AB2"
+      ],
+      "remaining": "None for this reconciliation; full replay preserved and reconciled all 16 historical differences"
+    },
+    {
+      "id": "paired_scene_seed",
+      "status": "focused_verified_42_cases",
+      "path": "tests/filia_trace.cpp",
+      "description": "Restore the documented seed 1 for legacy child fixtures; preserve seed 0 for Valentine point probes; allow explicit S override"
+    }
+  ],
+  "controls_input_evidence": {
+    "src\\original_controls_input.hpp": "4dc7ebc2dcc0b5c73ec04e58e5bc045f893b84b6e2333cf5c52f091c332613ae",
+    "tests\\original_controls_input_test.cpp": "5729c71400f989a34f83bd150534ca629e15ddcccb46198a266bb9205798305e",
+    "scripts\\compare-controls-input.py": "e2eb7a71d33c6b2b530cc1c7312ab4e51894721c2eba97085999c799d48c9187",
+    "build\\remake-controls\\input-original.json": "90781cb348967c6f6c7cb588b00537232490d71103c9d7fe637299fbe5060a17"
+  },
+  "candidate_5_completed": {
+    "evidence": "build/remake-completion/frozen-roster-5/summary.json",
+    "sha256": "662bb9ca311582aef86b624100577203d23cade9c0903f46a7d1abeabff92a04",
+    "cases": 19544,
+    "frames": 3074736,
+    "gameplay_differences": 50,
+    "rollback_differences": 0,
+    "unexplained_grade_changes": 0,
+    "groups": {
+      "peacock": 42,
+      "umbrella_wishmaker": 8
+    },
+    "status": "superseded_candidate"
+  },
+  "wishmaker_reference_reconciliation": {
+    "status": "reconciled_in_full_replay",
+    "scope": "Eight late Wish Maker cases; one isolated legacy/current fixture ablation",
+    "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "original": [
+      "0058C09B",
+      "00589530",
+      "00498AE0",
+      "00498ED1..00498F2C"
+    ],
+    "simulator_sha256": "2e0eac231c29027e6ecf787c0318a345e0fd31696f0e870077cdb783a1232ce7",
+    "reference_key": "997b5e4b9afb1bf399eb29a81df8aebb7fbb5adb73a7cd431d0569da6841dc28",
+    "cases": [
+      "umbrella.vs-umbrella.p1.wishmaker-late.release.r",
+      "umbrella.vs-umbrella.p1.wishmaker-late.release.l",
+      "umbrella.vs-umbrella.p2.wishmaker-late.release.r",
+      "umbrella.vs-umbrella.p2.wishmaker-late.release.l",
+      "umbrella.vs-filia.p1.wishmaker-late.release.r",
+      "umbrella.vs-filia.p1.wishmaker-late.release.l",
+      "umbrella.vs-filia.p2.wishmaker-late.release.r",
+      "umbrella.vs-filia.p2.wishmaker-late.release.l"
+    ],
+    "frames": 2456,
+    "rollback_differences": 0,
+    "legacy_ablation_differences": 0,
+    "current_ablation_changed_frames": 16,
+    "first_changed_tick": 285,
+    "release_tick": 280,
+    "cause": "Legacy fixture counted stun before deferred child release; original traversal updates the captor and then the victim, including release-tick stun decrement.",
+    "new_implementation_credit": 0,
+    "gameplay_repair_credit": 0,
+    "evidence": "build/remake-completion/wishmaker-reconciliation.json",
+    "sha256": "7559f6f18b915ed405d1eb19dca72771619ee136ff45b8fb50b0d2a98b503856"
+  },
+  "common_runtime_7": {
+    "status": "reconciled",
+    "evidence": "build/remake-completion/reference-reconciliation-7.json",
+    "sha256": "ae26e6347faf807c67b6da545c2dde2847d304e0a87dd1d09ccbc1d5f38a08ba",
+    "combat_cases": 20166,
+    "combat_frames": 3174528,
+    "shared_cases": 1208,
+    "shared_frames": 147464,
+    "raw_reference_differences": 16,
+    "reconciled_reference_differences": 16,
+    "unexplained_differences": 0
+  },
+  "build_7": {
+    "exit_code": 0,
+    "log": "build/remake-completion/build-all-7-resumed.log",
+    "log_sha256": "066ca85febcbe037b6f716546c5b9deeac8501057939eacd0401f6ec76de11d1",
+    "manifest": "build/remake-completion/verified-build-7/manifest.json",
+    "manifest_sha256": "3521d19d2bae6d56e35ca7a7fc1ddac51d975934c5887985e41d49d3b27219d5"
+  },
+  "prepared_components": [
+    {
+      "id": "controls_profile",
+      "kind": "new_host_component",
+      "status": "focused_live_passed_acceptance_open",
+      "runtime_integrated": true,
+      "evidence": "build/remake-controls/device-candidate-2/manifest.json",
+      "sha256": "d16af94b181b8e6526d7a7898a80e841c53f3804696c23407c76470231558ddf",
+      "new_native_function_credit": 0,
+      "historical_evidence": {
+        "path": "build/remake-controls/profile-result.json",
+        "sha256": "8dd36df2e1beec68424fd3119fd816ffdab35de18b5cf93f1c807cb62411700f"
+      },
+      "scope": "Profile plus normalized SDL/native-slot adapter, focus and capture guards"
+    }
+  ],
+  "validation_7": {
+    "status": "passed",
+    "build_manifest": "build/remake-completion/verified-build-7/manifest.json",
+    "tests": 164,
+    "test_failures": 0,
+    "test_seconds": 784.47,
+    "matches": 216,
+    "match_failures": 0,
+    "match_ticks": 1635366,
+    "rollback_ticks": 19440,
+    "outcomes": {
+      "knockout": 190,
+      "timeout": 26
+    },
+    "telemetry_tapes": 216,
+    "telemetry_findings": {},
+    "files": {
+      "build/remake-completion/tests-7.log": "f36a1d2c815c1e8ff128ca155ead6e7bc2d406c21bc058c780d4adfce796d0b0",
+      "build/remake-completion/tests-7.xml": "32acb5e4e711ac81891535b7a2f6e976c7dc0080b52831fbfea9e5b0af67f4e3",
+      "build/remake-completion/matches-7.log": "2203a71331ac31d1006a73418dac907aa81d64cab9ebc9e9a08d51b08f3531f5",
+      "build/remake-completion/matches-7.manifest.json": "151c19477bc66f44b930ff661c42fd44a3e9a859435afc98bd5adcc083bae410",
+      "build/remake-completion/audit-7.json": "964f635c663046a32a650f1a034cbae0b0f137d7009f0a9c4bcbc0bbdbc39aad",
+      "build/remake-completion/verified-build-7/manifest.json": "3521d19d2bae6d56e35ca7a7fc1ddac51d975934c5887985e41d49d3b27219d5"
+    }
+  },
+  "controls_live_2": {
+    "status": "passed",
+    "build_exit_code": 0,
+    "tests": 6,
+    "failures": 0,
+    "seconds": 45.43,
+    "scope": "Live Windows Controls screen, capture/save/input integration and existing input consumers; not full Controls or platform acceptance",
+    "manifest": "build/remake-controls/live-candidate-2/manifest.json",
+    "files": {
+      "build/remake-controls/live-candidate-2/manifest.json": "ec8b7994ff7a34fdd3d50f4759cbe3d9440433afdcc9c5131e9cec31abf71ef1",
+      "build/remake-controls/build-live-2.log": "a2f8f71d1c2382ddab5e761bb1af94e4877a687472ad5feb75e7ed2b154baa16",
+      "build/remake-controls/tests-live-2.log": "109df44dbc3e68f3dc3820e8619ad9d983a7f970aa62d68635db11ec67dbfd62",
+      "build/remake-controls/tests-live-2.xml": "1f443f08cceeb54be9afc075fb172b52ee3d520ed7f000b8d8543722ee909525",
+      "build/remake-controls/controls-live-2.png": "928622738ffa5f04bdf0558b9826c93edcc10263a338a917724ce48a93a41a56"
+    }
+  },
+  "menu_flow_status": {
+    "Controls": "live_integration_verified_acceptance_open",
+    "Controller Remap": "missing",
+    "Official Art Gallery": "missing",
+    "Replay Theater": "missing",
+    "Tournament Mode": "missing"
+  },
+  "controls_live_original_reachability": {
+    "dispatch": [
+      "00654550",
+      "005D5440",
+      "0066CC40",
+      "006832A0"
+    ],
+    "capture": [
+      "0066FBB0",
+      "006836D0",
+      "00684A50",
+      "00686BA0"
+    ],
+    "consume": [
+      "004544B0",
+      "004545B0",
+      "00454630",
+      "00456AC0",
+      "004587A0"
+    ],
+    "layout": [
+      "006724C0",
+      "00675FE0",
+      "006AE310"
+    ],
+    "defaults": [
+      "006865A0",
+      "0052D480",
+      "00526220",
+      "0052A520",
+      "00527D50"
+    ],
+    "accept": [
+      "0045DDB0",
+      "0067D380"
+    ],
+    "note": "Host composition around recovered callbacks, not a claim that all listed native functions are new or fully ported."
+  },
+  "controls_live_3": {
+    "status": "passed",
+    "build_exit_code": 0,
+    "tests": 6,
+    "failures": 0,
+    "seconds": 48.94,
+    "scope": "Live Windows Controls, command mapping and authored slot placement; Linux source changes not yet compiled",
+    "manifest": "build/remake-controls/live-candidate-3/manifest.json",
+    "files": {
+      "build/remake-controls/live-candidate-3/manifest.json": "49658a9c389158a7b6ee040909e03a1de5359f1411223d4bd0e1e9704e8d4dc3",
+      "build/remake-controls/build-live-3.log": "e03abfde48d695fb26a66f4b2fbb11790f52fd4fe0d8fcdb6b0378bac5ad4b70",
+      "build/remake-controls/tests-live-3.log": "919209d5465195e711d370a352c00beb9da0511ee03b236fbf6fa2ae6d1ac1f9",
+      "build/remake-controls/tests-live-3.xml": "2b98ec5d2f4a5359d969f3f1a5b70f9edb17bb5b9cd4bbf738a8bd35963f67ff",
+      "build/remake-controls/controls-live-3.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783"
+    }
+  },
+  "controls_profile_4": {
+    "status": "passed",
+    "scope": "Full sixteen-action Config All, duplicate rejection, shortcut accumulation/clear, release gate, initial P1 ownership; original component and host input/persistence regressions",
+    "files": {
+      "build/remake-controls/build-profile-4.log": "543f71ffc19c2dbf0074f0446d56dc903655f36c4aa3ebf27530223b88348a43",
+      "build/remake-controls/profile-4-test.log": "78f4656bd34ee547c2a2d174482cbbb7cf1457b40177b1e2b95d67ab0c066c62",
+      "build/remake-controls/controls-profile-4.exe": "42e20852a5d5f203a5988731ba904bfa9ae6948d7925ed58aecbf5d5795b5a76",
+      "tests/controls_profile_test.cpp": "cb13f36ded9c4395b1561548c982f6eb6951695d3db2ebc882d545ea30a70a18",
+      "src/controls_menu_state.hpp": "ce96f7ccc2cf59538c2b46fa90961ca6b51b748561531ca582c84d8ae444cf00"
+    }
+  },
+  "controls_full_4": {
+    "status": "failed",
+    "build_exit_code": 0,
+    "tests": 165,
+    "failures": 7,
+    "failed_tests": [
+      "cerebella-moves",
+      "peacock-moves",
+      "parasoul-moves",
+      "msfortune-moves",
+      "painwheel-moves",
+      "versus-moves",
+      "movement-moves"
+    ],
+    "seconds": 305.0,
+    "cause": "Seven legacy fixtures omit explicit preview P2 keyboard setup. Original FUN_0052ffe0 defaults verified by 3280 native comparisons; runtime defaults retained.",
+    "manifest": "build/remake-controls/verified-build-4/manifest.json",
+    "files": {
+      "build/remake-controls/verified-build-4/manifest.json": "6759b2a912122c587c3072f7cda0122ced2986a6eb413e961e0a81cc55b3b23e",
+      "build/remake-controls/build-all-4.log": "90493e31f4888f70166970b83bf093ebc4221c54b1eb04255206e1290ac48d03",
+      "build/remake-controls/tests-all-4.log": "d3765c71a019cfc0f41b3d452cd47d248910fca6b2a0f3625a38722e5c95e494",
+      "build/remake-controls/tests-all-4.xml": "a81425b312c9dde9fa801b3e2bf7e8a186352714bb58b2e13d37ce661680259a",
+      "build/remake-controls/defaults-native-4.json": "46e3a65f286826a32355da353a44b4c0965a3ae4c3206810fe465a8a3bef6f07",
+      "build/remake-controls/defaults-native-4.log": "3a92bfc4b2e8be9cff7a1d6c09e21f74ccf60a2bdd7b5d774ee8571fa808bfaf",
+      "build/remake-controls/controls-live-4.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783"
+    }
+  },
+  "publication": {
+    "version": "0.1.0-preview.12",
+    "status": "preparing_corrected_tests",
+    "preflight_branch": "codex/preview-12",
+    "base_commit": "b08371e20c99355d131521f1f1afc463e458155c",
+    "release_gate": "Full local asset-backed suite, then Windows/Linux branch package validation before pushing the version tag"
+  }
+}

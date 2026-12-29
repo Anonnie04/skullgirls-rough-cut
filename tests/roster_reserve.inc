@@ -1,13 +1,15 @@
 // Additional reserve probes use the same grounded assist and Gregor cancel
 // setups as the Filia controls. No expected animation is passed to the game.
 void reserve_restore(Menu& m) {
-    const auto saved = m.capture_netplay_state();
-    const auto before = Menu::online_state_checksum(saved);
+    const bool observing=std::exchange(entry_enabled,false);
+    const auto saved = std::unique_ptr<Menu::NetplayState>(new Menu::NetplayState(m.capture_netplay_state()));
+    const auto before = Menu::online_state_checksum(*saved);
     for (unsigned i = 0; i != 3; ++i) {
         m.practice_keys_held = {i ? 2u : 18u, i ? 5u : 129u};
         m.practice_tick();
     }
-    m.load_netplay_state(saved);
+    m.load_netplay_state(*saved);
+    entry_enabled=observing;
     if (Menu::online_state_checksum(m.capture_netplay_state()) != before)
         throw std::runtime_error("reserve restore checksum");
 }
@@ -31,6 +33,7 @@ void reserve_setup(Menu& m, const std::string& name, const std::string& other, u
     m.lesson_active = false;
     m.reset_practice();
     m.practice_players[side].set_meter(500.f);
+    if(!sequel)prepare_ready_reserves(m,side);
 }
 
 int trace_reserve_actions(Menu& m, AssistProbe probe, bool restore) {
@@ -39,6 +42,7 @@ int trace_reserve_actions(Menu& m, AssistProbe probe, bool restore) {
     m.lessons.resize(1);
     m.lesson_cursor = 0;
     for (std::string id; std::cin >> id;) {
+        entry_enabled=false;
         bool right;
         std::string name, opponent, label;
         unsigned side;
@@ -66,11 +70,13 @@ int trace_reserve_actions(Menu& m, AssistProbe probe, bool restore) {
             travel = {start, 0, right, Menu::PracticeTeamTravel::Motion::assist_in};
             travel.landing_ticks = skullgirls::team_animation_ticks(skullgirls::assist_landing);
             const int selected = team.assist->command.move;
+            entry_menu=&m;entry_case=id;entry_enabled=reserve_entry_mode;
             const auto& target = m.practice_players[1-side];
             Observation victim;
             std::ostringstream rows;
             rows << std::setprecision(std::numeric_limits<float>::max_digits10);
             for (int tick = 0; tick < (contact ? (strike ? 120 : 360) : 480); ++tick) {
+                entry_tick=unsigned(tick);
                 // Reacquire optional reserve objects after restoring a snapshot.
                 if (restore && tick == 2) reserve_restore(m);
                 const float previous_x = target.practice_x;
@@ -168,7 +174,9 @@ int trace_reserve_actions(Menu& m, AssistProbe probe, bool restore) {
             }
             if (rows.tellp() == std::streampos(0)) throw std::runtime_error("no acting frames");
             std::cout << rows.str();
+            entry_enabled=false;
         } catch (const std::exception& e) {
+            entry_enabled=false;
             std::cout << id << " failed " << e.what() << '\n';
         }
     }
@@ -177,6 +185,7 @@ int trace_reserve_actions(Menu& m, AssistProbe probe, bool restore) {
 
 int trace_reserve_sequels(Menu& m, bool restore, bool prepared = false) {
     for (std::string id; std::cin >> id;) {
+        entry_enabled=false;
         std::string name;
         bool right;
         unsigned side, length;
@@ -193,6 +202,7 @@ int trace_reserve_sequels(Menu& m, bool restore, bool prepared = false) {
             const auto step = [&](unsigned keys = 0) {
                 m.practice_keys_held[side] = keys;
                 m.practice_tick();
+                if(entry_enabled)++entry_tick;
             };
             const unsigned back = right ? 1 : 2;
             step(); step(4); step(4 | back); step(back | 384);
@@ -204,6 +214,19 @@ int trace_reserve_sequels(Menu& m, bool restore, bool prepared = false) {
             // Inject only the declared offscreen precondition. The same
             // selector handles the neutral control and the prepared run.
             if (prepared) m.practice_teams[side].reserve_commands[1] = flags;
+            if(prepared && flags) {
+                // Seed the declared precondition on the real retained body.
+                // The caller records whether its bit has an authored producer;
+                // Painwheel17 is used only by the inactive-body diagnostic.
+                auto& team=m.practice_teams[side];
+                for(unsigned bit=0;bit<64;++bit)if(flags&(1ull<<bit)) {
+                    if(team.regular_departures[1])team.regular_departures[1]->playback.state.bits[bit]=true;
+                    if(team.effect_owners[1])team.effect_owners[1]->bits[bit]=true;
+                }
+            }
+            entry_menu=&m;entry_case=id;entry_tick=0;sequel_entry_side=side;
+            sequel_entry_table=&m.ai_character_table(roster[m.fighters[side][1]]);
+            entry_enabled=sequel_entry_mode;
             for (unsigned tick = 0; tick < inputs.size(); ++tick) {
                 origin = point.practice_x;
                 step(inputs[tick]);
@@ -231,6 +254,7 @@ int trace_reserve_sequels(Menu& m, bool restore, bool prepared = false) {
         } catch (const std::exception& e) {
             std::cout << id << " failed " << e.what() << '\n';
         }
+        entry_enabled=false;
     }
     return 0;
 }

@@ -41,6 +41,7 @@ int trace_roster_assists(Menu& m) {
         auto& point = m.practice_players[side];
         auto& team = m.practice_teams[side];
         point.set_meter(500.f);
+        prepare_ready_reserves(m,side);
         m.lessons[0].assists[side] = {"", label};
         m.lesson_active = true;
         point.pressed_punches = 1;

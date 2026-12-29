@@ -20,6 +20,10 @@ struct LogicalNetHash {
     void add(const FoitNamedPoint& p){fields(p.name,p.position);}
     void script(const FoitScriptState& s,unsigned depth=0){
         fields(s.variables,s.bits,s.team_variables,s.last_contact_id,s.point_offset,s.points,s.move_categories,s.native_hit_pending);
+        fields(s.category_move,s.added_categories.size(),s.move_entry_latch);
+        fields(s.voice_choice,s.opponent_voice_choice,s.team_member,s.team_categories,
+               s.runtime_entity,s.opponent_runtime_entity,s.buttons_locked);
+        for (const auto& entry : s.added_categories) fields(entry.first,entry.second);
         add(bool(s.opponent_bits));if(s.opponent_bits)add(*s.opponent_bits);
         add(bool(s.opponent_variables));if(s.opponent_variables)add(*s.opponent_variables);
         add(s.opponent_categories);
@@ -33,9 +37,9 @@ struct LogicalNetHash {
     void effect(const FoitEffectPlayback& e){
         fields(e.move,e.record,e.ticks,e.pose,e.draw_layer,e.x,e.y,e.offset_x,e.offset_y,e.facing_right,e.alive,e.generic,
             e.authored_timeline,e.combat_entity,e.spawned_during_caster_flash,e.record_duration,e.inputs,e.input_facing,e.side,e.palette_slot,
-            e.rescan_immediate_links,e.consume_immediate_ticks,e.initialize_before_links,e.independent_capture_damage,
+            e.team_stage_records,e.team_supported,e.rescan_immediate_links,e.consume_immediate_ticks,e.initialize_before_links,e.independent_capture_damage,
             e.capture_release_pose,e.preserve_world_velocity_on_turn,e.script_facing_positions,
-            e.owner_instance,e.entity_id,e.spawner_id,e.attachment_position,e.contact_height,e.hit_resolved,e.hit_stop,
+            e.owner_instance,e.entity_id,e.spawner_id,e.attachment_position,e.deferred_capture_step,e.contact_height,e.linked_world_y,e.hit_resolved,e.hit_stop,
             e.captured_target,e.capture_claimed,e.capture_damage,e.random_state,e.hit_owner,e.helper_contacts);
         for(const auto& contact:e.point_contacts)fields(bool(contact.descriptor),contact.instance,contact.slot);
         script(e.state);script(e.opponent);script(e.capture_state);visual(e.visual);

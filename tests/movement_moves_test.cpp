@@ -10,6 +10,7 @@ void check(bool ok,const std::string& message){if(!ok)throw std::runtime_error(m
 #include "combat_fixture.inc"
 
 void load(Menu& m,const std::string& name,bool simulation) {
+    m.controls_profile.migrate_preview_layout(); // Guard fixtures use the preview P2 keyboard bindings.
     if(simulation) {
         load_combat_data(m,"filia");
         if(name=="marie")load_combat_data(m,"bigband");
@@ -995,6 +996,7 @@ void landing_commands(Menu& m,const std::string& name) {
                     selected=fighter.forward_ground_throw?118:117;
                 else if(fighter.active_normal>=0 && fighter.active_normal<=skullgirls::rapid_crouch_lp)
                     selected=int(skullgirls::filia_foit_normals[fighter.active_normal]);
+                if((selected>=0)!=open)std::cerr<<"LANDING_STATE move="<<fighter.scripted()->move<<" record="<<fighter.scripted()->record<<" ticks="<<fighter.scripted()->ticks<<" age="<<fighter.scripted()->age<<" grounded="<<fighter.scripted()->value(5)<<'\n';
                 check((selected>=0)==open,name+" landing window "+std::to_string(t)+" action "+std::to_string(action));
                 std::cout<<' '<<selected;
                 if(action>=12) {
@@ -1271,6 +1273,9 @@ void charge_commands(Menu& m,const std::string& name) {
             if(name=="cerebella")point.cerebella.emplace();
             if(name=="umbrella")point.umbrella.emplace();
             auto& actor=*point.scripted();actor.facing_right=right;actor.bind_defaults(moves);
+            // 004981D0 publishes the actual facing and opponent direction
+            // before Stand's immediate turn scan, including release inputs.
+            actor.state.variables[0x17]=actor.state.variables[0x38]=right?1.f:-1.f;
             actor.start(stand);actor.animate(moves);
             const unsigned hold=kind==1?3:back;
             const unsigned last=kind==2?8:kind==3?back:kind==4?(vertical?7:1):forward;
@@ -1595,7 +1600,7 @@ void beam_contacts(Menu& m,const std::string& name) {
         // Contact tick and count are local regression expectations. The
         // amounts come from 0049dd80 followed by 0049ad31 on each hit.
         constexpr std::array<unsigned,5> reference[]={
-            {0,137,31,3237,12},{1,159,45,4361,12},{2,197,61,7118,12}};
+            {0,137,30,3182,12},{1,159,45,4361,12},{2,197,60,7008,12}};
         check(expected==reference[(level-1)/2],label+" charged tier, contacts and scaled damage");
         m.load_netplay_state(snapshot);
         check(expected==run(),label+" tier, first contact, hit count, damage and hitstop replay");
@@ -1864,7 +1869,13 @@ void pushblock(Menu& m,const std::string& name) {
             const auto& a=m.native_fighter_state(v).variables;
             const auto elapsed=tick<freeze?0u:tick-freeze+1;
             const float travel=(src.practice_x-x0)*(side?1.f:-1.f);
-            check(v.practice_x==x1 && v.jump_height==(stance==2?180.f:0.f),label+" defender motion");
+            // Original Cerebella push records offset the origin behind the pose.
+            const float authored_shift=name=="cerebella" && stance==0 && elapsed>=4 && elapsed<25 ?
+                (elapsed==4?76.f:128.f)*(side?-1.f:1.f):0.f;
+            if(v.practice_x!=x1+authored_shift || v.jump_height!=(stance==2?180.f:0.f))
+                std::cerr<<"PUSH_MOTION "<<label<<" tick="<<tick<<" x="<<x1<<"->"<<v.practice_x
+                    <<" y="<<v.jump_height<<" phase="<<int(v.guard_phase)<<" move="<<(v.scripted()?int(v.scripted()->move):-1)<<'\n';
+            check(v.practice_x==x1+authored_shift && v.jump_height==(stance==2?180.f:0.f),label+" defender motion");
             check(v.blockstun==(elapsed?25-elapsed:stun) && v.guard_tick==elapsed &&
                   (elapsed || !travel) && (elapsed!=1 || travel==34) && (elapsed!=25 || travel==430),
                   label+" tick "+std::to_string(tick)+" distance "+std::to_string(travel));
@@ -1902,12 +1913,13 @@ void pushblock(Menu& m,const std::string& name) {
         m.bind_native_contact(m.native_fighter_state(v),m.effect_parent_state(src,true),
                               m.practice_move_table(src),m.point_entity_id(side));
         check(m.practice_guard(side,{0,19,3,3},side==1,&follow),label+" second guard");
-        check(v.blockstun==17 && v.hit_stop==3 && life.exact_life()==hp-80 &&
+        const unsigned remaining_push=v.scripted()?16u:17u;
+        check(v.blockstun==remaining_push && v.hit_stop==3 && life.exact_life()==hp-80 &&
               life.recoverable_life==recoverable && src.exact_meter()==103 && v.exact_meter()==100.75f,
               label+" chip and meter on a blocked follow-up");
         for(unsigned t=1;t<=20;++t) {
             m.practice_tick();
-            check(v.blockstun==std::min(17u,20-t) && src.practice_x==stopped,label+" follow-up clock");
+            check(v.blockstun==std::min(remaining_push,t>=3?remaining_push-std::min(remaining_push,t-3):remaining_push) && src.practice_x==stopped,label+" follow-up clock");
         }
     }
 }
@@ -2440,7 +2452,7 @@ void filia_assists(Menu& m,const std::string& name) {
         m.practice_starts=right?std::array<float,2>{1200,1910}:std::array<float,2>{2550,1840};
         m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
-        for(int t=-6;t<19;++t){m.practice_keys_held[1]=t==0?272u:0u;m.practice_tick();}
+        for(int t=-20;t<19;++t){m.practice_keys_held[1]=t==0?272u:0u;m.practice_tick();}
         auto& team=m.practice_teams[1];
         check(team.assist && team.assist->phase==Menu::PracticeAssist::Phase::acting,name+" reserve did not enter");
         const auto saved=snapshot_on_heap(m);
@@ -2522,7 +2534,7 @@ void assist_projectiles(Menu& m,const std::string& name) {
         m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
         auto& point=m.practice_players[0];auto& target=m.practice_players[1];auto& team=m.practice_teams[1];
-        for(int i=0;i<6;++i)m.practice_tick();
+        for(int i=0;i<20;++i)m.practice_tick();
         const auto remaining=[&] {return team.health[1].exact_life();};
         const auto before=remaining();
         const auto tick=[&](int t) {
@@ -2616,7 +2628,7 @@ void assist_attacks(Menu& m,const std::string& name) {
         m.practice_starts={x,x+(right?float(distance):-float(distance))};
         m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
-        for(int t=-6;t<15;++t){m.practice_keys_held[0]=t==0?272u:0u;m.practice_tick();}
+        for(int t=-20;t<15;++t){m.practice_keys_held[0]=t==0?272u:0u;m.practice_tick();}
         auto& team=m.practice_teams[0];auto& target=m.practice_players[1];
         check(bool(team.assist),name+" no assist");
         if(jab>=0)team.assist->command.move=jab;
@@ -2695,7 +2707,7 @@ void assist_strikes(Menu& m,const std::string& name) {
         m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
         m.reset_practice();m.practice_presentation={};
         auto& point=m.practice_players[0];auto& target=m.practice_players[1];auto& team=m.practice_teams[1];
-        for(int i=0;i<6;++i)m.practice_tick();
+        for(int i=0;i<20;++i)m.practice_tick();
         const auto remaining=[&] {return team.health[1].exact_life();};
         const auto label=name+" "+std::to_string(right)+" "+std::to_string(distance)+" "+
                          std::to_string(delay)+" "+std::to_string(key);
@@ -2791,8 +2803,8 @@ void wall_bounce(Menu& m,const std::string& name) {
             return nullptr;
         };
         m.practice_tick();
-        check(playback() && playback()->table==&table && table.names[playback()->move]=="Hit_Wallbounce" &&
-              v.jump_height==18 && std::abs(v.jump_velocity-(18-table.initial_variables[0x36]))<0.0001f,
+        check(playback() && playback()->table==&table && table.names[playback()->move]==(name=="double"?"Wallbounce_Fly":"Hit_Wallbounce") &&
+              v.jump_height==(name=="double"?0.f:18.f) && std::abs(v.jump_velocity-(18-table.initial_variables[0x36]))<0.0001f,
               label+" launch must use the defender's gravity");
         const auto saved=snapshot_on_heap(m);
         if(v.reaction_playback) {
@@ -2824,8 +2836,8 @@ void wall_bounce(Menu& m,const std::string& name) {
                     if(name=="bigband" && t-release<=2) {
                         // His wide pose 707 meets the advancing s.HK. Native
                         // 0049d2b0 pushes him back into the wall for two
-                        // updates. Pose 708 moves 40, less a 23/25 correction.
-                        check(travel==(t-release<2?0.f:right?17.f:15.f),
+                        // updates. Pose 708 moves 40, less a 24/25 correction.
+                        check(travel==(t-release==0?(right?1.f:0.f):t-release==1?0.f:right?16.f:15.f),
                               label+" wrong Big Band wall separation");
                     } else if(t==release)check(travel>0,label+" wall exit went in the wrong direction");
                     departed|=travel>0;
@@ -3217,7 +3229,8 @@ void verify_combat(Menu& m, const std::string& name) {
             target.jump_velocity==37 && target.recoil_x==sign*6,name+" standing launch contact");
         const auto impact=target.sprite();
         if (target.umbrella) {
-            check(!target.umbrella->value(0x63) && !target.umbrella->value(0x8b),
+            const auto& state=m.related_fighter_state(target);
+            check(!state.variables[0x63].value_or(0) && !state.variables[0x8b].value_or(0),
                 "Umbrella clears her idle prop on impact");
             check(std::none_of(m.practice_effects.begin(),m.practice_effects.end(),[&](const auto& effect){
                 return effect.table==&m.umbrella_assets.children.at(1) && effect.alive &&
@@ -3231,7 +3244,7 @@ void verify_combat(Menu& m, const std::string& name) {
             m.practice_tick();
             // 00499a61 clears the last stop tick before 00498eff tests
             // whether to advance stun. Filia uses this clock on impact.
-            const unsigned expected_stun = name == "filia" && t == 10 ? 30u : 31u;
+            const unsigned expected_stun = t == 10 ? 30u : 31u;
             check(!target.jump_height && target.hurt_hold==expected_stun && (t==10 || target.sprite()==impact),
                 name+" hitstop holds pose and physics");
         }

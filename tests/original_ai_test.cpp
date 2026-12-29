@@ -3,6 +3,7 @@
 #include "sprite_asset.hpp"
 #include <iostream>
 #include <stdexcept>
+#include <set>
 
 using namespace skullgirls;
 void check(bool ok,const std::string& message){if(!ok)throw std::runtime_error(message);}
@@ -42,6 +43,19 @@ int main(int argc,char** argv) {try {
     probe.load("setUpdate(function() addInput(0); addInput(4,0); setUpdate(function() end) end)");
     check(probe.tick(f).held==1,"First appended sample runs this frame");
     check(probe.tick(f).held==18,"Second appended sample stays queued for next frame");
+    OriginalAi queued(empty);
+    auto queue_frame=f;queue_frame.characters[3]->state.variables[0x38]=-1;
+    queued.load("local n=0; setUpdate(function() n=n+1; if n==1 then assert(getNextInput()==nil); doMotion('D,DF,F+Jab,N'); local i=getNextInput(); assert(i:direction()=='d'); i:direction('UB'); elseif n==2 then local i=getNextInput(); assert(i:button('HP')=='up'); i:button('HP','pressed'); assert(i:button('Fierce')=='pressed'); elseif n==3 then local i=getNextInput(); assert(i:button('LP')=='pressed'); i:button('LP','down'); assert(i:button('Jab')=='down'); elseif n==4 then local i=getNextInput(); i:button('Jab','released'); assert(i:button('WP')=='released'); else assert(sequenceComplete() and getNextInput()==nil) end end)");
+    check(queued.tick(queue_frame).held==9,"Mutable next-input direction uses original relative codes");
+    const auto queue_saved=queued.save();
+    const auto next=queued.tick(queue_frame);
+    check(next.held==70&&next.pressed==64,"Peacock can edit the next queued button before it is consumed");
+    queued.restore(queue_saved);check(queued.tick(queue_frame).held==next.held,"Queued input identities survive restoration");
+    check(queued.tick(queue_frame).held==18,"Queued held button persists");
+    check(queued.tick(queue_frame).held==0,"Queued release clears the button");
+    queued.tick(queue_frame);check(queued.error().empty(),queued.error());
+    OriginalAi permissive(empty);permissive.load("setUpdate(function() addInput('B'); setUpdate(function() end) end)");
+    check(permissive.tick(queue_frame).held==2&&permissive.error().empty(),"00532AD0 converts the authored nonnumeric direction to zero");
     f.difficulty=0;probe.load("assert(package.loaded.io==nil and package.loaded.os==nil); setUpdate(function() assert(getDifficulty()==0); assert(random(0)==1) end)");
     probe.tick(f);check(probe.error().empty(),probe.error());
     OriginalAi writable(empty,17);
@@ -50,6 +64,24 @@ int main(int argc,char** argv) {try {
     check(writable.writes().size()==2&&writable.writes()[0].id==4&&writable.writes()[0].slot==0x45&&writable.writes()[0].value==4&&writable.writes()[1].bit,"Native writable character fields and flags publish to the host");
     auto writable_saved=writable.save();writable.restore(writable_saved);
     check(writable.writes().size()==2,"AI snapshot preserves pending sprite writes");
+    OriginalAi descriptor(empty);
+    f.characters[3]->hit_id=0x123456;f.characters[3]->hit_stun=27;f.characters[3]->hit_type=2;
+    descriptor.load("local last; setUpdate(function() local h=getChar(3):getHitInfo(); assert(h and h.ref==1193046 and h.hitstun==27 and h.hittype=='low'); if last then assert(h.ref==last) end; last=h.ref end)");
+    descriptor.tick(f);f.characters[3]->state.variables[3]=2;descriptor.tick(f);
+    check(descriptor.error().empty(),"Native descriptor metadata and identity survive contacts: "+descriptor.error());
+    f.characters[3]->hit_id=0;descriptor.load("setUpdate(function() assert(getChar(3):getHitInfo()==nil) end)");
+    descriptor.tick(f);check(descriptor.error().empty(),descriptor.error());
+    OriginalAi shared(empty);
+    shared.load("setUpdate(function() getChar(3).Slot0=random() end)");
+    std::uint32_t match_rng=17;
+    const auto draw=[&](){match_rng=match_rng*0x41c64e6du+0x3039u;return float((match_rng>>16)&0x7fffu)/32768.f;};
+    const auto expected_first=draw();match_rng=17;shared.tick(f,match_rng);
+    check(shared.writes().at(0).value==expected_first,"AI consumes the native match RNG");
+    draw(); // A gameplay script consumes the same stream between AI ticks.
+    const auto before=match_rng,expected_state=before*0x41c64e6du+0x3039u;
+    shared.tick(f,match_rng);
+    check(match_rng==expected_state&&shared.writes().at(0).value==float((expected_state>>16)&0x7fffu)/32768.f,
+          "Gameplay and AI random draws remain interleaved");
     OriginalAi snapshots(empty,777);
     snapshots.load("local n=0; local co=coroutine.create(function() while true do n=n+1; local garbage={}; for i=1,80 do garbage[i]=tostring(n*i) end; addInput(random(0,8),random(0,5)); coroutine.yield() end end); setUpdate(function() assert(coroutine.resume(co)); if n%17==0 then collectgarbage('collect') end end)");
     for(int i=0;i<70;++i)snapshots.tick(f);
@@ -63,6 +95,56 @@ int main(int argc,char** argv) {try {
     OriginalAi missing(empty);missing.tick(f);check(!missing.error().empty(),"Missing game scripts report a failure");
     if(argc>1) {
         SpriteArchive core(std::filesystem::path(argv[1])/"core.gfs");
+        OriginalAi selectors([&](const std::string& file){return core.read(file);});
+        selectors.load(R"lua(
+require('LuaLib')
+local done = false
+local co = coroutine.create(function()
+  local pool = newOptions()
+  pool.add(10, nil)
+  pool.add(0, function() error('zero weight selected') end)
+  pool.selectAndRun() -- Empty callable pools yield, then return normally.
+  pool.add(10, function(a,b) assert(a==11 and b==23); return 34 end, 11, 23)
+  assert(pool.selectAndRun()==34)
+  local delayed = pool.selectAction()
+  assert(delayed()==34)
+  local explicit = newOptions()
+  explicit.add(10, function(v) assert(v.otg); return true end)
+  assert(explicit.selectAction()({otg=true}))
+  local values = newOptions()
+  values.add(10, false)
+  assert(values.select()==false)
+  done = true
+end)
+setUpdate(function()
+  if not done then local ok, message = coroutine.resume(co); assert(ok,message) end
+  if done then getChar(3).Slot0=123 end
+end)
+)lua");
+        selectors.tick(f);selectors.tick(f);
+        check(selectors.error().empty(),"Original selector patch behavior: "+selectors.error());
+        check(selectors.writes().size()==1&&selectors.writes()[0].value==123,"Empty action pool resumes, arguments survive, false remains a valid weighted value");
+        OriginalAi projectile_search([&](const std::string& file){return core.read(file);});
+        auto search_frame=frame_for();
+        projectile_search.load("require('LuaLib'); setUpdate(function() local p,x,y,v=getClosestProjectile('Attack'); assert(p==nil and x==nil and y==nil and v==nil) end)");
+        projectile_search.tick(search_frame);
+        AiSprite far;far.id=200;far.x=6000;far.tags={OriginalAi::hash("Attack")};
+        far.state.variables[0x38]=-1.f;far.state.variables[0x9e]=6.f;
+        search_frame.characters[0]->children={far};projectile_search.tick(search_frame);
+        check(projectile_search.error().empty(),"Empty and beyond-4000 projectile searches return nil: "+projectile_search.error());
+        search_frame.characters[0]->children[0].x=1500;
+        auto reserve=*search_frame.characters[0];reserve.id=2;
+        reserve.children[0].id=201;reserve.children[0].x=1400;
+        reserve.children[0].state.variables[0x38]=1.f;reserve.children[0].state.variables[0x9e]=2.f;
+        search_frame.characters[1]=reserve;
+        projectile_search.load("require('LuaLib'); setUpdate(function() local p,x,y,v=getClosestProjectile('Attack'); assert(p==getChar(1):getChildren()[1] and x==100 and y==0 and v==-2) end)");
+        projectile_search.tick(search_frame);
+        check(projectile_search.error().empty(),"Nearest projectile includes the reserve owner's children: "+projectile_search.error());
+        search_frame.characters[3]->state.variables[0x38]=-1.f;
+        projectile_search.load("setUpdate(function() local p,x,y,v=getClosestProjectile('Attack'); assert(p==getChar(1):getChildren()[1] and x==-100 and v==2) end)");
+        projectile_search.tick(search_frame);
+        check(projectile_search.error().empty(),"Projectile search keeps the authored facing/velocity convention: "+projectile_search.error());
+        std::set<std::string> applied;
         for(bool trials:{false,true}) {
             auto entries=Lesson::catalog(core,trials);
             check(entries.size()==(trials?72u:44u),"Installed lesson catalog count");
@@ -124,8 +206,30 @@ int main(int argc,char** argv) {try {
             }
             check(active>0,std::string(name)+" original script produces inputs: "+ai.diagnostic());
             check(ai.modules().size()>=4,std::string(name)+" loads shared and character modules");
+            applied.insert(ai.patches().begin(),ai.patches().end());
             std::cout<<name<<": "<<active<<" active frames\n";
         }
+        {
+            OriginalAi no_ammunition([&](const std::string& path){return core.read(path);},12345);
+            auto frame=frame_for("BlackDahlia");frame.characters[3]->state.variables[0x63]=0.f;
+            for(unsigned tick=0;tick<180;++tick) {
+                no_ammunition.tick(frame);
+                check(no_ammunition.error().empty()&&no_ammunition.diagnostic().empty(),
+                      "Unmapped next-bullet debug label must not abort Dahlia's decisions: "+no_ammunition.error()+no_ammunition.diagnostic());
+            }
+        }
+        for(const auto* patch:{"options-omit-absent-actions","options-callable-recovery-and-arguments","callable-pool-selection",
+            "sleepwalk-walk-probability","pushblock-requires-direction","peacock-wait-function-case",
+            "beowulf-optional-hop-settings","beowulf-back-direction-enum","eliza-cmk-distance","cerebella-meter-owner",
+            "squigly-otg-movement-arguments","valentine-single-selection-result","valentine-module-context",
+            "valentine-scalpel-context","parasoul-easy-crouching-name","parasoul-lazy-air-opener",
+            "annie-low-level-empty-followups","dahlia-local-decision-roll","peacock-missing-air-followup",
+            "peacock-missing-ground-followup","filia-projectile-range-context","bigband-light-followup-name",
+            "cerebella-defense-owner","valentine-wait-function-case","valentine-ground-wait-owner",
+            "closest-projectile-distance-guard","closest-projectile-team-owner","dahlia-shot-label-format",
+            "msfortune-forward-followup-binding","valentine-airdash-followup-pool"})
+            check(applied.count(patch)!=0,std::string("Installed original snippet missing for patch ")+patch);
+        std::cout<<"Original script patch families: "<<applied.size()<<'\n';
     }
     std::cout<<"Original AI runtime checks passed\n";return 0;
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}}

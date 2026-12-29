@@ -39,10 +39,7 @@ struct RoboFortunePlayback : CerebellaPlayback {
         if(animate_movement(moves,stand,normals))return;
         if(move<moves.categories.size())state.move_categories=moves.categories[move];
         // FUN_00499980 advances signed engine timers once per unfrozen tick.
-        for(auto slot:{0x80,0x81,0x82,0x89,0x8a}) {
-            const auto timer=value(slot);
-            if(timer!=0)state.variables[slot]=timer>0?std::max(0.0f,timer-1):std::min(0.0f,timer+1);
-        }
+        const FoitRecordTimerTick timer_tick{state};
         if (move==185 || move==186) {
             const auto next=transition(moves,move,[](unsigned id){return id==187 || id==188;});
             if (next!=move) {start(next);state.move_categories=moves.categories.at(move);}

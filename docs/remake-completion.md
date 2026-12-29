@@ -1,0 +1,250 @@
+# Remake completion task
+
+Status: active, explicitly requested by the user. Continue from the accepted
+bot-gameplay checkpoint through the remaining supported remake requirements.
+The goal is observable original behavior on Windows and Linux within
+`COMPLETION_CHECKLIST.md`; its Steam-service exclusions still apply.
+
+## Starting point
+
+- The accepted bot-gameplay build passed 216 matches, 60 selected CTests,
+  12 original capture comparisons and 20 original release/timer controls.
+  Its checkpoint and immutable binaries remain separate.
+- The residual move ledger has 1,630 active verified destinations, 14 original
+  inactive destinations and zero unresolved destinations. Do not reopen the
+  inactive entries or count unmeasured input links as missing move bodies.
+- The checklist has 26 named engine, mode, network and platform requirements.
+  Most have implemented subsets and unverified acceptance scopes. There is no
+  established finite count of remaining missing runtime functions.
+- At task start, five main-menu flows were confirmed inaccessible:
+  Controls, Controller Remap, Official Art Gallery, Replay Theater and
+  Tournament Mode. These are five user-facing flows, not five functions.
+
+## Work and acceptance order
+
+1. Revalidate the current shared runtime against the frozen 20,166 combat
+   cases and 1,208 shared regressions. Preserve equal original misses and
+   unsupported positive-control annotations. Group first divergences by shared
+   input, reaction, capture, ownership and team controllers; use the original
+   functions to resolve each blocker before changing behavior.
+2. Join ordered input-route, live defense, complete team and mixed-character
+   coverage. Resolve actual implementation gaps; keep unmeasured routes and
+   original-inactive routes distinct from defects.
+3. Complete supported modes and objectives through wins, losses, retries,
+   resets, progression and persistence, including original boss behavior.
+4. Complete the five missing menu flows and remaining settings/save consumers.
+   Start Controls from its already recovered native capture, binding, update,
+   glyph and macro functions; finish input adapters, authored screen flow and
+   persistence as one connected implementation.
+5. Verify presentation, resources, attachments, stage animation and audio
+   timing with the supplied original assets and executable.
+6. Complete network, platform and packaging gates. Record Windows/Linux,
+   hardware, real-network and installation evidence separately. A local test
+   must not stand in for a platform or hardware check that has not run.
+
+For every closed item retain the original function addresses, source/data and
+binary identities, reproduction, test results, and separate counts for new
+implementations, repaired existing paths, and existing code verified.
+The task is complete only when all required acceptance items are resolved.
+
+## Current execution
+
+Five shared repairs to existing gameplay are verified in focused comparisons:
+
+1. Synchronize every reaction controller with the host's hitstop countdown,
+   including floorbounce releases. Original `00499980` reads and decrements
+   the single live slot `34`; it must not restart a second cached pause.
+2. Publish vertical velocity after all immediate impact records (`0049A7F0`).
+   Ordinary `s.Hit` records clear incoming scratch `9F` too.
+3. Admit grounded projectile reactions using the incoming stance (`0049E470`),
+   before temporary positive `9F` is cleared by the selected hurt record.
+4. Keep deferred helper displacement separate from absolute carrier position.
+   Operation child 24 previously added its spawn origin to the victim. Original
+   `0049B7CB`, `004984B0` and `0049C7B0` preserve X 1941.500244140625 through
+   ticks 66–68 in the P1 right-facing mirror case. Hash the new optional delta
+   for rollback alongside the existing attachment position.
+5. Keep child reads of owner hitstop in the original pre-contact phase. The
+   `0058C040` actor loop precedes the `0058E260` contact scan. The deferred
+   effect pass previously exposed a pause written by that later scan to Avery.
+
+The first frozen replay of the immutable bot-gameplay trace measured 19,544
+non-Filia cases, 3,074,736 frames, **402 gameplay differences**, zero rollback
+differences and eight dependent low-meter grade changes. The grade changes
+were not eight extra gameplay differences. Evidence: `frozen-roster/summary.json`.
+
+Focused comparisons now resolve all 402 scenarios: **330 matched actions and
+72 equal original misses**, 102,732 frames and zero rollback differences.
+This aggregate combines candidate 3 for 336 cases, candidate 5 for 24 Operation
+cases and candidate 7 for 42 Peacock cases. It does not substitute for the
+final full replay. Reports are `reaction-native-3/`, `reaction-native-late-3/`,
+`operation-native-5/` and `peacock-remaining-native-7/` under
+`build/remake-completion/`; each candidate has a separate binary manifest.
+
+Candidate 7's completed checks are:
+
+| Check | Result | Evidence under `build/remake-completion/` |
+| --- | --- | --- |
+| Filia frozen replay | 622/622; 99,792 frames; zero case-order differences | `filia-reactions-7/report.json` |
+| Shared frozen regressions | 1,208/1,208; 147,464 frames; zero gameplay, rollback or grade differences | `frozen-regression-7/summary.json` |
+| Peacock focused original comparisons | 42 agree: 34 matched actions, eight equal original misses; 14,468 frames; zero rollback differences | `peacock-remaining-native-7/peacock/report.json` |
+| Original Umbrella Bite chains | 4/4; 1,440 frames; restored playback agrees | `bite-chain-7/report.json` |
+| Original Valentine air throws | 8/8; 1,416 frames; restored playback agrees | `air-release-7/valentine/report.json` |
+| Original release/timer contracts | 20/20; original executable only, unchanged by later host edits | `reaction-timer-original.json` |
+
+Filia's case-order check is not a rollback test. Three test-infrastructure
+corrections remain separate from gameplay repair credit:
+
+- Captured Filia velocity now reads the live capture bank instead of attachment
+  displacement. All 15 earlier Fenrir observation differences are resolved.
+- The original Peacock `Shot` fixture now executes `00499A61..00499AB2` against
+  live slot `34`, including authored pause requests. The eight changed j.HK
+  timelines must stay separate from the retained old frozen originals.
+- Legacy original child fixtures explicitly seed `DAT_00C5EFE4` with one. The
+  paired host trace had switched to zero. Restore the documented defaults,
+  retain zero for Valentine's point probes, and allow explicit `S<seed>` input.
+  The remaining 34 Peacock differences disappeared with matching setups.
+
+The final trace is pinned in `reaction-candidate-7/manifest.json` (trace SHA-256
+`2e0eac231c29027e6ecf787c0318a345e0fd31696f0e870077cdb783a1232ce7`).
+Its full frozen roster replay completed in `frozen-roster-7/`: 19,544 cases,
+3,074,736 frames, 16 raw frozen-reference differences, zero rollback differences
+and zero unexplained grade changes. The eight j.HK and eight late Wish Maker
+differences are explicitly reconciled with corrected original timelines in
+`reference-reconciliation-7.json`. It verifies identical case inputs, the same
+candidate binary, all 17 report hashes, and the focused original evidence.
+Including Filia, **20,166 combat cases / 3,174,528 frames** and **1,208 shared
+regressions / 147,464 frames** have zero unexplained differences. The raw
+historical differences remain visible; no frozen original was overwritten.
+The superseded candidate 5 full replay finished all 19,544 cases and 3,074,736
+frames: 50 frozen-reference differences (42 Peacock and eight Umbrella late
+Wish Maker), zero rollback differences and zero unexplained grade changes.
+All eight Wish Maker cases agree with the newer original fixture on candidate 7
+(2,456 frames, zero rollback differences). An isolated fixture comparison
+reproduced the frozen P1 mirror timeline exactly with the old capture function.
+The current fixture differs on 16 frames: at release tick 280 the original
+`00498ED1..00498F2C` sees stun 16 after the child releases its victim, then
+decrements it. The old fixture visited stun before the deferred child update,
+saw zero, and lost that decrement. Recovery consequently entered move 299 at
+tick 286 instead of 285. The original `0058C09B` captor/victim traversal and
+`00498AE0` update-before-stun ordering prove the current schedule. Evidence:
+`wishmaker-clock-{current,legacy}.json`, `wishmaker-native-7/umbrella/report.json`
+and `wishmaker-reconciliation.json`. These are reference-fixture corrections,
+not additional gameplay repair or new implementation credit.
+
+The full Windows Release build passed with exit code zero. The initial two-worker build was
+intentionally interrupted after completed target 26/117 and resumed with six
+workers after confirming available memory. Preserve `build-all-7.log` and
+`build-all-7-resumed.log`; the interruption is not a compiler failure. After
+successful completion, 92 binaries and 351 source files were pinned in
+`verified-build-7/`; its trace matches candidate 7. Build evidence is
+`build-result-7.json`. All **164 registered CTests passed** in 784.47 seconds. The corrected
+**216/216 bot matches passed**, with 1,635,366 ticks and 19,440 rollback ticks.
+All 216 telemetry tapes passed the freeze/resource audit with zero findings.
+Results and hashes are pinned in `validation-result-7.json`; retain `tests-7.log`,
+`tests-7.xml`, `matches-7.log`, its shard manifest and `audit-7.json`.
+The previous accepted bot results remain baseline history and are not
+validation of these new source changes.
+
+New gameplay implementations in this task: **zero**. Existing gameplay paths
+repaired: **five**. New move destinations and engine APIs: **zero**. Scenario
+counts are verification coverage, not function implementation counts. The
+five missing menu flows and all broad acceptance requirements remain open.
+The machine ledger is `docs/checkpoints/remake-completion.json`.
+
+## Controls integration foundation (historical checkpoint)
+
+Two newly ported input-consumption functions, `004544B0` and `004545B0`, are in
+`src/original_controls_input.hpp`. They matched **32,864** complete original
+executions: 2,688 pad cases, 512 analog fallbacks, 21,600 keyboard cases and
+8,064 action-bank/ownership cases. The native fixture also executes the original
+lookup, singleton, mode queries and analog reader without input-service stubs.
+Evidence: `build/remake-controls/input-original.json`; reproduction:
+
+```powershell
+& build/remake-controls/build-input.cmd
+python -X utf8 -B scripts/compare-controls-input.py --exe F:/Steam/steamapps/common/Skullgirls/SkullGirls.exe --test build/remake-controls/original-controls-input-test.exe --module-dir output/native-compare-deps --report build/remake-controls/input-original.json
+```
+
+At this checkpoint these were **two new function bodies, integration pending**. The later live-integration results below supersede that pending status. They are separate
+from the five repaired gameplay paths and from the existing Controls capture,
+mapping, labels, macro and default helpers. The new reader is not yet connected
+to the live controller/keyboard adapters, Controls screen or persistence, so
+the Controls flow remains missing and this is not gameplay acceptance credit.
+The standalone build leaves the running gameplay build's sources unchanged.
+
+`src/controls_profile.hpp` now composes the existing original capture/mapping,
+macro, restore and table-publication helpers with the new input readers and a
+Rough Cut profile file. Fresh profiles use original defaults. Explicit preview
+migration preserves the previous two-player keyboard and controller layout.
+The standalone Windows test passed capture-to-input key swapping, macros,
+right-stick assists, opposite-direction handling, both players across reload,
+Restore Defaults, replacement of an existing save and rejection of a truncated
+file without changing live bindings (`build/remake-controls/profile-test.log`).
+This is a new host integration component, **not an additional recovered native
+function**, and is not yet attached to the live menu/input callbacks. Authored
+UI, SDL conversion, hardware and Linux checks remain open. Build it with
+`build/remake-controls/build-profile.cmd`, then run
+`build/remake-controls/controls-profile-test.exe`.
+
+The SDL/native-slot adapter and its focus/capture guard passed the expanded
+profile tests (`build/remake-controls/device-candidate-2/manifest.json`).
+The two earlier profile/device results are retained as history. This adds host
+integration coverage, not another native function body. Live integration is next.
+
+## Controls live candidate 2
+
+The Controls action now opens the original 23-row, two-pane desktop screen.
+The host connects existing capture, swap, Config All, macro editing, glyph,
+Restore Defaults and table-publication ports to the profile and device reader.
+Keyboard, controller, loading-choice, credits and online input consume the
+edited tables. Accept writes the separate Rough Cut controls profile.
+
+The Windows build passed. **Six focused tests passed** in 45.43 seconds:
+original Controls helpers, profile/capture/persistence, live Controls plus
+controller integration, settings, loading/intros and online input. The live
+test opens the action through Help, loads and renders the authored assets,
+rebinds LP, saves/reloads it and verifies a released short tap still produces
+exactly one gameplay edge. Source, six executables, logs and the inspected
+render are pinned by `build/remake-controls/validation-live-2.json`.
+
+The two new native reader bodies are now integrated. This adds host screen
+and device wiring, **not additional recovered native-function credit**. The
+Controls flow is reachable but its full acceptance remains open. Four other
+menu flows remain unavailable; the initial five-flow inventory is preserved.
+Candidate 3 passed its Windows build and all six focused tests in 48.94
+seconds (`validation-live-3.json`). It adds remapped menu/Start/Select commands,
+sided modifier keys and a layout correction. Original `00675FE0` copies the slot's absolute
+position through `006AE310`; nesting the row beneath the slot had applied the
+50-pixel pivot twice. These are repairs within the new integration, separate
+from the five existing gameplay repairs. Hardware and Linux checks remain open.
+
+
+The expanded candidate 4 profile test passes all sixteen Config All actions,
+duplicate rejection, shortcut replacement/accumulation/clear and release gates.
+The first pane is active on entry, as in `006832A0`; closing the unused second
+pane cannot close it. Save failures keep the editor open. The live host now
+waits for the authored pane-outro duration before returning, with closed panes
+ignoring further inputs. The full Windows build passed. Its first **165-test** run completed in
+305.00 seconds with 158 passing and seven failing legacy keyboard fixtures:
+Cerebella, Peacock, Parasoul, Ms. Fortune, Painwheel, Versus and movement.
+Original `0052FFE0` leaves the second keyboard's directions and LP unmapped;
+these fixtures pressed the old preview bindings without configuring them.
+The original defaults comparison passed **3,280 cases with zero mismatches**
+(`defaults-native-4.json`). All seven fixtures now explicitly select the
+preview layout, preserving their combat assertions and the runtime defaults.
+Their rebuild and the final full-suite rerun are pending. Candidate 4's failed
+run and inspected live Controls render remain pinned in `validation-all-4.json`. Prior full
+164-test / 216-match validation remains pinned separately. Linux key conversion
+changes are source-only so far: the installed Docker engine was stopped; starting
+the desktop has not yet exposed a usable engine. Linux and hardware acceptance
+are not credited. In-game Controls entry and device-style behavior remain open.
+
+
+## Preview 12 publication
+
+The user requested publication of this pass and a new preview. Prepare
+`0.1.0-preview.12` on `codex/preview-12`, using the existing Windows and Linux
+release jobs for branch validation. Publish the release tag after the corrected
+local tests and both package checks pass. The workflow publishes both installers
+together with checksums and the completion checklist. Publication does not close
+unresolved remake acceptance requirements.

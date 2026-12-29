@@ -50,7 +50,7 @@ def _pack(native, descriptor, hit):
         native.put(descriptor + offset, "I", cursor if sequence else 0)
         for i, (op, comparison, left, other, right) in enumerate(sequence):
             if (not comparison or op not in (16, 17, 18, 19, 20, 21, 22, 23, 32, 33)
-                    or other != [0, 0] or left[0] not in (1, 17, 160) or right[0] not in (0, 1, 17, 36)):
+                    or other != [0, 0] or (left[0] not in (1, 17, 160) and left != [129, 174]) or right[0] not in (0, 1, 17, 36)):
                 raise UnsupportedTransition("unmodeled contact predicate")
             following = cursor + 36 if i + 1 < len(sequence) else 0
             native.put(cursor, "9I", *left, *other, *right, 1, following, op)
@@ -251,7 +251,10 @@ def configure(oracle):
         if extra is None and (not hasattr(source, "tables") or
                               source.current not in MOVES.get(source.tables.arguments[2], ())):
             return ordinary(source, target)
-        eliza = extra is None and source.tables.arguments[2] == "eliza" and source.current in (231, 238)
+        # Recovery can retain an ordinary descriptor with no blood child.
+        # Only the actual child-65 strike needs the disjoint blood fixture.
+        eliza = (extra is None and source.tables.arguments[2] == "eliza"
+                 and source.current in (231, 238) and hit["child_on_hit"] != -2)
         if not eliza and not hit["hit_flags"] & 4 and hit["child_on_hit"] == -2:
             return ordinary(source, target)
         if pending is not None:

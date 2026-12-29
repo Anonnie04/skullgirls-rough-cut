@@ -1,0 +1,4427 @@
+{
+  "scope": "Validate completed CPU acceptance receipts and pin their exact binaries.\n\nThis records host soak coverage, not full-match equivalence to retail.\n",
+  "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+  "binaries": {
+    "cpu-roster-test.exe": {
+      "sha256": "8a91597f2e76c005299b1fac282c323052e15482546afbb3b7a897bca8fd0169",
+      "path": "build\\ai-completion\\accepted-build\\cpu-roster-test.exe"
+    },
+    "original-ai-test.exe": {
+      "sha256": "1fe20ed55d1273a88c38dd61e542d1c2dfc158cb3cf1a5e5a52d66766e48bcb3",
+      "path": "build\\ai-completion\\accepted-build\\original-ai-test.exe"
+    },
+    "story_roster-moves-test.exe": {
+      "sha256": "b9cee5f5a0f74f26be87f30491eabef4723be31456986cb763172904f4b4f151",
+      "path": "build\\ai-completion\\accepted-build\\story_roster-moves-test.exe"
+    },
+    "filia-trace.exe": {
+      "sha256": "2f81523370e9ce85a07af3cb24939b78ae77d994f9fc2839651be5743f46ac6b",
+      "path": "build\\ai-completion\\accepted-build\\filia-trace.exe"
+    },
+    "skullgirls-main-menu.exe": {
+      "sha256": "04a67b8dc193a98f75d0e4e570a023ad54b72756214bf5a39791c656044ff317",
+      "path": "build\\ai-completion\\accepted-build\\skullgirls-main-menu.exe"
+    }
+  },
+  "original_script_archive_sha256": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+  "story_startup_reference": {
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "cases": 5,
+    "fighter_slots": 14,
+    "mode": "story",
+    "coverage": "selected_startup_rows",
+    "mismatch_count": 0,
+    "mismatches": [],
+    "scope": "Startup, shared base life, offline 99-count settings. Excludes match simulation.",
+    "fight_files": 5
+  },
+  "sources": {
+    "src/original_ai.cpp": "9dc7d47da485fee17bf5fba0e4b4497bf6d2886859775d76f1fc2828a52151fb",
+    "src/original_ai.hpp": "44f4a74fcb268dc736cb4fb3eab9612e0c9fd2fcaf6115afca8f2bb3e11c894d",
+    "src/original_ai_patches.hpp": "288ba1cf600d36f9323ddba25367ad8e0aef44e7a8da5b73b9b7da95e2c752af",
+    "src/original_ai_fields.inc": "7f8f174fce005c476ca90211234ed43de88f9bcbb444ec4c328076d1946ed972",
+    "src/main_menu.cpp": "370c74847ffea6748532ad8f7d3e06063988ec2c1766b5af612b537cd08ec28d",
+    "tests/original_ai_test.cpp": "33a93eec6c4ebab602e6ee845c234fc83a3dcb46fe8f9b041b9c3fab120cb154",
+    "tests/cpu_roster_test.cpp": "af1141ce8fcef8c9e8c9273ec28b19ebca612153e3a626ed1476a46641ecf0eb",
+    "tests/cpu_moves_test.cpp": "27ba0423839904f32d9f806efb503065d76de848d1bd264e3ade8c48d1bb1fa6",
+    "tests/story_roster_moves_test.cpp": "9eaf75ab5486910bab0b71cb31ccc77f52d26ddbe3a499bc9c386b2babcb3fcd",
+    "CMakeLists.txt": "681eb566dd57889e5ff993359020520c00e8f7c2291f802310a779ab2b22d2b5",
+    "scripts/original_ai_contract.py": "ecdaebe46c5433931bf539763e399a577bd839466378de9150b754d6286a187c",
+    "scripts/compare-encounter-starts.py": "50356c533a39c9cbc3ea8af9051071b585d1126e87de062dabd14d9f186e16fd",
+    "scripts/run_cpu_roster.py": "e347e36a867c340067f58b65d441db2f14966ba4ec9a5d1e5988cb05682088e3",
+    "scripts/ai_completion_report.py": "0565177aac90310acf01b98996b6636d356541dc164a973c78f7519c7e1c6971"
+  },
+  "counts": {
+    "characters": 18,
+    "difficulties": 6,
+    "orientations": 2,
+    "matches": 216,
+    "match_failures": 0,
+    "ctests": 164,
+    "native_api_cases": 224,
+    "script_patch_families": 30,
+    "gameplay_ticks": 1643077,
+    "rollback_replay_ticks": 19440,
+    "outcomes": {
+      "knockout": 184,
+      "timeout": 32
+    }
+  },
+  "accounting": {
+    "new_engine_apis_in_bot_pass": [
+      "getNextInput",
+      "ZInput.button",
+      "ZInput.direction"
+    ],
+    "new_engine_apis_this_resumption": 0,
+    "script_patch_families_before_resumption": 25,
+    "script_patch_families_added_this_resumption": 5,
+    "existing_test_fixtures_corrected": [
+      "Story startup resource assertions run before the retained 60 CPU ticks"
+    ],
+    "existing_engine_apis_repaired_and_native_verified": [
+      "getHitInfo",
+      "getLastAttacker",
+      "getChildren",
+      "random"
+    ],
+    "new_move_destination_implementations": 0,
+    "decision_modules_reused_and_verified": 18
+  },
+  "receipts": {
+    "build\\ai-completion\\roster-full-resumed-2.log": "ba8838f7808d4f64ca6a347f239de1d4dd0cf316180dfa6de6c04cacf939cdda",
+    "build\\ai-completion\\roster-full-resumed-2.manifest.json": "8d0d150275607642f3510b961189a1092b216af341616d8ff9a3810ffe6ad243",
+    "build\\ai-completion\\full-ctest-resumed-2.log": "7a0f8d35cd476b71086488103b022adca61145412c96dfb7cccbb7b53cec12dd",
+    "build\\ai-completion\\original-api-contract.json": "d4c3018d1bbf8b6c3e170f02ff723173504ec62b5d1a3a55801dd176d24a925a",
+    "build\\ai-completion\\story-starts-native-resumed-2.json": "2a4315809de2cdd6b214c69ce9f8474847c7e57a1227229924bf1f07af47f2df"
+  },
+  "matches": [
+    {
+      "character": "annie",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 5711,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        93,
+        102
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3346,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        68,
+        57
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 3966,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        71,
+        57
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 4055,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        78,
+        61
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 4269,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        58,
+        46
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 4854,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        61,
+        44
+      ],
+      "final_point_hit_counters": [
+        3,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 4893,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        86,
+        66
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 4660,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        92,
+        70
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 4560,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        88,
+        893
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 5591,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        111,
+        5320
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 5042,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        71,
+        43
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3962,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        56,
+        37
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 4370,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        44,
+        111
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 4525,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        37,
+        100
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 3221,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        35,
+        44
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3915,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        55,
+        69
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 7618,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        107,
+        102
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 9721,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        126,
+        124
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 3922,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        55,
+        51
+      ],
+      "final_point_hit_counters": [
+        2,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3145,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        41,
+        39
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 3041,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        33,
+        1275
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3996,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        45,
+        1156
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 5056,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1421,
+        74
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 4370,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1286,
+        52
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 8499,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        117,
+        110
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 5477,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        75,
+        65
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 5258,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        4541,
+        46
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 5014,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        2226,
+        50
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 4744,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        78,
+        85
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3233,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        56,
+        54
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 4592,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        41,
+        48
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 3047,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        30,
+        50
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 7467,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        127,
+        131
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 9001,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        155,
+        143
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 0,
+      "reversed": false,
+      "ticks": 3634,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        30,
+        64
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 0,
+      "reversed": true,
+      "ticks": 5279,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        64,
+        84
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3096,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        121,
+        58
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 2840,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        143,
+        26
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3186,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        67,
+        34
+      ],
+      "final_point_hit_counters": [
+        5,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 2908,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        91,
+        26
+      ],
+      "final_point_hit_counters": [
+        5,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3013,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        35,
+        32
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 2371,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        39,
+        66
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 1876,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        61,
+        51
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 2505,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        55,
+        43
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 5587,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        204,
+        62
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 8225,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        454,
+        76
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 2014,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        28,
+        30
+      ],
+      "final_point_hit_counters": [
+        4,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 2668,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        40,
+        59
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3578,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        55,
+        168
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 5087,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        63,
+        427
+      ],
+      "final_point_hit_counters": [
+        7,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3404,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        44,
+        1998
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 3325,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        56,
+        34
+      ],
+      "final_point_hit_counters": [
+        3,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3379,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        44,
+        58
+      ],
+      "final_point_hit_counters": [
+        4,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 2240,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        13,
+        122
+      ],
+      "final_point_hit_counters": [
+        2,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 4322,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        60,
+        118
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 4562,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        54,
+        143
+      ],
+      "final_point_hit_counters": [
+        3,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3782,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        192,
+        96
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 3676,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        80,
+        112
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3600,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        134,
+        50
+      ],
+      "final_point_hit_counters": [
+        5,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 4329,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        192,
+        42
+      ],
+      "final_point_hit_counters": [
+        2,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3700,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        26,
+        512
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 4166,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        54,
+        186
+      ],
+      "final_point_hit_counters": [
+        1,
+        6
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 4929,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        200,
+        169
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 3351,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        2458,
+        132
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3699,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        96,
+        33
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 12374,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        189,
+        155
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 3810,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        284,
+        55
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 4317,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        544,
+        72
+      ],
+      "final_point_hit_counters": [
+        5,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 2693,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        17,
+        42
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 4142,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        43,
+        54
+      ],
+      "final_point_hit_counters": [
+        3,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 1,
+      "reversed": false,
+      "ticks": 4477,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        89,
+        288
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 1,
+      "reversed": true,
+      "ticks": 3077,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        47,
+        219
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 4366,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        202,
+        50
+      ],
+      "final_point_hit_counters": [
+        3,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2965,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        141,
+        37
+      ],
+      "final_point_hit_counters": [
+        1,
+        9
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 4258,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        151,
+        48
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2650,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        76,
+        49
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 12416,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        11,
+        316
+      ],
+      "final_point_hit_counters": [
+        6,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 12416,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        12,
+        282
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 8310,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        152,
+        372
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 4750,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        184,
+        165
+      ],
+      "final_point_hit_counters": [
+        4,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 5626,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        228,
+        157
+      ],
+      "final_point_hit_counters": [
+        16,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 6334,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        184,
+        242
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 2950,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        53,
+        59
+      ],
+      "final_point_hit_counters": [
+        3,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2737,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        39,
+        79
+      ],
+      "final_point_hit_counters": [
+        6,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 3536,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        49,
+        84
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 3958,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        67,
+        129
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 4159,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        95,
+        74
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 3591,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        77,
+        35
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 2563,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        33,
+        385
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 3386,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        51,
+        396
+      ],
+      "final_point_hit_counters": [
+        1,
+        9
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 3584,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        62,
+        1895
+      ],
+      "final_point_hit_counters": [
+        6,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2760,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        49,
+        2676
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 2719,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        113,
+        46
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2728,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        159,
+        106
+      ],
+      "final_point_hit_counters": [
+        2,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 12415,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        97,
+        275
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 7440,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        305,
+        747
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 3797,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        27,
+        87
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 4587,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        88,
+        172
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 6566,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        6072,
+        234
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2378,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1777,
+        17
+      ],
+      "final_point_hit_counters": [
+        1,
+        0
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 3733,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        262,
+        35
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 2681,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        421,
+        17
+      ],
+      "final_point_hit_counters": [
+        2,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 4043,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        166,
+        54
+      ],
+      "final_point_hit_counters": [
+        4,
+        21
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 4357,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        178,
+        70
+      ],
+      "final_point_hit_counters": [
+        4,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 3509,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        61,
+        75
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 4844,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        79,
+        78
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 2,
+      "reversed": false,
+      "ticks": 2459,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        112,
+        32
+      ],
+      "final_point_hit_counters": [
+        1,
+        10
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 2,
+      "reversed": true,
+      "ticks": 3305,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        59,
+        71
+      ],
+      "final_point_hit_counters": [
+        5,
+        3
+      ],
+      "slot_transition_observations": [
+        0,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12710,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        1039,
+        124
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 5914,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        436,
+        84
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        0,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12767,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        333,
+        590
+      ],
+      "final_point_hit_counters": [
+        14,
+        5
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 8053,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        194,
+        216
+      ],
+      "final_point_hit_counters": [
+        2,
+        2
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 8337,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        196,
+        402
+      ],
+      "final_point_hit_counters": [
+        3,
+        8
+      ],
+      "slot_transition_observations": [
+        1,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 8210,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        266,
+        471
+      ],
+      "final_point_hit_counters": [
+        2,
+        2
+      ],
+      "slot_transition_observations": [
+        1,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 11878,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        607,
+        5627
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 8629,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        353,
+        2138
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12609,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        227,
+        112
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 10123,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        737,
+        332
+      ],
+      "final_point_hit_counters": [
+        3,
+        2
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 5858,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        143,
+        211
+      ],
+      "final_point_hit_counters": [
+        6,
+        2
+      ],
+      "slot_transition_observations": [
+        0,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 8945,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        324,
+        267
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12413,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        271,
+        2059
+      ],
+      "final_point_hit_counters": [
+        5,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 12706,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        235,
+        333
+      ],
+      "final_point_hit_counters": [
+        4,
+        4
+      ],
+      "slot_transition_observations": [
+        3,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12944,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        395,
+        623
+      ],
+      "final_point_hit_counters": [
+        2,
+        9
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 9908,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        167,
+        276
+      ],
+      "final_point_hit_counters": [
+        13,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12809,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        3904,
+        684
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 12629,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        992,
+        601
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 9820,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        144,
+        365
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 9068,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        184,
+        552
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 9482,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        161,
+        515
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 9291,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        332,
+        820
+      ],
+      "final_point_hit_counters": [
+        7,
+        8
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 8890,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        265,
+        334
+      ],
+      "final_point_hit_counters": [
+        8,
+        3
+      ],
+      "slot_transition_observations": [
+        5,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 10142,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        338,
+        302
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        5,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 11600,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        866,
+        303
+      ],
+      "final_point_hit_counters": [
+        12,
+        2
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 12495,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        591,
+        239
+      ],
+      "final_point_hit_counters": [
+        2,
+        5
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 9218,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1812,
+        190
+      ],
+      "final_point_hit_counters": [
+        4,
+        2
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 9161,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1096,
+        265
+      ],
+      "final_point_hit_counters": [
+        6,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 7177,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        751,
+        113
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        4,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 8859,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        592,
+        142
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        4,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12832,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        559,
+        393
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 12760,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        791,
+        334
+      ],
+      "final_point_hit_counters": [
+        17,
+        1
+      ],
+      "slot_transition_observations": [
+        6,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 11172,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        986,
+        466
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 11657,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1408,
+        395
+      ],
+      "final_point_hit_counters": [
+        4,
+        2
+      ],
+      "slot_transition_observations": [
+        7,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 3,
+      "reversed": false,
+      "ticks": 12036,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        245,
+        259
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 3,
+      "reversed": true,
+      "ticks": 13087,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        382,
+        778
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 4784,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        618,
+        160
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        0,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 8644,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        586,
+        315
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 9892,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        435,
+        319
+      ],
+      "final_point_hit_counters": [
+        4,
+        7
+      ],
+      "slot_transition_observations": [
+        4,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 9642,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        248,
+        229
+      ],
+      "final_point_hit_counters": [
+        5,
+        7
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 9242,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        373,
+        506
+      ],
+      "final_point_hit_counters": [
+        1,
+        6
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 9690,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        521,
+        691
+      ],
+      "final_point_hit_counters": [
+        6,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 12691,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        1002,
+        852
+      ],
+      "final_point_hit_counters": [
+        1,
+        39
+      ],
+      "slot_transition_observations": [
+        2,
+        5
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 9920,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        271,
+        687
+      ],
+      "final_point_hit_counters": [
+        2,
+        29
+      ],
+      "slot_transition_observations": [
+        3,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 11626,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        615,
+        363
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 12933,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        427,
+        305
+      ],
+      "final_point_hit_counters": [
+        7,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 10527,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        411,
+        292
+      ],
+      "final_point_hit_counters": [
+        3,
+        2
+      ],
+      "slot_transition_observations": [
+        4,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 9694,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        165,
+        260
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        3,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 12729,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        352,
+        538
+      ],
+      "final_point_hit_counters": [
+        13,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 11875,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        394,
+        469
+      ],
+      "final_point_hit_counters": [
+        1,
+        6
+      ],
+      "slot_transition_observations": [
+        1,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 8406,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        331,
+        209
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        4,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 12545,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        120,
+        280
+      ],
+      "final_point_hit_counters": [
+        1,
+        11
+      ],
+      "slot_transition_observations": [
+        1,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 9736,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1437,
+        1964
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        5,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 10413,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1154,
+        779
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        4,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 10830,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        280,
+        294
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        4,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 7884,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        185,
+        265
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 8594,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        324,
+        511
+      ],
+      "final_point_hit_counters": [
+        6,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 9694,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        357,
+        665
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 12628,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        563,
+        286
+      ],
+      "final_point_hit_counters": [
+        1,
+        6
+      ],
+      "slot_transition_observations": [
+        3,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 9919,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        295,
+        1815
+      ],
+      "final_point_hit_counters": [
+        2,
+        14
+      ],
+      "slot_transition_observations": [
+        4,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 12718,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        999,
+        834
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 12415,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        222,
+        277
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        1,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 8448,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        2143,
+        199
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 11999,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        5091,
+        311
+      ],
+      "final_point_hit_counters": [
+        3,
+        8
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 12932,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        1349,
+        441
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 12566,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        126,
+        1712
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 12710,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        623,
+        434
+      ],
+      "final_point_hit_counters": [
+        8,
+        5
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 12671,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        785,
+        972
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 11228,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        2240,
+        2040
+      ],
+      "final_point_hit_counters": [
+        1,
+        5
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 10303,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1662,
+        763
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        5,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 4,
+      "reversed": false,
+      "ticks": 11474,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        623,
+        269
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 4,
+      "reversed": true,
+      "ticks": 11727,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        388,
+        326
+      ],
+      "final_point_hit_counters": [
+        3,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 10233,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        498,
+        1046
+      ],
+      "final_point_hit_counters": [
+        4,
+        5
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "annie",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 8009,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        304,
+        782
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 10998,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        496,
+        927
+      ],
+      "final_point_hit_counters": [
+        1,
+        6
+      ],
+      "slot_transition_observations": [
+        2,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "beowulf",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 12470,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        403,
+        168
+      ],
+      "final_point_hit_counters": [
+        1,
+        7
+      ],
+      "slot_transition_observations": [
+        0,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 11431,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        371,
+        1528
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "bigband",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 10711,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        253,
+        304
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12281,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        826,
+        535
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "blackdahlia",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 12774,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        798,
+        566
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        5,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 8566,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        159,
+        243
+      ],
+      "final_point_hit_counters": [
+        1,
+        4
+      ],
+      "slot_transition_observations": [
+        2,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "cerebella",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 10469,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        235,
+        305
+      ],
+      "final_point_hit_counters": [
+        5,
+        7
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12554,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        344,
+        1410
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        5,
+        1
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "double",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 8765,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        306,
+        396
+      ],
+      "final_point_hit_counters": [
+        8,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12635,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        344,
+        196
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "eliza",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 8159,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        505,
+        293
+      ],
+      "final_point_hit_counters": [
+        1,
+        2
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12684,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        640,
+        538
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "filia",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 12647,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        315,
+        391
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 9882,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        600,
+        299
+      ],
+      "final_point_hit_counters": [
+        11,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "fukua",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 10313,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        2573,
+        332
+      ],
+      "final_point_hit_counters": [
+        8,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 10584,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        190,
+        358
+      ],
+      "final_point_hit_counters": [
+        2,
+        19
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "marie",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 12452,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        127,
+        301
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 9092,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        263,
+        241
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "msfortune",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 9255,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        302,
+        2556
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12774,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        671,
+        337
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "painwheel",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 12730,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        511,
+        551
+      ],
+      "final_point_hit_counters": [
+        6,
+        6
+      ],
+      "slot_transition_observations": [
+        5,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12731,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        1150,
+        441
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "parasoul",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 7067,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        728,
+        114
+      ],
+      "final_point_hit_counters": [
+        4,
+        3
+      ],
+      "slot_transition_observations": [
+        3,
+        0
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 8835,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        3726,
+        310
+      ],
+      "final_point_hit_counters": [
+        1,
+        3
+      ],
+      "slot_transition_observations": [
+        2,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "peacock",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 9116,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        5530,
+        505
+      ],
+      "final_point_hit_counters": [
+        2,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        4
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12813,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        1152,
+        583
+      ],
+      "final_point_hit_counters": [
+        5,
+        7
+      ],
+      "slot_transition_observations": [
+        6,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "robofortune",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 11195,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1350,
+        482
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        1,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12874,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        953,
+        654
+      ],
+      "final_point_hit_counters": [
+        1,
+        16
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "squigly",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 10462,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        634,
+        658
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 12287,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        1366,
+        722
+      ],
+      "final_point_hit_counters": [
+        1,
+        1
+      ],
+      "slot_transition_observations": [
+        3,
+        3
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "umbrella",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 11245,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        702,
+        1352
+      ],
+      "final_point_hit_counters": [
+        5,
+        1
+      ],
+      "slot_transition_observations": [
+        6,
+        5
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 5,
+      "reversed": false,
+      "ticks": 11010,
+      "outcome": "knockout",
+      "attack_input_ticks": [
+        311,
+        332
+      ],
+      "final_point_hit_counters": [
+        3,
+        10
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    },
+    {
+      "character": "valentine",
+      "difficulty": 5,
+      "reversed": true,
+      "ticks": 12818,
+      "outcome": "timeout",
+      "attack_input_ticks": [
+        575,
+        266
+      ],
+      "final_point_hit_counters": [
+        4,
+        1
+      ],
+      "slot_transition_observations": [
+        2,
+        2
+      ],
+      "rollback_ticks": 90
+    }
+  ],
+  "limits": [
+    "Finite deterministic host fights, not exhaustive gameplay coverage",
+    "Slot-transition counters are diagnostic and can include transitions observed around the rollback probe",
+    "Local script repairs intentionally differ from faulty original Lua",
+    "No full-match retail input/physics parity claim",
+    "BossMarie combat and cross-platform release acceptance remain separate"
+  ]
+}

@@ -17,6 +17,17 @@ from parasoul_live_stunts import update_viewport, stage_meter
 
 
 class Actor(Reserve):
+    def apply_record(self, record):
+        # FUN_004981D0 refreshes all four camera limits before every
+        # authored record, including the immediate records of an arrival.
+        # The ordinary point probe only needs horizontal limits; tag
+        # scripts also read the viewport's upper (11) and lower (12) edge.
+        view = self.viewport
+        left, right, bottom, top = view.get(view.base + 0x23c, "4f")
+        for slot, value in ((0xf,left),(0x10,right),(0x11,top),(0x12,bottom)):
+            self.set(slot,value)
+        return super().apply_record(record)
+
     def advance(self, keys):
         # Original 0049C840 reads this actor's A2 collision enable. The
         # ordinary paired point adapter always enables the flat floor;
@@ -74,11 +85,11 @@ def enemy_keys(tick):
     return 8 if tick in (60,280) else 0
 
 
-def measure(oracle, player, right, first):
-    names=(first,"filia" if first=="parasoul" else "parasoul")
+def measure(oracle, player, right, first, *, teammate=None, masks=None, gap=1600, separate=False):
+    names=(first,teammate or ("filia" if first=="parasoul" else "parasoul"))
     tables=[oracle.table(name) for name in (*names,"filia")]
     for t in tables:t.supported=range(len(t.moves))
-    n=oracle.native;n.put(0xc5efe4,"I",1);x=1200 if right else 2550;gap=1600
+    n=oracle.native;n.put(0xc5efe4,"I",1);x=1200 if right else 2550
     actors=[]
     for i,table in enumerate(tables):
         machine=copy(n);machine.entity+=i*0x20000
@@ -89,6 +100,21 @@ def measure(oracle, player, right, first):
         actor.set(0x42,300 if i==0 else 0 if i==1 else 500)
         actors.append(actor)
     a,b,enemy=actors
+    # 0069DD30 mutates an actor's dynamic category vectors. Supply only
+    # their storage, as in the paired fixture, and execute the real native
+    # callbacks for incoming Marie/Annie records.
+    tagged=[actor for actor in actors if actor.tables.arguments[2] in ("marie","annie")]
+    if tagged:
+        import struct
+        from functools import partial
+        import roster_categories as categories
+        image,head,count=categories._registry({actor.actor:actor.tables.definitions for actor in tagged})
+        base=a.tables.allocate(len(image));relocated=bytearray(image)
+        for offset,(word,) in enumerate(struct.iter_unpack("<I",image)):
+            if categories.BASE<=word<=categories.BASE+len(image):
+                struct.pack_into("<I",relocated,offset*4,base+word-categories.BASE)
+        n.cpu.mem_write(base,bytes(relocated));n.put(0xc60314,"II",base+head-categories.BASE,count)
+        for actor in tagged:actor.dispatch=partial(categories._dispatch,actor)
     if not hasattr(oracle,"regular_child_decks"):
         n.cpu.mem_map(children.BASE,children.entities.STRIDE*2*children.LIMIT)
         oracle.regular_child_decks={}
@@ -102,7 +128,9 @@ def measure(oracle, player, right, first):
     b.inputs,b.samples=a.inputs,a.samples
     n.put(b.actor+0x3b4,"4I",a.inputs,a.inputs+len(a.samples),a.inputs+len(a.samples),63)
     active,reserve,slot,order=a,b,0,[0,1,2];rows=[];handoffs=[]
-    for tick,mask in enumerate(keys()):
+    for actor in actors:actor.body=oracle.collision.body(actor)
+    masks=keys() if masks is None else masks
+    for tick,mask in enumerate(masks):
         bounds=update_viewport(active,enemy,player)
         view.actor(view.rider,player-1,reserve.x,reserve.y,reserve.right,reserve.fighter["camera_bounds"])
         reserve.set(0xd,view.edge(view.rider))
@@ -116,6 +144,11 @@ def measure(oracle, player, right, first):
             receipt=team_native_handoff.regular_tag(reserve,active,enemy,player,slot,1-slot,order=order)
             handoffs.append(dict(tick=tick,**receipt));order=receipt["order"];slot=1-slot;active,reserve=reserve,active
         for actor in actors:actor.objects.advance()
+        if separate:
+            # The existing paired adapter executes FUN_0049D2B0 followed
+            # by the original 0049C7B0 movement/camera commit.
+            oracle.collision.separate(active,enemy)
+            reserve.body=oracle.collision.body(reserve)
         # Confirm this is actually an unopposed clock fixture. Use the
         # original rectangle transform on every eligible attack, including
         # Parasoul's striking umbrella child; do not infer a whiff from gap.
@@ -125,7 +158,7 @@ def measure(oracle, player, right, first):
         for source in sources:
             if source.hit and source.eligible() and any(overlap(u,v) for u in oracle.collision.world(source,0) for v in hurt):
                 raise UnsupportedTransition(f"tag clock fixture has potential contact at {tick}: actor={getattr(source,'child',source.tables.fighter.get('name'))} pos={source.x,source.y} attack={oracle.collision.world(source,0)} target={enemy.x,enemy.y,hurt}")
-        if active.pushes and enemy.pushes and any(overlap(u,v) for u in oracle.collision.world(active,2) for v in oracle.collision.world(enemy,2)):
+        if not separate and active.pushes and enemy.pushes and any(overlap(u,v) for u in oracle.collision.world(active,2) for v in oracle.collision.world(enemy,2)):
             raise UnsupportedTransition(f"tag clock fixture requires body separation at {tick}")
         def snapshot(actor):
             return dict(move=actor.current,pose=actor.pose,record=team_native_handoff._read(n,actor.actor+0x3a4,"i"),
@@ -135,7 +168,7 @@ def measure(oracle, player, right, first):
         rows.append(dict(tick=tick,active=slot,request=request,bodies=[snapshot(a),snapshot(b)],bounds=bounds,
                          children=[[(c.child,c.current,c.pose,c.x,c.y) for c in actor.objects.live] for actor in (a,b)]))
     return dict(id=f"{first}.p{player}.{'r' if right else 'l'}",names=names,player=player,right=right,
-                gap=gap,enemy_keys=[enemy_keys(t) for t in range(500)],keys=keys(),handoffs=handoffs,rows=rows,unopposed_rectangles_verified=True)
+                gap=gap,enemy_keys=[enemy_keys(t) for t in range(len(masks))],keys=masks,handoffs=handoffs,rows=rows,unopposed_rectangles_verified=True)
 
 
 def main():

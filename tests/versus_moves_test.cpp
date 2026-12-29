@@ -7,6 +7,7 @@ namespace {
 void check(bool b,const char* message){if(!b)throw std::runtime_error(message);}
 int character(std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());}
 void prepare(Menu& m){
+ m.controls_profile.migrate_preview_layout(); // Simultaneous input fixtures use the preview P2 bindings.
  m.load_movement_frames();m.load_robofortune();m.load_practice_effects();
  m.begin_local_versus();m.training=Menu::TrainingView::practice;
  m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};
@@ -41,11 +42,14 @@ void collision_audit(Menu& m){
  m.fighters[1]={character("filia")};m.locked_colors[0]={0,0};
  m.practice_starts={650,1000};m.reset_practice();m.practice_presentation={};
  m.practice_players[0].set_meter(300);
+  // Finish the reserve's authored startup before Gregor freezes the team.
+  for(unsigned i=0;i<20;++i)step({});
  step({VK_DOWN});step({VK_DOWN,VK_LEFT});step({VK_LEFT,'Z','X'});
  check(m.practice_players[0].active_normal==skullgirls::gregor_start,"DHC fixture starts Gregor Samson");
  bool tried=false,switched=false;
- for(unsigned i=0;i<160;++i){
-  if(i%8==0&&m.practice_players[0].blockbuster_playback){
+ for(unsigned i=0;i<500;++i){
+  if(i%8==0&&!switched&&m.practice_players[0].blockbuster_playback&&
+      m.fighter_visuals(m.practice_players[0]).super_mode==1&&!m.practice_super_frozen()){
    tried=true;
    step({VK_DOWN});step({VK_DOWN,VK_RIGHT});step({VK_RIGHT,'A','S'});
   }
@@ -53,6 +57,9 @@ void collision_audit(Menu& m){
   switched|=m.practice_teams[0].active_slot==1;
  }
  check(tried,"DHC fixture attempted the reserve super during the point super");
+  if(!switched || !m.practice_players[0].robofortune || m.practice_players[0].tension!=1)
+   std::cerr<<"DHC switched="<<switched<<" robo="<<bool(m.practice_players[0].robofortune)
+            <<" meter="<<m.practice_players[0].exact_meter()<<'\n';
  check(switched && m.practice_players[0].robofortune && m.practice_players[0].tension==1,
        "Gregor cancels into the reserve beam and spends one additional bar");
  std::cout<<"Gregor to Robo-Fortune DHC switched="<<switched

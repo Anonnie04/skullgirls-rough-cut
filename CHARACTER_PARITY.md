@@ -1,9 +1,27 @@
 # Character parity
 
+The [current destination ledger](docs/roster-destination-completion-progress.md)
+accounts for all **1,644 residual destinations: 1,630 active verified,
+14 inactive in the supplied original, and zero unresolved**. Implementation
+accounting remains **290 historical + 106 new paths + 1,234 existing verified**.
+The inactive entries add no implementation or legal-entry credit.
+
+The latest full build passes **164/164 tests**, plus **216/216 bot matches**;
+the [AI acceptance](docs/ai-completion-handoff.md) retains its separate counts
+for new callbacks, local script repairs and existing code verified. Full-character acceptance
+still has [six shared workstreams](docs/character-completion-audit.md): current-build
+revalidation, ordered input routes, live defense/recovery, complete teams,
+mixed interactions and presentation. The historical survey below is pinned
+to its recorded build, not the latest runtime.
+
 The [C64 bounded character first pass](docs/roster-first-pass64.md) is complete
 for all 17 remaining fighters: every full default suite passes on the shared
 build, and all 20,166 frozen combat replays still agree. The wider acceptance
 requirements below remain separate from this user-agreed milestone.
+
+The [original-function destination pass](docs/roster-destination-audit.md) provides
+original-derived pseudocode for all 1,644 residual destinations and a tested
+shared dynamic-category port. Full route acceptance remains open.
 
 One of 18 fighters has completed the wider first pass. Filia is the only eligible non-mirror opponent. The [deferred matchups](DEFERRED_MATCHUPS.md) and [project checklist](COMPLETION_CHECKLIST.md) cover work beyond the combat survey.
 

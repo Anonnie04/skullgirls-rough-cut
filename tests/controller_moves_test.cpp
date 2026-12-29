@@ -5,6 +5,55 @@
 #include <iostream>
 namespace {
 void check(bool b,const char* message){if(!b)throw std::runtime_error(message);}
+void controls_screen(Menu& m){
+ const auto original_profile=m.controls_profile;const auto original_file=m.controls_file;
+ const auto file=std::filesystem::temp_directory_path()/("rough-cut-controls-live-"+std::to_string(Menu::Clock::now().time_since_epoch().count())+".ini");
+ struct Cleanup {std::filesystem::path file;~Cleanup(){std::error_code e;std::filesystem::remove(file,e);}} cleanup{file};
+ m.controls_file=file;m.controls_profile=skullgirls::ControlsProfile{};
+ m.selected=7;const auto found=std::find_if(m.options[7].begin(),m.options[7].end(),[](const auto& row){return row.keyword=="Controls";});
+ check(found!=m.options[7].end(),"Controls action is present in the authored Help menu");
+ m.cursor=unsigned(found-m.options[7].begin());m.activate_menu_option();
+ check(m.controls_open&&m.controls_scene&&m.controls_error.empty(),"Controls action loads original scene and textures");
+ check(m.controls_menu.rows.size()==23,"All original desktop Controls rows are available");
+ m.controls_menu.panes[0].cursor=9;
+ m.controls_key_event(VK_RETURN,true);m.controls_input(VK_RETURN,false);
+ std::array<skullgirls::ControllerSample,2> pads{};
+ m.controls_frame(pads,true);check(m.controls_menu.panes[0].capture.waiting,"Controls activation key cannot be rebound immediately");
+ m.controls_key_event(VK_RETURN,false);m.controls_frame(pads,true);
+ m.controls_key_event('Q',true);m.controls_frame(pads,true);
+ check(!m.controls_menu.capturing(0)&&m.controls_profile.tables.keyboard[0][8].code=='Q',"Live Controls captures a replacement LP key");
+ m.controls_key_event('Q',false);m.controls_frame(pads,true);
+ m.controls_tick=30;
+ Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_controls(graphics);
+#ifdef _WIN32
+ if(const auto* output=std::getenv("SKULLGIRLS_CONTROLS_CAPTURE")) {
+  const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+  check(image.Save(std::filesystem::path(output).c_str(),&png,nullptr)==Gdiplus::Ok,"Controls screenshot saved");
+ }
+#endif
+ m.controls_menu.panes[0].cursor=21;
+ m.controls_file=file/"missing-parent"/"controls.ini";m.controls_command(0,VK_RETURN);
+ check(m.controls_open&&!m.controls_menu.panes[0].closed&&!m.controls_error.empty(),"A failed save keeps the editable Controls screen open");
+ m.controls_file=file;m.controls_command(0,VK_RETURN);
+ check(m.controls_open,"Accept waits for the authored outro");
+ for(unsigned tick=0;tick<6;++tick)m.controls_frame(pads,true);
+ check(!m.controls_open&&std::filesystem::exists(file),"Accept saves and closes the untouched second pane");
+ skullgirls::ControlsProfile loaded;loaded.load(file);check(loaded.tables.keyboard[0][8].code=='Q',"Live Controls save reloads the captured key");
+ m.practice_paused=false;m.practice_keys_held={};m.practice_attack_edges={};
+ m.practice_key('Q',true);m.practice_key('Q',false);
+ check(m.practice_keys_held[0]==0&&m.practice_attack_edges[0]==16,"Remapped short keyboard tap reaches combat exactly once");
+ check(m.controls_menu_key('Q')=='A',"Rebound LP retains its menu accept action");
+ m.controls_profile.tables.keyboard[0][14]={false,'T'};
+ check(m.controls_gameplay_command('T')==VK_RETURN&&m.controls_gameplay_command('T',true)==VK_RETURN,"Configured Start reaches offline and online pause commands");
+ m.controls_profile.tables.keyboard[0][15]={false,'Y'};
+ check(m.controls_gameplay_command('Y')==VK_BACK,"Configured Select reaches Training's existing Select action");
+ m.controls_profile.tables.keyboard[1][8]={false,'U'};
+ check(m.controls_menu_key('U',1,true)=='V',"P2 keyboard remap reaches the P2 selection consumer");
+ m.intro_loading_key('Q',true);check(m.intro_loading_keys[0]==16,"Loading reads the same edited binding");m.intro_loading_key('Q',false);
+ m.online_held=m.online_edges=0;m.controls_key_event('Q',true);m.online_held=m.controls_keyboard_input(0).held;m.online_key_up('Q');
+ check(m.online_held==0,"Online release consumes the configured local keyboard bank");
+ m.release_practice_inputs();m.controls_profile=original_profile;m.controls_file=original_file;
+}
 void mapping(){
  using namespace skullgirls;ControllerMapper m;ControllerSample p;p.connected=true;m.update(p,true);
  const std::array<std::pair<unsigned,unsigned>,6> cases{{{2,16},{3,32},{0,128},{1,256},{9,112},{10,896}}};
@@ -16,6 +65,7 @@ void mapping(){
  p.connected=false;check(m.update(p,true).disconnected,"Unplug is reported once");check(!m.update(p,true).disconnected,"Disconnect is not repeated");p.connected=true;p.buttons=1;check(m.update(p,true).held==0,"Reconnect while held is neutral until release");
 }
 void integration(Menu& m){
+ m.controls_profile.migrate_preview_layout(); // This existing fixture exercises the preview's P2 keyboard layout.
  using Sample=skullgirls::ControllerSample;std::array<Sample,2> pads{};pads[0].connected=true;pads[0].name="Test Steam Controller";
  const auto emit=[&](WPARAM key){if(m.training==Menu::TrainingView::practice){m.practice_input(key,false);m.practice_key(key,false);}else m.training_input(key,key=='A'||key=='Z',key==VK_ESCAPE);};
  m.begin_local_versus();m.team_size={1,1};m.controller_frame(pads,true,emit);
@@ -53,5 +103,5 @@ try{
 #ifdef _WIN32
  if(argc>2){live();}else
 #endif
- {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);integration(*m);std::cout<<"Controller mapping and integration tests passed\n";}}
+ {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);integration(*m);std::cout<<"Controls UI, persistence, controller mapping and integration tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

@@ -3,8 +3,8 @@
 from functools import partial
 
 
-CHARACTERS = frozenset(("painwheel",))
-RECOVERY = {"painwheel": {21, 106}, "filia": {20, 85}}
+CHARACTERS = frozenset(("painwheel", "blackdahlia"))
+RECOVERY = {"painwheel": {21, 106}, "blackdahlia": {21, 104}, "filia": {20, 85}}
 
 
 def affects(case, frames=None, reason=None):
@@ -17,7 +17,7 @@ def affects(case, frames=None, reason=None):
             continue
         recipient = case["opponent"] if (case["player"] == 1) == (field == "") else case["character"]
         if any(0 < row[field + "hits"] < frames[-1][field + "hits"] and
-               row[other + "move"] in RECOVERY[recipient] for row in frames):
+               row[other + "move"] in RECOVERY.get(recipient, ()) for row in frames):
             return True
     return False
 
@@ -32,7 +32,8 @@ def configure(oracle):
     def apply(point, original, frame, **kwargs):
         native = point.native
         if (frame["serialized_flags"] & 0x200000 and
-                point.current in RECOVERY[point.tables.arguments[2]] and
+                (getattr(scene, '_resource_combo_recovery', False) or
+                 point.current in RECOVERY.get(point.tables.arguments[2], ())) and
                 any(native.cpu.mem_read(point.actor + 0x36C, 4))):
             # 0044E3B7..0044E405 maps bit 5 of the third serialized
             # byte to bit 4 of +1B. The normal descriptor probe starts
@@ -48,7 +49,7 @@ def configure(oracle):
 
     def participants(*args):
         pair = create(*args)
-        if any(p.tables.arguments[2] in CHARACTERS for p in pair):
+        if getattr(scene, '_resource_combo_recovery', False) or any(p.tables.arguments[2] in CHARACTERS for p in pair):
             for p in pair:
                 p.apply_frame = partial(apply, p, p.apply_frame)
         return pair

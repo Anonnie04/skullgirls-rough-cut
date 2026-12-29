@@ -30,6 +30,7 @@ struct ParasoulPlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
+        const FoitRecordTimerTick timer_tick{state};
         // The move script runs before each entering record, including
         // j.MK_Float's immediate velocity clamp on the way to the dive.
         if (ticks) apply(moves.scripts.at(move));
@@ -52,7 +53,7 @@ struct ParasoulPlayback : CerebellaPlayback {
                 // The first Stand marker can take a held walking link in
                 // the same update that finishes a charged attack.
                 if (leaving_attack && move == stand &&
-                    animate_movement(moves, stand, normals, MotionEntry::recovery)) return;
+                    animate_movement(moves, stand, normals, MotionEntry::recovery_after_timers)) return;
             }
         }
         if (ticks) --ticks;

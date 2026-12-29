@@ -33,6 +33,7 @@ struct PeacockPlayback : CerebellaPlayback {
     void animate(const FoitMoveTable& moves,Recheck recheck) {
         bind_defaults(moves);
         if(animate_movement(moves,stand,normals))return;
+        const FoitRecordTimerTick timer_tick{state};
         // The Argus beam builds consecutive segments on seven immediate
         // passes. Its barrage then decrements the counter on each real tick.
         for (unsigned pass=0;pass<500;++pass) {
@@ -52,7 +53,7 @@ struct PeacockPlayback : CerebellaPlayback {
                 // On a crouching return, the recovery marker can select
                 // TurnStanding before the off-screen exit is evaluated.
                 const auto entry = leaving_attack && move == crouch && !value(0x1b) ?
-                    MotionEntry::recovery : MotionEntry::successor;
+                    MotionEntry::recovery_after_timers : MotionEntry::successor_after_timers;
                 if (animate_movement(moves, stand, normals, entry)) return;
                 continue;
             }

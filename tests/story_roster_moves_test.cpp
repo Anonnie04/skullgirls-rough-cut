@@ -4,7 +4,7 @@
 #include "../src/main_menu.cpp"
 #include <iostream>
 void check(bool v,const std::string& s){if(!v)throw std::runtime_error(s);}
-void check_encounter(Menu& m,bool live) {
+void check_encounter(Menu& m,bool live,const std::function<void()>& check_start={}) {
  const auto& fight=m.story->encounter;
  const auto& file=m.story->route.at(m.story->route_index).file;
  m.configure_story_fight();
@@ -43,6 +43,9 @@ void check_encounter(Menu& m,bool live) {
   }
  }
  std::cout<<row.str()<<std::endl;
+ // FUN_0058A190 establishes the initial resources. Assert setup before the
+ // original CPU has a chance to spend meter or inflict damage during combat.
+ if(check_start)check_start();
  for(int frame=0;frame<60;++frame)m.practice_tick();
  check(m.original_cpu&&m.original_cpu->error().empty(),"Story AI: "+file+" "+(m.original_cpu?m.original_cpu->error():"not running"));
 }
@@ -117,36 +120,41 @@ int main(int argc,char** argv)
  check(postcredit,"Post-credits story scene rendered");
 #endif
  // Check a protagonist replacement, a scripted solo and a mixed-health team.
- const auto load_fight=[&](const char* id,const std::string& file){
+ const auto load_fight=[&](const char* id,const std::string& file,const std::function<void()>& check_start){
   m->begin_story(id);
   const auto& route=m->story->route;
   const auto node=std::find_if(route.begin(),route.end(),[&](const auto& n){return n.type=="Fight"&&n.file.find(file)!=std::string::npos;});
   check(node!=route.end(),"Missing Story fight "+file);
-  m->story->route_index=std::size_t(node-route.begin());m->story->enter();check_encounter(*m,true);
+  m->story->route_index=std::size_t(node-route.begin());m->story->enter();check_encounter(*m,true,check_start);
  };
- load_fight("parasoul","ParasoulVsMsFortune");
+ load_fight("parasoul","ParasoulVsMsFortune",[&]{
  check(std::string_view(roster[m->fighters[0][0]])=="parasoul","Selected protagonist reaches combat");
+ });
  m->leave_story();
- load_fight("marie","MarieFight1.ini");
+ load_fight("marie","MarieFight1.ini",[&]{
  check(m->practice_players[0].bossmarie&&m->fighters[1].size()==3,"Marie opens as BossMarie against three opponents");
+ });
  m->practice_input('A',false);m->practice_tick();m->practice_key('A',false);
  check(m->practice_keys_previous[0]&16,"P1 controls the original boss");
  m->leave_story();
- load_fight("fukua","FinalFilia");
+ load_fight("fukua","FinalFilia",[&]{
  check(m->hud_stats[1].life==42900&&m->practice_players[1].tension==5&&m->story_cpu_difficulty()==5,
        "Final Filia has triple health, five stocks and Nightmare AI");
  check(!m->original_time_limit()&&!m->versus_match.remaining_ticks&&!m->versus_match.timeout,"Final Filia has unlimited time");
+ });
  m->leave_story();
- load_fight("annie","AnnieFight5.ini");
+ load_fight("annie","AnnieFight5.ini",[&]{
  check(m->practice_teams[0].health[1].life==7150&&m->practice_teams[0].health[2].life==7150&&
        m->hud_stats[0].life==21450&&m->hud_stats[1].life==21450,"Annie's team uses per-slot overrides");
  check(m->practice_assist_move(0,1).move==179&&m->configured_assist(0,1)->offset==-180,"Heavy Brass Knuckles command and signed placement");
  const auto hud=m->practice_hud_state();
  check(hud.second[0].life_bars[1][0]==143&&hud.second[0].life_bars[0][0]==375,"Half-health reserve and boosted point bars");
+ });
  m->leave_story();
- load_fight("annie","AnnieFight9.ini");
+ load_fight("annie","AnnieFight9.ini",[&]{
  check(m->story->encounter.meter[0]==500&&m->story->encounter.meter[1]==0&&m->hud_stats[1].life==28600,
        "Annie's final fight sets opposite starting meters and doubles the opponent's life");
+ });
  m->leave_story();
  std::cout<<"All 18 selectable stories and native encounter handoffs passed\n";
  }

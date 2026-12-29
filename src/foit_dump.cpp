@@ -90,6 +90,9 @@ void table(const FoitMoveTable& value) {
         if(i)std::cout<<',';
         std::cout<<"{\"index\":"<<i<<",\"name\":"<<std::quoted(value.names.at(i))<<",\"successor\":"<<value.successors.at(i)<<",\"script\":";
         script(value.scripts.at(i));std::cout<<",\"categories\":";array(value.categories.at(i),[](auto n){std::cout<<n;});
+        const auto& metadata=value.metadata.at(i);
+        std::cout<<",\"type\":"<<unsigned(metadata.type)<<",\"group\":"<<metadata.group
+                 <<",\"group_reference\":"<<(metadata.group_reference?"true":"false");
         std::cout<<",\"transitions\":";array(value.transitions.at(i),[](const auto& link){
             std::cout<<"{\"target\":"<<link.target<<",\"condition\":";condition(link.condition);std::cout<<'}';
         });

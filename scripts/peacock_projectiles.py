@@ -201,9 +201,24 @@ class Shot(Bike):
                 owner.bikes.append(obj)
 
     def advance_bike(self, viewport):
+        # 00499980 reads the live slot, including writes from a tick override
+        # (Avery copies its owner's pause). A separate contact-only counter
+        # silently ignored those authored requests in the old fixture.
+        self.pause = max(0, int(self.slot(0x34)))
         if self.pause:
-            self.pause -= 1
-            self.set(0x34, self.pause)
+            from unicorn.x86_const import (UC_X86_REG_ECX, UC_X86_REG_ESI,
+                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP,
+                UC_X86_REG_XMM1, UC_X86_REG_XMM2)
+            native = self.native
+            native.cpu.reg_write(UC_X86_REG_ESI, self.actor)
+            native.cpu.reg_write(UC_X86_REG_EDI, self.actor)
+            native.cpu.reg_write(UC_X86_REG_ECX, 1)
+            native.cpu.reg_write(UC_X86_REG_EBP, native.stack)
+            native.cpu.reg_write(UC_X86_REG_ESP, native.stack - 0x800)
+            native.cpu.reg_write(UC_X86_REG_XMM1, 0)
+            native.cpu.reg_write(UC_X86_REG_XMM2, bits(1.0))
+            native.run(0x499a61, 0x499ab2)
+            self.pause = max(0, int(self.slot(0x34)))
             return
         self.selected = set()
         low, high = viewport.get(viewport.base + 0x244, "2f")

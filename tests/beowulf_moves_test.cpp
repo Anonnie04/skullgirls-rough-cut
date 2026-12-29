@@ -114,7 +114,15 @@ void grabs(Menu& m){
  for(unsigned move:{169u,176u,229u,238u,254u}){
   m.practice_starts={700.f,800.f};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.beowulf;
-  f.practice_x=700;m.practice_players[1].practice_x=800;a.start(move==238?237u:move);++f.attack_instance;
+  f.practice_x=700;m.practice_players[1].practice_x=800;
+  if(move==238) {
+   // Heavenly Buster's original hit predicate requires incoming VY >= 1.
+   // The grounded control whiffs in the x86 replay. Earn the rising target
+   // through its ordinary jump before starting this prepared super probe.
+   for(unsigned tick=0;tick<4;++tick){m.practice_keys_held[1]=8;m.practice_tick();}
+   m.practice_keys_held[1]=0;
+  }
+  a.start(move==238?237u:move);++f.attack_instance;
   if(move==176){f.jump_height=300;a.state.variables[0x3b]=2.0f;}
   if(move==176)m.practice_players[1].jump_height=300;
   bool caught=false;unsigned damage=0;

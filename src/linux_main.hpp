@@ -119,6 +119,15 @@ int main(int argc,char** argv) {
             case SDLK_RETURN:return VK_RETURN;case SDLK_ESCAPE:return VK_ESCAPE;case SDLK_BACKSPACE:return VK_BACK;
             case SDLK_F1:return 0x70;case SDLK_F2:return 0x71;case SDLK_F3:return 0x72;
             case SDLK_PERIOD:return 0xbe;case SDLK_MINUS:return 0xbd;
+            case SDLK_LSHIFT:return 160;case SDLK_RSHIFT:return 161;case SDLK_LCTRL:return 162;case SDLK_RCTRL:return 163;
+            case SDLK_CAPSLOCK:return 20;case SDLK_PAGEUP:return 33;case SDLK_PAGEDOWN:return 34;
+            case SDLK_END:return 35;case SDLK_HOME:return 36;case SDLK_INSERT:return 45;case SDLK_DELETE:return 46;
+            case SDLK_SEMICOLON:return 186;case SDLK_COMMA:return 188;case SDLK_SLASH:return 191;
+            case SDLK_LEFTBRACKET:return 219;case SDLK_BACKSLASH:return 220;case SDLK_RIGHTBRACKET:return 221;case SDLK_QUOTE:return 222;
+            case SDLK_KP_0:return 96;case SDLK_KP_1:return 97;case SDLK_KP_2:return 98;case SDLK_KP_3:return 99;
+            case SDLK_KP_4:return 100;case SDLK_KP_5:return 101;case SDLK_KP_6:return 102;case SDLK_KP_7:return 103;
+            case SDLK_KP_8:return 104;case SDLK_KP_9:return 105;case SDLK_KP_MULTIPLY:return 106;
+            case SDLK_KP_PLUS:return 107;case SDLK_KP_MINUS:return 109;case SDLK_KP_DIVIDE:return 111;case SDLK_KP_ENTER:return VK_RETURN;
             case SDLK_F6:return VK_F6;case SDLK_F7:return VK_F7;case SDLK_F8:return VK_F8;case SDLK_F9:return VK_F9;
             default:return code>0 && code<128 ? unsigned(code) : 0;
             }
