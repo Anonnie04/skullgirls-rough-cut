@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(SkullgirlsReconstruction LANGUAGES C CXX)
 
+option(SKULLGIRLS_STAGE_RUNTIME "Copy the application to runtime after building (before tests)" OFF)
+
 if(MSVC)
     add_compile_options(/utf-8)
 endif()
@@ -29,7 +31,7 @@ if(BUILD_TESTING)
     endif()
     set(SKULLGIRLS_TEST_DATA_DIR "${default_test_data}" CACHE PATH "Game data directory for asset-backed tests")
     set(fighter_test_cases filia cerebella peacock parasoul msfortune painwheel robofortune valentine squigly fukua double bigband eliza beowulf annie umbrella marie blackdahlia versus settings controller intro reference netplay palette hud match_start voice capture movement damage)
-    list(APPEND fighter_test_cases cpu arcade lesson challenge replay replay_ui)
+    list(APPEND fighter_test_cases cpu arcade lesson challenge replay replay_ui replay_online dahlia_presentation)
     if(EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/ui-artgallery.gfs")
         list(APPEND fighter_test_cases gallery)
     endif()
@@ -258,6 +260,10 @@ if(BUILD_TESTING)
     target_compile_features(original-gallery-controls-test PRIVATE cxx_std_17)
     add_test(NAME original-gallery-controls COMMAND original-gallery-controls-test)
     add_executable(original-replay-test tests/original_replay_test.cpp)
+    add_executable(replay-timeline-test tests/replay_timeline_test.cpp)
+    target_compile_features(replay-timeline-test PRIVATE cxx_std_17)
+    target_include_directories(replay-timeline-test PRIVATE src)
+    add_test(NAME replay-timeline COMMAND replay-timeline-test)
     target_include_directories(original-replay-test PRIVATE src)
     target_compile_features(original-replay-test PRIVATE cxx_std_17)
     add_test(NAME original-replay COMMAND original-replay-test)
@@ -340,10 +346,12 @@ if(UNIX AND NOT APPLE)
     endif()
     add_executable(skullgirls-main-menu src/main_menu.cpp src/menu_timings.cpp src/title_scene.cpp src/fighter_select.cpp src/select_idle.cpp)
     target_link_libraries(skullgirls-main-menu PRIVATE skullgirls_sprite_assets skullgirls_audio skullgirls_netplay_tcp PkgConfig::LINUX_PLATFORM Threads::Threads ${CMAKE_DL_LIBS})
-    add_custom_command(TARGET skullgirls-main-menu POST_BUILD
+    if(SKULLGIRLS_STAGE_RUNTIME)
+      add_custom_command(TARGET skullgirls-main-menu POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/runtime"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:skullgirls-main-menu>" "${CMAKE_SOURCE_DIR}/runtime/"
         VERBATIM)
+    endif()
     if(BUILD_TESTING)
         if(EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/characters-win.gfs"
            AND EXISTS "${SKULLGIRLS_TEST_DATA_DIR}/ui-win.gfs"
@@ -373,6 +381,7 @@ if(WIN32)
     add_executable(skullgirls-main-menu WIN32 src/main_menu.cpp src/menu_timings.cpp src/title_scene.cpp src/fighter_select.cpp src/select_idle.cpp)
     target_link_libraries(skullgirls-main-menu PRIVATE skullgirls_sprite_assets skullgirls_audio skullgirls_netplay_tcp shell32 gdi32 user32 gdiplus d3d11 d3dcompiler)
     if(MSVC)
+        target_compile_options(skullgirls-main-menu PRIVATE /bigobj)
         target_link_options(skullgirls-main-menu PRIVATE /LARGEADDRESSAWARE)
     endif()
     # Optional SDL3 controller runtime installed by prepare-controllers.ps1.
@@ -385,12 +394,14 @@ if(WIN32)
             file(COPY "${CMAKE_SOURCE_DIR}/runtime/LICENSE-SDL3.txt" DESTINATION "${CMAKE_BINARY_DIR}/Debug")
         endif()
     endif()
-    # Put the preview beside the local runtime data for launches from any working directory.
-    add_custom_command(TARGET skullgirls-main-menu POST_BUILD
+    # Human-testing builds are staged explicitly after their checks pass.
+    if(SKULLGIRLS_STAGE_RUNTIME)
+      add_custom_command(TARGET skullgirls-main-menu POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_SOURCE_DIR}/runtime"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:skullgirls-main-menu>" "${CMAKE_SOURCE_DIR}/runtime/"
         COMMENT "Updating the portable preview in runtime"
         VERBATIM)
+    endif()
 
     if(BUILD_TESTING)
         add_executable(sprite-gpu-test tests/sprite_gpu_test.cpp)

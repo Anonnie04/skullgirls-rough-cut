@@ -7,6 +7,23 @@ only the situations it exercises.
 
 ## Current work
 
+**User-reported Black Dahlia result/sonar (29 December):** repaired the authored
+outro handoff, prop owner context and chair/body ordering; retired stale combat
+controllers at results and added a local bomb-End cleanup for the indefinite
+result screen. Both depots pass 28 native outro cases and 12 bot matches each.
+See [scope, original references and validation](docs/dahlia-user-report-2026-12-29.md).
+No new move destinations are counted. Original Arcade continue presentation is
+still missing; the broad completion task remains paused.
+
+**User-reported Peacock super (29 December):** the reported executable is the
+older 14 December Win32 build. Fresh checks on the current verified executable
+confirm the primary beam at distance and reject 32 invalid/mashing input cases
+in agreement with the original. One shared close-range barrage contact-order
+discrepancy remains in four configurations. The [report and exact scopes](docs/peacock-user-report-2026-12-29.md)
+separate existing behavior verified from new diagnostic coverage; no gameplay
+implementation or repair is counted. The full remake task remains paused at
+the user's request; the active-work descriptions below are historical scope.
+
 **Full remake completion is active.** The user requested completion of the
 remaining supported functionality. The [current task](docs/remake-completion.md)
 starts from the accepted [bot-gameplay checkpoint](docs/bot-gameplay-handoff.md),

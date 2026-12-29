@@ -910,7 +910,7 @@ struct FoitEffectPlayback {
                         if (team_stage_records || hoop || staged_grab || gigan || wave || spark || dash) request.parent.variables[0xa1] = value(0xa1) - floor;
                         // This root actor is the spawner and owner. The
                         // external parent argument only supplies team context.
-                        if(team_stage_records)request.owner=request.parent;
+                        if(team_stage_records || (authored_timeline && table==root))request.owner=request.parent;
                         // Landing emits its nested prop before the scripted
                         // A0/A1 correction is committed to the spawner.
                         if (landing) request.spawn_position = std::array<float, 2>{x,y};

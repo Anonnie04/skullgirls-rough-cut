@@ -16,7 +16,11 @@ void protocol() {
     char kind;
     while(std::cin>>kind) {
         unsigned value;
-        if(kind=='S') {
+        if(kind=='N') {
+            bool writing;unsigned count;std::cin>>writing>>count;std::string value;
+            for(unsigned i=0,byte;i<count;++i){std::cin>>byte;value+=char(byte);}
+            for(unsigned char byte:replay_name_escape(value,writing))std::cout<<unsigned(byte)<<' ';
+        }else if(kind=='S') {
             unsigned previous,direction;int held;std::cin>>previous>>held>>direction;
             const auto delta=original_replay_selection(previous,held,direction);
             std::cout<<previous<<' '<<held<<' '<<delta;
@@ -151,6 +155,9 @@ void unit() {
         metadata.random==std::array<std::uint32_t,2>{{0x80000000u,0xffffffffu}}&&metadata.names[0]=="Local player","Sidecar preserves teams, assist ordinal, voices and signed RNG words");
     const auto canonical=write_replay_metadata(metadata);
     check(write_replay_metadata(read_replay_metadata(canonical))==canonical,"Sidecar round trip preserves supported setup");
+    auto named=metadata;named.names={"P#1##","###Team #2#"};
+    const auto escaped=write_replay_metadata(named);
+    check(escaped.find('#')==escaped.npos&&read_replay_metadata(escaped).names==named.names,"Original byte-7 name escaping preserves hash characters without starting a comment");
     const auto invalid_assist=read_replay_metadata(setup+"TransitionNum -1\n");
     check(invalid_assist.invalid_transitions[1][0]&&invalid_assist.transitions[1][0]==0&&
         read_replay_metadata(write_replay_metadata(invalid_assist)).invalid_transitions[1][0],

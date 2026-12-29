@@ -22,6 +22,7 @@
 #include "original_gallery_bgm.hpp"
 #include "replay_file.hpp"
 #include "replay_host.hpp"
+#include "replay_timeline.hpp"
 #include "original_replay_playback.hpp"
 #include "original_replay_selection.hpp"
 #include "replay_checkpoints.hpp"
@@ -6098,7 +6099,8 @@ struct Menu {
             effect.entity_id = next_effect_id++;
             effect.spawner_id = spawner_id;
             effect.floor_collision = &source==&bossmarie_assets || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets || &source == &msfortune_assets;
-            effect.preserve_world_velocity_on_turn=&source==&squigly_assets;
+            effect.preserve_world_velocity_on_turn=&source==&squigly_assets ||
+                (&source==&blackdahlia_assets && practice_presentation.phase==PracticePresentation::Phase::results);
             // Eliza's servants temporarily set native facing to +1 while
             // adding absolute owner/opponent positions, then restore it.
             effect.forward_team_meter=true;
@@ -8160,8 +8162,22 @@ struct Menu {
 
     EffectDrawOrder practice_effect_draw_order() const {
         EffectDrawOrder order;
+        const auto absolute_result=[&](const auto& effect) {
+            return practice_presentation.phase==PracticePresentation::Phase::results &&
+                effect.root==&blackdahlia_assets && practice_presentation.actors[effect.side].intro && effect.draw_layer<12;
+        };
+        for(const auto& effect:practice_effects)if(effect.alive&&absolute_result(effect)) {
+            const auto layer=practice_presentation.actors[effect.side].intro->draw_layer;
+            (effect.draw_layer<layer?order.behind:order.front).push_back(&effect);
+        }
+        // 0058EFA0 builds the list in descending layer/birth order, then
+        // composites translucent sprites in reverse.
+        // Our source-over painter therefore visits lower layers first.
+        for(auto* pass:{&order.behind,&order.front})std::stable_sort(pass->begin(),pass->end(),[](const auto* a,const auto* b) {
+            return a->draw_layer!=b->draw_layer?a->draw_layer<b->draw_layer:a->entity_id<b->entity_id;
+        });
         for (const auto& effect : practice_effects) {
-            if (!effect.alive) continue;
+            if (!effect.alive || absolute_result(effect)) continue;
             const auto layer = effect.draw_layer;
             if (layer<12 || layer>27) {
                 auto& pass = unsigned(effect.value(0x8f)) & 4u ? order.behind : order.front;
@@ -9001,6 +9017,7 @@ struct Menu {
         unsigned simulation_frame=0,end_frame=0;
         std::uint64_t next_entity;
         bool paused;
+        skullgirls::ReplayRecordingCursor recording;
     };
     bool network_mode=false,rollback_replaying=false;
     std::array<unsigned,2> online_previous_commands{};
@@ -9010,6 +9027,7 @@ struct Menu {
     // Steam Input for the Valve controller named Work is deferred separately;
     // native XInput controllers do not intrinsically require Steam networking.
     void begin_netplay_match(std::uint32_t shared_seed) {
+        replay_reset_online();online_simulation_frame=online_end_frame=0;online_previous_commands={};
         local_versus=false;network_mode=true;rollback_replaying=false;practice_paused=false;
         dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
         practice_keys_held={};practice_keys_previous={};practice_attack_edges={};
@@ -9019,7 +9037,7 @@ struct Menu {
     // Include input history and the next effect ID so replay produces the same input edges and
     // entity IDs.
     NetplayState capture_netplay_state() const {
-        return {capture_practice_state(),practice_keys_held,practice_keys_previous,practice_attack_edges,online_previous_commands,online_simulation_frame,online_end_frame,next_effect_id,practice_paused};
+        return {capture_practice_state(),practice_keys_held,practice_keys_previous,practice_attack_edges,online_previous_commands,online_simulation_frame,online_end_frame,next_effect_id,practice_paused,replay_timeline.cursor()};
     }
     void load_netplay_state(const NetplayState& saved) {
         load_practice_state(saved.simulation);practice_keys_held=saved.held;
@@ -9027,6 +9045,7 @@ struct Menu {
         next_effect_id=saved.next_entity;practice_paused=saved.paused;
         online_previous_commands=saved.commands;
         online_simulation_frame=saved.simulation_frame;online_end_frame=saved.end_frame;
+        replay_restore_online(saved.recording,saved.simulation_frame);
     }
     void advance_netplay_frame(const std::array<PracticeInput,2>& inputs,bool replay) {
         if(!network_mode)throw std::runtime_error("Netplay match has not been initialized");
@@ -12093,6 +12112,32 @@ struct Menu {
         return true;
     }
 
+    // The same authored clock owns Dahlia's body and her result props. Its
+    // native 004985C0/00498AE0 link scan includes signal-driven win/lose links;
+    // the combat adapter's attack-only filter cannot run these sequences.
+    void start_dahlia_result(std::size_t side) {
+        auto& fighter=practice_players[side];
+        auto& actor=practice_presentation.actors[side];
+        auto& playback=actor.intro.emplace();
+        playback.root=&blackdahlia_assets;
+        playback.initialize(blackdahlia_assets);
+        playback.state=fighter.blackdahlia->state;
+        playback.defaults=fighter.blackdahlia->script_defaults();
+        playback.defaults.variables[0xa4]=playback.defaults.variables[0xa5]=1.f;
+        playback.authored_timeline=playback.rescan_immediate_links=true;
+        playback.preserve_world_velocity_on_turn=playback.script_facing_positions=true;
+        playback.x=fighter.practice_x;
+        playback.facing_right=actor.facing_right=practice_facing_right(side);
+        playback.state.variables[0x17]=playback.state.variables[0x38]=playback.facing_right?1.f:-1.f;
+        playback.state.variables[0x1b]=playback.state.variables[5]=1.f;
+        playback.state.variables[0x9e]=playback.state.variables[0x9f]=0.f;
+        playback.state.variables[0xa4]=playback.state.variables[0xa5]=1.f;
+        playback.random_state=fighter.blackdahlia->random_state;
+        playback.start(practice_presentation.defeated[side]?564:563);
+        playback.advance({},true,false);
+        actor.pose=playback.pose;
+    }
+
     // Advance intros, knockout recovery, or result animations while regular combat is paused.
     void advance_practice_presentation() {
         using namespace skullgirls;
@@ -12154,6 +12199,15 @@ struct Menu {
             scene.phase = Phase::results;
             if(audio&&(competitive_match()||story)&&!rollback_replaying)audio->announce(scene.defeated[0]&&scene.defeated[1]?"VictoryDraw":scene.defeated[0]?"VictoryP2Generic":"VictoryP1Generic");
             scene.tick = 0;
+            // The host keeps results open for Retry/Main Menu, beyond the
+            // original 0059C150/0058A190 post-outro screen handoff. A surviving
+            // Dahlia bomb otherwise keeps running its authored floor sonar
+            // forever. Retire this combat object through its existing End
+            // record; do not mute its warning during the fight or kill props.
+            for(auto& effect:practice_effects)
+                if(effect.root==&blackdahlia_assets && blackdahlia_assets.children.size()>31 &&
+                   effect.table==&blackdahlia_assets.children[31])
+                    effect.start(named_record(*effect.table,"End"));
             if(competitive_match()&&!versus_match.round_awarded){
                 versus_match.round_awarded=true;
                 if(scene.defeated[0]!=scene.defeated[1])++versus_match.wins[scene.defeated[0]?1:0];
@@ -12170,6 +12224,21 @@ struct Menu {
                 fighter.ringlet_spikes.clear();
                 fighter.tricobezoar.reset();
                 fighter.jump_height = 0;
+                // 0049CDF0 enters the result move on the same actor returned
+                // by 0048BEC0. Suspended host combat controllers must no longer
+                // shadow it: attached helpers need the live health/capture bank.
+                fighter.reaction_playback.reset();
+                fighter.throw_playback.reset();
+                fighter.blockbuster_playback.reset();
+                fighter.special_playback.reset();
+                fighter.hurt_group=-1;
+                fighter.hurt_hold=fighter.blockstun=fighter.hit_stop=0;
+                fighter.fenrir_captured=fighter.fenrir_connected=false;
+                fighter.throw_phase=PracticeFighter::ThrowPhase::none;
+                if(auto* body=fighter.scripted()) {
+                    body->reacting=false;
+                    body->captured_target=body->release_target=body->capture_attached=false;
+                }
                 if(fighter.bossmarie){fighter.bossmarie->start(scene.defeated[side]?75:65);fighter.bossmarie->animate(bossmarie_assets);continue;}
                 if (fighter.cerebella) {
                     fighter.cerebella->facing_right = practice_facing_right(side);
@@ -12238,9 +12307,7 @@ struct Menu {
                     continue;
                 }
             if (fighter.blackdahlia) {
-                    fighter.blackdahlia->facing_right = practice_facing_right(side);
-                    fighter.blackdahlia->start(scene.defeated[side] ? 564 : 563);
-                    fighter.blackdahlia->animate(blackdahlia_assets);
+                    start_dahlia_result(side);
                     continue;
                 }
             if (fighter.valentine) {
@@ -12284,6 +12351,15 @@ struct Menu {
             return;
         }
         for (std::size_t side = 0; side < scene.actors.size(); ++side) {
+            if (auto& timeline=scene.actors[side].intro) {
+                timeline->opponent=effect_parent_state(practice_players[1-side]);
+                const auto other=std::trunc(practice_players[1-side].practice_x),self=std::trunc(timeline->x);
+                if(other!=self)timeline->state.variables[0x17]=other>self?1.f:-1.f;
+                timeline->advance({},true,false);
+                scene.actors[side].pose=timeline->pose;
+                scene.actors[side].facing_right=timeline->facing_right;
+                continue;
+            }
             if (auto& peacock = practice_players[side].peacock) { peacock->animate(peacock_assets); continue; }
             if (auto& robo = practice_players[side].robofortune) { robo->animate(robofortune_assets); continue; }
             if (auto& painwheel = practice_players[side].painwheel) { painwheel->animate(painwheel_assets); continue; }

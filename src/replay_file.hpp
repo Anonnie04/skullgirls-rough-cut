@@ -23,6 +23,12 @@ struct ReplayMetadata {
     std::array<std::array<std::uint8_t,3>,2> voices{};
 };
 
+// 005C01C0 replaces '#' with byte 7 before writing player names; 00593AD0
+// reverses that replacement after reading them. Both use 0057ACE0.
+inline std::string replay_name_escape(std::string value,bool writing) {
+    std::replace(value.begin(),value.end(),writing?'#':'\7',writing?'\7':'#');return value;
+}
+
 inline std::string replay_trim(const std::string& value) {
     const auto first=value.find_first_not_of(" \t\r\n\v\f");
     return first==value.npos?"":value.substr(first,value.find_last_not_of(" \t\r\n\v\f")-first+1);
@@ -56,7 +62,7 @@ inline ReplayMetadata read_replay_metadata(const std::string& text) {
         if(key=="Player")side=value=="2"?1:0; // FightDefinition already validates this.
         else if(key=="Fighter")++members[side];
         else if(key=="Version")result.version=value;
-        else if(key=="P1Name"||key=="P2Name")result.names[key=="P2Name"]=value;
+        else if(key=="P1Name"||key=="P2Name")result.names[key=="P2Name"]=replay_name_escape(value,false);
         else if(key=="RNG0"||key=="RNG1")result.random[key=="RNG1"]=replay_word(value);
         else if(key=="TransitionNum"||key=="AltVO"||key=="ENVO"||key=="JPVO") {
             if(!members[side])throw std::runtime_error("Replay option has no fighter");
@@ -104,7 +110,8 @@ inline std::string write_replay_metadata(const ReplayMetadata& metadata) {
         }
     }
     for(unsigned side=0;side<2;++side)if(!metadata.names[side].empty()){
-        validate_replay_text(metadata.names[side]);out<<'P'<<side+1<<"Name "<<metadata.names[side]<<'\n';
+        const auto name=replay_name_escape(metadata.names[side],true);
+        validate_replay_text(name);out<<'P'<<side+1<<"Name "<<name<<'\n';
     }
     for(unsigned side=0;side<2;++side) {
         const auto value=metadata.random[side];

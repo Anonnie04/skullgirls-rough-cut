@@ -1765,6 +1765,63 @@ void lenny_contacts(Menu& menu) {
         }
     }
 }
+void argus_distance_render(Menu& menu) {
+    menu.load_peacock();menu.load_movement_frames();
+    menu.practice_width=3750;menu.practice_height=2000;menu.practice_floor=64;
+    menu.local_versus=true;
+    const auto output=std::filesystem::absolute("argus-distance-preview");
+    std::filesystem::create_directories(output);
+    for(unsigned side:{0u,1u})for(bool right:{false,true})for(unsigned gap:{300u,510u,1000u,1600u,2400u}) {
+        menu.fighters[side]={character("peacock")};menu.fighters[1-side]={character("filia")};
+        menu.locked_colors[0]=menu.locked_colors[1]={0};
+        menu.prepare_practice_bitmaps();
+        const float sign=right?1.f:-1.f;
+        menu.practice_starts[side]=1875-sign*gap/2;
+        menu.practice_starts[1-side]=1875+sign*gap/2;
+        menu.practice_keys_held=menu.practice_keys_previous=menu.practice_attack_edges={};
+        menu.reset_practice();menu.practice_presentation={};
+        menu.training_rng_state=0;menu.practice_stage_tick=0;menu.next_effect_id=1;
+        for(auto& p:menu.practice_players)p.set_meter(300);
+        const auto label="p"+std::to_string(side+1)+(right?"-r-":"-l-")+std::to_string(gap);
+        bool captured=false;unsigned born=0;
+        for(unsigned tick=0;tick<200 && !captured;++tick) {
+            const unsigned forward=right?2u:1u;
+            menu.practice_keys_held[side]=tick==6?4u:tick==7?4u|forward:tick==8?forward|48u:0u;
+            menu.practice_tick();
+            const auto order=menu.practice_effect_draw_order();
+            Menu::EffectList beam;
+            for(const auto& list:{order.behind,order.front})for(const auto* e:list)
+                if(e->table==&menu.peacock_assets.children[48])beam.push_back(e);
+            if(beam.empty())continue;
+            if(!born)born=tick;
+            if(tick<born+4)continue;
+            const auto view=menu.practice_viewport();
+            Gdiplus::Bitmap isolated(1280,720,PixelFormat32bppARGB);
+            {
+                Gdiplus::Graphics dc(&isolated);dc.Clear(Gdiplus::Color::Transparent);
+                dc.ScaleTransform(1280.f/view.width,720.f/view.height);
+                menu.paint_practice_effects(dc,view.left,view.height-menu.practice_floor+view.bottom,beam);
+            }
+            unsigned pixels=0;
+            for(int y=0;y<720;y+=4)for(int x=0;x<1280;x+=4) {
+                Gdiplus::Color pixel;isolated.GetPixel(x,y,&pixel);pixels+=pixel.GetAlpha()!=0;
+            }
+            check(pixels>100,"Argus main beam has visible screen pixels at "+label);
+#ifdef _WIN32
+            const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+            Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);
+            {Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,35,38,45));menu.paint_practice(dc,false);}
+            check(image.Save((output/(label+".png")).c_str(),&png,nullptr)==Gdiplus::Ok,"Save Argus distance view");
+            check(isolated.Save((output/(label+"-beam.png")).c_str(),&png,nullptr)==Gdiplus::Ok,"Save isolated main beam");
+#endif
+            std::cout<<label<<" tick="<<tick<<" beam-samples="<<pixels<<" actual-gap="
+                     <<std::abs(menu.practice_players[0].practice_x-menu.practice_players[1].practice_x)<<'\n';
+            captured=true;
+        }
+        check(captured,"Argus beam appears after an actual motion command at "+label);
+    }
+}
+
 void projectile_regressions(Menu& menu) {
     const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
     menu.fighters[0]={id("peacock")};menu.fighters[1]={id("filia")};menu.locked_colors[0]=menu.locked_colors[1]={0};
@@ -1833,13 +1890,18 @@ int main(int argc, char** argv)
     const bool owners=argc==3 && std::filesystem::path(argv[2])=="--owners";
     const bool lenny=argc==3 && std::filesystem::path(argv[2])=="--lenny";
     const bool flags=argc==3 && std::filesystem::path(argv[2])=="--contact-flags";
-    if(argc!=2 && !takeoff && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters && !flags) return 2;
+    const bool distance=argc==3 && std::filesystem::path(argv[2])=="--argus-distance";
+    if(argc!=2 && !takeoff && !trace && !shots && !clashes && !filia && !shields && !air && !lenny && !owners && !counters && !flags && !distance) return 2;
     Gdiplus::GdiplusStartupInput input; ULONG_PTR graphics=0;
     if(Gdiplus::GdiplusStartup(&graphics,&input,nullptr)!=Gdiplus::Ok) return 2;
     int result=0;
     try { auto menu_storage = std::make_unique<Menu>(); auto& menu = *menu_storage; menu.game_data=argv[1];
         menu.controls_profile.migrate_preview_layout(); // This fixture presses the preview P2 keyboard bindings.
-        if(flags)projectile_contact_flags(menu.game_data);
+        if(distance) {
+            const auto prefs=std::filesystem::absolute("argus-distance-preview")/"preferences.ini";
+            menu.load(argv[1],prefs);argus_distance_render(menu);
+        }
+        else if(flags)projectile_contact_flags(menu.game_data);
         else if(trace)projectile_trace(menu);
         else if(takeoff) {
             menu.load_peacock();crouch_drag(menu);

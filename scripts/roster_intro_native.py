@@ -215,14 +215,15 @@ class Entrance:
         obj.x, world = struct.unpack("<ff", n.cpu.mem_read(obj.actor + 0x2F4, 8))
         obj.y = world - n.floor
 
-    def turns(self, actor, side, variant, limit):
+    def turns(self, actor, side, variant, limit, *, outro=False):
         native = self.native
         actor.move = self.clips[variant]
         actor.current = actor.move["index"]
         native.put(actor.actor + 0x2EC, "I", self.table.prepare(actor.current))
         actor.set(0x27, actor.current)
-        actor.set(0x87, 2)
-        native.put(actor.actor + 0x2C4, "I", 1 << 20)
+        if not outro:
+            actor.set(0x87, 2)
+            native.put(actor.actor + 0x2C4, "I", 1 << 20)
         native.put(0xC5EFE4, "I", 0)
         native.put(0xC6DFB4, "I", OriginalCamera.hash("UseAltFramesFrameOverride"))
         objects = []
@@ -278,7 +279,7 @@ class Entrance:
             # Child scripts can write the owner's scale on this very tick.
             row["body"][7:] = [actor.slot(slot) for slot in SLOTS]
             yield row
-            if actor.slot(0x87) == 0:
+            if not outro and actor.slot(0x87) == 0:
                 return
 
 

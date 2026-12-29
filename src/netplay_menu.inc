@@ -171,6 +171,8 @@ void connect_online(unsigned role){
 }
 void stop_online_match(){
     if(practice_load.valid())online_aborted_loading=true;
+    if(network_mode)replay_confirm_online(online_session?unsigned(std::max(0,online_session->stats().confirmed+1)):online_spectator_frame);
+    replay_reset_online();
     online_session.reset();online_protocol.reset();online_rules.reset();online_competitive=false;
     online_loaded=online_started=online_result_sent=false;network_mode=false;practice_paused=false;
     online_held=online_controller=online_edges=online_commands=0;online_previous_commands={};online_help=online_command_list=false;
@@ -219,7 +221,7 @@ void load_online_match(const skullgirls::OnlineMatch& match){
 }
 void finish_online_loading(){
     if(!online_lobby || !online_rules)return;
-    begin_netplay_match(online_rules->seed);online_competitive=true;versus_match={};reset_practice();start_practice_intro();
+    begin_netplay_match(online_rules->seed);online_competitive=true;versus_match={};
     online_previous_commands={};online_held=online_controller=online_edges=online_commands=0;
     online_simulation_frame=online_end_frame=0;
     if(online_lobby->state().side<2){
@@ -230,6 +232,9 @@ void finish_online_loading(){
             set_opponent_voice_preferences(preferences,remote);
         }
     }
+    // Install effective voice choices before intro/setup capture, as the
+    // replay loader 005BF370 does through 005AB1F0 before entering the match.
+    reset_practice();start_practice_intro();
     online_loaded=true;online_lobby->loaded();
 }
 void start_online_session(){
@@ -296,9 +301,11 @@ void online_tick(){
             while(count++<budget && online_lobby->take_confirmed(frame)){
                 if(frame.frame!=online_spectator_frame)throw std::runtime_error("Spectator stream diverged");
                 advance_online_frame(frame.inputs,catching_up);++online_spectator_frame;
+                replay_confirm_online(online_spectator_frame);
             }
         }else if(online_session && !online_lobby->final_result()){
             online_session->idle();
+            replay_confirm_online(unsigned(std::max(0,online_session->stats().confirmed+1)));
             if(online_protocol->stats().disconnected)throw std::runtime_error("Opponent connection timed out");
             if(online_wait){--online_wait;return;}
             const auto result=online_session->step(skullgirls::online_input(online_held|online_controller,online_edges,online_commands));
@@ -311,6 +318,7 @@ void online_tick(){
                 const auto wait=online_session->recommend_frame_wait(advantage,net.remote_advantage);
                 if(stats.frame%40==0)online_wait=unsigned(wait);
             }
+            replay_confirm_online(unsigned(std::max(0,online_session->stats().confirmed+1)));
             while(auto hash=online_session->confirmed_checksum(int(online_next_checksum))){online_lobby->checksum(online_next_checksum,*hash);online_next_checksum+=60;}
             if(versus_match.match_over && practice_presentation.phase==PracticePresentation::Phase::results && !online_result_sent){
                 const auto result_frame=online_end_frame;

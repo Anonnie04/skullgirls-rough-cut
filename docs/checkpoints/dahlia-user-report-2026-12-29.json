@@ -1,0 +1,17 @@
+{
+  "build": "local-dahlia-2026-12-29",
+  "status": "passed_focused_windows_checks",
+  "base_commit": "d1d27bb479bea67394e7f25f8b9df18a2f676164",
+  "application_sha256": "974a1bfd2348d163c6c05d20ed0664ede6c76618494aff780df7c38d5d06d18b",
+  "ctests": 11,
+  "bot_matches": 24,
+  "native_host_cases": 56,
+  "native_compared_frames": 20160,
+  "new_move_destinations": 0,
+  "new_complete_native_bodies": 0,
+  "pending_online_recorder_included": true,
+  "full_suite_rerun": false,
+  "arcade_original_continue_menu_implemented": false,
+  "frozen_manifest": "build/dahlia-user-report-2026-12-29/verified-final/manifest.json",
+  "frozen_manifest_sha256": "948e3f5abbc924a9ebf662482ad7fd5da2596c99fb795e5b47ea0400df918a64"
+}
