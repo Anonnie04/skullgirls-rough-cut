@@ -74,9 +74,22 @@ try {
         }
     }
     $receipt.preserved_files = $preserved
-    if ((Get-FileHash -LiteralPath (Join-Path $destination 'COMPLETION_CHECKLIST.md')).Hash -ne (Get-FileHash -LiteralPath $CurrentChecklist).Hash) {
+    $installedChecklist = Join-Path $destination 'COMPLETION_CHECKLIST.md'
+    Copy-Item -LiteralPath $installedChecklist -Destination (Join-Path $root 'installed-checklist.md')
+    $receipt.checklist_sha256 = @{
+        installed = (Get-FileHash -LiteralPath $installedChecklist).Hash.ToLowerInvariant()
+        source = (Get-FileHash -LiteralPath $CurrentChecklist).Hash.ToLowerInvariant()
+    }
+    # Git checkout can change CRLF to LF between this PC and a package runner.
+    # Compare strict UTF-8 text with only that conversion allowed; retain both
+    # byte hashes and the installed file so a content mismatch stays inspectable.
+    $utf8 = New-Object Text.UTF8Encoding($false,$true)
+    $installedText = $utf8.GetString([IO.File]::ReadAllBytes($installedChecklist)).Replace("`r`n","`n")
+    $sourceText = $utf8.GetString([IO.File]::ReadAllBytes($CurrentChecklist)).Replace("`r`n","`n")
+    if ($installedText -cne $sourceText) {
         throw 'Upgrade did not install the current checklist'
     }
+    $receipt.checklist_line_endings_only = $receipt.checklist_sha256.installed -ne $receipt.checklist_sha256.source
     if (-not (Test-Path -LiteralPath (Join-Path $destination 'licenses\Lua.txt'))) { throw 'Lua redistribution notice missing' }
     if (Get-ChildItem -LiteralPath $destination -Filter '*.gfs' -Recurse) { throw 'Installer copied original archives' }
     $checks = @(

@@ -111,9 +111,12 @@ working directories to preserve their generated files and screenshots.
 ## Remaining shared blockers
 
 - **Online recording:** `005BFE90` / `005C0040` distinguish ordinary and online
-  save lifecycles. The host still excludes network matches. Record a timeline
-  that replaces predicted frames during rollback, survives round resets and
-  publishes only confirmed settled rounds; cover spectators and save failures.
+  save lifecycles. The later recorder now replaces predicted frames during
+  rollback and publishes confirmed settled rounds. The two-round fixture passes
+  on both depots, including save-failure retry, spectator catch-up and abandoned
+  rounds; see the [Dahlia build receipt](dahlia-user-report-2026-12-29.md), which
+  includes these pending changes. Wider online roster/team coverage and real
+  network acceptance remain open; this does not close Q19.
 - **Compatibility:** current host metadata uses the shared `rough-cut-replay-1`
   version string. Per-build/asset compatibility identification and complete
   imported-native round behavior remain unverified. A version warning alone

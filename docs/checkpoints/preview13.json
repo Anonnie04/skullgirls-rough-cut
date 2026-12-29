@@ -1,0 +1,95 @@
+{
+  "version": "0.1.0-preview.13",
+  "status": "preflight_passed_local_suite_pending",
+  "preflight": {
+    "commit": "ffebeef4a48bbef4ccb3c4e6709d6973d280a881",
+    "run_id": 52538303419,
+    "url": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52538303419",
+    "conclusion": "success",
+    "windows": {
+      "job_id": 162549194698,
+      "tests": 38,
+      "failures": 0,
+      "seconds": 14.39
+    },
+    "linux": {
+      "job_id": 162549195190,
+      "tests": 39,
+      "failures": 0,
+      "seconds": 3.06,
+      "launcher_tests": 11
+    },
+    "packages": {
+      "windows": {
+        "file": "Skullgirls-Rough-Cut-0.1.0-preview.13-windows-x64-setup.exe",
+        "sha256": "c3da8353d9183499b8cb9a41d05b19c81152c86bbd8f348df62284d4d4b7fad3",
+        "bytes": 4696504
+      },
+      "linux": {
+        "file": "Skullgirls-Rough-Cut-0.1.0-preview.13-linux-x86_64.AppImage",
+        "sha256": "2ece383ac6427b16aafe7266c4d76b74da2f44621c578f2bd3228430ba117146",
+        "bytes": 13715960
+      }
+    },
+    "scope": "CI packages have no original game assets. These checks do not establish Linux gameplay or hardware acceptance."
+  },
+  "windows_upgrade_preflight": {
+    "changed_original_archive_metadata": [],
+    "status": "passed",
+    "scope": "Windows silent upgrade, remembered data paths, preserved local files, installed CLI validation of both real depots, missing-path rejection and uninstall. No graphical or hardware acceptance.",
+    "current_exe_sha256": "e3871ae9fbb8a1b4107ffb6257b211829211278961aa8e4dc9627a82249acaa2",
+    "previous_installer_sha256": "c03bf2bab250df8596e4ec3a751d62e96d68159cc5c3cae8ceecfddb569291b4",
+    "preserved_files": {
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5",
+      "game-data.ini": "a56f7802b9743a751f99318d78f877a768809d29232d625b2953309e60dd3729",
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0",
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27"
+    },
+    "uninstall_exit_code": 0,
+    "current_installer_sha256": "c3da8353d9183499b8cb9a41d05b19c81152c86bbd8f348df62284d4d4b7fad3",
+    "previous_install_exit_code": 0,
+    "checklist_sha256": {
+      "installed": "2a63a8f2e1dfce59601eee3daca062ff4331bab30c638ba14b6807129f908069",
+      "source": "5668e99c9f88ff8b8336b1b11ca398d43443c10dd4465eaf8de2f83f166d5654"
+    },
+    "previous_exe_sha256": "18eb1585831f4a70c60f11cf01636ec568dbf2d3fd6c31dac48045cfae391976",
+    "checklist_line_endings_only": true,
+    "validation_exit_codes": {
+      "data02": 0,
+      "configured": 0,
+      "data01": 0,
+      "missing": 1
+    },
+    "retained_user_files": {
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5",
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0",
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27"
+    },
+    "upgrade_exit_code": 0
+  },
+  "fixture_repair": {
+    "kind": "existing_test_harness_repair",
+    "count": 1,
+    "description": "Compare strict UTF-8 checklist content allowing only CRLF/LF checkout conversion; preserve original byte hashes and installed file.",
+    "failed_attempts": [
+      "build/preview13/upgrade-preflight-1",
+      "build/preview13/upgrade-preflight-2"
+    ]
+  },
+  "dahlia_evidence": "docs/checkpoints/dahlia-user-report-2026-12-29.json",
+  "historical_replay_evidence": "docs/checkpoints/replay-ui-development.json",
+  "destination_inventory": {
+    "active_verified": 1630,
+    "inactive_original": 14,
+    "unresolved": 0
+  },
+  "broad_gates_open": 26,
+  "bounded_milestones_accepted": 18,
+  "full_scope_complete": false,
+  "files": {
+    "build/preview13/preflight-windows.log": "badb1eda2141101f52a5aac3b4abc46d1b12682979fed253476a96c93ef46618",
+    "build/preview13/preflight-linux.log": "7814c4aeb1da9ce0ab71455c5b4d3530856b01a6769e41a5456869a0cb571cbd",
+    "build/preview13/upgrade-preflight-3/receipt.json": "718b9062635f112a017196b6b16c9510df986703f64ebd6d4fb4bd4f5f16b649",
+    "scripts/test-windows-upgrade.ps1": "ed7a2ed2bb3f083491724e8b84540731ae27850d2a9f3c001225328a8fce1fb2"
+  }
+}
