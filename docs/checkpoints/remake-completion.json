@@ -666,13 +666,17 @@
   },
   "publication": {
     "version": "0.1.0-preview.12",
-    "status": "validated_for_publication",
+    "status": "published_downloads_verified",
     "preflight_branch": "codex/preview-12",
     "base_commit": "b08371e20c99355d131521f1f1afc463e458155c",
     "release_gate": "Full local asset-backed suite, then Windows/Linux branch package validation before pushing the version tag",
     "preflight_commit": "cc70c3b2feffd38dbff907348dce9d21606045cc",
     "preflight_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52451353823",
-    "receipt": "docs/checkpoints/preview12.json"
+    "receipt": "docs/checkpoints/preview12.json",
+    "release_url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.12",
+    "source_commit": "8764a7fa24bcd648609570f062fbb0b9bc7ebcaa",
+    "tag": "v0.1.0-preview.12",
+    "final_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52452471787"
   },
   "controls_full_5": {
     "status": "interrupted_after_fixture_edit_error",

@@ -277,3 +277,20 @@ rejection and uninstall. Original archive sizes/timestamps were unchanged;
 this is not a full archive-content comparison. The publication receipt is
 `docs/checkpoints/preview12.json`. Final notes and ledger changes are documentation
 only; the release tag workflow validates and publishes both platform installers.
+
+## Preview 12 published
+
+[Preview 12](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.12)
+is published from `8764a7fa24bcd648609570f062fbb0b9bc7ebcaa`.
+The [tag workflow](https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52452471787)
+passed 28 Windows CTests in 9.13 seconds, 29 Linux CTests in 3.21 seconds,
+11 Linux launcher tests, both platform package checks and both GHCR uploads.
+The four public downloads were fetched and checked against their sizes and
+SHA-256 digests; installer hashes also match the published checksum file.
+The downloaded checklist matches the tagged source. Full publication details
+and file hashes are in `docs/checkpoints/preview12.json`.
+
+These final tagged artifacts have separate receipts from the branch preflight
+installer and its local real-data smoke check. This publication closes the
+release-delivery step only; full platform, gameplay and hardware acceptance
+remain open. The release tag is unchanged by this documentation receipt.

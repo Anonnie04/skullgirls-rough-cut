@@ -1,5 +1,5 @@
 {
-  "status": "validated_for_publication",
+  "status": "published_downloads_verified",
   "version": "0.1.0-preview.12",
   "preflight": {
     "commit": "cc70c3b2feffd38dbff907348dce9d21606045cc",
@@ -79,6 +79,73 @@
     "build/preview12/preflight-linux.log": "ddcbe96895afd70b7e97e97683fb6f40560ac1e4d6e27ed831f741881e8619ab",
     "build/preview12/installed-smoke.json": "173487fd5b148f1501d073ba0a5f8281be30f6d3a3037adae0c5afb15ea95a11",
     "build/preview12/check-installer.ps1": "67f026806f33a68e58ed592d43bee482e56f95c4d6bcee2671d0dc030947e116",
-    "build/preview12/preflight-windows/artifact.zip": "18db4cfc68291c4bf1fb95331b41cc76950a436cab99b657b5ccca42352e5e75"
+    "build/preview12/preflight-windows/artifact.zip": "18db4cfc68291c4bf1fb95331b41cc76950a436cab99b657b5ccca42352e5e75",
+    "build/preview12/release-windows.log": "905f7df709decbb710f51b8c57fadcd1b6e321b81e8c45370b56f3d2a52214e6",
+    "build/preview12/release-linux.log": "db3579aac800026c4b54e21cb34b5d15d2aa96395c25ecf7f6137497b8ad76c2",
+    "build/preview12/release-package-windows.log": "f80bc44093d471deb865e25bc723b92078f8bf8f35db4871b9f9dced4c8fe925",
+    "build/preview12/release-package-linux.log": "52ac7ad4446cdf2350f02ede35f42b95bc26c2ea8a5d3836d688eb0aa9372983",
+    "build/preview12/published/receipt.json": "529be2c844ce8c6528c72c3002e25f3e801d86f0d55ca6e9032d816644728f29"
+  },
+  "publication": {
+    "status": "published_downloads_verified",
+    "release_id": 501889535,
+    "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.12",
+    "tag": "v0.1.0-preview.12",
+    "source_commit": "8764a7fa24bcd648609570f062fbb0b9bc7ebcaa",
+    "published_at": "2026-12-29T05:00:03Z",
+    "prerelease": true,
+    "workflow_run": 52452471787,
+    "files": {
+      "COMPLETION_CHECKLIST.md": {
+        "sha256": "5161f1c676d82057a3f01ae7ef05e93d41195580bae10189bb24454225b4aef5",
+        "bytes": 36458,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/COMPLETION_CHECKLIST.md"
+      },
+      "SHA256SUMS.txt": {
+        "sha256": "3210ae49e7e986facb8d7691d64a4f72e539b1777b7fd2228479df35313f1ee9",
+        "bytes": 342,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/SHA256SUMS.txt"
+      },
+      "Skullgirls-Rough-Cut-0.1.0-preview.12-linux-x86_64.AppImage": {
+        "sha256": "7f2d067f37637fd4c17a95e5d7e27d72c40f014552ab23c50ab1d153eaf15b46",
+        "bytes": 13597176,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/Skullgirls-Rough-Cut-0.1.0-preview.12-linux-x86_64.AppImage"
+      },
+      "Skullgirls-Rough-Cut-0.1.0-preview.12-windows-x64-setup.exe": {
+        "sha256": "c03bf2bab250df8596e4ec3a751d62e96d68159cc5c3cae8ceecfddb569291b4",
+        "bytes": 4621145,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/Skullgirls-Rough-Cut-0.1.0-preview.12-windows-x64-setup.exe"
+      }
+    },
+    "workflow_url": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52452471787",
+    "workflow_conclusion": "success",
+    "tag_object": "ba256046716e28a618e9c56ac4391a43509e2060",
+    "windows": {
+      "job_id": 162261681589,
+      "tests": 28,
+      "failures": 0,
+      "seconds": 9.13,
+      "install_uninstall": "passed"
+    },
+    "linux": {
+      "job_id": 162261681861,
+      "tests": 29,
+      "failures": 0,
+      "seconds": 3.21,
+      "launcher_tests": 11,
+      "package_extract_validate": "passed"
+    },
+    "packages": {
+      "windows": {
+        "job_id": 162263360434,
+        "status": "success",
+        "ref": "ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.12"
+      },
+      "linux": {
+        "job_id": 162263360381,
+        "status": "success",
+        "ref": "ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.12"
+      }
+    }
   }
 }
