@@ -726,3 +726,15 @@ if(TARGET marie-moves-test)
         target_link_options(marie-bunny-team-test PRIVATE /LARGEADDRESSAWARE)
     endif()
 endif()
+
+# Standalone team observers include the same large Menu host as the main
+# movement suites. Keep their MSVC object format in sync with those suites.
+if(MSVC)
+    foreach(team_target IN ITEMS valentine-vial-team-test squigly-charge-team-test
+            beowulf-hype-team-test eliza-sekhmet-team-test annie-star-team-test
+            robofortune-head-team-test marie-bunny-team-test)
+        if(TARGET ${team_target})
+            target_compile_options(${team_target} PRIVATE /bigobj)
+        endif()
+    endforeach()
+endif()

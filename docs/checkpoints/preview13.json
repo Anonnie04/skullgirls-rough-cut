@@ -91,5 +91,13 @@
     "build/preview13/preflight-linux.log": "7814c4aeb1da9ce0ab71455c5b4d3530856b01a6769e41a5456869a0cb571cbd",
     "build/preview13/upgrade-preflight-3/receipt.json": "718b9062635f112a017196b6b16c9510df986703f64ebd6d4fb4bd4f5f16b649",
     "scripts/test-windows-upgrade.ps1": "ed7a2ed2bb3f083491724e8b84540731ae27850d2a9f3c001225328a8fce1fb2"
+  },
+  "build_repair": {
+    "kind": "existing_test_build_configuration",
+    "observed_failures": 4,
+    "original_log": "build/preview13/build-all-1.log",
+    "cause": "MSVC C1128 object-file section limit in standalone team tests",
+    "change": "Use /bigobj consistently for seven standalone team observers, including one optional target",
+    "new_gameplay_implementations": 0
   }
 }
