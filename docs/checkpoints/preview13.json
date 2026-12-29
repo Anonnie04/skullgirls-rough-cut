@@ -1,6 +1,6 @@
 {
   "version": "0.1.0-preview.13",
-  "status": "validated_ready_for_tag",
+  "status": "published_downloads_verified",
   "preflight": {
     "commit": "ffebeef4a48bbef4ccb3c4e6709d6973d280a881",
     "run_id": 52538303419,
@@ -95,7 +95,12 @@
     "build/preview13/build-all-2.log": "a91264b5a5bc4d3b29eb784154c9bf48ee046109a7fc3a816b3996285b72f47a",
     "build/preview13/tests-all-1.log": "27730819b676026afc536d919ff2a4af4a4c59cd058a7cdac8bad1d966128f76",
     "build/preview13/tests-all-1.xml": "dd2508daf252c800393a2a0c0b130eab66b7a18ac72cec73639ef70671a27b58",
-    "build/preview13/verified-local/manifest.json": "62f031c7c950ae064e00970f07de7f028f629281f048c3e10917d3dbcd5ec5c9"
+    "build/preview13/verified-local/manifest.json": "62f031c7c950ae064e00970f07de7f028f629281f048c3e10917d3dbcd5ec5c9",
+    "build/preview13/published/release.json": "91fc55d0e5c064e73158eef02ebaac4bacf5992bf83de3946c527b2d444417c3",
+    "build/preview13/upgrade-final-1/receipt.json": "eaceb3e1fab96daa7b38e289d7e1c066ba1f85f778bbe81d7c1fab7ce280a107",
+    "build/preview13/release-windows.log": "e16540901b43a3c0e04491bb23cd0e2780693c9538896f5c676aa96200f5ad79",
+    "build/preview13/release-linux.log": "3ef53c9fedcce999ddc8da068507662c606ac53d323b0ec06a9082ab4700c278",
+    "build/preview13/release-jobs.json": "6a27ed3438d2f7fa7740049202a4dc7049a7fdf80e6bc8ec9f6a109c2c5da01b"
   },
   "build_repair": {
     "kind": "existing_test_build_configuration",
@@ -115,5 +120,125 @@
     "manifest_sha256": "62f031c7c950ae064e00970f07de7f028f629281f048c3e10917d3dbcd5ec5c9",
     "application_sha256": "974a1bfd2348d163c6c05d20ed0664ede6c76618494aff780df7c38d5d06d18b",
     "scope": "Full Windows asset-backed CTest suite. Earlier native and bot receipts remain separate."
+  },
+  "publication": {
+    "status": "published_downloads_verified",
+    "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.13",
+    "tag": "v0.1.0-preview.13",
+    "source_commit": "0b149fa610965f6dce73779c460eb33deb1e0242",
+    "published_at": "2026-12-29T14:50:18Z",
+    "prerelease": true,
+    "workflow_run": 52544689768,
+    "files": {
+      "Skullgirls-Rough-Cut-0.1.0-preview.13-windows-x64-setup.exe": {
+        "sha256": "8d88b92b55d9fd8d668efae0c2790b455cfa718d01a7b43c232aedc642fef3c8",
+        "bytes": 4696838,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/Skullgirls-Rough-Cut-0.1.0-preview.13-windows-x64-setup.exe"
+      },
+      "Skullgirls-Rough-Cut-0.1.0-preview.13-linux-x86_64.AppImage": {
+        "sha256": "62a71986b16624987862bb4a6117a31a53d54297d9623f1e53c937606617e975",
+        "bytes": 13715960,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/Skullgirls-Rough-Cut-0.1.0-preview.13-linux-x86_64.AppImage"
+      },
+      "COMPLETION_CHECKLIST.md": {
+        "sha256": "2a63a8f2e1dfce59601eee3daca062ff4331bab30c638ba14b6807129f908069",
+        "bytes": 41827,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/COMPLETION_CHECKLIST.md"
+      },
+      "SHA256SUMS.txt": {
+        "sha256": "1454b3ecbbe0905ba817bb9aec63b6381d852d3d0ad099138e6cce78676cefff",
+        "bytes": 342,
+        "url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/SHA256SUMS.txt"
+      }
+    },
+    "workflow_conclusion": "success",
+    "jobs": [
+      {
+        "id": 162571209824,
+        "name": "windows / installer",
+        "conclusion": "success"
+      },
+      {
+        "id": 162571210481,
+        "name": "linux / appimage",
+        "conclusion": "success"
+      },
+      {
+        "id": 162573526070,
+        "name": "windows / publish",
+        "conclusion": "skipped"
+      },
+      {
+        "id": 162573594728,
+        "name": "release",
+        "conclusion": "success"
+      },
+      {
+        "id": 162573596602,
+        "name": "linux / publish",
+        "conclusion": "skipped"
+      },
+      {
+        "id": 162573817186,
+        "name": "packages (windows) / publish",
+        "conclusion": "success"
+      },
+      {
+        "id": 162573817337,
+        "name": "packages (linux) / publish",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "windows_upgrade_final": {
+    "previous_installer_sha256": "c03bf2bab250df8596e4ec3a751d62e96d68159cc5c3cae8ceecfddb569291b4",
+    "changed_original_archive_metadata": [],
+    "previous_exe_sha256": "18eb1585831f4a70c60f11cf01636ec568dbf2d3fd6c31dac48045cfae391976",
+    "previous_install_exit_code": 0,
+    "validation_exit_codes": {
+      "data01": 0,
+      "configured": 0,
+      "missing": 1,
+      "data02": 0
+    },
+    "checklist_line_endings_only": true,
+    "upgrade_exit_code": 0,
+    "preserved_files": {
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5",
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27",
+      "game-data.ini": "a56f7802b9743a751f99318d78f877a768809d29232d625b2953309e60dd3729",
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0"
+    },
+    "uninstall_exit_code": 0,
+    "status": "passed",
+    "checklist_sha256": {
+      "source": "5668e99c9f88ff8b8336b1b11ca398d43443c10dd4465eaf8de2f83f166d5654",
+      "installed": "2a63a8f2e1dfce59601eee3daca062ff4331bab30c638ba14b6807129f908069"
+    },
+    "scope": "Windows silent upgrade, remembered data paths, preserved local files, installed CLI validation of both real depots, missing-path rejection and uninstall. No graphical or hardware acceptance.",
+    "current_exe_sha256": "4ebd5a874eb2c7dc89c09878d21509e64f1c2a618d09eaef883ec0ca644333bf",
+    "retained_user_files": {
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5",
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27",
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0"
+    },
+    "current_installer_sha256": "8d88b92b55d9fd8d668efae0c2790b455cfa718d01a7b43c232aedc642fef3c8"
+  },
+  "work_status": "paused_at_user_request_after_publication",
+  "final_platform_checks": {
+    "windows": {
+      "job_id": 162571209824,
+      "tests": 38,
+      "failures": 0,
+      "seconds": 15.31
+    },
+    "linux": {
+      "job_id": 162571210481,
+      "tests": 39,
+      "failures": 0,
+      "seconds": 2.82,
+      "launcher_tests": 11
+    },
+    "scope": "Asset-free platform/package checks, not Linux gameplay or hardware acceptance."
   }
 }

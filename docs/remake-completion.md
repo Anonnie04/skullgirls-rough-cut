@@ -1,7 +1,7 @@
 # Remake completion task
 
-Status: active, explicitly requested by the user. Continue from the accepted
-bot-gameplay checkpoint through the remaining supported remake requirements.
+Status: **paused at the user's request after publishing Preview 13**. Resume
+only when requested, retaining the remaining supported remake requirements.
 The goal is observable original behavior on Windows and Linux within
 `COMPLETION_CHECKLIST.md`; its Steam-service exclusions still apply.
 
@@ -26,6 +26,20 @@ records 178/178 Windows CTests, 216 human/CPU roster replay round trips across
 both depots and 11,717 native component comparisons with zero mismatches.
 It pins 399 sources, 96 participating binaries and 63 evidence files; the
 earlier bot-gameplay and native combat receipts remain separate.
+
+## Preview 13 publication and break
+
+The [release receipt](checkpoints/preview13.json) records the full 181-test local
+Windows suite, both platform package checks, public download hashes and the
+Preview 12 upgrade checks. The [Dahlia report](dahlia-user-report-2026-12-29.md)
+retains its separate 56 native host cases and 24 bot matches. New online recorder
+and name-escaping components are separate from existing code verified; no new
+move destinations or complete native bodies are counted in this latest pass.
+The result-screen bomb cleanup is an explicit local presentation rule.
+
+The [break checkpoint](checkpoints/preview13-break.md) preserves the next shared
+blockers. Eighteen bounded milestones are accepted and all 26 broad gates remain
+open. The remake is not complete.
 
 ## Starting point
 

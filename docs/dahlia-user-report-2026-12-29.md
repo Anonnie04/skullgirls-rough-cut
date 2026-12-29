@@ -1,5 +1,10 @@
 # Black Dahlia result animation and bomb sonar — 29 December 2026
 
+This focused pass is now included in [Preview 13](releases/0.1.0-preview.13.md).
+The later [release receipt](checkpoints/preview13.json) records the full 181-test
+Windows rerun and public package checks; the focused evidence below is retained
+with its own original build identity and scope.
+
 The report was a repeating ding with a blue circle near the end of a Peacock
 versus Black Dahlia Arcade fight, followed by Dahlia's tea-party result appearing
 without her playing the animation. The empowered-state sound was ruled out by
@@ -102,4 +107,4 @@ separately from these changes.
 Arcade still uses the existing Enter: Retry / Esc: Main Menu result controls.
 The original “Is this how the story ends?” continue presentation remains missing.
 This pass does not complete that UI, all roster result animations, native KO
-timing, or the broader remake. No new public preview is published by this pass.
+timing, or the broader remake. Publication is recorded separately in Preview 13.

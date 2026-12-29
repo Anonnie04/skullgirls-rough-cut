@@ -1,5 +1,5 @@
 {
-  "status": "active",
+  "status": "paused",
   "objective": "Complete supported remake functionality and all required acceptance gates",
   "baseline": {
     "path": "docs/checkpoints/bot-gameplay.json",
@@ -12,9 +12,7 @@
   },
   "missing_function_count": null,
   "confirmed_missing_flows": [
-    "Official Art Gallery",
-    "Replay Theater",
-    "Tournament Mode"
+    "Original Arcade continue presentation"
   ],
   "new_implementations": [
     {
@@ -753,7 +751,7 @@
     "depot_test_executions": 4,
     "full_scope_complete": false
   },
-  "next_priority": "Finish original in-game Help/settings and remaining shared menu entry contexts, then Gallery/Replay/Tournament. Hardware/Linux and all 26 broad gates remain open.",
+  "next_priority": "After the user resumes: online replay roster/team coverage and build/data identity; Peacock close-range barrage contact order; original Arcade continue/result handoff; retain all 26 broad acceptance gates.",
   "initial_confirmed_missing_flows": [
     "Controls",
     "Controller Remap",
@@ -775,7 +773,7 @@
     "depot_test_executions": 4,
     "full_scope_complete": false
   },
-  "bounded_quick_win_milestones_total": 10,
+  "bounded_quick_win_milestones_total": 18,
   "controls_contexts": {
     "status": "passed_bounded_windows_offline_pause_flow",
     "receipt": "docs/checkpoints/controls-contexts.json",
@@ -788,5 +786,26 @@
     "focused_tests": 13,
     "depot_test_executions": 8,
     "full_scope_complete": false
+  },
+  "pause_reason": "User requested a break after publishing Preview 13.",
+  "latest_development_receipt": "docs/checkpoints/preview13.json",
+  "confirmed_missing_flows_scope": "Known named gap, not an exhaustive remaining-function inventory. The five initially inaccessible main-menu flows now have development implementations.",
+  "initial_flows_now_reachable": [
+    "Controls",
+    "Controller Remap",
+    "Official Art Gallery",
+    "Replay Theater",
+    "Tournament Mode"
+  ],
+  "broad_gates_open": 26,
+  "full_scope_complete": false,
+  "latest_pass_accounting": {
+    "new_move_destinations": 0,
+    "new_complete_native_bodies": 0,
+    "new_host_component": "Rollback-aware confirmed-round replay timeline",
+    "new_recovered_component": "Original replay player-name escaping",
+    "repairs": "Dahlia result integration, prop ownership/order, stale controllers; local bomb-End result cleanup is separately documented.",
+    "existing_verification": "Full Windows CTests; prior Dahlia native/bot checks and historical roster replay receipts remain separately pinned.",
+    "receipt": "docs/checkpoints/preview13.json"
   }
 }

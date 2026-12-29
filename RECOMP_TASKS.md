@@ -7,6 +7,11 @@ only the situations it exercises.
 
 ## Current work
 
+**Paused after Preview 13 publication at the user's request.** The Windows and
+Linux downloads are verified; the local full suite passes 181/181 tests. See the
+[release receipt](docs/checkpoints/preview13.json) and [resume checkpoint](docs/checkpoints/preview13-break.md).
+No remaining broad requirement is marked complete by this publication.
+
 **User-reported Black Dahlia result/sonar (29 December):** repaired the authored
 outro handoff, prop owner context and chair/body ordering; retired stale combat
 controllers at results and added a local bomb-End cleanup for the indefinite
@@ -24,7 +29,7 @@ separate existing behavior verified from new diagnostic coverage; no gameplay
 implementation or repair is counted. The full remake task remains paused at
 the user's request; the active-work descriptions below are historical scope.
 
-**Full remake completion is active.** The user requested completion of the
+**Full remake completion remains the objective, paused after Preview 13.** The user requested completion of the
 remaining supported functionality. The [current task](docs/remake-completion.md)
 starts from the accepted [bot-gameplay checkpoint](docs/bot-gameplay-handoff.md),
 revalidates shared runtime behavior and groups actual gaps across combat,
