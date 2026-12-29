@@ -166,6 +166,65 @@ void integration(Menu& m){
  pads[0].connected=true;pads[0].buttons=1;m.controller_frame(pads,true,emit);check(m.controller_held[0]==0,"Held reconnect does not attack or resume");
  m.network_mode=true;m.controller_frame(pads,true,emit);check(m.controller_held==std::array<unsigned,2>{},"Hardware inputs cannot leak into synchronized netplay frames");m.network_mode=false;
 }
+void in_game_controls(Menu& m){
+ const auto original_profile=m.controls_profile;const auto original_file=m.controls_file;
+ const auto file=std::filesystem::temp_directory_path()/("rough-cut-controls-game-"+std::to_string(Menu::Clock::now().time_since_epoch().count())+".ini");
+ struct Cleanup {std::filesystem::path file;~Cleanup(){std::error_code e;std::filesystem::remove(file,e);}} cleanup{file};
+ m.controls_file=file;
+ std::array<skullgirls::ControllerSample,2> pads{};
+ for(unsigned mode=0;mode<3;++mode){
+  m.controls_profile=skullgirls::ControlsProfile{};m.controls_profile.migrate_preview_layout();
+  m.controls_profile.tables.keyboard[1][14]={false,'T'};
+  m.controls_keyboard.clear();m.local_versus=mode!=0;m.cpu_quick_match=mode==2;
+  m.practice_paused=false;m.pause_page.reset();m.practice_presentation={};
+  const auto frame=m.combat_presentation.tick;const auto x=m.practice_players[0].practice_x;
+  if(mode==1){
+   m.controller_mappers={};pads[1].connected=true;pads[1].instance_id=2;
+   const auto emit=[&](WPARAM key){m.practice_input(key,false);};
+   m.controller_frame(pads,true,emit);pads[1].buttons=1u<<6;m.controller_frame(pads,true,emit);
+   pads[1].buttons=0;m.controller_frame(pads,true,emit);
+  }else {m.practice_input('T',false);m.controls_key_event('T',false);}
+  check(m.practice_paused&&m.pause_owner==1,"Configured keyboard or second-pad Start retains pause ownership");
+  const unsigned help=mode?4:1;
+  for(unsigned i=0;i<help;++i)m.practice_input('K',false);
+  m.practice_input('F',false);
+  check(m.pause_page==Menu::PauseOption::help&&m.pause_help_rows.size()==3,"Offline pause opens authored in-game Help actions");
+  m.practice_input('K',false);m.practice_input('F',false);
+  check(m.controls_open&&m.controls_scene&&m.controls_error.empty(),"Pause Help opens usable Controls assets");
+  check(m.controls_context.asset=="InGame.gbs"&&m.controls_scene->scene.animations.at("P1MenuOutro").frames==7,"Gameplay Controls uses original seven-frame clips");
+  check(m.controls_context.panes==(mode==2?1u:2u)&&m.controls_visible(1)&&m.controls_visible(0)==(mode!=2),"Shared Controls context selects both players or the single menu owner");
+  check(m.controls_keyboard_side==1,"P2 pause entry selects its keyboard bank immediately");
+  if(mode!=2)check(!m.controls_menu.panes[0].touched&&m.controls_menu.panes[1].touched,
+                   "Original player-two entry activates only the second pane");
+  m.controls_menu.panes[1].cursor=9;m.controls_command(1,VK_RETURN);m.controls_frame(pads,true);
+  m.controls_key_event('Q',true);m.controls_frame(pads,true);
+  check(m.controls_profile.tables.keyboard[1][8].code=='Q'&&m.controls_profile.tables.keyboard[0][8].code=='A',"In-game P2 capture edits only its own binding bank");
+  m.controls_tick=30;
+#ifdef _WIN32
+  if(const auto* output=std::getenv("SKULLGIRLS_INGAME_CONTROLS_CAPTURE")) {
+   Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_controls(graphics);
+   const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+   const auto path=std::filesystem::path(std::string(output)+"-"+std::to_string(mode)+".png");
+   check(image.Save(path.c_str(),&png,nullptr)==Gdiplus::Ok,"In-game Controls screenshot saved");
+  }
+#endif
+  for(unsigned tick=0;tick<5;++tick)m.practice_tick();
+  check(m.combat_presentation.tick==frame&&m.practice_players[0].practice_x==x,"Editing Controls leaves the paused combat state unchanged");
+  m.controls_close(1,true);
+  check(m.controls_menu.finished(),"Saving the owner pane also closes the untouched other pane");
+  for(unsigned tick=0;tick<6;++tick)m.controls_frame(pads,true);
+  check(m.controls_open,"In-game Controls does not use the six-frame main-menu outro");
+  m.controls_frame(pads,true);
+  check(!m.controls_open&&m.practice_paused&&m.pause_page==Menu::PauseOption::help&&m.pause_help_cursor==1,"Controls returns to its paused Help entry");
+  check(m.controls_keyboard.blocked['Q']&&m.practice_keys_held==std::array<unsigned,2>{},"Held capture input cannot leak back into the match");
+  m.controls_key_event('Q',false);skullgirls::ControlsProfile saved;saved.load(file);
+  check(saved.tables.keyboard[1][8].code=='Q',"In-game Controls saves the owner binding");
+  m.practice_input(VK_ESCAPE,false);m.practice_input(VK_ESCAPE,false);
+  check(!m.practice_paused,"Back returns through pause to the same match");
+  m.practice_key('Q',true);check(m.practice_attack_edges[1]==16,"Saved in-game P2 binding reaches combat");m.practice_key('Q',false);
+ }
+ m.release_practice_inputs();m.controls_profile=original_profile;m.controls_file=original_file;m.cpu_quick_match=false;m.local_versus=false;
+}
 #ifdef _WIN32
 void live(){
  skullgirls::WindowsControllers backend;check(backend.initialize(),backend.status.c_str());std::cout<<backend.status<<std::endl;
@@ -185,5 +244,5 @@ try{
 #ifdef _WIN32
  if(argc>2){live();}else
 #endif
- {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);remap_screen(*m);integration(*m);std::cout<<"Controls UI, persistence, controller remap, mapping and integration tests passed\n";}}
+ {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);remap_screen(*m);integration(*m);in_game_controls(*m);std::cout<<"Controls UI, persistence, controller remap, mapping and integration tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

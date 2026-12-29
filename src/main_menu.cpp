@@ -18,6 +18,7 @@
 #include "controls_menu_state.hpp"
 #include "controls_scene.hpp"
 #include "original_controller_remap.hpp"
+#include "original_controls_context.hpp"
 #include "original_controls_glyph.hpp"
 #include "controller_windows.hpp"
 #include "controller_linux.hpp"
@@ -1203,7 +1204,7 @@ struct Menu {
         std::array<unsigned,2> wins{};
     };
     VersusMatch versus_match;
-    static constexpr std::array versus_pause_options{L"Resume Game",L"Command Lists",L"Character Select",L"Main Menu"};
+    static constexpr std::array versus_pause_options{L"Resume Game",L"Command Lists",L"Character Select",L"Main Menu",L"Help & Options..."};
     enum class ResultAction { again, characters, stage, main_menu };
     struct ResultOption { ResultAction action; const char* key; const char* fallback; };
     static constexpr std::array<ResultOption,4> result_options{{
@@ -8225,6 +8226,7 @@ struct Menu {
     std::chrono::steady_clock::time_point loading_started{};
     std::future<void> practice_load;
     bool practice_paused = false;
+    unsigned pause_owner=0,dispatching_controller_side=0;
     enum class PauseOption { resume, help, options, commands, leaderboards, achievements, exit_training };
     std::size_t pause_cursor = 0;
     std::size_t pause_training_cursor = 0;
@@ -10745,7 +10747,7 @@ struct Menu {
         for(unsigned side=0;side<2;++side)if(controller_slots[side]>=0&&controller_slots[side]<5)
             samples[side]=physical_controllers[controller_slots[side]];
         if(controls_open){controls_frame(samples,focused);return;}
-        struct DispatchScope {Menu& menu;bool previous;~DispatchScope(){menu.dispatching_controller=previous;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller};
+        struct DispatchScope {Menu& menu;bool previous;unsigned side;~DispatchScope(){menu.dispatching_controller=previous;menu.dispatching_controller_side=side;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller,dispatching_controller_side};
         dispatching_controller=true;
         if(credits_open()) {
             std::array<skullgirls::ConfiguredControllerFrame,2> frames{};
@@ -10784,6 +10786,7 @@ struct Menu {
         }
         if(practice_load.valid()||network_mode){controller_held={};for(auto& m:controller_mappers)m.inhibit();return;}
         for(unsigned side=0;side<2;++side){
+            dispatching_controller_side=side;
             const auto& sample=samples[side];auto frame=controller_mappers[side].update(sample,focused,controls_profile,side);
             controller_names[side]=sample.connected?sample.name:std::string{};
             if (side == 1 && (story||arcade||cpu_quick_match)) {
@@ -11033,13 +11036,17 @@ struct Menu {
     }
 
     bool practice_input(WPARAM key, bool repeated, bool shift = false) {
+        if(controls_open)return controls_input(key,repeated);
         const auto command=controls_gameplay_command(key);
         if(command!=key) {
             controls_key_event(key,true);
-            struct AliasScope {bool& flag;bool old;~AliasScope(){flag=old;}} alias{dispatching_controller,dispatching_controller};
+            struct AliasScope {Menu& menu;bool old;unsigned side;~AliasScope(){menu.dispatching_controller=old;menu.dispatching_controller_side=side;}} alias{*this,dispatching_controller,dispatching_controller_side};
+            for(unsigned side=0;side<2;++side)if(controls_key_binding(side,14,key)||controls_key_binding(side,15,key)){dispatching_controller_side=side;break;}
             dispatching_controller=true;
             return practice_input(command,repeated,shift);
         }
+        if(!practice_paused&&!repeated&&(key==VK_RETURN||key==VK_ESCAPE))pause_owner=dispatching_controller?dispatching_controller_side:0;
+        if(practice_paused&&!dispatching_controller){key=controls_menu_key(key,pause_owner);if(!key)return false;}
         // TODO(STEAM): submit device inputs through GGPO; pause/reset must be
         // synchronized commands rather than local Training shortcuts.
         if(network_mode)return false;
@@ -11047,7 +11054,7 @@ struct Menu {
         if(arcade)return arcade_input(key,repeated);
         if(story_fight())return story_combat_input(key,repeated);
         if(local_versus)return versus_input(key,repeated);
-        if (!repeated) practice_key(key, true);
+        if (!practice_paused&&!repeated) practice_key(key, true);
         if (!practice_paused) {
             if (repeated) return false;
             if (key == VK_RETURN) {
@@ -11093,6 +11100,7 @@ struct Menu {
         const bool accept = !repeated && (key == VK_RETURN || key == 'Z' || key == 'A');
         const bool escape = !repeated && key == VK_ESCAPE;
         const bool back = escape || (!repeated && (key == 'X' || key == 'S'));
+        if(pause_page==PauseOption::help)return pause_help_input(key,repeated);
         if (pause_page == PauseOption::commands) return command_input(key, accept, back);
         if (pause_page && (back || (accept && *pause_page != PauseOption::options))) {
             pause_page.reset();
@@ -11134,6 +11142,7 @@ struct Menu {
         const auto option = static_cast<PauseOption>(pause_cursor);
         if (!training_page && option != PauseOption::resume && option != PauseOption::exit_training) {
             pause_page = option;
+            if(option==PauseOption::help)open_pause_help();
             pause_training_cursor = 0;
             command_page = CommandPage::menu;
             command_menu_cursor = command_character_cursor = command_move_cursor = 0;
@@ -19453,7 +19462,7 @@ struct Menu {
         else hint(L"R to reset");
     }
 
-    void paint_practice(Gdiplus::Graphics& dc) const {
+    void paint_practice(Gdiplus::Graphics& dc,bool show_pause=true) const {
         const auto view = practice_viewport();
         const float view_width=view.width, view_height=view.height, camera_bottom=view.bottom;
         const float camera=view.left, focus=view.focus;
@@ -19661,7 +19670,7 @@ struct Menu {
         if(practice_presentation.phase==Phase::knockout||practice_presentation.phase==Phase::results)paint_match_result(dc);
         if(practice_presentation.phase==Phase::results)paint_results_controls(dc);
         paint_match_start(dc);
-        if (practice_paused && !network_mode) paint_practice_pause(dc);
+        if (show_pause && practice_paused && !network_mode) paint_practice_pause(dc);
         if(network_mode)paint_online_status(dc);
     }
 
@@ -19859,6 +19868,7 @@ struct Menu {
             paint_command_list(dc);
             return;
         }
+        if(pause_page==PauseOption::help){paint_pause_help(dc);return;}
         const auto* heading = pause_page ? pause_options[static_cast<std::size_t>(*pause_page)] : local_versus?L"LOCAL VERSUS":L"PLAYER 1 PAUSE";
         draw_text(dc, heading, {512, 213, 256, 42}, 30, Gdiplus::StringAlignmentCenter);
         if (!pause_page || *pause_page == PauseOption::options) {
@@ -20376,6 +20386,7 @@ struct Menu {
             }
             practice_key(key,true);return false;
         }
+        if(pause_page==PauseOption::help)return pause_help_input(key,repeated);
         if(pause_page==PauseOption::commands){
             return command_input(key,accept,key==VK_ESCAPE||key=='X'||key=='S');
         }
@@ -20384,6 +20395,7 @@ struct Menu {
         if(!accept)return false;
         if(pause_cursor==0){practice_paused=false;return true;}
         if(pause_cursor==1){pause_page=PauseOption::commands;command_page=CommandPage::menu;command_menu_cursor=command_character_cursor=command_move_cursor=0;return true;}
+        if(pause_cursor==4){open_pause_help();return true;}
         leave_local_versus(pause_cursor==2);return true;
     }
     void start_character_select() {
@@ -20698,7 +20710,7 @@ struct Menu {
     std::size_t story_loaded_node=std::size_t(-1);
     unsigned story_loaded_revision=unsigned(-1);
     bool story_fight_started=false;
-    static constexpr std::array story_pause_options{L"Resume Game",L"Command Lists",L"Try Again",L"Main Menu"};
+    static constexpr std::array story_pause_options{L"Resume Game",L"Command Lists",L"Try Again",L"Main Menu",L"Help & Options..."};
     bool story_fight() const {return story&&story->phase==skullgirls::StoryPlayback::Phase::fight;}
     std::string story_error;
     static std::wstring story_wide(const std::string& text) {
@@ -20834,7 +20846,7 @@ struct Menu {
             return true;
         }
         if(!practice_paused&&key==VK_ESCAPE){leave_story();return true;}
-        if(practice_paused&&pause_page!=PauseOption::commands&&accept) {
+        if(practice_paused&&!pause_page&&accept) {
             if(pause_cursor==2){versus_match={};restart_story_round();return true;}
             if(pause_cursor==3){leave_story();return true;}
         }
@@ -22163,9 +22175,10 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             return 0;
         }
         if(menu.online_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
-        if(menu.training!=Menu::TrainingView::practice) {
+        if(menu.training!=Menu::TrainingView::practice||menu.original_settings_open||menu.video_settings_open||menu.audio_settings) {
             const bool second=menu.local_versus&&!menu.cpu_quick_match&&menu.player==1;
-            wparam=menu.controls_menu_key(wparam,second?1u:0u,second);
+            const bool in_game=menu.training==Menu::TrainingView::practice;
+            wparam=menu.controls_menu_key(wparam,in_game?menu.pause_owner:second?1u:0u,!in_game&&second);
         }
         if(menu.video_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.original_settings_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}

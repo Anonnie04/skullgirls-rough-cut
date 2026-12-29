@@ -1,0 +1,273 @@
+{
+  "status": "passed_bounded_windows_offline_pause_flow",
+  "base_commit": "12d40daf879116628c237b511c6baa5e9fe17c34",
+  "milestones_closed": [
+    "Q10"
+  ],
+  "scope": "Shared offline pause-to-Controls flow, owner selection, pane activation and authored assets. Not full Controls/Help/settings, Linux or hardware acceptance.",
+  "implementation_accounting": {
+    "new_complete_native_function_bodies": 0,
+    "new_native_decision_components": 1,
+    "new_shared_reachable_menu_flows": 1,
+    "new_gameplay_destinations": 0,
+    "new_gameplay_repairs": 0,
+    "existing_code_verified": [
+      "binding capture",
+      "Controls persistence",
+      "Controller Remap",
+      "menu input",
+      "Story and Survival progression",
+      "Versus",
+      "lessons",
+      "intro/loading",
+      "online input"
+    ],
+    "host_integration": "Pause ownership and dispatch, context-specific pane rendering, referenced asset loading, authored clip duration and held-input suppression"
+  },
+  "original": {
+    "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "test_sha256": "c5b60306ee7ea4b618d8f5bd511780499ccd919870865afcf753c84419b0e5a5",
+    "cases": 7920,
+    "mismatches": 0,
+    "failures": [],
+    "scope": "Compare 006832A0's Controls asset, pane, owner and activation decisions.\n\nExecutes the original initializer from entry through return. Supplies the\nmenu-owner setting, allocation, string assignments and empty-pane copies.\nThose services are recorded/bounded fixtures, not newly verified native bodies.\nNative branch decisions, pane count/owner writes, activation flags, resets,\npane initialization, wrapper calls and empty-container cleanup execute normally.\n",
+    "function": "006832A0",
+    "input_sha256": "8c31479f2972b3eb0f36e59a9907123f7ecf351db77cadbbd35b20dcad5cc235",
+    "interception_hits": {
+      "0044DDF0": 7920,
+      "0055FAD0": 7920,
+      "006CD2A4": 7920,
+      "00452450": 23760,
+      "006817B0": 3570,
+      "00682A40": 7140
+    },
+    "source_sha256": {
+      "scripts\\compare-controls-context.py": "350993f08dabbcb3c9ee293f2d11d8221058381272035e175e3006e64572c838",
+      "src\\original_controls_context.hpp": "9c4f2e7e2c321e0a59f6cfa28d8fe47e8cf54e393bb131521be74312fff64215",
+      "tests\\original_controls_context_test.cpp": "c4358acd6112c2d770782455c6579ee00a4060e73bce988083162db3a35dfa61"
+    },
+    "entry_chain": [
+      "0066FBB0",
+      "0067D120",
+      "005A3F00",
+      "005D5440",
+      "0066CC40",
+      "006832A0"
+    ],
+    "player_two_kind_write": "005D6979",
+    "pane_activation": "0066D980",
+    "player_label": "0066CFD0",
+    "row_layout": "00675FE0",
+    "close": "0067D380"
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "manifest": "build/remake-controls-context/verified-build-3/manifest.json",
+    "manifest_sha256": "df72b1e8262c1b361d240a1c24dd43df680a347511f61ebf522a3562c1125449",
+    "source_files": 362,
+    "binary_files": 14,
+    "native_cases": 7920,
+    "native_mismatches": 0,
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 2.3
+      },
+      {
+        "depot": "data01",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 2.22
+      },
+      {
+        "depot": "data01",
+        "test": "story-moves-test",
+        "exit_code": 0,
+        "seconds": 9.71
+      },
+      {
+        "depot": "data01",
+        "test": "arcade-moves-test",
+        "exit_code": 0,
+        "seconds": 17.25
+      },
+      {
+        "depot": "data02",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 2.29
+      },
+      {
+        "depot": "data02",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 2.21
+      },
+      {
+        "depot": "data02",
+        "test": "story-moves-test",
+        "exit_code": 0,
+        "seconds": 9.81
+      },
+      {
+        "depot": "data02",
+        "test": "arcade-moves-test",
+        "exit_code": 0,
+        "seconds": 16.88
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 69.75,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "-R",
+        "^(runtime-data|original-controls|original-controller-remap|original-controls-context|controls-profile|settings-moves|controller-moves|intro-moves|netplay-moves|story-moves|arcade-moves|versus-moves|lesson-moves)$",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-controls-context\\tests-live-3.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "13",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "69",
+        "timestamp": "2026-12-29T06:09:16"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "live_flow_cases": {
+    "controller_moves": [
+      "Training P2 keyboard entry",
+      "Local Versus P2 simulated-pad entry",
+      "CPU-match single-owner context",
+      "capture/save/reload/combat consumption",
+      "seven-frame outros",
+      "untouched other pane closes automatically",
+      "held-key suppression"
+    ],
+    "story_moves": [
+      "actual Story encounter entry/cancel/resume without retry or route advance"
+    ],
+    "arcade_moves": [
+      "actual Survival encounter entry/cancel/resume without encounter or health changes"
+    ]
+  },
+  "candidate_history": {
+    "1": "Build and initial controller smoke passed; first gameplay renders inspected.",
+    "2": "13 focused tests and eight depot executions passed. Superseded after original entry tracing proved player-two kind-16 activation was required. Narrow test success did not certify that untested entry detail.",
+    "3": "Corrected original entry kind and automatic pane close; added immediate keyboard-owner and simulated second-pad entry regressions. Rebuilt affected targets and controller fixture; accepted validation is separately pinned."
+  },
+  "destination_inventory": {
+    "active_verified": 1630,
+    "inactive_original": 14,
+    "unresolved": 0
+  },
+  "missing_function_count": null,
+  "full_suite_rerun": false,
+  "bot_matrix_rerun": false,
+  "remaining_acceptance": [
+    "Original How to Play artwork",
+    "Original optionsInGame.ini settings subset",
+    "Original pause menu presentation",
+    "Character-select and online Controls entry",
+    "Tutorial-specific pause layout",
+    "Hardware and glyph detection",
+    "Asset-backed Linux",
+    "Full localization and scene-stack/timing parity"
+  ],
+  "files": {
+    "build/remake-controls-context/build-live-1.cmd": "94af60064398f7a0b8146609b6f01913a2fccb7f547c08a091ff9cc4c4e753e4",
+    "build/remake-controls-context/build-live-1.log": "b74346486995329218f1dce84b9be6a50e4ec342aa2537f18602b103c427bc89",
+    "build/remake-controls-context/controller-live-1.log": "d53200bec9c06e4324526c350c04dd58c1b68168d2aca532f0d47a6485dac1ec",
+    "build/remake-controls-context/build-live-2.cmd": "5cb25da2344224f6b3b2251ab3beea7df2acb7fa4ee819a5cb597d856fd43e15",
+    "build/remake-controls-context/build-live-2.log": "5755ace8b57b20469ccdb0e7a1b1cdc28f8bd265cdbff165640e53a9d202f279",
+    "build/remake-controls-context/tests-live-2.log": "26784b8357f33204891a5bf3c50af6c4270ac3656d40d04d6a25a9e85e4e76be",
+    "build/remake-controls-context/tests-live-2.xml": "173c8aebf15956c9fe287a1ed025fc33d9dd4b5851f6c74d4dae93c6e866cf3f",
+    "build/remake-controls-context/validation-live-2.json": "c678e7a03f2e5567cb829a0ca94147dd9d8d2e70cc0973f4d60c9bd11b9b42a9",
+    "build/remake-controls-context/verified-build-2/manifest.json": "eb1bf67a0065f409e51687817e31ad0a39b9d5ed0f8d3bc5ac8cb9bd27d3e3fd",
+    "build/remake-controls-context/build-live-3.cmd": "5cb25da2344224f6b3b2251ab3beea7df2acb7fa4ee819a5cb597d856fd43e15",
+    "build/remake-controls-context/build-live-3.log": "bbb57b3bc67896d4894ea9589db3a71ca47eee927ef70ef9d4e647dce9f09c66",
+    "build/remake-controls-context/build-controller-3.cmd": "c34ab0ff4b758483b7bc21e42133075ce252288f294e06c42cd67b32f61f8c9f",
+    "build/remake-controls-context/build-controller-3.log": "6abd30b33922c9c8d2659b0f8f0848b6784c5d5443e1751e723a2154dd8cb027",
+    "build/remake-controls-context/tests-live-3.log": "2948517c3f529b9c7aa6a5f14e714da3440c0ae2340be14818861de5657d1afe",
+    "build/remake-controls-context/tests-live-3.xml": "ac38241ba83577e31e31fe95daedfc8d4b5af627855d4e40832fcb8b4cbc8719",
+    "build/remake-controls-context/validation-live-3.json": "bd15543305ff33695da78120c27ade124d15de2783a6e52dc57c6e24494d06e7",
+    "build/remake-controls-context/verified-build-3/manifest.json": "df72b1e8262c1b361d240a1c24dd43df680a347511f61ebf522a3562c1125449",
+    "build/remake-controls-context/validate-live-3.py": "5749d62beac78f7da82d2930868a16ec38aa908e04daab9329eb1aa2a3d6f75b",
+    "build/remake-controls-context/native-1.json": "f3cb8a5f19524373e2598ea01f132d5970f45138ad4f4e7404159ca8ff4071a4",
+    "build/remake-controls-context/native-1.log": "fab978a8416919f48dbe46d79778fc1bd1c9163ebaf266c304c5ea223930f986",
+    "build/remake-controls-context/entry-disassembly.txt": "1a08b4fa4afa846391b420f752d827d3661ab45f0d6895e48e6d1701874aa5c2",
+    "build/remake-controls-context/context-disassembly.txt": "8408656a13716df6ef21678a7ec58f204996ce9c169cf869724513f35ee3e3ac",
+    "build/remake-controls-context/scenes-1.txt": "504d4d26c3baec9afc67a8fd11f2558615293f44f292ad10e94ec1d9acdefbee",
+    "build/remake-controls-context/helpInGame.ini": "1accc2ea0000270420501a70684242282f1fe2c6cdfce1804362b69d548ad77b",
+    "build/remake-controls-context/optionsInGame.ini": "14b4c3bdcc64166db914f3f81a17fee02c1b9d12f7df788e4818c993d121e087",
+    "build/remake-controls-context/candidate3/data01/arcade-moves-test.log": "7f83cccbdf3c1bdd3971cacd390411ec1a73688a04f016e36471e4649eeaf743",
+    "build/remake-controls-context/candidate3/data01/controller-moves-test.log": "d53200bec9c06e4324526c350c04dd58c1b68168d2aca532f0d47a6485dac1ec",
+    "build/remake-controls-context/candidate3/data01/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-controls-context/candidate3/data01/ingame-0.png": "ba441f8181f766a29bd91b2dd526e2aa2728c3acd43363f48d0b32f0dc82b035",
+    "build/remake-controls-context/candidate3/data01/ingame-1.png": "c2ad92a00cffe646d63e2908cfd9278e1ec5d0f6c084de1a300961277e9495f2",
+    "build/remake-controls-context/candidate3/data01/ingame-2.png": "7fc0c137e235b829a511109de7b7c57b81b85ad043a261b5ccd85bd2ddf44ae2",
+    "build/remake-controls-context/candidate3/data01/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-controls-context/candidate3/data01/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/remake-controls-context/candidate3/data01/story-moves-test.log": "6cef01e31aa96f6c5d3981518309a77c7736e5b688a697f8ff08b63d326958d1",
+    "build/remake-controls-context/candidate3/data02/arcade-moves-test.log": "04bf782f9d60bbfd5963d9f2868bd0e37dbce66e7ecceefb34f04676a03d2289",
+    "build/remake-controls-context/candidate3/data02/controller-moves-test.log": "d53200bec9c06e4324526c350c04dd58c1b68168d2aca532f0d47a6485dac1ec",
+    "build/remake-controls-context/candidate3/data02/controls.png": "e0f7f446bb1d4c5539ef99cdf078084b4c099d6cd6616c75a6c9a469497ddaa2",
+    "build/remake-controls-context/candidate3/data02/ingame-0.png": "ba441f8181f766a29bd91b2dd526e2aa2728c3acd43363f48d0b32f0dc82b035",
+    "build/remake-controls-context/candidate3/data02/ingame-1.png": "c2ad92a00cffe646d63e2908cfd9278e1ec5d0f6c084de1a300961277e9495f2",
+    "build/remake-controls-context/candidate3/data02/ingame-2.png": "7fc0c137e235b829a511109de7b7c57b81b85ad043a261b5ccd85bd2ddf44ae2",
+    "build/remake-controls-context/candidate3/data02/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-controls-context/candidate3/data02/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/remake-controls-context/candidate3/data02/story-moves-test.log": "e95e6308b6758b54ed0062447dbc4f4fa3e6fd198af1d3d9ed50689bc97a85c0"
+  },
+  "existing_render_comparison": {
+    "data01": {
+      "controls.png": false,
+      "remap.png": true
+    },
+    "data02": {
+      "controls.png": false,
+      "remap.png": true
+    }
+  },
+  "render_inspection": {
+    "inspected": [
+      "candidate3/data01/ingame-0.png",
+      "candidate3/data01/ingame-1.png",
+      "candidate3/data01/ingame-2.png",
+      "candidate3/data01/controls.png"
+    ],
+    "main_controls_difference": "Localized logical-player header text per 0066CFD0; all changed pixels confined to x=264..1008, y=92..112. Not original screenshot equivalence.",
+    "cross_depot_equal": {
+      "ingame-0.png": true,
+      "ingame-1.png": true,
+      "ingame-2.png": true,
+      "controls.png": true,
+      "remap.png": true
+    }
+  }
+}

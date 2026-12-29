@@ -33,6 +33,14 @@ Windows tests and four depot executions. Three initially missing menu flows
 remain: Official Art Gallery, Replay Theater and Tournament Mode. Broader
 Controls/remap contexts and platform acceptance remain open.
 
+**Offline pause Controls** is the tenth bounded milestone. Its shared entry
+uses the original owner/activation branches and gameplay assets. The
+[context ledger](docs/controls-contexts.md) records 7,920 matching native cases,
+thirteen passing focused Windows tests and eight depot executions. New credit
+is one decision component and one shared flow; existing capture, persistence
+and mode behavior remain separate verification credit. Original in-game Help
+artwork/settings subset, other entry contexts and broad acceptance remain open.
+
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is
 paused at the user's request for a GitHub checkpoint and break; remaining

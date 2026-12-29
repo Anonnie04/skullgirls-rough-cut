@@ -46,6 +46,19 @@ int main(int argc,char** argv)
         check(std::set<int>(m.fighters[1].begin(),m.fighters[1].end()).size()==m.fighters[1].size(),"No duplicate CPU teammates");
         finish_load(m);
         m.practice_input(VK_RETURN,false);check(m.practice_paused,"Arcade/Endless can pause");
+        for(unsigned row=0;row<4;++row)m.practice_input(VK_DOWN,false);
+        m.practice_input(VK_RETURN,false);
+        check(m.pause_page==Menu::PauseOption::help,"Survival pause reaches Help");
+        m.practice_input(VK_DOWN,false);m.practice_input(VK_RETURN,false);
+        check(m.controls_open&&m.controls_scene&&m.controls_error.empty()&&m.controls_context.panes==1&&m.controls_context.first_player==0,
+              "Actual Survival encounter opens owner-only Controls");
+        const auto encounter=m.arcade->encounter;const auto health=m.hud_stats[0].life;
+        m.practice_input(VK_ESCAPE,false);
+        std::array<skullgirls::ControllerSample,2> no_pads{};
+        for(unsigned tick=0;tick<7;++tick){m.controls_frame(no_pads,true);m.practice_tick();}
+        check(!m.controls_open&&m.practice_paused&&m.arcade->encounter==encounter&&m.hud_stats[0].life==health,
+              "Controls cancel leaves the Survival encounter paused and unchanged");
+        m.practice_input(VK_ESCAPE,false);
         m.practice_input(VK_ESCAPE,false);check(!m.practice_paused,"Arcade/Endless can resume");
         m.practice_input('R',false);check(m.practice_presentation.phase==Menu::PracticePresentation::Phase::none,"Training reset shortcut is disabled in modes");
         m.hud_stats[0].reset_life(7750);m.practice_teams[0].health[1].reset_life(0);m.practice_teams[0].health[2].reset_life(15500);

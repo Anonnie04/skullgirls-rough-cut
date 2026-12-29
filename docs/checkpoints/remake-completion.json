@@ -50,6 +50,19 @@
       "original": [
         "005844E0"
       ]
+    },
+    {
+      "id": "controls_context_decisions",
+      "kind": "new_decision_component",
+      "count": 1,
+      "status": "native_verified_offline_pause_integrated",
+      "original": [
+        "006832A0"
+      ],
+      "source": "src/original_controls_context.hpp",
+      "cases": 7920,
+      "mismatches": 0,
+      "receipt": "docs/checkpoints/controls-contexts.json"
     }
   ],
   "repaired_existing_paths": [
@@ -582,7 +595,7 @@
     }
   },
   "menu_flow_status": {
-    "Controls": "live_integration_verified_acceptance_open",
+    "Controls": "live_help_and_offline_pause_flows_verified_bounded_windows_acceptance_open",
     "Controller Remap": "live_help_flow_verified_bounded_windows_acceptance_open",
     "Official Art Gallery": "missing",
     "Replay Theater": "missing",
@@ -740,7 +753,7 @@
     "depot_test_executions": 4,
     "full_scope_complete": false
   },
-  "next_priority": "Finish Controls in-game entry and shared controller-choice contexts; group remaining Gallery/Replay/Tournament blockers from original functions. Hardware/Linux and all broad gates remain open.",
+  "next_priority": "Finish original in-game Help/settings and remaining shared menu entry contexts, then Gallery/Replay/Tournament. Hardware/Linux and all 26 broad gates remain open.",
   "initial_confirmed_missing_flows": [
     "Controls",
     "Controller Remap",
@@ -762,5 +775,18 @@
     "depot_test_executions": 4,
     "full_scope_complete": false
   },
-  "bounded_quick_win_milestones_total": 9
+  "bounded_quick_win_milestones_total": 10,
+  "controls_contexts": {
+    "status": "passed_bounded_windows_offline_pause_flow",
+    "receipt": "docs/checkpoints/controls-contexts.json",
+    "milestone": "Q10",
+    "new_complete_function_bodies": 0,
+    "new_decision_components": 1,
+    "new_shared_reachable_menu_flows": 1,
+    "native_cases": 7920,
+    "native_mismatches": 0,
+    "focused_tests": 13,
+    "depot_test_executions": 8,
+    "full_scope_complete": false
+  }
 }

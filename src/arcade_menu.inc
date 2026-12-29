@@ -262,7 +262,7 @@ bool arcade_input(WPARAM key,bool repeated) {
         }
         versus_match={};reset_practice();start_practice_intro();return true;
     }
-    if(practice_paused&&pause_page!=PauseOption::commands) {
+    if(practice_paused&&!pause_page) {
         const bool accept=key==VK_RETURN||key=='A'||key=='Z';
         if(accept&&pause_cursor==2){
             if(challenge_match())begin_challenge(arcade->current());else begin_arcade(arcade->mode);

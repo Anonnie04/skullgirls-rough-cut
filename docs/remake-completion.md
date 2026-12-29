@@ -351,3 +351,30 @@ Mode. Controls and Help remapping are reachable with remaining context/hardware/
 Linux/presentation acceptance. All 26 broad gates remain open, and no move
 destination counts change. The prior full-suite and 216-bot receipts remain
 separate; no new release has been published for this development pass.
+
+## Offline pause Controls and tenth bounded milestone
+
+Q10 connects the existing editor to shared offline pause entry. The original
+chain is `0066FBB0` → `0067D120` → `005A3F00` → `005D5440` → `0066CC40` →
+`006832A0`. Player-two entry selects kind 16 at `005D6979`, which activates the
+correct pane and lets the existing `0067D380` composition close its untouched
+partner. Gameplay Controls uses the original seven-frame clips and local-pane
+coordinates, while keeping logical owner labels and binding banks separate.
+
+New implementation credit is **one recovered context decision component and
+one shared reachable flow**, with **zero new complete native bodies or move
+destinations**. Capture, saves, device remapping and mode progression are
+existing behavior verified. All **7,920 native cases match**. The accepted
+candidate-3 build passes **13/13 focused CTests in 69.71 seconds** and **8/8
+additional executions** across both Windows depots. The [receipt](checkpoints/controls-contexts.json)
+pins **362 source files and 14 binaries**. Candidate 2's narrower checks passed
+before original entry tracing found the missing player-two activation flag;
+its evidence remains preserved separately.
+
+The [context ledger](controls-contexts.md) records the exact live cases,
+render inspections, reproduction and remaining scope. The original in-game
+How to Play artwork/settings subset, character-select/online Controls entry,
+tutorial pause layout, hardware and Linux acceptance remain open. There are
+now **ten bounded quick-win milestones**; all 26 broad gates remain open.
+The earlier full-suite and 216-bot evidence is not a rerun of this binary.
+Preview 12 remains the published release.

@@ -206,6 +206,18 @@ int main(int argc,char** argv)
 #endif
  emit(VK_RETURN);
  check(m->practice_paused&&m->story->route_index==1,"Start pauses a fight without skipping it");
+ for(unsigned row=0;row<4;++row)emit(VK_DOWN);
+ emit(VK_RETURN);check(m->pause_page==Menu::PauseOption::help,"Story pause reaches Help");
+ emit(VK_DOWN);emit(VK_RETURN);
+ check(m->controls_open&&m->controls_scene&&m->controls_error.empty()&&m->controls_context.panes==1&&m->controls_context.first_player==0,
+       "Actual Story encounter opens owner-only Controls");
+ const auto story_health=m->hud_stats[0].life;
+ emit(VK_ESCAPE);
+ std::array<skullgirls::ControllerSample,2> no_pads{};
+ for(unsigned tick=0;tick<7;++tick){m->controls_frame(no_pads,true);m->practice_tick();}
+ check(!m->controls_open&&m->practice_paused&&m->story->route_index==1&&m->hud_stats[0].life==story_health,
+       "Controls cancel cannot retry or advance the Story encounter");
+ emit(VK_ESCAPE);m->pause_cursor=0;
  emit(VK_RETURN);
  check(!m->practice_paused,"Start resumes Story combat");
  const auto settle=[&](bool p1_loses,bool p2_loses){

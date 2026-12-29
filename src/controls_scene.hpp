@@ -6,7 +6,9 @@ namespace skullgirls {
 // Reuse the authored MediumOptions2P templates, IDs, glyph fonts and clips.
 struct ControlsScene {
     CombatScene scene;
-    explicit ControlsScene(const SpriteBytes& bytes):scene(read_combat_scene(bytes,"MediumOptions2P")) {
+    bool single_view=false;
+    explicit ControlsScene(const SpriteBytes& bytes,std::string_view view="MediumOptions2P"):
+            scene(read_combat_scene(bytes,view)),single_view(view=="MediumOptions") {
         for (auto& [name, clip] : scene.animations) clip.native_timing = true;
     }
     void animate(CombatScene::Node& node, const std::string& name, float tick=0) const {
@@ -19,10 +21,11 @@ struct ControlsScene {
     }
     CombatScene::Node pane(unsigned side, unsigned tick, bool closing) const {
         const auto name = std::string(side ? "P2" : "P1");
-        auto node = *scene.find(name+"Menu");
+        auto node = *scene.find(single_view?"Menu":name+"Menu");
         animate(node,"OnActivate");
-        animate(node,name+"MenuIntro",5);
-        animate(node,name+(closing?"MenuOutro":"MenuIntro"),float(std::min(tick,5u)));
+        animate(node,name+"MenuIntro",float(scene.animations.at(name+"MenuIntro").frames-1));
+        const auto clip=name+(closing?"MenuOutro":"MenuIntro");
+        animate(node,clip,float(std::min(tick,scene.animations.at(clip).frames-1)));
         return node;
     }
     CombatScene::Node row(bool advance, bool selected, const std::string& label,

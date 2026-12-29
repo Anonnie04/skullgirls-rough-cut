@@ -50,7 +50,21 @@ recovered decision component**. Its 5,148 native cases have zero mismatches;
 the final build passed eight focused CTests and four depot executions. The
 [remap ledger](controller-remap.md) keeps this new implementation, the existing
 device-replacement repair and existing-consumer verification separate. There
-are now nine bounded milestones across the two batches; no broad gate closes.
+were nine bounded milestones across those two batches; no broad gate closes.
+
+- [x] **Q10 — Offline pause Controls:** open the shared editor from paused
+  Training, local Versus and CPU-match contexts, including player-two keyboard
+  and simulated-pad ownership. Actual Story and Survival entry/cancel checks
+  preserve their encounters. Bindings save and reach gameplay; untouched panes
+  close together after the original seven-frame outro.
+
+Q10 adds **one recovered context decision component and one shared reachable
+flow**, with zero new complete native bodies or move destinations. All 7,920
+native comparisons match; the accepted build passes thirteen focused CTests
+and eight additional executions across both Windows depots. Existing capture,
+persistence and mode behavior are verification credit. The [context ledger](controls-contexts.md)
+records the remaining original Help/settings, other entry contexts, hardware
+and platform work. The bounded milestone total is now **ten**.
 
 ## First-batch reference and repair
 
