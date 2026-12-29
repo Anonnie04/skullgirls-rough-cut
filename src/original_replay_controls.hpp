@@ -6,7 +6,7 @@ namespace skullgirls {
 struct OriginalReplayControls {
     bool hitbox_display=false,input_display=false,hide_hud=false; // +414..416
     int checkpoint_ticks=-1,checkpoint_action=0;                 // +418/+41C
-    int pause_mode=0,takeover_action=0,takeover_hold=0;           // +420/+424/+430
+    int slow_motion=0,takeover_action=0,takeover_hold=0;          // +420/+424/+430
     int takeover_ticks=0;bool takeover_side=false;               // +434/+438
     int speed=0;bool has_takeover=false;                         // +43C/+4BC
 };
@@ -39,7 +39,9 @@ inline OriginalReplayControlEffects original_replay_controls(OriginalReplayContr
     }
     state.speed=0;
     if(!active)return effects;
-    if(!takeover&&buttons[4]==0)state.pause_mode=state.pause_mode?0:3;
+    // 00519804 consumes +420 as the slow-motion setting: mode 3 advances
+    // simulation once per four host updates. MK does not pause playback.
+    if(!takeover&&buttons[4]==0)state.slow_motion=state.slow_motion?0:3;
     const bool left=input->direction>=3&&input->direction<=5;
     const bool right=input->direction==0||input->direction==1||input->direction==7;
     if(!takeover) {

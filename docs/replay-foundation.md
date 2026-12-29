@@ -22,7 +22,7 @@ Four recovered components are new:
    RNG words. `005AB1F0` proves that `TransitionNum` is an assist-list index,
    rather than a move number. Its asset-bound resolution remains integration work.
 4. `005A39F0` control decisions: display toggles, 125-tick checkpoint requests,
-   pause/speed controls, checkpoint restore requests and takeover-side/hold
+   slow-motion/speed controls, checkpoint restore requests and takeover-side/hold
    decisions. Actions are returned for a consumer; deciding to restore a
    checkpoint does not itself restore gameplay state.
 
@@ -96,3 +96,17 @@ as research artifacts and excluded from the accepted comparison count.
   state 7; `00593AD0` / `00594D10` update and draw that chooser.
 - Test complete record/save/load/playback rounds, all fighters/teams, presentation,
   Linux and the affected full suite before accepting the user-facing flow.
+
+Follow-on caller tracing at `00519804` identifies the `+420` value toggled by MK
+as quarter-speed slow motion (mode 3), rather than pause. The compared 0/3 state
+updates are unchanged; the development field name and description are corrected.
+
+The subsequent [runtime component receipt](checkpoints/replay-runtime-components.json)
+records one additional new component: `005BF6C0` input selection, RNG restore,
+neutral exhaustion and takeover cursor timing. Its 384 native comparisons pass.
+New host checkpoint storage follows `005BEBF0`, `005BEE20` and `005A3D40`; unit
+sequences check rewind, replacement, takeover restart/clear and capture failure.
+The four Q18 groups are reverified separately: **9,273 existing component cases**,
+for **9,657 total native comparisons**, all matching. The expanded focused CTest
+also passes. These components are not yet bound to the application's snapshot,
+recording or menu lifecycle and do not close another checkbox.

@@ -1,5 +1,7 @@
 #include "replay_file.hpp"
 #include "original_replay_controls.hpp"
+#include "original_replay_playback.hpp"
+#include "replay_checkpoints.hpp"
 #include <chrono>
 #include <iostream>
 #include <string>
@@ -12,14 +14,24 @@ void protocol() {
     char kind;
     while(std::cin>>kind) {
         unsigned value;
-        if(kind=='C') {
+        if(kind=='T') {
+            bool enabled,offline;unsigned simulation_frame,count;int cursor;OriginalReplayControls controls;
+            std::array<std::uint32_t,2> random;OriginalReplayInput live;
+            std::cin>>enabled>>offline>>simulation_frame>>cursor>>controls.has_takeover>>controls.takeover_ticks>>controls.takeover_side>>random[0]>>random[1]>>count;
+            const auto packet=[&](auto& input){std::cin>>value;input.direction=std::uint8_t(value);for(auto& b:input.buttons){std::cin>>value;b=std::uint8_t(value);}};
+            packet(live);OriginalReplayRound round;round.frames.resize(count);
+            for(auto& frame:round.frames){for(auto& input:frame.inputs)packet(input);std::cin>>frame.random[0]>>frame.random[1];}
+            const auto step=original_replay_step(cursor,controls,enabled,offline,simulation_frame,round,random,live);
+            std::cout<<step.applied<<' '<<cursor<<' '<<controls.takeover_ticks<<' '<<random[0]<<' '<<random[1]<<' '<<step.diagnostic_update<<' ';
+            for(const auto& input:step.inputs){std::cout<<unsigned(input.direction)<<' ';for(auto b:input.buttons)std::cout<<unsigned(b)<<' ';}
+        }else if(kind=='C') {
             bool active,tick,present;OriginalReplayControls s;OriginalReplayInput in;
             std::cin>>active>>tick>>present>>s.hitbox_display>>s.input_display>>s.hide_hud>>s.checkpoint_ticks>>s.checkpoint_action
-                >>s.pause_mode>>s.takeover_action>>s.takeover_hold>>s.takeover_ticks>>s.takeover_side>>s.speed>>s.has_takeover;
+                >>s.slow_motion>>s.takeover_action>>s.takeover_hold>>s.takeover_ticks>>s.takeover_side>>s.speed>>s.has_takeover;
             std::cin>>value;in.direction=std::uint8_t(value);for(auto& b:in.buttons){std::cin>>value;b=std::uint8_t(value);}
             const auto e=original_replay_controls(s,active,tick,present?&in:nullptr);
             std::cout<<s.hitbox_display<<' '<<s.input_display<<' '<<s.hide_hud<<' '<<s.checkpoint_ticks<<' '<<s.checkpoint_action<<' '
-                <<s.pause_mode<<' '<<s.takeover_action<<' '<<s.takeover_hold<<' '<<s.takeover_ticks<<' '<<s.takeover_side<<' '<<s.speed<<' '
+                <<s.slow_motion<<' '<<s.takeover_action<<' '<<s.takeover_hold<<' '<<s.takeover_ticks<<' '<<s.takeover_side<<' '<<s.speed<<' '
                 <<s.has_takeover<<' '<<e.clear_checkpoints<<' '<<(e.hud_message?int(*e.hud_message):-1)<<' ';
         }else if(kind=='P') {
             OriginalReplayInput input;std::cin>>value;input.direction=std::uint8_t(value);
@@ -83,6 +95,37 @@ void unit() {
     for(unsigned tick=0;tick<53;++tick)original_replay_controls(controls,true,false,&control_input);
     check(!controls.takeover_action&&!controls.hitbox_display&&!controls.input_display&&!controls.hide_hud,"Active takeover locks display toggles and waits before clearing");
     original_replay_controls(controls,true,false,&control_input);check(controls.takeover_action==2,"Holding takeover for 55 updates requests clearing");
+    OriginalReplayControls playback;std::array<std::uint32_t,2> random{{7,11}};int cursor=0;
+    auto step=original_replay_step(cursor,playback,true,true,1,round,random);
+    check(step.applied&&step.random_restored&&step.diagnostic_update&&cursor==1&&random==round.frames[0].random,"Playback restores both random streams with recorded input");
+    step=original_replay_step(cursor,playback,true,true,2,round,random);
+    check(step.applied&&!step.random_restored&&!step.diagnostic_update&&cursor==1&&step.inputs[0].direction==8&&step.inputs[1].buttons[0]==4,"Playback exhaustion supplies neutral without advancing");
+    cursor=0;playback.has_takeover=true;playback.takeover_ticks=2232;playback.takeover_side=true;
+    auto live=OriginalReplayInput{};live.direction=0;live.buttons[0]=0;random={13,17};
+    for(unsigned tick=0;tick<71;++tick){step=original_replay_step(cursor,playback,true,true,1,round,random,live);check(cursor==0&&!step.diagnostic_update,"Takeover lead-in holds recorded cursor");}
+    step=original_replay_step(cursor,playback,true,true,1,round,random,live);
+    check(cursor==1&&playback.takeover_ticks==2160&&step.inputs[1].buttons[0]==0&&step.inputs[0].direction==in.direction&&random==std::array<std::uint32_t,2>{{13,17}},"Takeover begins recorded advance, preserves RNG and replaces one side");
+    playback={};cursor=0;rejected([&]{original_replay_step(cursor,playback,true,true,0,round,random);},"Invalid frame zero rejected before indexed read");
+    ReplayCheckpoints<int> snapshots;int simulation=10;
+    const auto capture=[&]{return std::make_shared<const int>(simulation);};
+    const auto restore=[&](int state){simulation=state;};
+    for(unsigned tick=0;tick<7;++tick){cursor=int(tick)*125;simulation=int(tick)+10;random={tick+1,tick+2};playback.checkpoint_ticks=125;playback.checkpoint_action=1;snapshots.apply(cursor,random,playback,capture,restore);}
+    check(snapshots.checkpoints.size()==7&&snapshots.next_checkpoint==7,"Checkpoint capture appends complete simulation snapshots");
+    playback.checkpoint_action=2;snapshots.apply(cursor,random,playback,capture,restore);
+    check(cursor==625&&simulation==15&&random==std::array<std::uint32_t,2>{{6,7}}&&snapshots.next_checkpoint==6,"Short rewind restores input cursor, simulation and RNG together");
+    playback.checkpoint_action=3;snapshots.apply(cursor,random,playback,capture,restore);
+    check(cursor==0&&simulation==10&&snapshots.next_checkpoint==1,"Long rewind reaches original checkpoint index");
+    simulation=42;cursor=88;playback.checkpoint_action=1;snapshots.apply(cursor,random,playback,capture,restore);
+    check(snapshots.checkpoints.size()==7&&*snapshots.checkpoints[1].state==42&&snapshots.next_checkpoint==2,"Capturing after rewind replaces the next slot without deleting later history");
+    playback.takeover_action=1;auto notice=snapshots.apply(cursor,random,playback,capture,restore);
+    check(notice==ReplayCheckpoints<int>::Notice::begin_takeover&&playback.takeover_ticks==2232&&playback.has_takeover,"Takeover saves its own restart state");
+    simulation=99;cursor=500;playback.takeover_action=1;notice=snapshots.apply(cursor,random,playback,capture,restore);
+    check(notice==ReplayCheckpoints<int>::Notice::restart_takeover&&simulation==42&&cursor==88,"Takeover restart restores the original branch point");
+    simulation=999;cursor=700;playback.takeover_action=2;notice=snapshots.apply(cursor,random,playback,capture,restore);
+    check(notice==ReplayCheckpoints<int>::Notice::clear_takeover&&simulation==42&&cursor==88&&!playback.has_takeover&&!playback.takeover_ticks,"Clearing takeover first restores recorded state");
+    const auto failed=[](){return std::shared_ptr<const int>{};};const auto checkpoint_count=snapshots.next_checkpoint;
+    check(!snapshots.capture(false,cursor,random,playback,failed)&&snapshots.next_checkpoint==checkpoint_count,"Failed snapshot capture retains prior checkpoints");
+    snapshots.clear();check(snapshots.checkpoints.empty()&&!snapshots.takeover&&!snapshots.next_checkpoint,"Replay exit releases all snapshots");
     const std::string setup="Version original-test\nWorld Streets\nNumRounds 2\nMatchLength -2\nPlayer 1\nFighter Filia\nColor 7\nTransitionNum 13\nJPVO 1\nFighter Cerebella\nAltVO 1\nPlayer 2\nFighter Marie\nENVO 1\nRNG0 -2147483648\nRNG1 4294967295\nP1Name Local player\n";
     const auto metadata=read_replay_metadata(setup);
     check(metadata.fight.teams[0].size()==2&&metadata.fight.seconds==99&&metadata.fight.rounds==2&&

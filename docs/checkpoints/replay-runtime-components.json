@@ -1,0 +1,128 @@
+{
+  "status": "passed_components_runtime_in_progress",
+  "scope": "One new playback-selection component plus host checkpoint storage. Q18 components reverified; no extra completed milestone or usable Replay Theater claimed.",
+  "new_component_native_cases": 384,
+  "q18_component_native_cases_reverified": 9273,
+  "native_cases_total": 9657,
+  "native_mismatches": 0,
+  "native": {
+    "codec": {
+      "scope": "Compare ordinary replay codec/loader components with the supplied original.\n\n0046CAA0 and 0046CEC0 run entry-to-return. The buffered stream write service\nis supplied; the original 00469190 reader and endian reversal execute unchanged.\n005BEFA0 runs from 005BF0EA (after opening the stream) to 005BF294 (all records\nread), including the marker/version/count and both input/RNG fields. 005C01C0\nruns at 005C0469..005C087D to compare the matching binary writer. Record\nvector insertion and logging are supplied. File opening, setup INI parsing,\nplayback, menu controls and malformed-file host bounds are outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b713a10539ef80f3adce5ef6dde2f0c84c7bb2047667245396a45fab14e1e6e5",
+      "cases": 6992,
+      "groups": {
+        "P": 4224,
+        "U": 2688,
+        "R": 40,
+        "W": 40
+      },
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "04c88c19f16b8931170949ed3e45fc2c49ab25d1c12ef76bbf1729bca2eae245",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "setup": {
+      "scope": "Compare replay setup serialization with the supplied original executable.\n\nExecutes 005C01C0 at 005C0A7E..005C10B5: version, stage, clock, ordered\nteams, colors, assist-header ordinals, voice directives and signed RNG words.\nFormatting, buffered writes, version lookup, character-validity and resolved\nvoice-choice services are supplied. Offline mode is used; online name escaping,\nfile opening and the original setup parser are outside this comparison.\nThe host reads the native output then serializes its interpreted metadata.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b713a10539ef80f3adce5ef6dde2f0c84c7bb2047667245396a45fab14e1e6e5",
+      "cases": 486,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/replay_file.hpp": "f561ac2a9a20ef24f033d54941b7221fcb6a6b9917abdbdee076220619f678cb",
+        "src/encounter.hpp": "d5bc7ebc5d04ca9e42b8b3afebb3b9fc0fa6d6b1a3b682cbd42518adefb0acf6",
+        "tests/original_replay_test.cpp": "04c88c19f16b8931170949ed3e45fc2c49ab25d1c12ef76bbf1729bca2eae245",
+        "scripts/compare-replay-setup.py": "f2240e053614e6a247053b45a74bd00def551af503e000c6a63b44d5ddffb91e",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "controls": {
+      "scope": "Compare replay control decisions with the supplied original executable.\n\n005A39F0 executes entry-to-return. Checkpoint clearing, two HUD message\ndispatches, allocation/free and cookie services are supplied. Native field\nupdates and service requests are compared; snapshot capture/restore, rendering\nand the caller that consumes control actions are outside this component.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b713a10539ef80f3adce5ef6dde2f0c84c7bb2047667245396a45fab14e1e6e5",
+      "cases": 1795,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_controls.hpp": "a21bdb938b7a166a44e31961a4e73afeffce1ff4611f9598d40618310a2502e2",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "04c88c19f16b8931170949ed3e45fc2c49ab25d1c12ef76bbf1729bca2eae245",
+        "scripts/compare-replay-controls.py": "92eb28bd64b9ba886cd2de425a68c8f0244f99992477244f387cdbc405573990",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "playback": {
+      "scope": "Compare replay input selection and takeover with the supplied original.\n\n005BF6C0 executes entry-to-return, including 005BEEC0 and packet cleanup.\nThe diagnostic-state string producer and display are supplied; allocator/free\nand cookie helpers are supplied by the common fixture. Native output packets,\nRNG states, cursor, takeover clock and diagnostic requests are compared.\nSimulation, checkpoint capture/restore and the menu remain outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "b713a10539ef80f3adce5ef6dde2f0c84c7bb2047667245396a45fab14e1e6e5",
+      "cases": 384,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_playback.hpp": "0a12929a08a2615e61bdc34e4fafdffde0544cecc4764fb356b0b79e9377acc5",
+        "src/original_replay_controls.hpp": "a21bdb938b7a166a44e31961a4e73afeffce1ff4611f9598d40618310a2502e2",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "04c88c19f16b8931170949ed3e45fc2c49ab25d1c12ef76bbf1729bca2eae245",
+        "scripts/compare-replay-playback.py": "f6ae03b7a49b65c4443e867b86454e51589b727703707966f9496e65084819b8",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "ctest": {
+    "name": "Win32-ninja",
+    "tests": "1",
+    "failures": "0",
+    "disabled": "0",
+    "skipped": "0",
+    "hostname": "Jeff",
+    "time": "0",
+    "timestamp": "2026-12-29T10:19:29"
+  },
+  "source_manifest": "build/remake-replay-runtime/verified-components-1/manifest.json",
+  "source_manifest_sha256": "e97da10344592eb305b75c5be067e98114cf020332a2d38bf506d93268267130",
+  "source_files": 391,
+  "binary_files": 1,
+  "application_integration": false,
+  "full_suite_rerun": false,
+  "existing_gameplay_modified": false,
+  "bounded_milestones_closed": 18,
+  "broad_gates_open": 26,
+  "remaining": [
+    "Menu integration",
+    "Recording lifecycle and exact host input adapter",
+    "Round setup and deterministic playback",
+    "Existing rollback snapshot binding",
+    "Full affected application build/tests and platform acceptance"
+  ],
+  "evidence_sha256": {
+    "build/remake-replay-runtime/build-playback-1.log": "cfcd14504589efcecf5b2f7e0f741699bb3a7bc8f66f40bf9f2156423c48db69",
+    "build/remake-replay-runtime/build-playback-2.log": "cfcd14504589efcecf5b2f7e0f741699bb3a7bc8f66f40bf9f2156423c48db69",
+    "build/remake-replay-runtime/build-playback-3.log": "a03d4b1085c75173791d58b8aeb306339359194c9ff577bb84cfba99b4912855",
+    "build/remake-replay-runtime/build-playback-4.log": "a03d4b1085c75173791d58b8aeb306339359194c9ff577bb84cfba99b4912855",
+    "build/remake-replay-runtime/checkpoint.md": "f65bb50acbf8f84b21dbe59ae3913beae82c6e93887839642641886fcb3ee6ac",
+    "build/remake-replay-runtime/codec-native-1.json": "440571b4a9841a42cb72327800bf1639cf66632c10292fa8ada16057d10741a4",
+    "build/remake-replay-runtime/codec-native-1.log": "a8ccba3a04a53ad5e806782d111af65e027dea1fa51f8245c329576671f5865e",
+    "build/remake-replay-runtime/controls-native-1.json": "7a8293ae82b8029c577fe9c375b30156784de43c1d9e284104a0cfc3024ef8a4",
+    "build/remake-replay-runtime/controls-native-1.log": "7e4fb6574db38ba3651e5cbfb6af1b002b018bdbbe2a508a83d0bd28b47d4c37",
+    "build/remake-replay-runtime/freeze-components-1.py": "218ca15e31cbf8903cba28841095a3a495e5b058ef5718e89e93ddfeb55cd601",
+    "build/remake-replay-runtime/playback-native-1.json": "004c370d464f7718619f4829b6d15a3775ea97f644a78e26e03f37887db20b18",
+    "build/remake-replay-runtime/playback-native-1.log": "588ceb469e2fd8f69fdf728d45fbc8ecb7fb9c8234f542b1445e2d25ac014348",
+    "build/remake-replay-runtime/playback-native-2.json": "4c908bc4bab417de4c27f19527d6ec2ec407091f275db60069b9eeb0ab36eb15",
+    "build/remake-replay-runtime/playback-native-2.log": "588ceb469e2fd8f69fdf728d45fbc8ecb7fb9c8234f542b1445e2d25ac014348",
+    "build/remake-replay-runtime/setup-native-1.json": "596e6ab098f0520902544ee186a8cc04689e6b26e81af3daae2856576484222c",
+    "build/remake-replay-runtime/setup-native-1.log": "9d00ed1ff1d0840277a2187963a9a5474c603c037f1b15c244a957c15dff7817",
+    "build/remake-replay-runtime/tests-components-1.log": "1b0421f07b49ee931059e29b9fbfb56f77c8a300787d10a356fa59dfaf585ce5",
+    "build/remake-replay-runtime/tests-components-1.xml": "7827e993e41a0fb48cc53a112d8212f071c6ebe9457620aebab32184006da114",
+    "build/remake-replay-runtime/unit-playback-1.log": "aa8d0e3a2903b989230cd2ca3e5e3a70f25b2b826d71ddc3b3879fe72ec0b35f",
+    "build/remake-replay-runtime/unit-playback-3.log": "aa8d0e3a2903b989230cd2ca3e5e3a70f25b2b826d71ddc3b3879fe72ec0b35f",
+    "build/remake-replay-runtime/verified-components-1/manifest.json": "e97da10344592eb305b75c5be067e98114cf020332a2d38bf506d93268267130"
+  }
+}
