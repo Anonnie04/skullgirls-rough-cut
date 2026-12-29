@@ -18,8 +18,12 @@ and 22,538 original-code comparisons. The Gallery pass adds one reachable flow
 and four recovered components; existing-code verification is counted separately.
 The subsequent [Replay foundation](docs/replay-foundation.md) adds four recovered
 components and paired-file storage, passing one focused CTest and 9,273 native
-comparisons. Replay Theater is the one remaining initially unavailable menu flow;
-its recording/playback/menu integration is still in progress.
+comparisons. The later [Replay Theater integration](docs/replay-ui.md) enables
+offline recording, the Extras chooser, playback controls, rewind and takeover.
+All five initially inaccessible menu flows now have development implementations;
+full replay, presentation and platform acceptance remains open.
+This replay development build passes **178/178 Windows tests**, **216 human/CPU
+replay round trips across both depots**, and **11,717 native component comparisons**.
 Full remake acceptance remains open.
 
 ## Changes in Preview 12

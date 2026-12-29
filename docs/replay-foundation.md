@@ -1,7 +1,9 @@
 # Replay files and control foundation
 
-Status: **Q18 is accepted as a bounded component milestone**. Replay Theater
-is still unavailable in the application. This checkpoint does not certify
+Status: **Q18 is accepted as a bounded component milestone**. The later
+[Replay Theater integration](replay-ui.md) makes the flow reachable; its
+full acceptance remains open. At the Q18 checkpoint the menu was still
+unavailable. This checkpoint does not certify
 recording, playback, replay menus or a completed mode. All 26 broad gates
 remain open; Preview 12 and the prior bot matrix are unchanged.
 

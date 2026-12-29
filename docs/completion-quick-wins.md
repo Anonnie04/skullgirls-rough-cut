@@ -245,7 +245,11 @@ batch. The reusable upgrade check is new test infrastructure.
 
 ## Still open
 
-Replay Theater remains unavailable. Gallery has the bounded functional
+Replay Theater now has a [development implementation](replay-ui.md), with
+chooser/playback controls and application recording enabled. Its online,
+compatibility, full presentation and platform acceptance remain open; this
+does not add Q19 or change the eighteen accepted milestones.
+Gallery has the bounded functional
 acceptance above; original transitions, localized/device-specific help and
 unlock notification presentation remain in its ledger. Tournament now has
 the bounded entry/rules acceptance above; original select/pause timing and the

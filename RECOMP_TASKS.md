@@ -115,18 +115,25 @@ comparisons with zero mismatches**. Its 388 source files and one binary are
 pinned. No application rebuild, full-suite rerun or reachable flow is claimed.
 Replay Theater and all 26 broad gates remain open.
 
-**Next shared group: Replay Theater integration.** Connect `005BF370` setup,
-`005BF6C0` playback, original recording/save lifecycle, snapshot actions and
-the Extras chooser. Native pseudocode and control-consumer links are retained
-under `build/remake-replay/reference/`. Completed components are counted once;
-the menu stays unchecked until full record/save/load/playback checks pass.
+**Replay Theater is now reachable in development.** The
+[UI integration ledger](docs/replay-ui.md) connects the existing setup,
+recording, playback and snapshots to Extras, configured controls and return.
+Two new chooser/presentation components pass 2,060 native cases; 9,657 existing
+replay cases also match. A separate recorder repair retains the applied CPU
+intro choice. Both-depot CPU playback now passes all 108 roster/team rounds.
+No additional complete native bodies or move destinations are counted.
+The frozen Windows build passes **178/178 CTests in 367.12 seconds**, all
+**216 human/CPU roster replay rounds** across both depots, and **11,717 native
+component comparisons**. Its [receipt](docs/checkpoints/replay-ui-development.json)
+pins 399 sources, 96 participating binaries and 63 evidence files. Existing
+simulation/component verification is separate from the new UI and recorder repair.
 
-Live setup/input/RNG and rewind/takeover bindings are now implemented in the
-[simulation development pass](docs/replay-foundation.md). The next shared
-blockers are CPU state writes, configured playback controls/chooser lifecycle
-and rollback-safe online recording. Existing snapshot and native component
-verification remains separate from new host bindings; no extra checkbox is
-closed by this intermediate pass.
+**Next shared replay group:** rollback-safe online recording, per-build/asset
+compatibility, imported-native rounds and full presentation/platform acceptance.
+The original save, playback and caller references remain under
+`build/remake-replay/reference/` and `build/remake-replay-runtime/ui-reference/`.
+The accepted total stays eighteen and all 26 broad gates remain open; the
+development flow is not yet a completed Q19 milestone.
 
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is

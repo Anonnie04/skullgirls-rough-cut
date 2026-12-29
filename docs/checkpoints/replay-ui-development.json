@@ -1,0 +1,1688 @@
+{
+  "status": "passed_windows_ui_development_checks",
+  "bounded_milestones_closed": 18,
+  "broad_gates_open": 26,
+  "unavailable_initial_menu_flows": [],
+  "replay_flow_fully_accepted": false,
+  "published_preview_unchanged": 12,
+  "accounting": {
+    "new_reachable_menu_flows": 1,
+    "new_recovered_components": 2,
+    "new_complete_native_bodies": 0,
+    "new_move_destinations": 0,
+    "new_components": [
+      "00593AD0 stable chooser navigation/repeat component",
+      "005A53B0 replay presentation-skip component"
+    ],
+    "new_host_integration": [
+      "Extras chooser, preview and asynchronous loading/error/cancel lifecycle",
+      "Configured replay controls, pause, overlays and return",
+      "App recording enablement and fast-forward/slow-motion consumers"
+    ],
+    "existing_repairs": [
+      "Record the applied CPU intro choice; ignored physical CPU input cannot change the playback intro"
+    ],
+    "build_configuration_repairs": [
+      "Shared MSVC fighter and CPU roster test targets require /bigobj"
+    ],
+    "existing_code_verified": [
+      "Q18 codec/storage/setup/control components",
+      "005BF6C0 playback component",
+      "Existing combat snapshots and rewind/takeover bindings",
+      "Existing roster simulation and ordinary CPU scripts",
+      "Existing controls mappings and asset loaders"
+    ]
+  },
+  "native": {
+    "replay": {
+      "scope": "Compare ordinary replay codec/loader components with the supplied original.\n\n0046CAA0 and 0046CEC0 run entry-to-return. The buffered stream write service\nis supplied; the original 00469190 reader and endian reversal execute unchanged.\n005BEFA0 runs from 005BF0EA (after opening the stream) to 005BF294 (all records\nread), including the marker/version/count and both input/RNG fields. 005C01C0\nruns at 005C0469..005C087D to compare the matching binary writer. Record\nvector insertion and logging are supplied. File opening, setup INI parsing,\nplayback, menu controls and malformed-file host bounds are outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "f3b50ab168da4bb49a70199c072ba29caf25baa01b17f89e11e7ee0503e15ccf",
+      "cases": 6992,
+      "groups": {
+        "P": 4224,
+        "U": 2688,
+        "R": 40,
+        "W": 40
+      },
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "46b1b01667d8c54e3d36c539524aacac5c6d45f42c99b84f6a092ff7078460d6",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-setup": {
+      "scope": "Compare replay setup serialization with the supplied original executable.\n\nExecutes 005C01C0 at 005C0A7E..005C10B5: version, stage, clock, ordered\nteams, colors, assist-header ordinals, voice directives and signed RNG words.\nFormatting, buffered writes, version lookup, character-validity and resolved\nvoice-choice services are supplied. Offline mode is used; online name escaping,\nfile opening and the original setup parser are outside this comparison.\nThe host reads the native output then serializes its interpreted metadata.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "f3b50ab168da4bb49a70199c072ba29caf25baa01b17f89e11e7ee0503e15ccf",
+      "cases": 486,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/replay_file.hpp": "365ace1f631f60725818c471068dd2f68fef96e3440a6ccce0d7271752c6b824",
+        "src/encounter.hpp": "d5bc7ebc5d04ca9e42b8b3afebb3b9fc0fa6d6b1a3b682cbd42518adefb0acf6",
+        "tests/original_replay_test.cpp": "46b1b01667d8c54e3d36c539524aacac5c6d45f42c99b84f6a092ff7078460d6",
+        "scripts/compare-replay-setup.py": "f2240e053614e6a247053b45a74bd00def551af503e000c6a63b44d5ddffb91e",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-controls": {
+      "scope": "Compare replay control decisions with the supplied original executable.\n\n005A39F0 executes entry-to-return. Checkpoint clearing, two HUD message\ndispatches, allocation/free and cookie services are supplied. Native field\nupdates and service requests are compared; snapshot capture/restore, rendering\nand the caller that consumes control actions are outside this component.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "f3b50ab168da4bb49a70199c072ba29caf25baa01b17f89e11e7ee0503e15ccf",
+      "cases": 1795,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_controls.hpp": "a21bdb938b7a166a44e31961a4e73afeffce1ff4611f9598d40618310a2502e2",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "46b1b01667d8c54e3d36c539524aacac5c6d45f42c99b84f6a092ff7078460d6",
+        "scripts/compare-replay-controls.py": "92eb28bd64b9ba886cd2de425a68c8f0244f99992477244f387cdbc405573990",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-playback": {
+      "scope": "Compare replay input selection and takeover with the supplied original.\n\n005BF6C0 executes entry-to-return, including 005BEEC0 and packet cleanup.\nThe diagnostic-state string producer and display are supplied; allocator/free\nand cookie helpers are supplied by the common fixture. Native output packets,\nRNG states, cursor, takeover clock and diagnostic requests are compared.\nSimulation, checkpoint capture/restore and the menu remain outside this check.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "f3b50ab168da4bb49a70199c072ba29caf25baa01b17f89e11e7ee0503e15ccf",
+      "cases": 384,
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_playback.hpp": "0a12929a08a2615e61bdc34e4fafdffde0544cecc4764fb356b0b79e9377acc5",
+        "src/original_replay_controls.hpp": "a21bdb938b7a166a44e31961a4e73afeffce1ff4611f9598d40618310a2502e2",
+        "src/original_replay.hpp": "655e4f96c5bd3ccc113fa25bd12900ba8c9ecca2ca7d6ee64a3785ecfbd6b47b",
+        "tests/original_replay_test.cpp": "46b1b01667d8c54e3d36c539524aacac5c6d45f42c99b84f6a092ff7078460d6",
+        "scripts/compare-replay-playback.py": "f6ae03b7a49b65c4443e867b86454e51589b727703707966f9496e65084819b8",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    },
+    "replay-ui": {
+      "scope": "Compare replay chooser navigation and presentation skipping with the original.\n\n00593AD0 executes 00593BAA..00593CAA (or 00594A02 on no movement), after\ninitial preview setup and before any file lookup. This covers direction latch,\nrepeat count, acceleration and requested delta; discovery/preview/accept/cancel\nare checked separately in the host UI test, not claimed native here.\n005A53B0 runs entry-to-return in ordinary active replay context, including\n005BEEC0. Other modes of that function are outside this comparison.\n",
+      "original_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+      "test_sha256": "f3b50ab168da4bb49a70199c072ba29caf25baa01b17f89e11e7ee0503e15ccf",
+      "cases": 2060,
+      "groups": {
+        "selection": 1400,
+        "presentation_skip": 660
+      },
+      "mismatches": 0,
+      "failures": [],
+      "source_sha256": {
+        "src/original_replay_selection.hpp": "cecca080e89ef3f1fe12cd310ca91d0ae921a5167fa1259db7c5540049158478",
+        "src/replay_menu.inc": "3c7d6a8127dfaf62322cea29b0bade92b2e2a51909f40f3fa7bf2eecc3d17ffa",
+        "tests/original_replay_test.cpp": "46b1b01667d8c54e3d36c539524aacac5c6d45f42c99b84f6a092ff7078460d6",
+        "scripts/compare-replay-ui.py": "7f4d8cbbbf4ddd2791637fe762207343bab9f1c33fc9a7d23514bdb9087affd8",
+        "scripts/compare-replay.py": "81247058cf871a5d0fb3375e9acfea1181e264d83e9bf13df4522c0cbf84de0f",
+        "scripts/compare-gallery.py": "5abef769033fc2a309fcb2e359e63e28565af8da335f4c2b89e7702274208700"
+      }
+    }
+  },
+  "native_case_accounting": {
+    "new_component_cases": 2060,
+    "existing_component_cases_reverified": 9657,
+    "total": 11717,
+    "mismatches": 0
+  },
+  "validation": {
+    "windows_ctest": {
+      "name": "Win32-ninja",
+      "tests": "178",
+      "failures": "0",
+      "disabled": "0",
+      "skipped": "0",
+      "hostname": "Jeff",
+      "time": "367",
+      "timestamp": "2026-12-29T11:21:30"
+    },
+    "roster_roundtrips": {
+      "data01": {
+        "cpu": {
+          "rounds": 54,
+          "recorded_frames": 380706,
+          "fighters": 18,
+          "team_sizes": [
+            1,
+            2,
+            3
+          ],
+          "cases": [
+            {
+              "lead": "filia",
+              "members_each": 1,
+              "frames": 3631,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "filia",
+              "members_each": 2,
+              "frames": 3640,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "filia",
+              "members_each": 3,
+              "frames": 9991,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 1,
+              "frames": 3294,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 2,
+              "frames": 7717,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 3,
+              "frames": 9775,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "peacock",
+              "members_each": 1,
+              "frames": 3214,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "peacock",
+              "members_each": 2,
+              "frames": 8529,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "peacock",
+              "members_each": 3,
+              "frames": 7785,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 1,
+              "frames": 2959,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 2,
+              "frames": 7254,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 3,
+              "frames": 8271,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 1,
+              "frames": 3056,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 2,
+              "frames": 7529,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 3,
+              "frames": 10525,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 1,
+              "frames": 4244,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 2,
+              "frames": 7890,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 3,
+              "frames": 12902,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "valentine",
+              "members_each": 1,
+              "frames": 3058,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "valentine",
+              "members_each": 2,
+              "frames": 8672,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "valentine",
+              "members_each": 3,
+              "frames": 8371,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "double",
+              "members_each": 1,
+              "frames": 5851,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "double",
+              "members_each": 2,
+              "frames": 8685,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "double",
+              "members_each": 3,
+              "frames": 12907,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "squigly",
+              "members_each": 1,
+              "frames": 3097,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "squigly",
+              "members_each": 2,
+              "frames": 8169,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "squigly",
+              "members_each": 3,
+              "frames": 9373,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "bigband",
+              "members_each": 1,
+              "frames": 2643,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "bigband",
+              "members_each": 2,
+              "frames": 5952,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "bigband",
+              "members_each": 3,
+              "frames": 13180,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "fukua",
+              "members_each": 1,
+              "frames": 5249,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "fukua",
+              "members_each": 2,
+              "frames": 9199,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "fukua",
+              "members_each": 3,
+              "frames": 12666,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "eliza",
+              "members_each": 1,
+              "frames": 2031,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "eliza",
+              "members_each": 2,
+              "frames": 5295,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "eliza",
+              "members_each": 3,
+              "frames": 10587,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 1,
+              "frames": 2940,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 2,
+              "frames": 7333,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 3,
+              "frames": 12624,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 1,
+              "frames": 3593,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 2,
+              "frames": 5394,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 3,
+              "frames": 8240,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "annie",
+              "members_each": 1,
+              "frames": 3201,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "annie",
+              "members_each": 2,
+              "frames": 7472,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "annie",
+              "members_each": 3,
+              "frames": 10904,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 1,
+              "frames": 6481,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 2,
+              "frames": 6638,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 3,
+              "frames": 9986,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 1,
+              "frames": 2642,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 2,
+              "frames": 6124,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 3,
+              "frames": 8174,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "marie",
+              "members_each": 1,
+              "frames": 3692,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "marie",
+              "members_each": 2,
+              "frames": 7814,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "marie",
+              "members_each": 3,
+              "frames": 10263,
+              "observed_ai_writes": 0
+            }
+          ]
+        },
+        "roster": {
+          "rounds": 54,
+          "recorded_frames": 376276,
+          "fighters": 18,
+          "team_sizes": [
+            1,
+            2,
+            3
+          ],
+          "cases": [
+            {
+              "lead": "filia",
+              "members_each": 1,
+              "frames": 2845,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "filia",
+              "members_each": 2,
+              "frames": 12796,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "filia",
+              "members_each": 3,
+              "frames": 12796,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 1,
+              "frames": 4159,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 2,
+              "frames": 7096,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 3,
+              "frames": 12645,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "peacock",
+              "members_each": 1,
+              "frames": 4019,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "peacock",
+              "members_each": 2,
+              "frames": 5068,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "peacock",
+              "members_each": 3,
+              "frames": 7993,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 1,
+              "frames": 2447,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 2,
+              "frames": 5769,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 3,
+              "frames": 7812,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 1,
+              "frames": 3584,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 2,
+              "frames": 8917,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 3,
+              "frames": 12660,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 1,
+              "frames": 3828,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 2,
+              "frames": 6022,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 3,
+              "frames": 3979,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "valentine",
+              "members_each": 1,
+              "frames": 3911,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "valentine",
+              "members_each": 2,
+              "frames": 6136,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "valentine",
+              "members_each": 3,
+              "frames": 12725,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "double",
+              "members_each": 1,
+              "frames": 3415,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "double",
+              "members_each": 2,
+              "frames": 4538,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "double",
+              "members_each": 3,
+              "frames": 8058,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "squigly",
+              "members_each": 1,
+              "frames": 2479,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "squigly",
+              "members_each": 2,
+              "frames": 6361,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "squigly",
+              "members_each": 3,
+              "frames": 12770,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "bigband",
+              "members_each": 1,
+              "frames": 2550,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "bigband",
+              "members_each": 2,
+              "frames": 12833,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "bigband",
+              "members_each": 3,
+              "frames": 12833,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "fukua",
+              "members_each": 1,
+              "frames": 3563,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "fukua",
+              "members_each": 2,
+              "frames": 7274,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "fukua",
+              "members_each": 3,
+              "frames": 7692,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "eliza",
+              "members_each": 1,
+              "frames": 2902,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "eliza",
+              "members_each": 2,
+              "frames": 12679,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "eliza",
+              "members_each": 3,
+              "frames": 5496,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 1,
+              "frames": 3414,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 2,
+              "frames": 5916,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 3,
+              "frames": 12747,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 1,
+              "frames": 4507,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 2,
+              "frames": 4883,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 3,
+              "frames": 7605,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "annie",
+              "members_each": 1,
+              "frames": 1917,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "annie",
+              "members_each": 2,
+              "frames": 8622,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "annie",
+              "members_each": 3,
+              "frames": 7126,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 1,
+              "frames": 3501,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 2,
+              "frames": 12759,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 3,
+              "frames": 10724,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 1,
+              "frames": 4670,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 2,
+              "frames": 6476,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 3,
+              "frames": 6733,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "marie",
+              "members_each": 1,
+              "frames": 2637,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "marie",
+              "members_each": 2,
+              "frames": 8131,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "marie",
+              "members_each": 3,
+              "frames": 11258,
+              "observed_ai_writes": null
+            }
+          ]
+        }
+      },
+      "data02": {
+        "cpu": {
+          "rounds": 54,
+          "recorded_frames": 380706,
+          "fighters": 18,
+          "team_sizes": [
+            1,
+            2,
+            3
+          ],
+          "cases": [
+            {
+              "lead": "filia",
+              "members_each": 1,
+              "frames": 3631,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "filia",
+              "members_each": 2,
+              "frames": 3640,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "filia",
+              "members_each": 3,
+              "frames": 9991,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 1,
+              "frames": 3294,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 2,
+              "frames": 7717,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 3,
+              "frames": 9775,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "peacock",
+              "members_each": 1,
+              "frames": 3214,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "peacock",
+              "members_each": 2,
+              "frames": 8529,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "peacock",
+              "members_each": 3,
+              "frames": 7785,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 1,
+              "frames": 2959,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 2,
+              "frames": 7254,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 3,
+              "frames": 8271,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 1,
+              "frames": 3056,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 2,
+              "frames": 7529,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 3,
+              "frames": 10525,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 1,
+              "frames": 4244,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 2,
+              "frames": 7890,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 3,
+              "frames": 12902,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "valentine",
+              "members_each": 1,
+              "frames": 3058,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "valentine",
+              "members_each": 2,
+              "frames": 8672,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "valentine",
+              "members_each": 3,
+              "frames": 8371,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "double",
+              "members_each": 1,
+              "frames": 5851,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "double",
+              "members_each": 2,
+              "frames": 8685,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "double",
+              "members_each": 3,
+              "frames": 12907,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "squigly",
+              "members_each": 1,
+              "frames": 3097,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "squigly",
+              "members_each": 2,
+              "frames": 8169,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "squigly",
+              "members_each": 3,
+              "frames": 9373,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "bigband",
+              "members_each": 1,
+              "frames": 2643,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "bigband",
+              "members_each": 2,
+              "frames": 5952,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "bigband",
+              "members_each": 3,
+              "frames": 13180,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "fukua",
+              "members_each": 1,
+              "frames": 5249,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "fukua",
+              "members_each": 2,
+              "frames": 9199,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "fukua",
+              "members_each": 3,
+              "frames": 12666,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "eliza",
+              "members_each": 1,
+              "frames": 2031,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "eliza",
+              "members_each": 2,
+              "frames": 5295,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "eliza",
+              "members_each": 3,
+              "frames": 10587,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 1,
+              "frames": 2940,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 2,
+              "frames": 7333,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 3,
+              "frames": 12624,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 1,
+              "frames": 3593,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 2,
+              "frames": 5394,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 3,
+              "frames": 8240,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "annie",
+              "members_each": 1,
+              "frames": 3201,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "annie",
+              "members_each": 2,
+              "frames": 7472,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "annie",
+              "members_each": 3,
+              "frames": 10904,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 1,
+              "frames": 6481,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 2,
+              "frames": 6638,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 3,
+              "frames": 9986,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 1,
+              "frames": 2642,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 2,
+              "frames": 6124,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 3,
+              "frames": 8174,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "marie",
+              "members_each": 1,
+              "frames": 3692,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "marie",
+              "members_each": 2,
+              "frames": 7814,
+              "observed_ai_writes": 0
+            },
+            {
+              "lead": "marie",
+              "members_each": 3,
+              "frames": 10263,
+              "observed_ai_writes": 0
+            }
+          ]
+        },
+        "roster": {
+          "rounds": 54,
+          "recorded_frames": 376276,
+          "fighters": 18,
+          "team_sizes": [
+            1,
+            2,
+            3
+          ],
+          "cases": [
+            {
+              "lead": "filia",
+              "members_each": 1,
+              "frames": 2845,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "filia",
+              "members_each": 2,
+              "frames": 12796,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "filia",
+              "members_each": 3,
+              "frames": 12796,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 1,
+              "frames": 4159,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 2,
+              "frames": 7096,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "cerebella",
+              "members_each": 3,
+              "frames": 12645,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "peacock",
+              "members_each": 1,
+              "frames": 4019,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "peacock",
+              "members_each": 2,
+              "frames": 5068,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "peacock",
+              "members_each": 3,
+              "frames": 7993,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 1,
+              "frames": 2447,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 2,
+              "frames": 5769,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "parasoul",
+              "members_each": 3,
+              "frames": 7812,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 1,
+              "frames": 3584,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 2,
+              "frames": 8917,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "msfortune",
+              "members_each": 3,
+              "frames": 12660,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 1,
+              "frames": 3828,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 2,
+              "frames": 6022,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "painwheel",
+              "members_each": 3,
+              "frames": 3979,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "valentine",
+              "members_each": 1,
+              "frames": 3911,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "valentine",
+              "members_each": 2,
+              "frames": 6136,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "valentine",
+              "members_each": 3,
+              "frames": 12725,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "double",
+              "members_each": 1,
+              "frames": 3415,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "double",
+              "members_each": 2,
+              "frames": 4538,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "double",
+              "members_each": 3,
+              "frames": 8058,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "squigly",
+              "members_each": 1,
+              "frames": 2479,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "squigly",
+              "members_each": 2,
+              "frames": 6361,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "squigly",
+              "members_each": 3,
+              "frames": 12770,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "bigband",
+              "members_each": 1,
+              "frames": 2550,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "bigband",
+              "members_each": 2,
+              "frames": 12833,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "bigband",
+              "members_each": 3,
+              "frames": 12833,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "fukua",
+              "members_each": 1,
+              "frames": 3563,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "fukua",
+              "members_each": 2,
+              "frames": 7274,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "fukua",
+              "members_each": 3,
+              "frames": 7692,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "eliza",
+              "members_each": 1,
+              "frames": 2902,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "eliza",
+              "members_each": 2,
+              "frames": 12679,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "eliza",
+              "members_each": 3,
+              "frames": 5496,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 1,
+              "frames": 3414,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 2,
+              "frames": 5916,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "beowulf",
+              "members_each": 3,
+              "frames": 12747,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 1,
+              "frames": 4507,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 2,
+              "frames": 4883,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "robofortune",
+              "members_each": 3,
+              "frames": 7605,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "annie",
+              "members_each": 1,
+              "frames": 1917,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "annie",
+              "members_each": 2,
+              "frames": 8622,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "annie",
+              "members_each": 3,
+              "frames": 7126,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 1,
+              "frames": 3501,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 2,
+              "frames": 12759,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "umbrella",
+              "members_each": 3,
+              "frames": 10724,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 1,
+              "frames": 4670,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 2,
+              "frames": 6476,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "blackdahlia",
+              "members_each": 3,
+              "frames": 6733,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "marie",
+              "members_each": 1,
+              "frames": 2637,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "marie",
+              "members_each": 2,
+              "frames": 8131,
+              "observed_ai_writes": null
+            },
+            {
+              "lead": "marie",
+              "members_each": 3,
+              "frames": 11258,
+              "observed_ai_writes": null
+            }
+          ]
+        }
+      }
+    },
+    "ui_actual_stage_round_frames_per_depot": 12635,
+    "comparison": "Existing logical netplay checksum per simulation frame, excluding only physical held/queued inputs outside simulation; not pixels/audio/native retail parity"
+  },
+  "render_review": {
+    "scope": "Eight offscreen Windows UI states; not native retail/pixel/audio equivalence. Paused fixture freezes the authored white intro flash.",
+    "pairs": [
+      {
+        "image": "complete.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "a6191fb12a03ad95afd73e70e3eb4e8e1a60b21566c242a4f793cde93d49f6f9",
+          "data02": "a6191fb12a03ad95afd73e70e3eb4e8e1a60b21566c242a4f793cde93d49f6f9"
+        }
+      },
+      {
+        "image": "controls.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "cdbbcc35dbfa78d25936ee9e08b64de7a0dae8a0faff122aba65e04da5932851",
+          "data02": "cdbbcc35dbfa78d25936ee9e08b64de7a0dae8a0faff122aba65e04da5932851"
+        }
+      },
+      {
+        "image": "damaged.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "4de509c0ebb3a5e2cb90b70bc0d0ef2f97ba737ccc7e2e31069fce95a8739b6f",
+          "data02": "4de509c0ebb3a5e2cb90b70bc0d0ef2f97ba737ccc7e2e31069fce95a8739b6f"
+        }
+      },
+      {
+        "image": "empty.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "a5ed611bb6b6ec9fe409490f8dc8d44ca1387274bf909b17959d6e172558af4e",
+          "data02": "a5ed611bb6b6ec9fe409490f8dc8d44ca1387274bf909b17959d6e172558af4e"
+        }
+      },
+      {
+        "image": "paused.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "270b92773628a53f20ffcdf599d299d8f60161596c353ec3b34a7df39b7a965d",
+          "data02": "270b92773628a53f20ffcdf599d299d8f60161596c353ec3b34a7df39b7a965d"
+        }
+      },
+      {
+        "image": "saved-round.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "91c4b7e4edc9cc0afbd11796c0f878f8c6f5f3fc09778e824847472a62e93747",
+          "data02": "91c4b7e4edc9cc0afbd11796c0f878f8c6f5f3fc09778e824847472a62e93747"
+        }
+      },
+      {
+        "image": "takeover.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "687854c5b533943b428842fbb6505a7d9019fed28ada64e463b39dd43b9c1a76",
+          "data02": "687854c5b533943b428842fbb6505a7d9019fed28ada64e463b39dd43b9c1a76"
+        }
+      },
+      {
+        "image": "version-warning.png",
+        "size": [
+          1280,
+          720
+        ],
+        "pixels_identical": true,
+        "sha256": {
+          "data01": "2969ba47ae8b64d6333c63f385b3b143a2247b339a5bcf4994b263bbddef8775",
+          "data02": "2969ba47ae8b64d6333c63f385b3b143a2247b339a5bcf4994b263bbddef8775"
+        }
+      }
+    ]
+  },
+  "source_manifest": "build/remake-replay-runtime/verified-ui-1/manifest.json",
+  "source_manifest_sha256": "2d92d7b2b1817b91868c72b0e3b2e4646439d36dba2bb5ce2f05aab798721097",
+  "source_files": 399,
+  "binary_files": 96,
+  "remaining": [
+    "Rollback-safe online recording and confirmation boundary",
+    "Per-build/asset compatibility identification and imported native replay whole-round behavior",
+    "Asset-backed Linux and hardware acceptance",
+    "Full original presentation, localization, audio timing and team preview review"
+  ],
+  "preserved_candidates": [
+    "CPU candidate 1 frame-zero divergence retained; candidate 2 verifies the shared intro repair",
+    "UI build 1 COFF C1128 retained; /bigobj fixes the fighter test build",
+    "Full build 1 intentionally interrupted to fix the new replay pause overlay",
+    "Full build 2 hit C1128 in the separate CPU roster target; the premature suite run was stopped and excluded",
+    "Full build 3 adds the same /bigobj flag to the CPU roster target and is the accepted build"
+  ],
+  "prior_evidence_separate": [
+    "Q18 component checkpoint",
+    "Playback/checkpoint component checkpoint",
+    "Recording development checkpoint",
+    "Simulation development checkpoint",
+    "Earlier 216-bot and frozen-combat acceptance",
+    "Published Preview 12"
+  ],
+  "evidence_sha256": {
+    "build/remake-replay-runtime/build-cpu-1.log": "3bd78adfe9d9f3479016e9487d4d73b688f535eacc0e877b52ca0ad778ffc56d",
+    "build/remake-replay-runtime/build-cpu-2.log": "48cb1b07c5587f640043f177e02a3c66bbbbb07a0f46c88efb44e9bdaf12d24c",
+    "build/remake-replay-runtime/build-ui-1.cmd": "eafd63e7789e17b3d24dfd71856db06502e571cd4598672eb62165a6aea2f361",
+    "build/remake-replay-runtime/build-ui-1.log": "55c900e06443632ce55e1ac5acb9ee420919436cbf436d48ac64e57d474eb521",
+    "build/remake-replay-runtime/build-ui-2.log": "5ab478b645d463a6852043af6bf75344677be357d2df47e25058ba29e5be3770",
+    "build/remake-replay-runtime/build-ui-3.log": "cfc89629226d827f475ebf2235d7fc10d75e222608fa66d4e20025a3ab959865",
+    "build/remake-replay-runtime/build-ui-4.log": "54984bcec223a5ede4a46b3d637495b418580d74690d1549e4a4533c31dc1c67",
+    "build/remake-replay-runtime/build-ui-5.log": "54984bcec223a5ede4a46b3d637495b418580d74690d1549e4a4533c31dc1c67",
+    "build/remake-replay-runtime/build-ui-full-1.cmd": "301afc3f872c0d17dc1002a9e82097ef5320af7ea06080d0be99fd69a98daece",
+    "build/remake-replay-runtime/build-ui-full-1.log": "f3020c12f24db93dec38b2b43934207d166a54aec0b9f544379ee509531ce78b",
+    "build/remake-replay-runtime/build-ui-full-2.cmd": "53f17d2c7d87390ac8198d61d42b7730da79cc2bc715df1366bad866aa8dedd2",
+    "build/remake-replay-runtime/build-ui-full-2.log": "cb7a77306ebb29f71b3cdf13bb577651d0966470bdbfc2b5ea2e66832c84e6e6",
+    "build/remake-replay-runtime/build-ui-full-3.log": "dfe0411124bb520bf28c26a7953d5b39b6f60339ae0d9788e3e6fca6b9277bbc",
+    "build/remake-replay-runtime/build-ui-unit-1.log": "260c531997e65bb797e6e1f05e50b72a7941fc50fde5f2fd672fb8f51e4a9fc0",
+    "build/remake-replay-runtime/cpu-candidate1/data02-cpu.log": "4ff3c7f87b93cba89264e363b062a487cbffbff3ef57777d8805688a26b3ef1f",
+    "build/remake-replay-runtime/cpu-candidate2/data02-cpu.log": "cd15fb8e0b0e76c61433ee5553f6d2988ea641427a878cf7db778b8e9a7bb2ef",
+    "build/remake-replay-runtime/freeze-ui-1.py": "da0813f8e1dd02796b3c9925bdddec24df6db14d3995597d4c6e1eca14570050",
+    "build/remake-replay-runtime/ui-candidate3/asset-identities.json": "2996ab3b9b8991f5228e95e92d515626723a4aac4312d2f28d5cb0d38a18e3c6",
+    "build/remake-replay-runtime/ui-candidate3/ctest-inventory.json": "c61ec595597e513853ff81507e9d5221c27ca20934d33eb1c21e4748bceb88ea",
+    "build/remake-replay-runtime/ui-candidate3/data01/cpu.log": "cd15fb8e0b0e76c61433ee5553f6d2988ea641427a878cf7db778b8e9a7bb2ef",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/complete.png": "a6191fb12a03ad95afd73e70e3eb4e8e1a60b21566c242a4f793cde93d49f6f9",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/controls.png": "cdbbcc35dbfa78d25936ee9e08b64de7a0dae8a0faff122aba65e04da5932851",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/damaged.png": "4de509c0ebb3a5e2cb90b70bc0d0ef2f97ba737ccc7e2e31069fce95a8739b6f",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/empty.png": "a5ed611bb6b6ec9fe409490f8dc8d44ca1387274bf909b17959d6e172558af4e",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/paused.png": "270b92773628a53f20ffcdf599d299d8f60161596c353ec3b34a7df39b7a965d",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/saved-round.png": "91c4b7e4edc9cc0afbd11796c0f878f8c6f5f3fc09778e824847472a62e93747",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/takeover.png": "687854c5b533943b428842fbb6505a7d9019fed28ada64e463b39dd43b9c1a76",
+    "build/remake-replay-runtime/ui-candidate3/data01/replay-preview/version-warning.png": "2969ba47ae8b64d6333c63f385b3b143a2247b339a5bcf4994b263bbddef8775",
+    "build/remake-replay-runtime/ui-candidate3/data01/roster.log": "8e00b98fa147e6ba0bb038c12df119335a707a20fc944f9979317d614cb4af29",
+    "build/remake-replay-runtime/ui-candidate3/data01/ui.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "build/remake-replay-runtime/ui-candidate3/data02/cpu.log": "cd15fb8e0b0e76c61433ee5553f6d2988ea641427a878cf7db778b8e9a7bb2ef",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/complete.png": "a6191fb12a03ad95afd73e70e3eb4e8e1a60b21566c242a4f793cde93d49f6f9",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/controls.png": "cdbbcc35dbfa78d25936ee9e08b64de7a0dae8a0faff122aba65e04da5932851",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/damaged.png": "4de509c0ebb3a5e2cb90b70bc0d0ef2f97ba737ccc7e2e31069fce95a8739b6f",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/empty.png": "a5ed611bb6b6ec9fe409490f8dc8d44ca1387274bf909b17959d6e172558af4e",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/paused.png": "270b92773628a53f20ffcdf599d299d8f60161596c353ec3b34a7df39b7a965d",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/saved-round.png": "91c4b7e4edc9cc0afbd11796c0f878f8c6f5f3fc09778e824847472a62e93747",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/takeover.png": "687854c5b533943b428842fbb6505a7d9019fed28ada64e463b39dd43b9c1a76",
+    "build/remake-replay-runtime/ui-candidate3/data02/replay-preview/version-warning.png": "2969ba47ae8b64d6333c63f385b3b143a2247b339a5bcf4994b263bbddef8775",
+    "build/remake-replay-runtime/ui-candidate3/data02/roster.log": "8e00b98fa147e6ba0bb038c12df119335a707a20fc944f9979317d614cb4af29",
+    "build/remake-replay-runtime/ui-candidate3/data02/ui.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "build/remake-replay-runtime/ui-candidate3/full-suite-interrupted.log": "2ee85ee770be99be32950aacc9fadf8eceb22ea9719b3685e454403e01ff5b2c",
+    "build/remake-replay-runtime/ui-candidate3/full-suite.log": "baeaa177d66fe30bde4650caa8c2724d6317b43eedbf1a72169a3d242387f77f",
+    "build/remake-replay-runtime/ui-candidate3/full-suite.xml": "07037b979d7eff3aa47cdbc3322f9482af8ec60131fc6048d1a108a28206e36c",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-controls.json": "3ef147d6fc8de250c70dd2e11524c3d0f38fd34ed272e8cb20b90e45cf2f3bdc",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-controls.log": "7e4fb6574db38ba3651e5cbfb6af1b002b018bdbbe2a508a83d0bd28b47d4c37",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-playback.json": "d535c45f8424bc1672b30ec04c589fdba7f0703df592b99ec544b38e2814d0f0",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-playback.log": "588ceb469e2fd8f69fdf728d45fbc8ecb7fb9c8234f542b1445e2d25ac014348",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-setup.json": "bed971a244b23d7b20cd9d6b28975e8135b202e88b6c830f38afbdaa2aeb6f29",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-setup.log": "9d00ed1ff1d0840277a2187963a9a5474c603c037f1b15c244a957c15dff7817",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-ui.json": "13cddbc06d23404dfa4d088bc2d57f76d30e6dfb934c66b65ea40b965b0da7c4",
+    "build/remake-replay-runtime/ui-candidate3/native-replay-ui.log": "b3269d65fb70ae148bd44ed4e36a10873d4cf327f1c47751fe22048aa0fbdfe3",
+    "build/remake-replay-runtime/ui-candidate3/native-replay.json": "3f2f31b01951504f2c7e9f8eec6d9d80c6d7013d1e80b3f77c8c2e58e3d413d3",
+    "build/remake-replay-runtime/ui-candidate3/native-replay.log": "a8ccba3a04a53ad5e806782d111af65e027dea1fa51f8245c329576671f5865e",
+    "build/remake-replay-runtime/ui-candidate3/presentation.json": "6a69d076c78cd0dbf7e1d38426bf8e80c7055f01abbebc16f31aeb9c2b9c622b",
+    "build/remake-replay-runtime/ui-candidate3/prior-receipts.json": "3cb9a126843848e69d64986b446fcd825e9afa6a759a650b502ad0533a4f5570",
+    "build/remake-replay-runtime/ui-reference/004587a0.cpp": "d458c701672274c7f7f89aaabd74f5d542b98a4fa040f592f3de9ac703b5c44e",
+    "build/remake-replay-runtime/ui-reference/00593ad0.cpp": "72eaa3959d0533f4be9aba535603a983e116b96038b7d000d7894cbee7c5907a",
+    "build/remake-replay-runtime/ui-reference/00594d10.cpp": "9e9893ea6261c2175df8b0be012a5fe590d55213b70e18a11326da230e3fcbf1",
+    "build/remake-replay-runtime/ui-reference/005a53b0.cpp": "4020058195c861c23f37e32ecbc42a1f533d256194b91ad02913b75cfe8d93f9",
+    "build/remake-replay-runtime/ui-reference/005bf370.cpp": "65f78d249fae9ccc6f2b0243def002394659ee6504f589481647b5823404d58c",
+    "build/remake-replay-runtime/ui-reference/configured-select.asm": "9405e29afa1c156b256d8a6dbc01739291577f28952f907cf9b54b3e5dc54451",
+    "build/remake-replay-runtime/ui-reference/quarter-speed-caller.asm": "7e1ac3eefc123d3e89b4880cc5a59d056f24a097b372ac48f3ad54bf65e6055b"
+  }
+}

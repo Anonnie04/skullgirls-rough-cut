@@ -40,6 +40,7 @@ int main(int argc,char** argv) {
         auto menu=std::make_unique<Menu>();
         menu_instance=menu.get();
         menu->load(data,preferences);
+        menu->replay_record_enabled=true;
         std::vector<std::array<unsigned,2>> modes;
         const auto display=SDL_GetWindowDisplayIndex(window.get());
         for(int i=0;i<SDL_GetNumDisplayModes(display);++i){SDL_DisplayMode mode{};if(SDL_GetDisplayMode(display,i,&mode)==0)modes.push_back({unsigned(mode.w),unsigned(mode.h)});}
@@ -262,7 +263,7 @@ int main(int argc,char** argv) {
             menu->story_tick();
             menu->online_tick();
             const bool practicing=menu->training==Menu::TrainingView::practice && !menu->practice_paused;
-            if(practicing && !menu->network_mode && cadence.update_due(menu->practice_speed())) menu->practice_tick();
+            if(practicing && !menu->network_mode && cadence.update_due(menu->practice_speed())) menu->replay_presentation_tick();
             if(!practicing) { cadence={}; skipped=0; }
             if(!(SDL_GetWindowFlags(window.get())&SDL_WINDOW_MINIMIZED) &&
                 (!practicing || render_practice_frame(Clock::now(),deadline,skipped))) present();

@@ -30,6 +30,8 @@
         if(stage==stages.end())throw std::runtime_error("Replay stage is unavailable");
         if(host)for(const auto& side:host->initial.assists)for(auto choice:side)if(choice>8)throw std::runtime_error("Invalid host replay assist choice");
         replay_record.reset();replay_record_host={};replay_record_tick=false;
+        replay_ui_active=false;dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
+        if(audio)audio->clear_opponent_voices();
         replay_source=std::move(file);replay_host_source=std::move(host);replay_playing=true;
         local_versus=true;cpu_quick_match=local_tournament=network_mode=false;story.reset();arcade.reset();lesson_active=false;
         fighters=std::move(teams);locked_colors=std::move(colors);for(unsigned side=0;side<2;++side)team_size[side]=int(fighters[side].size());
@@ -75,7 +77,9 @@
         replay_takeover_frame=replay_controls.has_takeover&&replay_controls.takeover_ticks>0;
         const auto index=replay_takeover_frame?std::size_t(replay_cursor):std::size_t(replay_simulation_frame-1);
         const unsigned side=replay_controls.takeover_side?1:0;
-        const skullgirls::ReplayHostInput live{practice_keys_held[side]|controller_held[side],practice_attack_edges[side]};
+        const skullgirls::ReplayHostInput live=replay_ui_active?
+            skullgirls::ReplayHostInput{replay_live_input.held,std::exchange(replay_live_input.attack_edges,0u)}:
+            skullgirls::ReplayHostInput{practice_keys_held[side]|controller_held[side],practice_attack_edges[side]};
         const auto packet=skullgirls::replay_original_input(live,practice_keys_previous[side]);
         replay_applied_random=replay_random_state();
         const auto step=skullgirls::original_replay_step(replay_cursor,replay_controls,true,true,replay_simulation_frame,replay_source->round,replay_applied_random,packet);
@@ -102,5 +106,6 @@
            (replay_host_source||practice_presentation.phase==PracticePresentation::Phase::results))replay_finished=true;
     }
     void replay_stop() {
+        replay_ui_active=false;
         replay_playing=replay_finished=replay_advancing=false;replay_source.reset();replay_host_source.reset();replay_checkpoints.clear();replay_controls={};
     }

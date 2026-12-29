@@ -19,13 +19,13 @@ std::uint32_t replay_state_hash(const Menu& m) {
     state.held={};state.edges={};
     return Menu::online_state_checksum(state);
 }
-void roster_roundtrips(Menu& m) {
+void roster_roundtrips(Menu& m,bool cpu=false) {
     constexpr const char* names[]={"filia","cerebella","peacock","parasoul","msfortune","painwheel",
         "valentine","double","squigly","bigband","fukua","eliza","beowulf","robofortune","annie","umbrella","blackdahlia","marie"};
     for(const auto* name:names)if(std::string_view(name)!="filia")load_combat_data(m,name);
     std::uint64_t total_frames=0;unsigned matches=0;
     for(unsigned lead=0;lead<18;++lead)for(unsigned members=1;members<=3;++members) {
-        m.replay_stop();m.local_versus=true;m.cpu_quick_match=false;m.versus_match={};
+        m.replay_stop();m.local_versus=true;m.cpu_quick_match=cpu;m.versus_match={};
         m.practice_keys_held=m.practice_keys_previous=m.practice_attack_edges=m.controller_held={};
         for(unsigned side=0;side<2;++side) {
             m.fighters[side].clear();m.locked_colors[side].clear();m.team_size[side]=int(members);
@@ -34,7 +34,7 @@ void roster_roundtrips(Menu& m) {
         m.training_rng_state=321+lead*17+members;m.training_random.seed(765+lead*19+members);
         m.intro_loading_keys={16,64};m.reset_practice();m.start_practice_intro();
         check(m.replay_record.has_value(),"Roster recording starts");
-        std::vector<std::uint32_t> hashes;unsigned ticks=0,combat=0;
+        std::vector<std::uint32_t> hashes;unsigned ticks=0,combat=0,writes=0;
         while(m.replay_record&&ticks++<30000) {
             m.practice_keys_held={};m.practice_attack_edges={};
             if(m.practice_presentation.phase==Menu::PracticePresentation::Phase::none) {
@@ -51,6 +51,7 @@ void roster_roundtrips(Menu& m) {
                 ++combat;
             }
             m.practice_tick();hashes.push_back(replay_state_hash(m));
+            if(cpu&&m.original_cpu)writes+=unsigned(m.original_cpu->writes().size());
         }
         check(ticks<30000&&m.replay_save_error.empty(),"Roster round settles and saves: "+m.replay_save_error);
         const auto saved=skullgirls::read_replay_file(m.replay_directory(),m.replay_last_saved);
@@ -63,9 +64,11 @@ void roster_roundtrips(Menu& m) {
         m.replay_controls.checkpoint_action=3;m.replay_apply_actions();
         while(!m.replay_finished){const auto frame=m.replay_simulation_frame-1;m.practice_tick();check(replay_state_hash(m)==hashes.at(frame),"Roster checkpoint rewind diverged");}
         total_frames+=hashes.size();++matches;
-        std::cout<<"REPLAY_ROSTER "<<names[lead]<<' '<<members<<" PASS "<<hashes.size()<<'\n'<<std::flush;
+        std::cout<<(cpu?"REPLAY_CPU ":"REPLAY_ROSTER ")<<names[lead]<<' '<<members<<" PASS "<<hashes.size();
+        if(cpu)std::cout<<" writes="<<writes;
+        std::cout<<'\n'<<std::flush;
     }
-    std::cout<<"Replay roster: "<<matches<<" completed record/playback/rewind rounds, "<<total_frames<<" recorded frames\n";
+    std::cout<<(cpu?"Replay CPU roster: ":"Replay roster: ")<<matches<<" completed record/playback/rewind rounds, "<<total_frames<<" recorded frames\n";
     m.replay_stop();
 }
 #ifdef _WIN32
@@ -74,7 +77,7 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {
-    if(argc!=2&&!(argc==3&&std::filesystem::path(argv[2])=="--roster"))return 2;
+    if(argc!=2&&!(argc==3&&(std::filesystem::path(argv[2])=="--roster"||std::filesystem::path(argv[2])=="--cpu")))return 2;
     Gdiplus::GdiplusStartupInput init;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&init,nullptr);int result=0;
     try {
         const auto directory=std::filesystem::absolute("replay-test")/std::to_string(Menu::Clock::now().time_since_epoch().count());
@@ -162,7 +165,7 @@ int main(int argc,char** argv)
         check(!m.replay_record&&skullgirls::list_replays(m.replay_directory())==std::vector<unsigned>{1},"Abandoning a round does not publish an incomplete replay");
         m.local_versus=true;m.replay_playing=true;m.reset_practice();m.start_practice_intro();
         check(!m.replay_record,"Replay playback cannot recursively record itself");
-        if(argc==3)roster_roundtrips(m);
+        if(argc==3)roster_roundtrips(m,std::filesystem::path(argv[2])=="--cpu");
     }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}
     Gdiplus::GdiplusShutdown(token);return result;
 }

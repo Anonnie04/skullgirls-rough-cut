@@ -1,6 +1,7 @@
 #include "replay_file.hpp"
 #include "original_replay_controls.hpp"
 #include "original_replay_playback.hpp"
+#include "original_replay_selection.hpp"
 #include "replay_checkpoints.hpp"
 #include "replay_host.hpp"
 #include <chrono>
@@ -15,7 +16,13 @@ void protocol() {
     char kind;
     while(std::cin>>kind) {
         unsigned value;
-        if(kind=='T') {
+        if(kind=='S') {
+            unsigned previous,direction;int held;std::cin>>previous>>held>>direction;
+            const auto delta=original_replay_selection(previous,held,direction);
+            std::cout<<previous<<' '<<held<<' '<<delta;
+        }else if(kind=='F') {
+            int speed,frame;std::cin>>speed>>frame;std::cout<<original_replay_skip_presentation(speed,frame);
+        }else if(kind=='T') {
             bool enabled,offline;unsigned simulation_frame,count;int cursor;OriginalReplayControls controls;
             std::array<std::uint32_t,2> random;OriginalReplayInput live;
             std::cin>>enabled>>offline>>simulation_frame>>cursor>>controls.has_takeover>>controls.takeover_ticks>>controls.takeover_side>>random[0]>>random[1]>>count;

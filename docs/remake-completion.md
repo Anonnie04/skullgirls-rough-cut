@@ -14,8 +14,18 @@ open. The full Q17 application suite and earlier bot matrix remain separate.
 
 Subsequent [replay development](replay-foundation.md) connects live recording,
 setup/input/RNG playback and rewind/takeover to the existing simulation.
-These bindings have their own bounded evidence and do not increase the
-completed milestone count or claim a usable Replay Theater menu.
+The subsequent [UI integration](replay-ui.md) enables application recording,
+the Extras chooser, configured playback controls and return. It adds one
+reachable flow and two recovered components, with a separate CPU-intro
+recording repair. All five initially inaccessible menu flows now have
+implementations. Full replay acceptance remains open, so the accepted
+milestone count stays eighteen; new work and existing verification remain
+separate in that ledger.
+The [frozen UI development receipt](checkpoints/replay-ui-development.json)
+records 178/178 Windows CTests, 216 human/CPU roster replay round trips across
+both depots and 11,717 native component comparisons with zero mismatches.
+It pins 399 sources, 96 participating binaries and 63 evidence files; the
+earlier bot-gameplay and native combat receipts remain separate.
 
 ## Starting point
 

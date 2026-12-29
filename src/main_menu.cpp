@@ -23,6 +23,7 @@
 #include "replay_file.hpp"
 #include "replay_host.hpp"
 #include "original_replay_playback.hpp"
+#include "original_replay_selection.hpp"
 #include "replay_checkpoints.hpp"
 #include "original_tournament.hpp"
 #include "progress_records.hpp"
@@ -8262,6 +8263,10 @@ struct Menu {
     }
 
     std::size_t training_value(std::string_view keyword, std::size_t fallback = 0) const {
+        if(replay_playing) {
+            if(keyword=="OPT_STR_HITBOXES")return replay_controls.hitbox_display?1:0;
+            if(keyword=="OPT_STR_INPUT_DISPLAY")return replay_controls.input_display?3:0;
+        }
         if(replay_playing&&replay_host_source)for(unsigned i=0;i<practice_assist_options.size();++i)
             if(keyword==practice_assist_options[i])return replay_host_source->initial.assists[i/3][i%3];
         if(online_competitive && online_rules)for(unsigned i=0;i<practice_assist_options.size();++i)
@@ -8319,6 +8324,7 @@ struct Menu {
     }
 
     unsigned practice_speed() const {
+        if(replay_playing)return replay_controls.slow_motion?25:100;
         constexpr unsigned speeds[] = {100, 75, 50, 25, 10};
         return speeds[training_value("OPT_STR_SLOWMOTION")];
     }
@@ -8675,7 +8681,7 @@ struct Menu {
                 disable_audio(error);
             }
         }
-        confirm_stage_selection();
+        if(!replay_playing)confirm_stage_selection();
         intro_loading_keys = {};
         intro_loading_pads = {};
         loading_started = std::chrono::steady_clock::now();
@@ -8858,6 +8864,7 @@ struct Menu {
         if(lesson_active)finish_practice_intro();
         idle_start = std::chrono::steady_clock::now();
         training = TrainingView::practice;
+        if(replay_ui_active&&replay_exit_after_load)replay_return_to_browser();
     }
 
     // FUN_0051e6a0 copies the Windows keyboard state to the current snapshot
@@ -9046,6 +9053,7 @@ struct Menu {
     #include "netplay_menu.inc"
     #include "replay_recording.inc"
     #include "replay_simulation.inc"
+    #include "replay_menu.inc"
 
     void toggle_dummy_recording() {
         dummy_armed = false;
@@ -10772,6 +10780,7 @@ struct Menu {
         if(controls_open){controls_frame(samples,focused);return;}
         if(help_screen.active){help_screen_frame(samples,focused);return;}
         if(gallery_open&&gallery_phase!=GalleryPhase::movie){gallery_frame(samples,focused);return;}
+        if(replay_menu_open||replay_ui_active){replay_frame(samples,focused);return;}
         pause_panel_frame();
         struct DispatchScope {Menu& menu;bool previous;unsigned side;~DispatchScope(){menu.dispatching_controller=previous;menu.dispatching_controller_side=side;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller,dispatching_controller_side};
         dispatching_controller=true;
@@ -18869,9 +18878,10 @@ struct Menu {
         const auto players = training_value("OPT_STR_INPUT_DISPLAY", 1);
         if (!players) return;
         const auto display = training_value("OPT_STR_INPUT_DISPLAY_TYPE");
+        const auto state = dc.Save();
+        if(replay_playing)dc.TranslateTransform(0,-44);
         Gdiplus::SolidBrush backing(Gdiplus::Color(115, 15, 16, 19));
         dc.FillRectangle(&backing, 0, 610, 1280, 90);
-        const auto state = dc.Save();
         dc.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         Gdiplus::Pen stem(Gdiplus::Color(255, 214, 154, 66), 4);
         Gdiplus::SolidBrush base(Gdiplus::Color(255, 49, 48, 47));
@@ -19705,6 +19715,7 @@ struct Menu {
         begin_sprite_layer(dc);
         paint_super_cutins(dc);
         finish_sprite_layer(dc);
+        if(!replay_playing||!replay_controls.hide_hud) {
         paint_practice_hud(dc);
         if(competitive_match()){
             paint_versus_timer(dc);
@@ -19718,6 +19729,7 @@ struct Menu {
             else if (stats.notice_ticks && stats.notice)
                 draw_text(dc, stats.notice, {side * 640.0f, 239, 640, 36}, 24, Gdiplus::StringAlignmentCenter);
         }
+        }else if(replay_controls.input_display)paint_practice_inputs(dc);
         if (dummy_input_override()) {
             const auto slot = dummy_recording ? *dummy_recording :
                 dummy_playing ? *dummy_playing : training_value("OPT_STR_PLAYBACKSLOT");
@@ -19730,10 +19742,11 @@ struct Menu {
         else if(arcade){const auto text=(arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Endless / Survival  -  Wins: ":L"Arcade  -  Wins: ")+std::to_wstring(arcade->wins)+L"  -  Fight "+std::to_wstring(arcade->encounter+1);draw_text(dc,text.c_str(),{320,140,640,30},20,Gdiplus::StringAlignmentCenter);}
         using Phase = PracticePresentation::Phase;
         if(practice_presentation.phase==Phase::knockout||practice_presentation.phase==Phase::results)paint_match_result(dc);
-        if(practice_presentation.phase==Phase::results)paint_results_controls(dc);
+        if(practice_presentation.phase==Phase::results&&!replay_playing)paint_results_controls(dc);
         paint_match_start(dc);
-        if (show_pause && practice_paused && !network_mode) paint_practice_pause(dc);
+        if (show_pause && practice_paused && !network_mode && !replay_playing) paint_practice_pause(dc);
         if(network_mode)paint_online_status(dc);
+        if(replay_playing)paint_replay_status(dc);
     }
 
     void load_command_lists(skullgirls::SpriteArchive& core, skullgirls::SpriteArchive& ui) {
@@ -20967,6 +20980,7 @@ struct Menu {
         }
     }
     void report_practice_load_error(HWND window, const std::exception& error) {
+        if(replay_ui_active){replay_return_to_browser();replay_menu_error=error.what();return;}
         if(challenge_match()){leave_arcade();MessageBoxA(window,error.what(),"Challenge",MB_OK|MB_ICONERROR);return;}
         if(lesson_active){leave_lesson();MessageBoxA(window,error.what(),"Lesson",MB_OK|MB_ICONERROR);return;}
         if(online_lobby){
@@ -21456,6 +21470,7 @@ struct Menu {
             begin_story("squigly",false,skullgirls::StoryPlayback::Source::extras);
         }
         else if(selected==3&&option.keyword=="Official Art Gallery")open_gallery();
+        else if(selected==3&&option.keyword=="Replay Theater")open_replays();
         else if(selected==6&&option.keyword=="Challenges")open_challenges();
         else if(selected==4&&option.keyword=="Story Mode")begin_story_select();
         else if(selected==4&&option.keyword=="Arcade Mode")begin_arcade(skullgirls::ArcadeRun::Mode::arcade);
@@ -22008,6 +22023,7 @@ struct Menu {
         if(help_screen.active){paint_help_screen(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
         if(gallery_open&&gallery_phase!=GalleryPhase::movie){paint_gallery(dc);return;}
+        if(replay_menu_open){paint_replays(dc);return;}
         if(main_menu_commands_open){
             if(background)dc.DrawImage(background.get(),0,0,1280,720);
             training_frame.draw(dc,352,184,576,404);
@@ -22256,6 +22272,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if(wparam==VK_CONTROL)wparam=(lparam&(1L<<24))?VK_RCONTROL:VK_LCONTROL;
 #endif
         menu.controls_key_event(wparam,false);
+        if(menu.replay_input(wparam,false,false))return 0;
         if(menu.controller_remap_input(wparam,false))return 0;
         if(menu.gallery_input(wparam,false,false))return 0;
         if(menu.controls_input(wparam,false,false))return 0;
@@ -22277,6 +22294,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if(wparam==VK_CONTROL)wparam=(lparam&(1L<<24))?VK_RCONTROL:VK_LCONTROL;
 #endif
         menu.controls_key_event(wparam,true,(lparam & (1L<<30))!=0);
+        if(menu.replay_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.controller_remap_input(wparam,true)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.gallery_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.controls_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
@@ -22563,6 +22581,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         const auto installed_directory=std::filesystem::path(executable).parent_path();
         menu.load(path,std::filesystem::is_regular_file(installed_directory/"game-data.ini")?
             installed_directory/"rough-cut-audio.ini":std::filesystem::path{});
+        menu.replay_record_enabled=true;
         if (!no_audio) menu.initialize_audio();
     } catch (const std::exception& error) {
         if(validate_data)return 1;
@@ -22627,7 +22646,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                 if (now - deadline > 4 * frame_period) deadline = now;
                 deadline += frame_period;
                 if (!menu.network_mode && practice_cadence.update_due(menu.practice_speed()))
-                    menu.practice_tick();
+                    menu.replay_presentation_tick();
                 if (render_practice_frame(Clock::now(), deadline, skipped_practice_frames) && !IsIconic(window))
                     RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
                 continue;

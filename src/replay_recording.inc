@@ -34,6 +34,10 @@
             initial.stage_tick=practice_stage_tick;initial.next_entity=next_effect_id;
             initial.intro_cycle=practice_intro_cycle;initial.win_cycle=practice_win_cycle;
             initial.wins=versus_match.wins;initial.held=practice_keys_held;initial.previous=practice_keys_previous;initial.intro_buttons=intro_buttons;
+            // start_practice_intro ignores the CPU side's held intro buttons.
+            // Playback has human slot types (005BF370); save the applied choice
+            // so that ignored physical buttons cannot select a different intro.
+            if(cpu_quick_match)initial.intro_buttons[1]=0;
             for(unsigned side=0;side<2;++side)for(unsigned slot=0;slot<fighters[side].size();++slot) {
                 const auto id=fighters[side][slot];
                 m.fight.teams[side].push_back({std::string(roster[id]),palettes[id].at(locked_colors[side].at(slot)).number});
