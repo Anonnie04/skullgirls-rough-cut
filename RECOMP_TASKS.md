@@ -24,8 +24,14 @@ All eight bounded milestones passed: seven focused CTests, four additional
 Controls/settings executions across both original depots, and the upgrade.
 Two existing host input paths were repaired (stale menu-key fallback and Credits
 acceleration ownership); zero native function bodies or gameplay destinations
-were added. Controller Remap follows this batch; original-function evidence and
-implementation counts remain separate from verification.
+were added in that first batch. **Q09 now adds Help Controller Remap**, taking
+the bounded milestone total to nine. The [remap ledger](docs/controller-remap.md)
+records one complete native assignment helper, one recovered decision component,
+one working menu flow and a separate existing-device replacement repair. Its
+5,148 native cases have zero mismatches; the final build passes eight focused
+Windows tests and four depot executions. Three initially missing menu flows
+remain: Official Art Gallery, Replay Theater and Tournament Mode. Broader
+Controls/remap contexts and platform acceptance remain open.
 
 **Non-gameplay checkpoint (historical).** The [acceptance queue](docs/non-gameplay-completion.md)
 tracks the task to finish all non-gameplay checklist requirements. Work is

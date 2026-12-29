@@ -77,6 +77,75 @@ void mapping(){
  p.buttons=1;m.update(p,false);check(m.update(p,true).held==0,"Focus return suppresses held buttons");p.buttons=0;m.update(p,true);p.buttons=1;check(m.update(p,true).pressed==128,"Release rearms controller after focus loss");
  p.connected=false;check(m.update(p,true).disconnected,"Unplug is reported once");check(!m.update(p,true).disconnected,"Disconnect is not repeated");p.connected=true;p.buttons=1;check(m.update(p,true).held==0,"Reconnect while held is neutral until release");
 }
+void remap_screen(Menu& m){
+ const auto original_profile=m.controls_profile;const auto original_slots=m.controller_slots;
+ m.controls_profile=skullgirls::ControlsProfile{};m.controls_keyboard.clear();m.training=Menu::TrainingView::none;
+ std::array<skullgirls::ControllerSample,5> pads{};
+ for(unsigned slot=0;slot<5;++slot){pads[slot].connected=true;pads[slot].instance_id=slot+1;pads[slot].name="Test Pad "+std::to_string(slot+1);}
+ std::vector<WPARAM> commands;const auto emit=[&](WPARAM key){commands.push_back(key);};
+ m.controller_frame(pads,true,emit);
+ m.selected=7;const auto found=std::find_if(m.options[7].begin(),m.options[7].end(),[](const auto& row){return row.keyword=="ControllerRemap";});
+ check(found!=m.options[7].end(),"Controller Remap action is present in authored Help");
+ m.cursor=unsigned(found-m.options[7].begin());const auto cursor=m.cursor;m.activate_menu_option();
+ check(m.controller_remap_open&&m.controller_remap_scene&&m.controller_remap_error.empty(),"Controller Remap action loads original scene and textures");
+ m.controller_frame(pads,true,emit);
+ pads[4].buttons=1u<<13;m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.pads[0]==4,"Fifth physical pad can choose P1");
+ pads[4].buttons=0;m.controls_key_event(VK_RIGHT,true);m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.keyboards[1]==0,"First physical keyboard bank can choose P2");
+ m.controls_key_event(VK_RIGHT,false);m.controller_frame(pads,true,emit);
+ m.controller_remap_tick=30;
+ Gdiplus::Bitmap image(1280,720,PixelFormat32bppARGB);Gdiplus::Graphics graphics(&image);m.paint_controller_remap(graphics);
+#ifdef _WIN32
+ if(const auto* output=std::getenv("SKULLGIRLS_REMAP_CAPTURE")) {
+  const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0,0,0xf8,0x1e,0xf3,0x2e}};
+  check(image.Save(std::filesystem::path(output).c_str(),&png,nullptr)==Gdiplus::Ok,"Remap screenshot saved");
+ }
+#endif
+ pads[4].buttons=1;m.controller_frame(pads,true,emit);
+ check(m.controller_remap_closing&&m.controller_slots==std::array<int,2>{4,0}&&m.controls_profile.keyboard_slots==std::array<int,2>{1,0},"Confirm publishes native fallback assignments and swapped keyboard ownership");
+ for(unsigned tick=0;tick<11;++tick)m.controller_frame(pads,true,emit);
+ check(!m.controller_remap_open&&m.cursor==cursor&&m.selected==7,"Authored outro returns to the same Help entry");
+ commands.clear();m.controller_frame(pads,true,emit);check(commands.empty(),"Held confirm cannot accept another menu action");
+ pads[4].buttons=0;m.controller_frame(pads,true,emit);pads[0].buttons=1;m.controller_frame(pads,true,emit);
+ check(commands.empty(),"Former P1 pad no longer drives P1 menu commands");
+ pads[4].buttons=1;m.controller_frame(pads,true,emit);check(commands==std::vector<WPARAM>{'Z'},"New P1 pad drives menu commands through shared routing");
+ check(m.controls_menu_key(VK_RIGHT,1)==VK_RIGHT&&m.controls_menu_key(VK_RIGHT,0)==0,"Menu keyboard consumers follow swapped bank ownership");
+ pads[0].buttons=pads[4].buttons=0;m.controller_frame(pads,true,emit);
+ m.practice_paused=false;m.practice_keys_held={};m.practice_attack_edges={};
+ m.practice_key(VK_RIGHT,true);check(m.practice_keys_held[0]==0&&m.practice_keys_held[1]==2,"Combat keyboard consumer follows remapped bank");m.practice_key(VK_RIGHT,false);
+ // No fight needs loading to verify the shared gameplay dispatch mask.
+ m.training=Menu::TrainingView::practice;m.practice_presentation={};
+ pads[4].axes[0]=20000;m.controller_frame(pads,true,emit);
+ check(m.controller_held[0]==2&&m.controller_held[1]==0,"Fifth physical pad drives P1 gameplay");
+ pads[4].axes={};m.controller_frame(pads,true,emit);m.training=Menu::TrainingView::none;
+ m.activate_menu_option();m.controller_frame(pads,true,emit);
+ pads[3].connected=false;m.controller_frame(pads,true,emit);
+ pads[3].connected=true;pads[3].buttons=1u<<13;m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.pads[0]==-1,"Held reconnect cannot select a remap side");
+ pads[3].buttons=0;m.controller_frame(pads,true,emit);pads[3].buttons=1u<<13;m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.pads[0]==3,"Neutral release rearms reconnected pad");
+ m.controls_key_event(VK_ESCAPE,true);m.controller_frame(pads,true,emit);m.controls_key_event(VK_ESCAPE,false);
+ for(unsigned tick=0;tick<11;++tick)m.controller_frame(pads,true,emit);
+ check(!m.controller_remap_open&&m.controller_slots==std::array<int,2>{4,0}&&m.controls_profile.keyboard_slots==std::array<int,2>{1,0},"Cancel discards staged changes and retains both previous assignments");
+ pads[3].buttons=0;m.activate_menu_option();m.controller_frame(pads,true,emit);
+ m.controls_key_event(VK_RIGHT,true);m.controller_frame(pads,false,emit);m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.keyboards[1]==-1,"Focus return suppresses a held keyboard selection");
+ m.controls_key_event(VK_RIGHT,true,true);m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.keyboards[1]==-1,"Repeated held key remains blocked after focus return");
+ m.controls_key_event(VK_RIGHT,false);m.controller_frame(pads,true,emit);m.controls_key_event(VK_RIGHT,true);m.controller_frame(pads,true,emit);
+ check(m.controller_remap.staged.keyboards[1]==0,"Keyboard release rearms side selection");
+ m.controls_key_event(VK_RIGHT,false);m.controls_key_event(VK_ESCAPE,true);m.controller_frame(pads,true,emit);m.controls_key_event(VK_ESCAPE,false);
+ for(unsigned tick=0;tick<11;++tick)m.controller_frame(pads,true,emit);
+ // A replacement may occupy a vacated SDL slot before the next game poll.
+ skullgirls::ConfiguredControllerMapper mapper;auto pad=pads[4];mapper.update(pad,true,m.controls_profile,0);
+ pad.instance_id=100;pad.buttons=1;
+ auto replaced=mapper.update(pad,true,m.controls_profile,0);
+ check(replaced.disconnected&&replaced.held==0&&replaced.buttons_pressed==0,"Replacement identity releases the old device and suppresses held input");
+ pad.buttons=0;mapper.update(pad,true,m.controls_profile,0);pad.buttons=1;
+ check(mapper.update(pad,true,m.controls_profile,0).buttons_pressed==1,"Replacement pad rearms after release");
+ m.release_practice_inputs();m.controls_profile=original_profile;m.controller_slots=original_slots;m.controller_mappers={};m.physical_controllers={};
+}
 void integration(Menu& m){
  m.controls_profile.migrate_preview_layout(); // This existing fixture exercises the preview's P2 keyboard layout.
  using Sample=skullgirls::ControllerSample;std::array<Sample,2> pads{};pads[0].connected=true;pads[0].name="Test Steam Controller";
@@ -116,5 +185,5 @@ try{
 #ifdef _WIN32
  if(argc>2){live();}else
 #endif
- {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);integration(*m);std::cout<<"Controls UI, persistence, controller mapping and integration tests passed\n";}}
+ {mapping();auto m=std::make_unique<Menu>();m->load(argv[1]);controls_screen(*m);remap_screen(*m);integration(*m);std::cout<<"Controls UI, persistence, controller remap, mapping and integration tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

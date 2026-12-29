@@ -321,3 +321,33 @@ menu flows and all 26 broad acceptance scopes remain open. Next, continue the
 original Controller Remap shared assignment path and remaining Controls entry,
 device and platform requirements. These source changes follow Preview 12 and
 have not been published in another release.
+
+## Controller Remap and ninth bounded milestone
+
+Help Controller Remap now opens the original `Controller_Choice` view and
+publishes assignments into the shared menu/gameplay input path. The native
+reference chain is `00655200` → manager mode 20 → `00581230` → `005844E0`, with
+complete fallback/publication helper `0057BCE0`. Mode-21 return is traced through
+`006526A0`; UI label/animation messages use `00652B00`.
+
+New credit is **one complete native helper, one recovered decision component
+and one newly reachable menu flow**. The second component excludes presentation,
+speech and asynchronous scene cleanup from its native comparison. All **5,148
+native cases match**. One existing host path is repaired separately: a controller
+replaced between polls releases old input and must return to neutral. Existing
+Controls/settings/loading/online consumers are verified, not counted as new code.
+
+The final candidate-3 Windows build passed **8/8 focused CTests in 32.78 seconds**
+and **4/4 additional depot executions**. Both final remap renders were inspected;
+existing Controls renders remain byte-identical to the accepted quick-win images.
+The [receipt](checkpoints/controller-remap.json) pins **359 source files and nine
+binaries**, native comparison details, diagnostics, logs and images. Candidate 1
+caught a label-subtree error; candidate 2 passed input checks before a visual
+long-name adjustment. Both histories are retained.
+
+Q09 brings the bounded quick-win total to **nine**. The initial missing-flow
+inventory is now **three**: Official Art Gallery, Replay Theater and Tournament
+Mode. Controls and Help remapping are reachable with remaining context/hardware/
+Linux/presentation acceptance. All 26 broad gates remain open, and no move
+destination counts change. The prior full-suite and 216-bot receipts remain
+separate; no new release has been published for this development pass.

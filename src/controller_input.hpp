@@ -9,6 +9,8 @@ struct ControllerSample {
  std::uint32_t buttons=0;
  std::array<short,6> axes{};
  std::string name;
+ // Backend identity distinguishes a replacement arriving between two polls.
+ std::uint32_t instance_id=0;
 };
 struct ControllerFrame {unsigned held=0,pressed=0;std::uint32_t buttons_pressed=0;bool disconnected=false;};
 struct ControllerMapper {

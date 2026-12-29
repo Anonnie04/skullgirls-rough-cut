@@ -4,6 +4,13 @@ Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full ori
 
 **Latest preview: [0.1.0-preview.12](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.12)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/Skullgirls-Rough-Cut-0.1.0-preview.12-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/Skullgirls-Rough-Cut-0.1.0-preview.12-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.12/SHA256SUMS.txt)
 
+## Development after Preview 12
+
+Help & Options → Controller Remap now uses the authored screen to assign two
+keyboard banks and up to five controllers. The [new flow and validation](docs/controller-remap.md)
+are separate from the published Preview 12 downloads. The [quick-win ledger](docs/completion-quick-wins.md)
+now has nine bounded milestones; full remake acceptance remains open.
+
 ## Changes in Preview 12
 
 - Integrated original-backed regular tags and completed the residual destination audit: 1,630 active destinations verified, 14 inactive in the supplied original, and zero unresolved destinations in that inventory.

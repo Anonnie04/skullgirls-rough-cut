@@ -836,7 +836,7 @@ authored character index for move-list handling.
 | Training | Challenges | Existing challenge selector. |
 | Training | Trials | Existing trial selector. |
 | Help | Controls | Live authored editor, input and persistence in Preview 12; [current evidence and remaining scope](completion-quick-wins.md). |
-| Help | ControllerRemap | Unavailable; recover controller remapping. |
+| Help | ControllerRemap | Live in post-Preview-12 development; [native assignment, authored screen and bounded Windows checks](controller-remap.md). Other contexts/hardware/Linux remain open. |
 | Help | Settings | Existing original settings pages. |
 | Help | VideoSettings | Existing staged video settings. |
 | Help | Movelist | Connected to the authored character index and existing command pages; Windows x64 navigation checks passed for all 19 lists. |

@@ -12,8 +12,6 @@
   },
   "missing_function_count": null,
   "confirmed_missing_flows": [
-    "Controls",
-    "Controller Remap",
     "Official Art Gallery",
     "Replay Theater",
     "Tournament Mode"
@@ -34,6 +32,24 @@
       "cases": 32864,
       "mismatches": 0,
       "integration_evidence": "build/remake-controls/validation-all-6.json"
+    },
+    {
+      "id": "controller_remap_finalize",
+      "kind": "new_complete_function_body",
+      "count": 1,
+      "status": "native_verified_live_integrated",
+      "original": [
+        "0057BCE0"
+      ]
+    },
+    {
+      "id": "controller_remap_decisions",
+      "kind": "new_decision_component",
+      "count": 1,
+      "status": "native_verified_help_mode20_integrated",
+      "original": [
+        "005844E0"
+      ]
     }
   ],
   "repaired_existing_paths": [
@@ -567,7 +583,7 @@
   },
   "menu_flow_status": {
     "Controls": "live_integration_verified_acceptance_open",
-    "Controller Remap": "missing",
+    "Controller Remap": "live_help_flow_verified_bounded_windows_acceptance_open",
     "Official Art Gallery": "missing",
     "Replay Theater": "missing",
     "Tournament Mode": "missing"
@@ -724,5 +740,27 @@
     "depot_test_executions": 4,
     "full_scope_complete": false
   },
-  "next_priority": "Finish Controls in-game/device acceptance and Controller Remap using the original shared assignment function; retain the quick-win receipts separately."
+  "next_priority": "Finish Controls in-game entry and shared controller-choice contexts; group remaining Gallery/Replay/Tournament blockers from original functions. Hardware/Linux and all broad gates remain open.",
+  "initial_confirmed_missing_flows": [
+    "Controls",
+    "Controller Remap",
+    "Official Art Gallery",
+    "Replay Theater",
+    "Tournament Mode"
+  ],
+  "controller_remap": {
+    "status": "passed_bounded_windows_help_flow",
+    "receipt": "docs/checkpoints/controller-remap.json",
+    "milestone": "Q09",
+    "new_complete_function_bodies": 1,
+    "new_decision_components": 1,
+    "new_reachable_menu_flows": 1,
+    "repaired_existing_host_paths": 1,
+    "native_cases": 5148,
+    "native_mismatches": 0,
+    "focused_tests": 8,
+    "depot_test_executions": 4,
+    "full_scope_complete": false
+  },
+  "bounded_quick_win_milestones_total": 9
 }

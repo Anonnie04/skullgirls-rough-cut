@@ -1,0 +1,220 @@
+{
+  "status": "passed_bounded_windows_help_flow",
+  "base_commit": "c85cc36190ed4f91b5c0ca4546ab6a1a044d4f97",
+  "scope": "Help mode 20; native decision coverage also includes modes 18/19, not complete host entry flows. No hardware/Linux gameplay or whole-subsystem completion claim.",
+  "milestones_closed": [
+    "Q09"
+  ],
+  "implementation_accounting": {
+    "new_complete_native_function_bodies": 1,
+    "new_native_decision_components": 1,
+    "new_reachable_menu_flows": 1,
+    "new_gameplay_destinations": 0,
+    "repaired_existing_host_paths": 1,
+    "repair": "replacement_device_identity_and_neutral_rearm",
+    "verified_existing_consumers": [
+      "Controls",
+      "settings/Help",
+      "input readers",
+      "intro/loading",
+      "netplay input"
+    ],
+    "host_presentation_adjustment": "Use existing recovered 006B6AE0 shrink mode for SDL labels inside authored slots"
+  },
+  "original": {
+    "sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "complete_helper": "0057BCE0",
+    "decision_component": "005844E0",
+    "action": "00655200",
+    "action_write": "00656541",
+    "manager_dispatch": "00581230",
+    "message_handler": "00652B00",
+    "mode21_return": "006526A0",
+    "cases": 5148,
+    "groups": {
+      "finalize": 784,
+      "single_device": 1680,
+      "entry": 384,
+      "pad_thresholds": 576,
+      "keyboard_edges": 224,
+      "interleaved": 1500
+    },
+    "mismatches": 0,
+    "intercepted_addresses": [
+      "0044E940",
+      "004523B0",
+      "004573B0",
+      "004B7980",
+      "00531690",
+      "005845A9",
+      "0058462B",
+      "0058475D",
+      "00584813",
+      "005853F5",
+      "005855B5",
+      "0058577D",
+      "0058593A",
+      "00585CF7",
+      "00585FBB",
+      "005862B1",
+      "005864ED",
+      "00586805",
+      "00586A3E",
+      "00586A96",
+      "00586B2D",
+      "00586C36",
+      "00586C58",
+      "005AE6E0",
+      "005D3380"
+    ],
+    "scope": "Compare Controller Remap's original assignment and input state machine.\n\nExecutes 0057BCE0 completely and 005844E0 through its final state writes.\nPresentation-only blocks (slot labels, speech, notifications and animations)\nare bypassed at explicit addresses. Native input lookups, edge comparisons,\nassignment ordering, default publication and mode writes execute unchanged.\nMode-18 asynchronous scene cleanup is supplied as already ready. This does\nnot prove UI rendering, asynchronous scene loading or physical device routing.\n",
+    "source_sha256": {
+      "scripts\\compare-controller-remap.py": "ca125e8b312013573036245122686deae26d0c47cf642bc1d7011b9e62d521d4",
+      "src\\original_controller_remap.hpp": "0e6c8972bfd363e0f19221600d20a51934f9b68bf81b32dc4d9a07d6fc86af47",
+      "tests\\original_controller_remap_test.cpp": "1e8e230042927d165257551442e5e2d910b94b2078b811dc2f108d1d35e89ad5"
+    },
+    "test_sha256": "7b04797374dc36207ea59abf85d988c53e547b3186560e7e5c58afd18106f065"
+  },
+  "validation": {
+    "build_exit_code": 0,
+    "manifest": "build/remake-controller-remap/verified-build-3/manifest.json",
+    "manifest_sha256": "8c4660eed3aac5b26a0b1a6b9c8ca9d8c56d1e6d3cc81ad9584c0051699b08e6",
+    "source_files": 359,
+    "binary_files": 9,
+    "native_cases": 5148,
+    "native_mismatches": 0,
+    "tests": [
+      {
+        "depot": "data01",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 1.8
+      },
+      {
+        "depot": "data01",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 2.22
+      },
+      {
+        "depot": "data02",
+        "test": "controller-moves-test",
+        "exit_code": 0,
+        "seconds": 1.77
+      },
+      {
+        "depot": "data02",
+        "test": "settings-moves-test",
+        "exit_code": 0,
+        "seconds": 2.19
+      }
+    ],
+    "ctest": {
+      "exit_code": 0,
+      "seconds": 32.78,
+      "command": [
+        "ctest",
+        "--test-dir",
+        "build/roster-current-release",
+        "-R",
+        "^(runtime-data|original-controls|original-controller-remap|controls-profile|settings-moves|controller-moves|intro-moves|netplay-moves)$",
+        "--output-on-failure",
+        "--output-junit",
+        "F:\\Steam\\skullgirls-decomp\\build\\remake-controller-remap\\tests-live-3.xml"
+      ],
+      "junit": {
+        "name": "Win32-ninja",
+        "tests": "8",
+        "failures": "0",
+        "disabled": "0",
+        "skipped": "0",
+        "hostname": "Jeff",
+        "time": "32",
+        "timestamp": "2026-12-29T05:43:01"
+      }
+    },
+    "depot_identity": {
+      "data01": {
+        "core.gfs": "375c60f542b265b2c317bb1067553e6df7ade13c41278b978791c9b2b878261e",
+        "ui.gfs": "f54d72748be1cd2dc9a208031d00b546e33ef0e2bd46c298933d683f55dd4cda",
+        "ui-win.gfs": "7b96719c880bf8cdf4dc3f98f15adaf26a63aacf8ced48ca7f61229951d64a6c",
+        "characters-foits.gfs": "4fca5bd8e2f8cbaabc3da712e1c7888fd3b59beb289abf532c53f7fa4c82d9af"
+      },
+      "data02": {
+        "core.gfs": "f147e670d6de460ea4b7ddf4753eb55dce1001e28493a2fd12ffa20df8a4206f",
+        "ui.gfs": "b2f8e5c4fe9be8f0b2b60c7cb495a92992d0989d48e209687a9b4a32a30929e3",
+        "ui-win.gfs": "c501ad56898139e4fe4cd057c72ef44be2c3e5b49725ef13ebc9cc6619c9a92e",
+        "characters-foits.gfs": "2fd9bd524ca89732776575eea2d2ea6db16280a1404224d6e6c77cc65237bb20"
+      }
+    },
+    "source_and_binary_hashes_unchanged": true,
+    "status": "passed"
+  },
+  "final_remap_renders_inspected": [
+    "data01",
+    "data02"
+  ],
+  "prior_candidates": [
+    {
+      "candidate": 1,
+      "status": "live_smoke_failed",
+      "cause": "Label lookup was attempted in unrelated root subtrees."
+    },
+    {
+      "candidate": 2,
+      "status": "input_tests_passed_visual_adjustment_required",
+      "cause": "Long SDL names exceeded selected-slot bounds."
+    }
+  ],
+  "unchanged_inventory": {
+    "active_verified": 1630,
+    "inactive_original": 14,
+    "unresolved": 0
+  },
+  "missing_function_count": null,
+  "remaining_initial_missing_flows": [
+    "Official Art Gallery",
+    "Replay Theater",
+    "Tournament Mode"
+  ],
+  "full_suite_rerun": false,
+  "bot_matrix_rerun": false,
+  "remaining_acceptance": [
+    "physical hardware",
+    "asset-backed Linux",
+    "other controller-choice entry contexts",
+    "speech",
+    "full localization",
+    "original scene-stack/timing parity",
+    "remapped online end-to-end"
+  ],
+  "files": {
+    "build/remake-controller-remap/build-live-1.log": "92f2bdf13115cecdd740fd8bd5bfc865109f6a3eae596cc3206c7606b501a5db",
+    "build/remake-controller-remap/live-smoke-1.log": "b4880614409915fa29d8b33590ac22494643aae473ef15d25ef6b23e026d95a5",
+    "build/remake-controller-remap/build-live-2.log": "d4e7892dfe85b281200bb8cc35e1d4687cad155f8f8fcb2a8f09d8fe3294b7ef",
+    "build/remake-controller-remap/tests-live-2.log": "f71670cfc5382991ad775798a88cb4152fa12f570fdd7d6f40ecf5636ec58ad2",
+    "build/remake-controller-remap/tests-live-2.xml": "702c91890e2f1b517d87d10cc93ced8126d5899f25cb9c2980f3258457066c22",
+    "build/remake-controller-remap/validation-live-2.json": "3a495624041d27a94db8e20b068bb048398b692224513ba98120e15c6d128e2f",
+    "build/remake-controller-remap/build-live-3.cmd": "6557c84c4af3719b52901175f51729daa077cdaa087fc8144c03a1e6f3d30e20",
+    "build/remake-controller-remap/build-live-3.log": "d4e7892dfe85b281200bb8cc35e1d4687cad155f8f8fcb2a8f09d8fe3294b7ef",
+    "build/remake-controller-remap/tests-live-3.log": "2c88a771470120f5f7c20cbdb729f5f5bb0e69a3023326fb198040e6a31a6bc7",
+    "build/remake-controller-remap/tests-live-3.xml": "72698e49f7bc12eaf2cb59d92cd64bd89b3d29a167dfa044425d2adef2395979",
+    "build/remake-controller-remap/validation-live-3.json": "79f70b0d0a3ca0321e2aac25f2f08a9a5ae1a17e40883ce740119d43b7cb38b1",
+    "build/remake-controller-remap/native-1.json": "12dbe9673964ec40c943f9c2236c9f002224bec3ae149ba979da8cfcc7aa25bb",
+    "build/remake-controller-remap/native-1.log": "33da37e9d3565d7dd2990539355fa2b5cdb1eaba1b27182846618f8036e8ddeb",
+    "build/remake-controller-remap/verified-build-3/manifest.json": "8c4660eed3aac5b26a0b1a6b9c8ca9d8c56d1e6d3cc81ad9584c0051699b08e6",
+    "build/remake-controller-remap/scene-4.txt": "bd14631c3164ccd588195a9f3b56019ae21de6efadb9bb391dd701ada5a3148b",
+    "build/remake-controller-remap/candidate3/data01/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-controller-remap/candidate3/data01/controls.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783",
+    "build/remake-controller-remap/candidate3/data01/controller-moves-test.log": "d53200bec9c06e4324526c350c04dd58c1b68168d2aca532f0d47a6485dac1ec",
+    "build/remake-controller-remap/candidate3/data01/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650",
+    "build/remake-controller-remap/candidate3/data02/remap.png": "4c21a8a5b4b88c2b02768cf1e1fe99eb8ef4a93387bc20ee4ab6723a615f4ebe",
+    "build/remake-controller-remap/candidate3/data02/controls.png": "6f410dbf5c084c5487801b87afed9cca5937fb1fabc64332982672ecc30ea783",
+    "build/remake-controller-remap/candidate3/data02/controller-moves-test.log": "d53200bec9c06e4324526c350c04dd58c1b68168d2aca532f0d47a6485dac1ec",
+    "build/remake-controller-remap/candidate3/data02/settings-moves-test.log": "a51a38c4fc21eeb1d686b2b41d5e99dccdcfb4c96a685135cbc3454dd725b650"
+  },
+  "controls_render_regression": {
+    "data01": true,
+    "data02": true
+  }
+}

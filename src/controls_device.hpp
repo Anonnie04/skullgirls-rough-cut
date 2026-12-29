@@ -3,6 +3,7 @@
 #include "controller_input.hpp"
 #include "controls_profile.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace skullgirls {
 
@@ -39,6 +40,27 @@ struct ConfiguredControllerFrame : ControllerFrame {
     bool start_pressed = false, select_pressed = false;
 };
 
+// Device-choice uses fixed native buttons, independent of each player's
+// gameplay bindings. Host focus/reconnect guards require a neutral sample.
+struct ControllerChoiceSnapshot {
+    OriginalControlsPad pad;
+    bool armed=false;
+    std::uint32_t instance_id=0;
+    void update(const ControllerSample& sample,bool focused) {
+        if(!sample.connected||!pad.connected||sample.instance_id!=instance_id)armed=false;
+        instance_id=sample.instance_id;
+        pad.previous=pad.current;
+        pad.assigned=pad.connected=sample.connected;
+        const auto current=controls_native_slots(sample);
+        if(!focused||!sample.connected) {armed=false;pad.previous=pad.current={};return;}
+        if(!armed) {
+            armed=std::none_of(current.begin(),current.end(),[](float value){return std::abs(value)>=0.5f;})&&!sample.buttons;
+            pad.previous=pad.current={};return;
+        }
+        pad.current=current;
+    }
+};
+
 // Host key events retain the native VK bank. Snapshot boundaries are explicit
 // so Controls can consume simultaneous presses once per update, while combat
 // can preserve short taps between simulation frames.
@@ -66,6 +88,7 @@ struct ConfiguredControllerMapper {
     OriginalControlsPad pad;
     unsigned previous = 0, navigation_ticks = 0;
     std::uint32_t buttons = 0;
+    std::uint32_t instance_id = 0;
     bool connected = false, armed = false, start = false, select = false;
 
     void inhibit() {
@@ -77,7 +100,10 @@ struct ConfiguredControllerMapper {
     ConfiguredControllerFrame update(const ControllerSample& sample, bool focused,
             const ControlsProfile& profile, unsigned side) {
         ConfiguredControllerFrame out;
-        out.disconnected = connected && !sample.connected;
+        const bool replaced=connected&&sample.connected&&sample.instance_id!=instance_id;
+        out.disconnected = connected && (!sample.connected||replaced);
+        if(replaced)inhibit();
+        instance_id=sample.instance_id;
         connected = sample.connected;
         pad.previous = pad.current;
         pad.assigned = pad.connected = sample.connected;

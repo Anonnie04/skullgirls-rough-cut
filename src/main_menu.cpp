@@ -17,6 +17,7 @@
 #include "controls_device.hpp"
 #include "controls_menu_state.hpp"
 #include "controls_scene.hpp"
+#include "original_controller_remap.hpp"
 #include "original_controls_glyph.hpp"
 #include "controller_windows.hpp"
 #include "controller_linux.hpp"
@@ -10733,9 +10734,16 @@ struct Menu {
         }
     }
 
-    template<class Emit>
-    void controller_frame(const std::array<skullgirls::ControllerSample,2>& samples,bool focused,Emit emit){
+    template<std::size_t N,class Emit>
+    void controller_frame(const std::array<skullgirls::ControllerSample,N>& physical,bool focused,Emit emit){
+        static_assert(N<=5);
+        physical_controllers={};
+        std::copy(physical.begin(),physical.end(),physical_controllers.begin());
         if(audio_focused!=focused)set_audio_focus(focused);
+        if(controller_remap_open){controller_remap_frame(focused);return;}
+        std::array<skullgirls::ControllerSample,2> samples{};
+        for(unsigned side=0;side<2;++side)if(controller_slots[side]>=0&&controller_slots[side]<5)
+            samples[side]=physical_controllers[controller_slots[side]];
         if(controls_open){controls_frame(samples,focused);return;}
         struct DispatchScope {Menu& menu;bool previous;~DispatchScope(){menu.dispatching_controller=previous;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller};
         dispatching_controller=true;
@@ -20681,6 +20689,7 @@ struct Menu {
     }
     #include "credits_menu.inc"
     #include "controls_menu.inc"
+    #include "controller_remap_menu.inc"
     bool story_select=false;
     bool story_selection_unavailable=false;
     std::unique_ptr<skullgirls::StoryPlayback> story;
@@ -21341,6 +21350,7 @@ struct Menu {
         else if(selected==5&&option.keyword=="Local_Versus")begin_local_versus();
         else if(selected==5&&(option.keyword=="LobbyPlay"||option.keyword=="QuickMatch_STEAM"))open_online(option.keyword=="QuickMatch_STEAM");
         else if(selected==7&&option.keyword=="Controls"){open_controls();}
+        else if(selected==7&&option.keyword=="ControllerRemap"){open_controller_remap();}
         else if(selected==7&&option.keyword=="Settings"){original_settings_open=true;original_settings_cursor=0;}
         else if(selected==7&&option.keyword=="VideoSettings"){open_video_settings();}
         else if(selected==7&&option.keyword=="Movelist"){open_main_menu_commands();}
@@ -21876,6 +21886,7 @@ struct Menu {
         if(training==TrainingView::lessons){paint_lessons(dc);return;}
         if(video_settings_open){paint_video_settings(dc);return;}
         if(audio_settings){paint_audio_settings(dc);return;}
+        if(controller_remap_open){paint_controller_remap(dc);return;}
         if(controls_open){paint_controls(dc);return;}
         if(original_settings_open){paint_original_settings(dc);return;}
         if(main_menu_commands_open){
@@ -22125,6 +22136,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if(wparam==VK_CONTROL)wparam=(lparam&(1L<<24))?VK_RCONTROL:VK_LCONTROL;
 #endif
         menu.controls_key_event(wparam,false);
+        if(menu.controller_remap_input(wparam,false))return 0;
         if(menu.controls_input(wparam,false,false))return 0;
         if(menu.credits_input(wparam,false,false))return 0;
         if (menu.practice_load.valid()) {
@@ -22143,6 +22155,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         else if(wparam==VK_CONTROL)wparam=(lparam&(1L<<24))?VK_RCONTROL:VK_LCONTROL;
 #endif
         menu.controls_key_event(wparam,true,(lparam & (1L<<30))!=0);
+        if(menu.controller_remap_input(wparam,true)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.controls_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.credits_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.practice_load.valid()) {

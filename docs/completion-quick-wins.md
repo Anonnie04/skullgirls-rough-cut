@@ -36,7 +36,23 @@ regressions are test infrastructure, not gameplay implementations. No residual
 destination count changes: 1,630 active verified, 14 original-inactive, zero
 unresolved.
 
-## Reference and repair
+## Follow-on milestone
+
+The next bounded milestone is also complete:
+
+- [x] **Q09 — Help Controller Remap:** open the original seven-slot screen,
+  assign pad five and swap keyboard ownership, confirm/cancel, return to Help,
+  and consume the assignments in menus and gameplay. Focus/reconnect guards,
+  both Windows depot layouts and final renders are checked.
+
+Q09 adds **one reachable flow**, **one complete native helper** and **one
+recovered decision component**. Its 5,148 native cases have zero mismatches;
+the final build passed eight focused CTests and four depot executions. The
+[remap ledger](controller-remap.md) keeps this new implementation, the existing
+device-replacement repair and existing-consumer verification separate. There
+are now nine bounded milestones across the two batches; no broad gate closes.
+
+## First-batch reference and repair
 
 Original `004587A0` reads the assigned keyboard bank through `004544B0` and
 combines its configured direction, accept/cancel and other menu inputs. An

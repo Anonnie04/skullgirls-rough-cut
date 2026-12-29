@@ -158,7 +158,12 @@
         }
     }
     void paint_controls_node(Gdiplus::Graphics& dc,skullgirls::CombatScene::Node node,float opacity=1) const {
-        if(active_language=="jp") {if(node.font==6)node.font=48;else if(node.font==15)node.font=38;else if(node.font==35)node.font=44;}
+        paint_authored_controls_node(dc,std::move(node),controls_scene->scene,controls_textures,controls_fonts,opacity);
+    }
+    void paint_authored_controls_node(Gdiplus::Graphics& dc,skullgirls::CombatScene::Node node,
+            const skullgirls::CombatScene& scene,const std::map<unsigned,std::unique_ptr<Texture>>& textures,
+            const std::map<std::pair<unsigned,unsigned>,std::unique_ptr<Texture>>& fonts,float opacity=1) const {
+        if(active_language=="jp") {if(node.font==6)node.font=48;else if(node.font==15)node.font=38;else if(node.font==35)node.font=44;else if(node.font==18)node.font=46;}
         const auto& t=node.transform;opacity*=t.opacity;if(opacity<=0)return;
         const auto saved=dc.Save();dc.TranslateTransform(t.x,t.y);dc.RotateTransform(t.rotation);dc.TranslateTransform(-t.pivot_x,-t.pivot_y);
         if(node.flip_x){dc.TranslateTransform(t.width,0);dc.ScaleTransform(-1,1);}
@@ -170,21 +175,21 @@
             color.m[2][2]*=float(node.text_color&255)/255;
             color.m[3][3]*=float(node.text_color>>24)/255;
             Gdiplus::ImageAttributes attr;attr.SetColorMatrix(&color);
-            const auto& font=controls_scene->scene.fonts.at(node.font);
+            const auto& font=scene.fonts.at(node.font);
             for(const auto& q:skullgirls::original_credits_glyphs(node,font,skullgirls::original_credits_text(node.text))) {
-                const auto& g=*q.glyph;const auto found=controls_fonts.find({node.font,g.page});
-                if(found==controls_fonts.end()||!g.width||!g.height)continue;
+                const auto& g=*q.glyph;const auto found=fonts.find({node.font,g.page});
+                if(found==fonts.end()||!g.width||!g.height)continue;
                 const auto& atlas=*found->second;const float sx=float(atlas.width)/font.width,sy=float(atlas.height)/font.height;
                 dc.DrawImage(atlas.pixels(),Gdiplus::RectF(q.x,q.y,q.width,q.height),g.x*sx,g.y*sy,g.width*sx,g.height*sy,Gdiplus::UnitPixel,&attr);
             }
         }else if(node.texture==0xf001ffffu||node.texture==0xe901ffffu) {
             Gdiplus::SolidBrush brush(Gdiplus::Color(BYTE(opacity*255),BYTE(t.color[0]*255),BYTE(t.color[1]*255),BYTE(t.color[2]*255)));
             dc.FillRectangle(&brush,0.f,0.f,t.width,t.height);
-        }else if(const auto found=controls_textures.find(node.texture);found!=controls_textures.end()) {
+        }else if(const auto found=textures.find(node.texture);found!=textures.end()) {
             Gdiplus::ImageAttributes attr;attr.SetColorMatrix(&color);
             dc.DrawImage(found->second->pixels(),Gdiplus::RectF(0,0,t.width,t.height),0,0,float(found->second->width),float(found->second->height),Gdiplus::UnitPixel,&attr);
         }
-        for(const auto& child:node.children)paint_controls_node(dc,child,opacity);
+        for(const auto& child:node.children)paint_authored_controls_node(dc,child,scene,textures,fonts,opacity);
         dc.Restore(saved);
     }
     void paint_controls(Gdiplus::Graphics& dc) const {
@@ -204,7 +209,7 @@
                 controls_scene->animate(pane,prefix+(first?"MenuUpOn":"MenuUpOff"),float(controls_tick%55));
                 controls_scene->animate(pane,prefix+(first+11<controls_menu.rows.size()?"MenuDownOn":"MenuDownOff"),float(controls_tick%55));
                 const std::array<int,5> styles{0,0,7,7,7};
-                const auto labels=skullgirls::original_controls_detected_labels(side,side,styles,controls_profile.settings,controls_profile.tables).labels;
+                const auto labels=skullgirls::original_controls_detected_labels(side,unsigned(controller_slots[side]),styles,controls_profile.settings,controls_profile.tables).labels;
                 paint_controls_node(dc,pane);
                 if(p.closed)continue;
                 for(unsigned slot=0;slot<11&&first+slot<controls_menu.rows.size();++slot) {
