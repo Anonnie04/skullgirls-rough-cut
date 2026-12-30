@@ -1,0 +1,111 @@
+{
+  "version": "0.1.0-preview.14",
+  "status": "preflight_passed",
+  "preflight": {
+    "commit": "28703a0db0d7e048996b6af3d4a6f1db44645b58",
+    "run_id": 52761701936,
+    "url": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52761701936",
+    "conclusion": "success",
+    "jobs": {
+      "linux / appimage": {
+        "job_id": 163303817356,
+        "conclusion": "success",
+        "tests": 39,
+        "failures": 0,
+        "seconds": 3.35,
+        "launcher_tests": 11
+      },
+      "windows / installer": {
+        "job_id": 163303817978,
+        "conclusion": "success",
+        "tests": 38,
+        "failures": 0,
+        "seconds": 18.81
+      }
+    },
+    "files": {
+      "Skullgirls-Rough-Cut-0.1.0-preview.14-windows-x64-setup.exe": {
+        "sha256": "b8f2786507f35a492a70a3aeb9abb650263898691ebcf94fae333ad95c56085b",
+        "bytes": 4790254
+      },
+      "Skullgirls-Rough-Cut-0.1.0-preview.14-linux-x86_64.AppImage": {
+        "sha256": "2e96cafc0f623644bb45e86968b59e47655411b5115c082d896f32fd6799f0e2",
+        "bytes": 13863416
+      }
+    }
+  },
+  "preflight_source_check": {
+    "source": "28703a0db0d7e048996b6af3d4a6f1db44645b58",
+    "check_20_files_verified": 776,
+    "packaging_defaults_updated": [
+      "scripts/package-linux.sh",
+      "scripts/package-windows.ps1"
+    ],
+    "comparison": "Git export compared with local pinned source after CRLF normalization and a version-only difference in each package script.",
+    "checklist_sha256": "5dfce00b7933a86a1dd333d679525bc8e2106745d7de0c0bffa566f7ed08631e",
+    "game_archives_in_export": 0
+  },
+  "windows_upgrade_preflight": {
+    "checklist_sha256": {
+      "installed": "5dfce00b7933a86a1dd333d679525bc8e2106745d7de0c0bffa566f7ed08631e",
+      "source": "49f237e95b21525f767e86c35975f351a29c809d2db4431e8bcd0dba43530fcf"
+    },
+    "current_installer_sha256": "b8f2786507f35a492a70a3aeb9abb650263898691ebcf94fae333ad95c56085b",
+    "scope": "Windows silent upgrade, remembered data paths, preserved local files, installed CLI validation of both real depots, missing-path rejection and uninstall. No graphical or hardware acceptance.",
+    "preserved_files": {
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27",
+      "game-data.ini": "64ff27f8e63b556a27c6231b98a0d2ab96a85ccbcc85f22c4824218a877450a4",
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0",
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5"
+    },
+    "checklist_line_endings_only": true,
+    "previous_installer_sha256": "8d88b92b55d9fd8d668efae0c2790b455cfa718d01a7b43c232aedc642fef3c8",
+    "uninstall_exit_code": 0,
+    "retained_user_files": {
+      "rough-cut-controls.ini": "a72b4c958e0fe699a511a73c6f383bd4fb20e9496f41b855da4b99eddb164e27",
+      "rough-cut-audio.ini": "47f41370556b715df504a8a5e9f9789d0be16ea137fc6b43b062ff9be42d2de0",
+      "rough-cut-lessons.txt": "68f4077250619d387e0473afa11d8df08dd732e11305da4c2f537bff346f3af5"
+    },
+    "previous_exe_sha256": "4ebd5a874eb2c7dc89c09878d21509e64f1c2a618d09eaef883ec0ca644333bf",
+    "previous_install_exit_code": 0,
+    "upgrade_exit_code": 0,
+    "status": "passed",
+    "current_exe_sha256": "fb1579c517c65287b614482a5339a36d5cbced9dac2a30d2f9289592c8b88d76",
+    "changed_original_archive_metadata": [],
+    "validation_exit_codes": {
+      "configured": 0,
+      "data01": 0,
+      "missing": 1,
+      "data02": 0
+    }
+  },
+  "local_check_20": {
+    "receipt": "docs/checkpoints/polish-20.json",
+    "sha256": "33e24d833f5f585ae83270dd69ed2e2d10680886496c4463f7d26a2789498e2d",
+    "suite": {
+      "failed": 0,
+      "passed": 185,
+      "skipped": 0
+    },
+    "additional_data01_checks": [
+      "annie",
+      "beowulf",
+      "controller",
+      "lesson",
+      "lesson-keys",
+      "netplay",
+      "replay_ui",
+      "settings",
+      "versus"
+    ],
+    "application_sha256": "3f1d86561b9fec5da9392b3ab2776799b89f0fcdd0db7d0f40ab28c0c7f4fe98",
+    "scope": "Windows x64 with the supplied game data. The Story, Challenge and extended CPU playthroughs used the preceding local build."
+  },
+  "broad_gates_open": 26,
+  "full_scope_complete": false,
+  "limitations": [
+    "The installers are built by GitHub Actions without original game files.",
+    "The isolated Windows upgrade verifies configuration and command-line data validation.",
+    "Linux gameplay with original assets, physical controllers and cross-platform Internet sessions are still open."
+  ]
+}

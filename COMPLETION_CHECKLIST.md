@@ -356,7 +356,7 @@ runs check 20. Each result below came from a separate test build.
 - [x] M06 / M10 — The supplied executable changed the outgoing label's
   alpha independently of the strike. Checked 140 label and outline cases.
   In controlled renders the candidate preserves the red mark and fades
-  in the extra row. All [30 pairs](build/polish-12/scroll/renders.json)
+  in the extra row. All 30 pairs (local file `build/polish-12/scroll/renders.json`)
   matched across layouts. A long player-driven list still needs review.
 - [x] M03 / M08 — Reproduced the failed BossMarie win in Marie's first
   Story fight. A separate data02 run after the fix passed all seven
@@ -366,7 +366,7 @@ runs check 20. Each result below came from a separate test build.
   a forward roll into walking. The focused fix passed walk, punch and
   neutral exit tests in both facings on both layouts.
 - [x] M05 / E05 — Fixed the health cap used by Eliza's blood in enhanced
-  encounters. Tested [Challenge 23](build/polish-12/challenge-timing/notes.md)
+  encounters. Tested Challenge 23 (local file `build/polish-12/challenge-timing/notes.md`)
   alone and after 22 fights on each layout. Both paths now have 5,437
   active ticks. Their two different intros and pickup times remain.
 - [ ] M03 / M05 — Replay the remaining Story routes and win Challenges
@@ -378,7 +378,7 @@ runs check 20. Each result below came from a separate test build.
   now have the same center.
 - [x] M03 / M08 — On the first recovery candidate with ordinary hit
   exits, 18 separate data02 profiles completed all 129 Story fights,
-  1,152 credit pages and 18 awards. The [trace list](build/polish-13/first-story.json)
+  1,152 credit pages and 18 awards. The trace list (local file `build/polish-13/first-story.json`)
   includes 64 losses and two wins by timeout.
 - [x] M05 / M08 / M10 — Challenge 5 KO and Challenge 7 timeout wins
   passed through the selector on both layouts. Confirmed one stage
@@ -400,7 +400,7 @@ runs check 20. Each result below came from a separate test build.
   from an interrupted move. A single tap now stays on the first kick.
   Both layouts passed held and fresh presses in both directions and
   cleared the stale command on roll exits into walking and attacking.
-- [x] M03 / M04 / M10 — The [input probes](build/polish-13/narrative-audio/findings.md)
+- [x] M03 / M04 / M10 — The input probes (local file `build/polish-13/narrative-audio/findings.md`)
   reproduced and repaired 17 skipped lines, eight premature credits
   exits and eight lost epilogues per layout. Tested overlapping Start
   and Back at the last Story and Arcade result screens separately.
@@ -408,7 +408,7 @@ runs check 20. Each result below came from a separate test build.
   reached 129 victories, 57 retries, 18 awards, 1,152 credit pages
   and eight epilogues per layout in check 14. The runner uses
   Start to skip dialogue.
-- [x] M08 / M09 — The [profile probes](build/polish-14/profiles/audit.md)
+- [x] M08 / M09 — The profile probes (local file `build/polish-14/profiles/audit.md`)
   retained eight Gallery views during retry and preserved settings
   after a startup read lock. Two oversized updates failed without
   replacing readable files. Lesson, Challenge and Replay retries
@@ -518,7 +518,7 @@ runs check 20. Each result below came from a separate test build.
   Verified both launches, the desktop shortcut, the rollback copy,
   the Steam executable and 34 archive pairs.
 - [x] M06 / M10 — Compared both players' gauge regions across 16 pairs
-  of [lesson captures](build/polish-11/review/index.html). All matched.
+  of lesson captures (local file `build/polish-11/review/index.html`). All matched.
   Traced differences in the portrait, costume and 17-hit caption to
   the supplied data layouts. Preserved both versions.
 - [x] P01 / P03 — [Local check 11](docs/checkpoints/polish-11.json)

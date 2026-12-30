@@ -3,7 +3,7 @@
 **Double-click `Skullgirls - Play Latest` on your desktop.**
 
 From this project folder, double-click **[PLAY.cmd](PLAY.cmd)**.
-Both entries launch **[runtime/skullgirls-main-menu.exe](runtime/skullgirls-main-menu.exe)**
+Both entries launch **`runtime/skullgirls-main-menu.exe`**
 with the runtime folder as the working directory, using the adjacent original data.
 
 ## Which build is this?
