@@ -7,7 +7,26 @@ shortcut or double-click **[PLAY.cmd](PLAY.cmd)**. [START HERE](START%20HERE.md)
 identifies the staged build and maps the project folders. Developer and historical
 executables under `build/` are separate from this human-testing entry point.
 
-**Latest preview: [0.1.0-preview.13](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.13)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/Skullgirls-Rough-Cut-0.1.0-preview.13-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/Skullgirls-Rough-Cut-0.1.0-preview.13-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.13/SHA256SUMS.txt)
+**Latest preview · [0.1.0-preview.14](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/Skullgirls-Rough-Cut-0.1.0-preview.14-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/Skullgirls-Rough-Cut-0.1.0-preview.14-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/SHA256SUMS.txt)
+
+## Changes in Preview 14
+
+- Both Training menus now expose all 34 settings. The lesson catalog uses
+  localized names for all 72 trials.
+- Background characters move and react to hits. New Meridian's road
+  reflections cover the full street.
+- Umbrella's Hunger cue plays once during a sustained state. Other fixes
+  cover Bite Grab, Peacock's barrage and Beowulf's chairless grabs.
+- The Arcade continue screen offers Try Again and Give Up. Controller
+  assignment, Gallery navigation and replay version warnings have also
+  changed. Use matching builds and game files for online play.
+
+The [Windows development build](docs/polish-20.md) passed 185 tests with game
+data. Keyboard runs saved progress in [39 tutorials and 18 trials](docs/lesson-coverage.md).
+The [preceding build](docs/polish-19.md) completed all 18 Story routes and
+[26 Challenges](docs/challenge-coverage.md). The [release notes](docs/releases/0.1.0-preview.14.md)
+and [checklist](COMPLETION_CHECKLIST.md#current-verification-pass) describe
+the remaining work, including rapid block voices and platform testing.
 
 ## Changes in Preview 13
 
@@ -24,11 +43,9 @@ executables under `build/` are separate from this human-testing entry point.
 - Added a stable desktop/development launch entry so human testing uses the
   verified application in `runtime/`.
 
-All five initially inaccessible menu flows now have development implementations.
-Eighteen bounded milestones are accepted; all 26 broad completion gates remain
-open. Arcade's original continue presentation, Peacock's close-range barrage
-contact ordering, broader replay compatibility and platform acceptance remain
-unfinished. See the [Preview 13 notes](docs/releases/0.1.0-preview.13.md),
+Preview 13 added development implementations of all five previously
+inaccessible menu flows. Preview 14 addresses the Arcade continue screen
+and Peacock contact ordering. See the [Preview 13 notes](docs/releases/0.1.0-preview.13.md),
 [publication receipt](docs/checkpoints/preview13.json), and [completion ledger](docs/remake-completion.md).
 
 ## Changes in Preview 12
@@ -121,7 +138,7 @@ See the [encounter and results audit](docs/encounter-comparison.md) and [lesson 
 
 **Preview 8 passed 121 Windows x64 tests and 12 comparison groups against the installed original.** The [verification log](RECOMP_TASKS.md#verification-log) records the scope and remaining gaps. The [combat report](docs/combat-runtime-2026-12-14.md) covers the Training replays, 44,010 box transforms and 352,080 edge checks. The [encounter report](docs/encounter-comparison.md) covers 137,518 other comparison cases and 155 encounter starts. Full matches and Linux gameplay remain open. The [Preview 6 combat audit](docs/combat-failures-2026-12-13.md) records the earlier results.
 
-[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.12.md)
+[Detailed status, evidence and acceptance criteria](COMPLETION_CHECKLIST.md) · [Current release notes](docs/releases/0.1.0-preview.14.md)
 
 Steam accounts, Steam invites/friends, Steam matchmaking, achievements, cloud saves and retail-client interoperability are outside this completion target. Steam Input-specific integration is also excluded; ordinary controller support remains in scope. The separate [multiplayer host repository](https://github.com/Anonnie04/skullgirls-rough-cut-host) supplies Linux and Windows host downloads.
 
@@ -134,8 +151,8 @@ Windows Setup requires 64-bit Windows 10 or 11 and asks for the original Skullgi
 The installers and their checksums are also available from [GitHub Packages](https://github.com/users/Anonnie04/packages?repo_name=skullgirls-rough-cut) as OCI artifacts. With ORAS installed:
 
 ```sh
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.12
-oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.12
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-windows:0.1.0-preview.14
+oras pull ghcr.io/anonnie04/skullgirls-rough-cut-linux:0.1.0-preview.14
 ```
 
 Single Player → Story Mode follows all 18 routes

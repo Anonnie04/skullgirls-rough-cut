@@ -84,6 +84,35 @@ void super_commands(Menu& m,bool facing){
  }
  m.practice_keys_held={};m.practice_keys_previous={};
 }
+void opera_lifetime(Menu& m,bool facing){
+ for(bool thrown:{false,true}){
+  m.practice_starts={800.f,facing?1200.f:400.f};
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.squigly;
+  const auto step=[&](unsigned mask){m.practice_keys_held[0]=mask;m.practice_tick();};
+  const auto opera=[&]{step(4);step(facing?5:6);step(facing?385:386);};
+  for(unsigned i=0;i<6;++i)step(0);
+  opera();
+  for(unsigned i=0;i<95;++i)step(0);
+  check(a.state.bits[20]==true,"The first Battle Opera note must be live");
+  if(thrown) {
+   auto captured=m.capture_state_for(f);
+   captured.variables[0xb0]=3;captured.variables[0x5d]=8;
+   captured.variables[0x35]=60;captured.variables[0x38]=facing?1.f:-1.f;
+   f.jump_height=20;
+   m.release_scripted_victim(f,captured);
+  }
+  bool expired=false;
+  for(unsigned i=0;i<500;++i) {
+   step(0);
+   if(!a.state.bits[20].value_or(false)&&(!thrown||f.reaction_playback))expired=true;
+  }
+  check(expired&&a.state.bits[20]==false,"SingMidEnd must clear the Opera flag during a throw reaction");
+  opera();
+  check(a.move>=282&&a.move<=285,"A second Opera is legal after the first note has disappeared");
+ }
+ m.practice_keys_held={};m.practice_keys_previous={};
+}
 void combat(Menu& m,bool facing){
  for(unsigned move:{115u,117u,119u,120u,122u,127u,128u,129u,130u,131u,132u,133u,134u,135u,136u,137u,138u,139u,124u,180u,191u,198u,233u,240u,255u,264u,285u,288u}){
   m.practice_starts={facing?700.f:1000.f,facing?820.f:880.f};
@@ -279,5 +308,5 @@ else{setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);super_commands(*m,true);super_commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);daisy(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);takeoff_inputs(*m);std::cout<<"Squigly movement, normals, specials, super meter/presentation, combat, throws, stance charges, rollback and combo tests passed\n";}}}
+}else{opera_lifetime(*m,true);opera_lifetime(*m,false);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);super_commands(*m,true);super_commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);daisy(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);takeoff_inputs(*m);std::cout<<"Squigly movement, normals, specials, super meter/presentation, combat, throws, stance charges, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

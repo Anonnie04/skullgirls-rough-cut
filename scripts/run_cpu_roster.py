@@ -41,10 +41,16 @@ def main():
             if args.telemetry:command.extend(['--telemetry',str(args.telemetry)])
             processes.append(subprocess.Popen(command,
                                                cwd=ROOT,stdout=files[-1],stderr=subprocess.STDOUT))
-        while any(process.poll() is None for process in processes):
-            completed=sum(path.read_text(encoding='utf-8').count('CPU_CASE ') for path in paths)
+        pending=set(range(args.jobs))
+        while pending:
+            for shard in sorted(pending):
+                code=processes[shard].poll()
+                if code is None:continue
+                pending.remove(shard)
+                print(f'CPU_SHARD_EXIT {shard} {code} (0x{code & 0xffffffff:08X})',flush=True)
+            completed=sum(path.read_text(encoding='utf-8',errors='replace').count('CPU_CASE ') for path in paths)
             print(f'CPU_PROGRESS {completed}/216',flush=True)
-            time.sleep(10)
+            if pending:time.sleep(10)
     finally:
         for process in processes:
             if process.poll() is None:process.terminate()
@@ -52,22 +58,31 @@ def main():
         for file in files:file.close()
     assert sha(args.exe)==manifest['cpu_roster_sha256'],'Executable changed during matrix run'
     rows=[];interfaces=0;reported_cases=0;reported_failed=0;manifest['shards']=[]
+    errors=[]
     for path,process in zip(paths,processes):
-        text=path.read_text(encoding='utf-8')
+        text=path.read_text(encoding='utf-8',errors='replace')
         interfaces+=int('CPU_INTERFACE passed' in text)
         summary=re.search(r'^CPU_SUMMARY (\d+) (\d+)$',text,re.M)
-        assert summary, f'Shard did not complete: {path}'
-        reported_cases+=int(summary[1]);reported_failed+=int(summary[2])
-        assert (process.returncode==0)==(int(summary[2])==0), f'Inconsistent shard status: {path}'
-        manifest['shards'].append(dict(log=str(path.relative_to(ROOT)),sha256=sha(path),
-                                       exit_code=process.returncode,cases=int(summary[1]),failed=int(summary[2])))
-        rows.extend(line for line in text.splitlines() if line.startswith('CPU_CASE '))
+        cases=[line for line in text.splitlines() if line.startswith('CPU_CASE ')]
+        rows.extend(cases)
+        code=process.returncode
+        failed=int(summary[2]) if summary else None
+        log=path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+        manifest['shards'].append(dict(log=str(log),sha256=sha(path),exit_code=code,
+                                       cases=len(cases),failed=failed,complete=bool(summary)))
+        if not summary or int(summary[1])!=len(cases) or code!=int(bool(failed)):
+            errors.append(f'{path.name}: exit {code} (0x{code & 0xffffffff:08X}), '
+                          f'{len(cases)} case rows, {summary[0] if summary else "missing CPU_SUMMARY"}')
+            continue
+        reported_cases+=int(summary[1]);reported_failed+=failed
+    # Preserve every worker's exit code and partial counts even on a native crash.
+    args.log.with_suffix('.manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
+    if errors:raise SystemExit('\n'.join(errors))
     keys=[tuple(line.split()[1:4]) for line in rows]
     assert interfaces==args.jobs and len(rows)==reported_cases==216 and len(set(keys))==216
     assert sum(' FAIL ' in row for row in rows)==reported_failed
     rows.sort(key=lambda line:(int(line.split()[2]),line.split()[1],int(line.split()[3])))
     args.log.write_text('CPU_INTERFACE passed\n'+'\n'.join(rows)+f'\nCPU_SUMMARY 216 {reported_failed}\n',encoding='utf-8')
-    args.log.with_suffix('.manifest.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     print(f'CPU_SUMMARY 216 {reported_failed}',flush=True)
     return int(reported_failed!=0)
 

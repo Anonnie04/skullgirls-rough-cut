@@ -1,0 +1,167 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "menu_render",
+    "controller"
+  ],
+  "application_sha256": "d8fe0d4c3e8b781649b6118dcdd228d01563c86a950710586ddb0cd143758875",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "The main menu uses the host animation clock. Resuming phase after interruptions has no exact comparison.",
+    "The frame comparisons use local project renders. No live Steam frame-matching claim.",
+    "Stage and character selection retain separate rendering. Check 05 covers route starts and check 06 covers credits.",
+    "Native Linux, connected hardware and public network acceptance remain open."
+  ],
+  "changed_from_local_check_06": [
+    "src/combat_scene.hpp",
+    "src/main_menu.cpp",
+    "src/menu_backdrop.inc",
+    "tests/menu_render_moves_test.cpp"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-07",
+  "menu": {
+    "city_layers": 3,
+    "city_period_ticks": 4999,
+    "consecutive_frame_rgb": {
+      "2158": 0.94707,
+      "2159": 0.69657,
+      "2160": 0.4587,
+      "4997": 0.78954,
+      "4998": 0.40732,
+      "4999": 0.84142
+    },
+    "lights": 14,
+    "lights_period_ticks": 2160,
+    "reference_address": "0064ED90",
+    "source": "ui/Win/Main.gbs",
+    "view": "MainMenu_BG"
+  },
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 0.7336,
+      "p95_ms": 0.8776
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 0.7318,
+      "p95_ms": 1.3977
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 0.4903,
+      "p95_ms": 2.211
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 0.4771,
+      "p95_ms": 0.8432
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 0.7751,
+      "p95_ms": 0.8997
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 0.5257,
+      "p95_ms": 0.5844
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 1.4666,
+      "p95_ms": 1.9153
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 0.7606,
+      "p95_ms": 0.8264
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 0.5345,
+      "p95_ms": 0.6035
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 0.7488,
+      "p95_ms": 1.2208
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 0.4931,
+      "p95_ms": 0.7804
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 0.471,
+      "p95_ms": 0.8201
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 0.5382,
+      "p95_ms": 0.5979
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 0.4805,
+      "p95_ms": 0.6876
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 0.5209,
+      "p95_ms": 1.0668
+    }
+  },
+  "per_data_layout": {
+    "keyboard_completions": 20,
+    "matching_step_and_frame_counts": true,
+    "menu_render_pairs": 18,
+    "muted_en_jp_character_banks": 34,
+    "named_objectives": 93,
+    "private_window_launch": "1280x720, three responses and clean exit"
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "043309140cf5af136bf4d2e3426dd2dae7229263353114b9aa1af76bca260440",
+  "sha256": {
+    "app-before-suite.txt": "0ce75a10aad555cfdfaec7ba8ecc7ac0514b39c3d901e2c9dd836ba10a245868",
+    "audio/full-muted.cpp": "1107cc682b8a4c3dcbe14fc255f61b0b61967ad9b609c565b5573816e4148931",
+    "audio/muted-data01.log": "d2bcb5567ccea80f0903b166aa2adc48397ce7f098bc553e151dbccd60248766",
+    "audio/muted-data02.log": "cc795c55399018b57ce675240ffc7e100502c989b6f760f95fa873649c75d4a9",
+    "benchmark/measurements.log": "343e6e3c51c9ad51663d6b4f567b8355d4c8cec272bff3b581edb85a0c5b64c9",
+    "benchmark/renderer.sha256": "8781f37fe4cf8ae4b83af1af6d823ddc5f1804bcfe3fae716a1c284294896c77",
+    "city/city.patch": "2a464e1aef71aad568b3a4b31d8e090d84063f1e9376fb507f811348e09a7bc8",
+    "city/summary.json": "a2b4a7aee19844e7e4bc3e967d2dfe1efa064acee8c30067784992b4a105293e",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/menu_render/data01/result.log": "900b0082184570daa1f685f87c5fe958911988232863a220cb1867a3fb7fa972",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "keyboard20/data01/result.log": "c3cd27a0bce5dcb8fd4de386418a96b871de85460d9c9bd5f2964f4e6aa60e69",
+    "keyboard20/data02/result.log": "c3cd27a0bce5dcb8fd4de386418a96b871de85460d9c9bd5f2964f4e6aa60e69",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "lesson-map.json": "75eb7d48da9a81efa313578e1e280b66b1140fc26310633bab6728b46e03ffad",
+    "locked.cpp": "fc005d4e62f6d82e664fec6e51885f317cd7b5f2dc061ad9fe134e2cb569b016",
+    "review/manifest.json": "9ca75f79715407dd7b5b6b3c2898d789e304db1fd02f77157d36502f2054ca6f",
+    "source.json": "a80fd7afd39f7769b61344d2f51dffef3d894ee90a91b1389add54ef5ff982be",
+    "tests-all-7.xml": "1788b1d5c4382de1f6579bfe60ae0b108f14df5485c58b511dbb7138b1b217d8"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 181,
+    "skipped": 0
+  }
+}

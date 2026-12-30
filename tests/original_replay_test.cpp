@@ -1,4 +1,5 @@
 #include "replay_file.hpp"
+#include "replay_identity.hpp"
 #include "original_replay_controls.hpp"
 #include "original_replay_playback.hpp"
 #include "original_replay_selection.hpp"
@@ -12,6 +13,42 @@ using namespace skullgirls;
 namespace {
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
 template<class F> void rejected(F&& f,const char* message){try{f();}catch(const std::exception&){return;}throw std::runtime_error(message);}
+void identity_test(const std::filesystem::path& root,const ReplayMetadata& metadata) {
+    using Status=ReplayCompatibility;
+    const auto a=root/"first",b=root/"relocated";
+    std::filesystem::create_directory(a);std::filesystem::create_directory(b);
+    for(const auto& directory:{a,b})for(const auto* file:{"core.gfs","characters-foits.gfs","sprites.gfs","stages.gfs","ui.gfs"})
+        std::ofstream(directory/file,std::ios::binary)<<"data";
+    ReplayIdentity identity("0123456789abcdef");
+    identity.prepare(a);identity.resolve(a);
+    const auto saved=identity.version();
+    check(compare_replay_version(saved,saved)==Status::same,"A complete identity matches");
+    auto tagged=metadata;tagged.version=saved;
+    check(read_replay_metadata(write_replay_metadata(tagged)).version==saved,"Version survives sidecar round trip");
+    std::ofstream(b/"music-win.gfs")<<"ignored";
+    identity.resolve(b);
+    check(saved==identity.version(),"Paths, timestamps and music do not change the data ID");
+    ReplayIdentity other("1123456789abcdef");
+    other.resolve(b);
+    check(compare_replay_version(saved,other.version())==Status::build,"Source-only mismatch");
+    const auto stage=b/"stages.gfs";
+    const auto stamp=std::filesystem::last_write_time(stage);
+    std::ofstream(stage,std::ios::binary)<<"edit";
+    std::filesystem::last_write_time(stage,stamp+std::chrono::seconds(5));
+    identity.resolve(b);other.resolve(b);
+    check(compare_replay_version(saved,identity.version())==Status::data,"Same-size edits invalidate cached content");
+    check(compare_replay_version(saved,other.version())==Status::both,"Build and data mismatches remain distinct");
+    std::filesystem::remove(stage);identity.resolve(b);
+    check(compare_replay_version(identity.version(),identity.version())==Status::unknown,"Unavailable data never matches itself");
+    identity.resolve(a);check(identity.version()==saved,"A missing archive does not poison a later load");
+    ReplayIdentity missing("");missing.resolve(a);
+    check(compare_replay_version(saved,missing.version())==Status::unknown,"Missing source stamp cannot claim compatibility");
+    check(compare_replay_version("rough-cut-replay-1",saved)==Status::legacy,"Legacy host recording");
+    check(compare_replay_version("external-version",saved)==Status::external,"Other game version");
+    auto invalid=saved;invalid.back()='x';
+    for(const auto& version:{std::string{},invalid,saved+"0",saved.substr(0,saved.size()-1)})
+        check(compare_replay_version(version,version)==Status::unknown,"Malformed identities never match");
+}
 void protocol() {
     char kind;
     while(std::cin>>kind) {
@@ -173,6 +210,7 @@ void unit() {
     // This directory is exclusively created above and contains only this test's
     // fixture files. Never clean a caller-supplied path.
     struct Cleanup {std::filesystem::path path;~Cleanup(){std::error_code e;std::filesystem::remove_all(path,e);}} cleanup{directory};
+    identity_test(directory,metadata);
     ReplayFile replay{metadata,round};
     check(list_replays(directory).empty()&&save_replay_file(directory,replay)==1,"First round saved to an empty folder");
     const auto first_ini=read_replay_bytes(directory/"round_0001.ini",262144),first_rnd=read_replay_bytes(directory/"round_0001.rnd",1024);

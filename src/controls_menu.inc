@@ -8,7 +8,7 @@
     bool controls_open=false, dispatching_controller=false;
     unsigned controls_keyboard_side=0, controls_tick=0;
     std::array<unsigned,2> controls_close_ticks{};
-    std::string controls_error;
+    std::string controls_error,controls_load_error;
     skullgirls::OriginalControlsContext controls_context=skullgirls::original_controls_context(1,0);
     bool controls_from_game=false;
     bool controls_from_selection=false;
@@ -29,10 +29,11 @@
     void load_controls_profile() {
         controls_file=audio_preferences_file.parent_path()/"rough-cut-controls.ini";
         controls_profile=skullgirls::ControlsProfile{};
-        // Existing preview installations retain their two-player layout.
-        if(std::filesystem::exists(audio_preferences_file))controls_profile.migrate_preview_layout();
-        if(std::filesystem::exists(controls_file))try {controls_profile.load(controls_file);}
-        catch(const std::exception& e){controls_error=e.what();}
+        if(audio_preferences.preview_controls)controls_profile.migrate_preview_layout();
+        controls_load_error.clear();
+        try {if(std::filesystem::exists(controls_file))controls_profile.load(controls_file);}
+        catch(const std::exception& e){controls_load_error=e.what();}
+        controls_error=controls_load_error;
     }
     void controls_key_event(WPARAM key,bool down,bool repeated=false) {
         if(!dispatching_controller)controls_keyboard.event(unsigned(key),down,repeated);
@@ -58,6 +59,9 @@
             'V','B','N','F','G','H',VK_RETURN,VK_ESCAPE};
         for(unsigned action=0;action<16;++action)
             if(controls_key_binding(side,action,key))return second_player_codes?second[action]:logical[action];
+        // Retain the desktop dialogue shortcut only if Space has no
+        // configured action. A reassignment, including Start, wins above.
+        if(key==' '&&story&&story->phase==skullgirls::StoryPlayback::Phase::scene)return key;
         // 004587A0 reads the configured keyboard bank before combining menu
         // actions. An unmapped physical key must not reach a consumer as its
         // former fixed-layout command (for example A after LP moves to Q).
@@ -86,15 +90,19 @@
         controls_scene=std::make_unique<skullgirls::ControlsScene>(win.read("ui/Win/"+controls_context.asset),controls_context.view);
         load_authored_ui_assets(controls_scene->scene,win,controls_textures,controls_fonts);
         controls_keyboard_side=unsigned(controls_context.first_player)+unsigned(controls_context.panes==2&&!controls_context.activated[0]&&controls_context.activated[1]);
-        controls_tick=0;controls_close_ticks={};controls_open=true;unavailable=false;controls_error.clear();
+        controls_tick=0;controls_close_ticks={};controls_open=true;unavailable=false;
+        controls_error=controls_load_error;
+        if(!controls_error.empty())controls_error+=". Accept will back up the original file before saving.";
         // The activating input cannot become the first Config All binding.
         controls_keyboard.next_frame();
     }catch(const std::exception& e){controls_error=e.what();controls_scene.reset();controls_open=true;}
 
     void controls_close(unsigned side,bool save) {
         if(controls_menu.panes[side].closed)return;
-        if(save)try {controls_profile.save(controls_file);controls_error.clear();}
-        catch(const std::exception& e){controls_error=e.what();return;}
+        if(save)try {
+            controls_profile.save(controls_file,!controls_load_error.empty());
+            controls_load_error.clear();controls_error.clear();
+        }catch(const std::exception& e){controls_error=e.what();return;}
         controls_menu.close(side);
     }
     void controls_command(unsigned side,WPARAM key) {
@@ -142,9 +150,20 @@
             if(controls_menu.panes[side].closed) {++controls_close_ticks[side];continue;}
             if(!focused)continue;
             skullgirls::OriginalControlsKeyboard keyboard;
-            if(side==controls_keyboard_side)keyboard=controls_keyboard.state;
             const bool was_capturing=controls_menu.capturing(side);
+            bool tapped=false;
+            if(side==controls_keyboard_side) {
+                keyboard=controls_keyboard.state;
+                // Only a capture armed before this poll can take a completed
+                // tap. Keep the activation key and the other pane out of it.
+                if(was_capturing&&!controls_menu.panes[side].capture.waiting)
+                    tapped=controls_keyboard.released_taps(keyboard);
+            }
             controls_menu.capture_frame(side,mapper.pad,keyboard,controls_profile);
+            // A short key already went up. Re-check the release gate against
+            // physical input so the next navigation or Config All key is ready.
+            if(tapped&&controls_menu.panes[side].capture.waiting)
+                controls_menu.update_release_gate(side,mapper.pad,controls_keyboard.state,controls_profile);
             if(was_capturing||controls_menu.panes[side].capture.waiting)continue;
             controls_menu.macro_frame(side,mapper.pad,keyboard,controls_profile);
             if(controls_menu.rows.empty())continue;
@@ -199,6 +218,9 @@
             dc.FillRectangle(&brush,0.f,0.f,t.width,t.height);
         }else if(const auto found=textures.find(node.texture);found!=textures.end()) {
             Gdiplus::ImageAttributes attr;attr.SetColorMatrix(&color);
+            // Clamp bilinear sampling at each panel slice. Sampling outside
+            // the bitmap blends with transparent black and exposes seams.
+            attr.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
             dc.DrawImage(found->second->pixels(),Gdiplus::RectF(0,0,t.width,t.height),0,0,float(found->second->width),float(found->second->height),Gdiplus::UnitPixel,&attr);
         }
         for(const auto& child:node.children)paint_authored_controls_node(dc,child,scene,textures,fonts,opacity);
@@ -249,6 +271,5 @@
             }
         }
         const auto hint=std::wstring(controls_context.panes==2?L"Tab: keyboard player ":L"Keyboard player ")+std::to_wstring(controls_keyboard_side+1)+L"    Enter: select    Accept: save    Esc: back";
-        draw_text(dc,hint.c_str(),{40,660,1200,26},18,Gdiplus::StringAlignmentCenter);
-        if(!controls_error.empty())draw_text(dc,story_wide(controls_error).c_str(),{40,690,1200,25},17,Gdiplus::StringAlignmentCenter);
+        paint_menu_hint(dc,hint.c_str(),660,controls_error);
     }

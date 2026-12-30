@@ -40,7 +40,11 @@ bool OnlineLobby::receive_packet(NetPacket& p){if(packets.empty())return false;p
 void OnlineLobby::local_input(const NetFrame& f){Writer w;w.u32(agreement.value().epoch);w.u32(unsigned(f.frame));auto bytes=f.input.encode();w.data.insert(w.data.end(),bytes.begin(),bytes.end());send(9,w.data);}
 void OnlineLobby::checksum(unsigned frame,std::uint32_t hash){Writer w;w.u32(agreement.value().epoch);w.u32(frame);w.u32(hash);send(11,w.data);}
 void OnlineLobby::result(unsigned frame,int winner,bool over){Writer w;w.u32(agreement.value().epoch);w.u32(frame);w.u8(winner<0?255:unsigned(winner));w.u8(over?1:0);send(12,w.data);}
-void OnlineLobby::return_to_lobby(){Writer w;w.u32(lobby.epoch);send(13,w.data);}
+void OnlineLobby::return_to_lobby(){
+    // The host sends the agreement before the updated lobby state. Escape
+    // can arrive between those packets, when lobby.epoch is still stale.
+    Writer w;w.u32(agreement?agreement->epoch:lobby.epoch);send(13,w.data);
+}
 void OnlineLobby::chat(const std::string& s){send(14,NetPacket(s.begin(),s.end()));}
 void OnlineLobby::request_rooms(){send(19);}
 void OnlineLobby::voice_preferences(const NetPacket& data){if(data.size()!=42)throw std::invalid_argument("Invalid voice preferences");send(21,data);}
@@ -100,13 +104,18 @@ OnlineInput online_input(const NetInput& n){
     if(n.leading[0]>15 || n.leading[1]>63 || n.leading[2]>63 || n.auxiliary>7)throw std::runtime_error("Invalid agreed online input");
     return {unsigned(n.leading[0])|(unsigned(n.leading[1])<<4),unsigned(n.leading[2])<<4,n.auxiliary};
 }
+std::string game_source_digest(){
+#ifdef SKULLGIRLS_NETPLAY_BUILD_ID
+    return SKULLGIRLS_NETPLAY_BUILD_ID;
+#else
+    return {};
+#endif
+}
 std::string online_asset_fingerprint(const std::filesystem::path& directory){
     std::uint64_t h=14695981039346656037ull;
     const auto add=[&](unsigned char b){h=(h^b)*1099511628211ull;};
     for(auto c:std::string("rough-cut-online-v3-input1-state2"))add(static_cast<unsigned char>(c));
-#ifdef SKULLGIRLS_NETPLAY_BUILD_ID
-    for(auto c:std::string(SKULLGIRLS_NETPLAY_BUILD_ID))add(static_cast<unsigned char>(c));
-#endif
+    for(auto c:game_source_digest())add(static_cast<unsigned char>(c));
     std::vector<std::filesystem::path> files;
     for(const auto& file:std::filesystem::directory_iterator(directory)){
         const auto name=file.path().filename().string();

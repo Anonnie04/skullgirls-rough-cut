@@ -27,8 +27,8 @@ struct NetFrame {int frame=0;NetInput input;};
 // OriginalNetplayProtocol now supplies the recovered two-player handshake,
 // compressed input packets, acknowledgements and retransmission. Steam identity,
 // full Peer2PeerBackend connection statuses and spectators remain separate work.
-// TcpNetplayTransport supports the temporary frame protocol (v1) or carries
-// recovered packets for OriginalNetplayProtocol (v2). Neither initializes Steam.
+// TcpNetplayTransport carries packets for the v2 relay or v3 lobby. The
+// raw frame adapter is confined to the host tests. Neither initializes Steam.
 class NetplayTransport {
 public:
     virtual ~NetplayTransport()=default;

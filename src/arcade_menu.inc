@@ -10,6 +10,7 @@ void begin_arcade(skullgirls::ArcadeRun::Mode mode) {
 std::vector<skullgirls::ArcadeEncounter> challenge_list;
 std::size_t challenge_cursor=0;
 std::set<std::string> cleared_challenges;
+skullgirls::ProgressQueue challenge_progress;
 bool challenge_save_failed=false;
 bool challenge_match()const{return arcade&&arcade->mode==skullgirls::ArcadeRun::Mode::challenge;}
 bool catalog_challenge() const {
@@ -18,11 +19,13 @@ bool catalog_challenge() const {
 std::filesystem::path challenge_file() const {
     return audio_preferences_file.parent_path()/"rough-cut-challenges.txt";
 }
+void sync_challenge_progress(bool reload=false) {
+    challenge_save_failed=!challenge_progress.sync(challenge_file(),cleared_challenges,reload||challenge_save_failed);
+}
 void save_challenge_win() {
     const auto& key=arcade->current().challenge;
-    if(cleared_challenges.count(key))return;
-    challenge_save_failed=!skullgirls::save_progress(challenge_file(),key);
-    if(!challenge_save_failed)cleared_challenges.insert(key);
+    if(!cleared_challenges.count(key))challenge_progress.pending.insert(key);
+    sync_challenge_progress();
 }
 void add_encounter_member(unsigned side,const std::string& name,unsigned number) {
     const auto found=std::find(roster.begin(),roster.end(),skullgirls::story_fold(name));
@@ -41,69 +44,22 @@ void set_challenge_team(unsigned side,const skullgirls::ChallengeSide& rules) {
     team_size[side]=int(fighters[side].size());
 }
 void begin_challenge(skullgirls::ArcadeEncounter encounter) {
-    challenge_save_failed=false;
+    sync_challenge_progress();
     local_versus=network_mode=false;versus_match={};
     dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
     arcade.emplace();arcade->mode=skullgirls::ArcadeRun::Mode::challenge;
     arcade->active=true;arcade->route.push_back(encounter);
-    start_character_select();
-    if(encounter.sides[0].team.empty())return;
+    if(encounter.sides[0].team.empty()){start_character_select();return;}
+    // A fixed team goes straight to the stage. Loading its assets can
+    // otherwise make a few seconds of the character-select track audible.
+    reset_team_selection();
     set_challenge_team(0,encounter.sides[0]);
     arcade_prepare_encounter();start_practice();
 }
-void open_challenges() {
-    skullgirls::SpriteArchive ui(game_data/"ui.gfs");
-    challenge_list=skullgirls::ArcadeRun::challenges(ui.read("ui/config/MainMenu/challenges.ini"));
-    if(challenge_list.empty()){unavailable=true;return;}
-    challenge_save_failed=!skullgirls::load_progress(challenge_file(),cleared_challenges);
-    challenge_cursor=0;training=TrainingView::challenges;
-}
-std::wstring challenge_rules(const skullgirls::ArcadeEncounter& e) const {
-    const auto& p=e.sides[0];
-    auto text=lesson_text(e.goal==skullgirls::ArcadeEncounter::Goal::survive?"TIME":"KO");
-    const auto tags=[&](const skullgirls::MoveCategories& filter,const std::string& prefix) {
-        for(const auto* tag:{"Jump","Normal","Special","Super","Throw","AssistCalled","AlphaCounter"})
-            if(filter.contains(tag))text+=L"   "+lesson_text(prefix+tag);
-    };
-    if(!p.locked.tags.empty()) {
-        text+=L"      /      "+lesson_text("Locked");
-        tags(p.locked,"Locked_");
-    }
-    if(!p.damage.tags.empty()||p.minimum_hits) {
-        text+=L"      /      "+lesson_text("AllowedDmg");
-        tags(p.damage,"AllowedDmg_");
-        if(p.minimum_hits)text+=L"   "+lesson_text("AllowedDmg_ComboOver"+std::to_string(p.minimum_hits));
-    }
-    return text;
-}
-void paint_challenges(Gdiplus::Graphics& dc)const {
-    dc.DrawImage(background.get(),0,0,1280,720);
-    Gdiplus::SolidBrush panel(Gdiplus::Color(235,16,14,24)),highlight(Gdiplus::Color(235,105,49,44));
-    dc.FillRectangle(&panel,200.f,65.f,880.f,590.f);
-    const auto heading=lesson_text("Chal_Header")+L"    "+std::to_wstring(challenge_cursor+1)+L" / "+std::to_wstring(challenge_list.size());
-    draw_text(dc,heading.c_str(),{220,94,840,56},36,Gdiplus::StringAlignmentCenter);
-    constexpr std::size_t visible=5;
-    const auto first=challenge_cursor/visible*visible;
-    for(std::size_t i=first;i<std::min(first+visible,challenge_list.size());++i){
-        const auto& e=challenge_list[i];const float y=156+float(i-first)*70;
-        if(i==challenge_cursor)dc.FillRectangle(&highlight,228.f,y,824.f,66.f);
-        const auto name=std::to_wstring(i+1)+L".  "+lesson_text(e.challenge);
-        draw_text(dc,name.c_str(),{250,y+3,750,32},23,Gdiplus::StringAlignmentNear);
-        if(cleared_challenges.count(e.challenge))
-            draw_text(dc,L"★",{984,y+3,48,32},24,Gdiplus::StringAlignmentCenter);
-        auto detail=e.sides[0].team.empty()?std::string("Choose team"):std::string();
-        for(const auto& member:e.sides[0].team)detail+="  "+member;
-        detail+="   vs";
-        for(const auto& member:e.sides[1].team)detail+="  "+member;
-        detail+="   /   "+std::to_string(e.seconds)+"s";
-        draw_text(dc,story_wide(detail).c_str(),{250,y+33,780,30},18,Gdiplus::StringAlignmentNear);
-    }
-    const auto& selected=challenge_list.at(challenge_cursor);
-    draw_text(dc,challenge_rules(selected).c_str(),{235,519,810,58},19,Gdiplus::StringAlignmentCenter);
-    if(challenge_save_failed)draw_text(dc,L"Progress unavailable. Check your save folder.",{220,577,840,30},18,Gdiplus::StringAlignmentCenter);
-    draw_text(dc,L"Up / Down   Choose      Enter   Start      Esc   Back",{220,607,840,40},21,Gdiplus::StringAlignmentCenter);
-}
+#include "challenge_menu.inc"
 void leave_arcade() {
+    if(training==TrainingView::practice)menu_handoff=true;
+    if(catalog_challenge())sync_challenge_progress();
     persist_progression();
     arcade.reset();versus_match={};
     leave_local_versus(false);
@@ -210,7 +166,7 @@ void advance_challenge_resources() {
 }
 
 bool challenge_damage_allowed(std::size_t side,const skullgirls::FoitScriptState* source,
-                              bool count_hit,int move) const {
+                              bool count_hit,int move,const skullgirls::FoitEffectPlayback* projectile=nullptr) const {
     const auto& rules=arcade->current().sides[side];
     const auto& stats=hud_stats[side];
     const unsigned hit=(stats.combo?stats.hits:0u)+unsigned(count_hit);
@@ -218,6 +174,11 @@ bool challenge_damage_allowed(std::size_t side,const skullgirls::FoitScriptState
     const auto& state=source?*source:player.blockbuster_playback?player.blockbuster_playback->state:
         player.scripted()?player.scripted()->state:player.script_state;
     const bool super=state.variables[0x48].value_or(0)!=0||bool(player.blockbuster_playback);
+    // 005a9900 tests a projectile's original move categories as well
+    // as the child's own tags. Both paths still require the combo minimum.
+    if(projectile && projectile->value(0x90)!=0.f && projectile->challenge_origin &&
+       projectile->root && *projectile->challenge_origin<projectile->root->categories.size() &&
+       rules.allows_damage(hit,projectile->root->categories[*projectile->challenge_origin]))return true;
     if((source||player.blockbuster_playback)&&state.move_categories)
         return rules.allows_damage(hit,*state.move_categories,super);
     const auto& table=practice_move_table(player);
@@ -227,21 +188,162 @@ bool challenge_damage_allowed(std::size_t side,const skullgirls::FoitScriptState
         return rules.allows_damage(hit,table.categories[active],super);
     return rules.allows_damage(hit,{},super);
 }
+// 00596540 opens StoryLossRestart on a lost Arcade match. 0067B6D0
+// selects EndMatchOptions and 0066FBB0 opens EndStory for Give Up.
+struct ArcadePanel {
+    skullgirls::ControlsScene layout;
+    std::map<unsigned,std::unique_ptr<Texture>> textures;
+    std::map<std::pair<unsigned,unsigned>,std::unique_ptr<Texture>> fonts;
+    ArcadePanel(const skullgirls::SpriteBytes& bytes,const char* name):layout(bytes,name){}
+};
+struct ArcadeContinue {
+    ArcadePanel service,options,dialog;
+    std::vector<skullgirls::OriginalSetting> actions;
+    skullgirls::OriginalSetting confirm;
+    explicit ArcadeContinue(const skullgirls::SpriteBytes& bytes)
+        :service(bytes,"Continue Service"),options(bytes,"EndMatchOptions"),dialog(bytes,"DialogBox"){}
+};
+std::unique_ptr<ArcadeContinue> arcade_continue;
+struct ArcadeConfirmation {
+    unsigned opened;
+    bool yes=false;
+    std::optional<unsigned> switched;
+};
+std::optional<ArcadeConfirmation> arcade_confirmation;
+bool arcade_loss() const {
+    return arcade && arcade->mode==skullgirls::ArcadeRun::Mode::arcade &&
+        practice_presentation.phase==PracticePresentation::Phase::results &&
+        versus_match.match_over && versus_match.wins[0]<versus_match.wins[1];
+}
+void load_arcade_continue(skullgirls::SpriteArchive& ui) {
+    if(arcade_continue)return;
+    skullgirls::SpriteArchive win(game_data/"ui-win.gfs");
+    auto menu=std::make_unique<ArcadeContinue>(win.read("ui/Win/InGame.gbs"));
+    const auto rows=[&](const char* name) {
+        const auto bytes=ui.read(std::string("ui/config/Options/")+name);
+        return skullgirls::read_original_settings(std::string(bytes.begin(),bytes.end()));
+    };
+    menu->actions=rows("endgamestory.ini");
+    const auto confirmation=rows("endstory.ini");
+    if(menu->actions.size()!=2 || menu->actions[0].keyword!="ACT_AGAIN" ||
+       menu->actions[1].keyword!="ACT_TOMAIN_CONFIRM" || confirmation.size()!=1 ||
+       confirmation[0].keyword!="OPT_STR_ENDSTORY_NO_SAVE" ||
+       confirmation[0].choices!=std::vector<std::string>{"Yes","No"})
+        throw std::runtime_error("Invalid Arcade results configuration");
+    menu->confirm=confirmation.front();
+    for(auto* panel:{&menu->service,&menu->options,&menu->dialog})
+        load_authored_ui_assets(panel->layout.scene,win,panel->textures,panel->fonts);
+    arcade_continue=std::move(menu);
+}
+void restart_arcade_round(bool new_match) {
+    if(new_match)versus_match={};
+    reset_practice();start_practice_intro();
+    menu_handoff=true;
+}
+bool arcade_continue_input(WPARAM key) {
+    const bool accept=key==VK_RETURN||key=='A'||key=='Z';
+    const bool cancel=key==VK_ESCAPE||key=='S'||key=='X';
+    // Give Up opens on No. Let the player see the prompt before
+    // another device can change its selection and confirm it.
+    if(accept||cancel)menu_handoff=true;
+    if(arcade_confirmation) {
+        if(cancel)arcade_confirmation.reset();
+        else if(key==VK_LEFT||key==VK_RIGHT) {
+            arcade_confirmation->yes=!arcade_confirmation->yes;
+            arcade_confirmation->switched=practice_presentation.tick;
+        }
+        else if(accept) {
+            const bool leave=arcade_confirmation->yes;
+            arcade_confirmation.reset();
+            if(leave)leave_arcade();
+        }
+        return true;
+    }
+    if(key==VK_DOWN||key==VK_UP)result_cursor=1-result_cursor;
+    else if(cancel||(accept&&result_cursor==1)) {
+        result_cursor=1;
+        arcade_confirmation=ArcadeConfirmation{practice_presentation.tick};
+    } else if(accept||key=='R') {
+        // Reuse the selected encounter. Rolling another stage or team here
+        // would also advance the run's random stream.
+        restart_arcade_round(true);
+    }
+    return true;
+}
+void paint_arcade_continue(Gdiplus::Graphics& dc) const {
+    if(!arcade_loss()||practice_presentation.tick<30||!arcade_continue)return;
+    using Scene=skullgirls::OriginalCreditsScene;
+    const auto& menu=*arcade_continue;
+    const auto paint=[&](const ArcadePanel& panel,const auto& node) {
+        paint_authored_controls_node(dc,node,panel.layout.scene,panel.textures,panel.fonts);
+    };
+    const unsigned tick=practice_presentation.tick-30;
+    const auto& service=menu.service.layout;
+    const auto frame=std::min(tick,service.scene.animations.at("OnActivate").frames-1);
+    for(auto node:service.scene.nodes) {
+        service.animate(node,"OnActivate",float(frame));paint(menu.service,node);
+    }
+    const auto& options=menu.options.layout;
+    auto pane=options.pane(0,tick,false);
+    Scene::label(pane,"Player1Label",ui_localization.text("Player 1","Player 1"));
+    paint(menu.options,pane);
+    std::array<float,2> position{};
+    for(unsigned i=0;i<menu.actions.size();++i) {
+        if(!Scene::position(pane,"P1Slot"+std::to_string(i+1),0,0,position))continue;
+        auto item=options.row(true,i==result_cursor,
+            ui_localization.text(menu.actions[i].text,i?"Give Up":"Try Again"),"");
+        item.transform.x=position[0];item.transform.y=position[1];paint(menu.options,item);
+    }
+    if(!arcade_confirmation)return;
+    const auto& dialog=menu.dialog.layout;
+    const auto elapsed=std::min(practice_presentation.tick-arcade_confirmation->opened,
+                                dialog.scene.animations.at("P1MenuIntro").frames-1);
+    auto fade=*dialog.scene.find("BGFade");
+    dialog.animate(fade,"P1MenuIntro",float(elapsed));paint(menu.dialog,fade);
+    auto warning=dialog.pane(0,elapsed,false);
+    Scene::label(warning,"Header_Text",ui_localization.text("Player 1","Player 1"));
+    Scene::label(warning,"P1TitleTxt",ui_localization.text("Warningtitle","Warning"));
+    Scene::label(warning,"ConfirmTxt",ui_localization.text(menu.confirm.text,"Give up and return to the main menu?"));
+    paint(menu.dialog,warning);
+    if(!Scene::position(warning,"P1Slot1",0,0,position))return;
+    auto choices=*dialog.scene.find("ConfirmGRP");
+    dialog.animate(choices,"ConfirmSetup");
+    dialog.animate(choices,"P1MenuIntro",float(elapsed));
+    // 0066C500 uses the outer slots in a two-choice confirmation.
+    Scene::label(choices,"ChoiceTxt2","");
+    for(unsigned i:{0u,1u}) {
+        const auto suffix=std::to_string(1+i*2);
+        const auto& key=menu.confirm.choices[i];
+        Scene::label(choices,"ChoiceTxt"+suffix,ui_localization.text(key,key));
+        // ConfirmSetup starts both slots dim. Deselect frame zero still
+        // shows the old selection, which fades over the next two frames.
+        if(arcade_confirmation->yes==(i==0))dialog.animate(choices,"ConfirmSelect"+suffix);
+        else if(arcade_confirmation->switched)
+            dialog.animate(choices,"ConfirmDeselect"+suffix,
+                           float(practice_presentation.tick-*arcade_confirmation->switched));
+    }
+    choices.transform.x=position[0];choices.transform.y=position[1];paint(menu.dialog,choices);
+}
 bool arcade_input(WPARAM key,bool repeated) {
     if(repeated)return false;
     if(practice_presentation.phase==PracticePresentation::Phase::results) {
         if(practice_presentation.tick<30)return false;
+        if(arcade_loss())return arcade_continue_input(key);
         if(key==VK_ESCAPE){leave_arcade();return true;}
         if(key=='S'&&catalog_challenge()) {
-            leave_arcade();training=TrainingView::challenges;
+            const auto& id=arcade->current().challenge;
+            const auto row=std::find_if(challenge_list.begin(),challenge_list.end(),[&](const auto& e){return e.challenge==id;});
+            if(row!=challenge_list.end())challenge_cursor=std::size_t(row-challenge_list.begin());
+            leave_arcade();enter_challenge_panel();
             return true;
         }
         if(key!=VK_RETURN&&key!='R')return false;
         if(!versus_match.match_over) {
-            reset_practice();start_practice_intro();return true;
+            restart_arcade_round(false);return true;
         }
         if(challenge_match()){
-            versus_match={};reset_practice();start_practice_intro();return true;
+            if(catalog_challenge())sync_challenge_progress();
+            restart_arcade_round(true);return true;
         }
         if(versus_match.wins[0]>versus_match.wins[1]) {
             record_single_player_win();
@@ -253,7 +355,12 @@ bool arcade_input(WPARAM key,bool repeated) {
             arcade->won(life,maximum,versus_match.remaining_ticks,VersusMatch::ticks_per_unit);
             if(arcade->complete) {
                 const auto character=std::string(roster[fighters[0][0]]);
-                arcade.reset();begin_story(character,true);return true;
+                arcade.reset();begin_story(character,true);
+                // Credits accept both pads. A remapped keyboard Start also
+                // enters here through the controller alias path.
+                menu_handoff=true;
+                for(auto& mapper:controller_mappers)mapper.inhibit();
+                return true;
             }
             arcade_prepare_encounter();start_practice();return true;
         }
@@ -262,11 +369,14 @@ bool arcade_input(WPARAM key,bool repeated) {
             arcade->encounter=0;arcade->wins=arcade->loops=0;arcade->health={{1,1,1}};
             arcade_prepare_encounter();start_practice();return true;
         }
-        versus_match={};reset_practice();start_practice_intro();return true;
+        restart_arcade_round(true);return true;
     }
     if(practice_paused&&!pause_page) {
         const bool accept=key==VK_RETURN||key=='A'||key=='Z';
         if(accept&&pause_cursor==2){
+            // reset_team_selection stops combat. Clear the old pause before
+            // tick_audio can announce it again on the roster or loading screen.
+            practice_paused=false;menu_handoff=true;
             if(challenge_match())begin_challenge(arcade->current());else begin_arcade(arcade->mode);
             return true;
         }

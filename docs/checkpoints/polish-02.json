@@ -1,0 +1,66 @@
+{
+  "application_sha256": "c75e4f50f7fd0ccc79ac1bacf0f532fe1eecbf6113f6cf1d8f5e0269226fb39a",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "The two route runs, focused audio checks, loopback soak and CPU ordering checks used separate binaries. Their logs identify the scope.",
+    "Tests of starting conditions do not complete a mode. Linux, physical controllers and public-network sessions remain open."
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-02",
+  "platform": "Windows x64 Release",
+  "sha256": {
+    "../polish-01/cpu/order-audit/alternate-verified.json": "1432012615434b83f59b4879a7f913962682d4ae8c168828f433aa31d0de5d63",
+    "../polish-01/cpu/order-audit/matrix.log": "e6906695fc4e4148d4d07a5cc8f00c39cd7e37416d3134122ee3f493f372fb60",
+    "../polish-01/depots.json": "1d0d3e877534c639e8f05b3a6aee091b684082d535959b439b50a5ae7a3e375a",
+    "app-before-suite.txt": "2a71c44601440b93735509a32a299ce549d08cd3d966ca9a04e06c331b53b046",
+    "color-fixed-test.log": "0e03f3d44e10550f2a2cb150d1f2e130e738ace8e0633596242756ee45cfaeac",
+    "exit-after.log": "8d39df28f55fa4ec4b7ab3405ec0fb333d77851dccb35b1967d7565bfdcfd659",
+    "exit-before.log": "b92d5b8ed9a7d5304ab369b96627c635047eb05fcce447e68665492975972ef5",
+    "focused-2-tests.log": "ba7a1b0aa11f9cd495efc6d8829bc726b852a33aabf4f5c54e4db8338acb8211",
+    "input-reference/summary.json": "a20d9261c0be5d032ab3eff69c594a3b3c61e267af82e4b1ec6129eaeb7d176e",
+    "menu-layout/results.txt": "4c92a3c0c2a792a025fda42e99b4a956d8780cf8e168318cfa601a75f82eb318",
+    "mode-reference/summary.json": "dfe4087531be8de3048ad4ebe3bd095d5a04337365dcd23647a4aa8c2531898d",
+    "network/verified-summary.json": "0209aab04c1ee64dc8c92dff6c7e27b45ea65683b4c6aebb1d5ac6f5fe61040b",
+    "review/frames.json": "a93499aba19fc36db6c5fc6ad62ce3111418d337eac241ee7bc779ea95b77a15",
+    "review/index.html": "25a5103b17b137a1445db0d3f6b498df1afb1950d5b001b0b48066ffc0e7eb2e",
+    "routes/data01/result.json": "1b7c9aeff72141eaa8375e4f7981733a5cc06215fa1463c319123225c340bb03",
+    "routes/data02/result.json": "3366db193914ed639ba1637b30906ee1b5e0204eb80417fe8470517c4978c171",
+    "second-depot/results.json": "a34f735d13f0c8ffeddf7fbf487ba95d366ad7a87cc3bce35bbda36633b95f2e",
+    "select-before.log": "93fd3af852b369c2c727ac42908cc77d61e480e53944ba4177c4099383142b9f",
+    "source.json": "801639b3edf7fdaaec0e5b9f71ca90ea697e84326da424632302197218faf26b",
+    "story-audit/ending-reference.md": "867b46d847e1070bd3dbccd97fdc5f775eb02116d101890e4b8044370f815eaf",
+    "tests-all-2.xml": "9746f2006fec3cfff133958fac8220994d027c4c57923632bd8a67b6beb69132",
+    "ui-audio/full-muted-data01.log": "84e43671197c7d142a010391b207d3a861f4f7c0c6269957e3f8ec89e6aa33ec",
+    "ui-audio/full-muted-data02.log": "6c95a388518b081c18634462c1593e95895efdd33921ed4ec4ca58198ef436c3",
+    "ui-audio/full-muted-settings-test.exe": "7078af3af68a28019556596833f390bb0a4bfdf63bd579c77466603f2a378510",
+    "ui-audio/verification.json": "f7eb4a82ba95b2ce7b6ef0d7ad3ba0c5a1e77ffd1430d84e3b7100aae944a47b"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 181,
+    "secondary": [
+      "gallery-moves-test.exe",
+      "story_roster-moves-test.exe",
+      "challenge-moves-test.exe",
+      "arcade-moves-test.exe",
+      "story-moves-test.exe",
+      "settings-moves-test.exe",
+      "versus-moves-test.exe",
+      "controller-moves-test.exe",
+      "netplay-moves-test.exe",
+      "replay_ui-moves-test.exe",
+      "replay_online-moves-test.exe",
+      "lesson-moves-test.exe",
+      "hud-moves-test.exe",
+      "stage-scene-test.exe",
+      "story-roster-test.exe"
+    ],
+    "skipped": 0
+  }
+}

@@ -55,7 +55,10 @@
         // its handler; Extras has no route and returns to the menu stack.
         if(from_story&&advance_route&&story) {
             story->next();story_update_assets();story_audio_update();
-        }else if(audio)audio->music("menu_intro","menu_loop");
+        }else if(!from_story) {
+            restart_menu_backdrop();
+            if(audio)audio->music("menu_intro","menu_loop");
+        }
     }
     bool credits_open() const {return credits_playback||!credits_error.empty();}
     void credits_update_pages() {
@@ -95,12 +98,22 @@
         if(!credits_open())return false;
         if(!down){credits_keys.erase(key);return true;}
         if(repeated)return true;
-        if(!credits_error.empty()){if(key==VK_ESCAPE)close_credits();return true;}
+        const auto dismiss=[&] {
+            // Eight character routes resume a scene after the scroll.
+            // The same poll must not skip it or reopen an Extras entry.
+            menu_handoff=true;
+            close_credits();
+        };
+        if(!credits_error.empty()){if(key==VK_ESCAPE)dismiss();return true;}
         auto command=controls_menu_key(key);
         if(!command)command=controls_menu_key(key,1);
-        if(command==VK_RETURN){credits_playback->toggle_pause();credits_control_edge=true;}
-        else if(command==VK_ESCAPE||command=='X'||command=='S'){credits_playback->cancel();credits_control_edge=true;}
-        else {
+        if(command==VK_RETURN||command==VK_ESCAPE||command=='X'||command=='S'){
+            // FUN_0060ae10 returns after one control edge. Keyboard messages
+            // and the following controller poll share the same credits tick.
+            if(std::exchange(credits_control_edge,true))return true;
+            if(command==VK_RETURN)credits_playback->toggle_pause();
+            else credits_playback->cancel();
+        }else {
             controls_key_event(key,true);
             skullgirls::OriginalControlsKeyboard pressed;
             if(key<pressed.current.size())pressed.current[key]=1;
@@ -113,7 +126,7 @@
                 if(controls_profile.input(side,pad,pressed).held&0x3f0u)credits_keys.insert(key);
             }
         }
-        if(credits_playback->phase==2)close_credits();
+        if(credits_playback->phase==2)dismiss();
         return true;
     }
     void paint_credits_label(Gdiplus::Graphics& dc,const skullgirls::CombatScene::Node& node,float opacity) const {

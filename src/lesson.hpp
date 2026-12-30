@@ -6,7 +6,7 @@
 
 namespace skullgirls {
 struct Lesson {
-    std::string title,script,world;
+    std::string title,script,world,trial_character;
     std::array<std::vector<std::string>,2> teams,assists;
     std::array<std::vector<unsigned>,2> colors;
     bool corner=false;
@@ -29,6 +29,7 @@ struct Lesson {
         for(const auto& chapter:fields(trials?"training/trialsTOC.ini":"training/trainingTOC.ini","File:")) {
             const auto files=fields("training/"+chapter,"FileName");
             const auto titles=fields("training/"+chapter,"DisplayName");
+            const auto character=trials?fields("training/"+chapter,"CharName").at(0):std::string{};
             for(std::size_t i=0;i<files.size();++i) {
                 const auto bytes=core.read("core/"+files[i]);
                 std::istringstream lines(std::string(bytes.begin(),bytes.end()));
@@ -50,7 +51,7 @@ struct Lesson {
                     if(key=="LuaFile")entry.script="core/"+value;
                 }
                 if(entry.teams[0].empty()||entry.teams[1].empty()||entry.script.empty()||entry.world.empty())continue;
-                entry.title=trials?entry.teams[0][0]+"  /  Trial "+std::to_string(i+1):titles.at(i);
+                entry.title=titles.at(i);entry.trial_character=character;
                 result.push_back(std::move(entry));
             }
         }

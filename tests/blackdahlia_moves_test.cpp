@@ -191,6 +191,43 @@ void teams(Menu& m){
  check(acted && !team.assist,"Black Dahlia assist acts and exits");
  m.fighters[0]={character("blackdahlia")};m.locked_colors[0]={0};m.reset_practice();
 }
+void empower_contacts(Menu& m) {
+ const auto options=m.training_options;const auto starts=m.practice_starts;
+ const auto& hit=m.blackdahlia_assets.animations.at(205).at(13).hit;
+ const auto& link=m.blackdahlia_assets.transitions.at(205).at(0);
+ check(hit&&hit->height==3&&hit->responses==std::array<std::uint8_t,4>{3,2,3,2}&&link.target==207,
+       "Empower has a guarded strike response and a capture successor");
+ for(unsigned side:{0u,1u}){
+  if(side)std::swap(m.fighters[0],m.fighters[1]);
+  for(bool facing:{true,false})for(bool guard:{false,true}) {
+   m.training_options.clear();
+   if(guard)m.training_options.push_back({L"Block",{},2,"OPT_STR_BLOCKING"});
+   m.practice_starts[side]=facing?700.f:1000.f;
+   m.practice_starts[1-side]=facing?820.f:880.f;
+   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+   for(unsigned t=0;t<6;++t)m.practice_tick();
+   auto& f=m.practice_players[side];auto& a=*f.blackdahlia;
+   auto& target=m.practice_players[1-side];
+   a.facing_right=facing;a.start(205);++f.attack_instance;
+   bool blocked=false,caught=false,follow=false;
+   for(unsigned t=0;t<200;++t){
+    m.practice_keys_held[1-side]=guard?4u|(facing?2u:1u):0u;
+    m.practice_tick();
+    blocked|=target.blockstun!=0;
+    caught|=a.captured_target&&a.move==207;
+    follow|=a.move==207&&a.value(1)>0&&a.state.bits[21].value_or(false);
+    if(guard)check(a.move!=207&&!a.captured_target&&target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,
+                   "Blocking Empower prevents capture");
+   }
+   check(blocked==guard&&caught!=guard&&follow!=guard,"Empower distinguishes a guarded hit from a capture and follow-up");
+   check(!a.captured_target&&!a.attacking()&&target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,
+         "Empower releases and recovers");
+  }
+  if(side)std::swap(m.fighters[0],m.fighters[1]);
+ }
+ m.practice_keys_held={};m.practice_keys_previous={};m.training_options=options;
+ m.practice_starts=starts;m.reset_practice();m.practice_presentation={};
+}
 void grabs(Menu& m){
  for(unsigned move:{138u,149u}) {
   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};auto& f=m.practice_players[0];auto& a=*f.blackdahlia;
@@ -321,5 +358,5 @@ setup(*m);
 #ifdef _WIN32
 if(argc>2){preview(*m,"build/blackdahlia-check/preview");}else
 #endif
-{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);reserve_startup(*m);grabs(*m);actions(*m);snapshot(*m);teams(*m);std::cout<<"Black Dahlia tests passed\n";}}}
+{basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);reserve_startup(*m);empower_contacts(*m);grabs(*m);actions(*m);snapshot(*m);teams(*m);std::cout<<"Black Dahlia tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

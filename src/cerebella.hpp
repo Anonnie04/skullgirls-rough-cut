@@ -127,6 +127,23 @@ struct CerebellaPlayback {
         movement.reset();record_duration=0;
         state.variables[0x3d]=record_protection=0.f;
         state.enter_move(target, script_defaults(), move);
+        // 0049CFBF, only on a fighter entering a qualifying move. The
+        // record timer advances -5 to -4 before the next lesson callback.
+        if (value(0x8a)>0.f && state.move_categories &&
+            std::find(state.move_categories->begin(),state.move_categories->end(),
+                      category_hash("PBGCFlashOK"))!=state.move_categories->end()) {
+            constexpr auto flash=category_hash("PushblockGuardCancel");
+            float packed;
+            std::memcpy(&packed,&flash,sizeof(packed));
+            state.variables[0x4d]=packed;
+            state.variables[0x4e]=15.f;
+            state.variables[0x8a]=-5.f;
+            // 0049D070 requests the front forcefield once. Hitspark
+            // chooses its own animation and attached effects.
+            auto& request=visual.pending.emplace_back();
+            request.effect=401;
+            request.parent.variables[0x2f]=state.variables[0x2f];
+        }
         move = target;
 #ifdef SKULLGIRLS_FOIT_MOVE_OBSERVER
         SKULLGIRLS_FOIT_MOVE_OBSERVER(state,target);
@@ -415,6 +432,9 @@ struct CerebellaPlayback {
             // 00498ae0 scans the first airborne record on the takeoff tick.
             // A fresh normal on that tick must not disappear in Jump_N.
             takeoff_commands;
+        // The movement rescan observes the same forbidden categories as
+        // the first command scan. Otherwise a locked jump can start here.
+        playback.check_command_locks=!state.locked.tags.empty();
         playback.state=state;playback.visual=std::move(visual);playback.inputs=inputs;
         // Host presentation and native slots represent the same latched
         // controls. Preserve externally set freeze/mode until a script writes

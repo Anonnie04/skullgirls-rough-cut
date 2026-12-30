@@ -11,6 +11,51 @@ void setup(Menu& m){m.load_movement_frames();m.load_fukua();m.load_parasoul();
  for(auto name:{"fukua","parasoul"})m.palettes[character(name)].push_back({0,skullgirls::CharacterAssets(m.game_data,name).read_default_palette()});
  m.locked_colors[0]=m.locked_colors[1]={0};m.practice_width=1700;m.practice_height=2000;m.practice_floor=64;m.practice_starts={700,1000};
  m.prepare_practice_bitmaps();m.load_practice_effects();m.prepare_combat_art();m.reset_practice();}
+struct StepProbe final:skullgirls::AudioOutput {
+ unsigned steps=0,side=0;
+ void ui(const std::string&)override{} void music(const std::string&,const std::string&)override{}
+ void stage_music(const std::string&,const std::string&)override{} void prepare_character(const std::string&)override{}
+ void volumes(float,float,float)override{} void pause_combat(bool)override{} void stop_combat()override{} void tick()override{}
+ skullgirls::AudioEventResult event(const std::string& name,unsigned id,const skullgirls::FoitScriptState&,
+     float,unsigned actor,const skullgirls::AudioEventNames&)override {
+    if(name=="fukua" && actor==side*3 && id==3791495454u)++steps;
+    return {};
+ }
+};
+void begin_result(Menu& m,unsigned side,bool right,unsigned choice) {
+ m.fighters[side]={character("fukua")};m.fighters[1-side]={character("parasoul")};
+ m.practice_width=3750;m.practice_starts[side]=right?1500.f:2250.f;
+ m.practice_starts[1-side]=3750.f-m.practice_starts[side];
+ m.reset_practice();m.practice_effects.clear();m.next_effect_id=1;
+ m.training_rng_state=0;
+ m.practice_presentation={};auto& scene=m.practice_presentation;
+ scene.phase=Menu::PracticePresentation::Phase::knockout;scene.tick=44;
+ scene.defeated[1-side]=true;
+ auto& body=*m.practice_players[side].fukua;
+ body.state.variables[0xa8]=float(choice);body.state.variables[0xa9]=1.f;
+ body.state.variables[0x87]=2.f;
+}
+void trace_results(Menu& m) {
+ auto audio=std::make_shared<StepProbe>();m.audio=audio;
+ std::string key;unsigned side,right,choice,count;int restore;
+ std::cout.precision(std::numeric_limits<float>::max_digits10);
+ while(std::cin>>key>>side>>right>>choice>>count>>restore) {
+  check(side<2&&right<2&&choice<6&&count<=1500,"Valid Fukua result parameters");
+  begin_result(m,side,right!=0,choice);audio->side=side;
+  for(unsigned t=0;t<count;++t) {
+   if(int(t)==restore) {
+    const auto save=m.capture_netplay_state();
+    for(unsigned n=0;n<7;++n)m.practice_tick();
+    m.load_netplay_state(save);
+   }
+   audio->steps=0;m.practice_tick();
+   const auto& a=m.practice_presentation.actors[side].intro;
+   check(bool(a),"Missing Fukua result playback");
+   std::cout<<key<<' '<<t<<' '<<a->move<<' '<<int(a->record)-1<<' '<<a->ticks<<' '<<a->pose
+            <<' '<<a->x<<' '<<a->y<<' '<<a->facing_right<<' '<<a->value(0x87)<<' '<<audio->steps<<'\n';
+  }
+ }
+}
 void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned buttons=0){
  constexpr unsigned mirror[]{4,3,2,1,0,7,6,5,8};if(!facing)dir=mirror[dir];
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
@@ -264,6 +309,17 @@ void preview(Menu& m,const std::filesystem::path& output){
   Gdiplus::Bitmap canvas(1280,720,PixelFormat32bppPARGB);{Gdiplus::Graphics dc(&canvas);dc.Clear(Gdiplus::Color(255,0,0,0));m.paint_practice(dc);}
   check(canvas.Save((output/(std::to_string(move)+".png")).c_str(),&png)==Gdiplus::Ok,"Render Fukua preview");
  }
+ for(unsigned choice:{0u,1u}) {
+  begin_result(m,0,true,choice);
+  for(unsigned t=0;t<=180;++t) {
+   m.practice_tick();
+   if(t!=15 && t!=50 && t!=180)continue;
+   Gdiplus::Bitmap canvas(1280,720,PixelFormat32bppPARGB);
+   {Gdiplus::Graphics dc(&canvas);dc.Clear(Gdiplus::Color(255,0,0,0));m.paint_practice(dc);}
+   const auto name="result-"+std::to_string(choice)+"-"+std::to_string(t)+".png";
+   check(canvas.Save((output/name).c_str(),&png)==Gdiplus::Ok,"Render Fukua result");
+  }
+ }
 }
 #endif
 void basic(Menu& m,bool facing){
@@ -284,9 +340,9 @@ int main(int argc,char** argv)
 Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
 try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
 if(takeoff_only){m->load_fukua();takeoff_inputs(*m);std::cout<<"Twelve Fukua takeoff and restoration checks passed\n";}
-else{setup(*m);if(argc>2){
+else{setup(*m);if(argc==3&&std::filesystem::path(argv[2])=="--trace-results")trace_results(*m);else if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/fukua-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,argc>3?std::filesystem::path(argv[3]):std::filesystem::path("build/fukua-check/preview"));else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");

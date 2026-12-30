@@ -2,6 +2,11 @@
     // isolated fixtures opt in explicitly so ordinary tests never write replays
     // beside the user's installed game data.
     bool replay_record_enabled=false,replay_playing=false,replay_record_tick=false;
+    skullgirls::ReplayIdentity replay_identity{skullgirls::game_source_digest()};
+    void enable_replay_recording() {
+        replay_record_enabled=true;
+        replay_identity.prepare(game_data);
+    }
     std::optional<skullgirls::ReplayFile> replay_record;
     skullgirls::ReplayHostData replay_record_host;
     std::array<unsigned,2> replay_record_previous{};
@@ -52,7 +57,8 @@
         if(!network_mode)replay_retry_saves();
         try {
             skullgirls::ReplayFile file;auto& m=file.metadata;
-            m.version="rough-cut-replay-1";m.random=replay_random_state();
+            if(!rollback_replaying)replay_identity.resolve(game_data);
+            m.version=replay_identity.version();m.random=replay_random_state();
             if(network_mode&&online_lobby)m.names=online_lobby->state().names;
             if(!stage_selection.resolved)throw std::runtime_error("Replay stage is unresolved");
             m.fight.world=stages.at(*stage_selection.resolved).id;

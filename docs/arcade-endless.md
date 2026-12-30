@@ -5,8 +5,9 @@ release or modifies the original game's saves.
 
 Single Player → Arcade Mode loads `core/arcade/random/arcade.ini` and its
 `Default.stm`. Eight weighted random encounters lead to the original BossMarie
-fight in Falling Wreckage, then the installed credits. Enter continues after
-a result; a loss retries the same opponent and stage. Esc returns to the menu.
+fight in Falling Wreckage, then the installed credits. On a decisive loss,
+choose **Try Again** to retry the same opponent and stage. **Give Up** asks
+for confirmation with **No** selected. See the [loss checks](polish-01.md#arcade-loss).
 
 Single Player → Survival starts Endless with the installed `survival.ini` /
 `SurvivalMain.stm` route. Its tenth encounter uses 150% enemy health and five

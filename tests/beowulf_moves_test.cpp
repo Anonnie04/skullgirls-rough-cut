@@ -109,6 +109,168 @@ void combat(Menu& m,bool facing){
 
  }
 }
+void wulf_shoot_stagger(Menu& m) {
+ const auto options=m.training_options;const auto starts=m.practice_starts;
+ const auto& normal=m.beowulf_assets.animations.at(169).at(4).hit;
+ const auto& shoot_hit=m.beowulf_assets.animations.at(229).at(10).hit;
+ check(normal&&shoot_hit&&normal->height==4&&shoot_hit->height==4&&
+       normal->responses==std::array<std::uint8_t,4>{0,0,3,3}&&shoot_hit->responses==normal->responses,
+       "Standing throw and Wulf Shoot use the same grab descriptor");
+ m.training_options.clear();
+ for(unsigned side:{0u,1u}){
+  if(side)std::swap(m.fighters[0],m.fighters[1]);
+  for(bool facing:{true,false})for(bool stagger:{true,false})for(bool shoot:{true,false}) {
+   // Compare Wulf Shoot and an ordinary throw at the same point-blank range.
+   // Only Wulf Shoot into Lone Boot's grounded stagger may connect.
+   m.practice_starts[side]=facing?700.f:1000.f;
+   m.practice_starts[1-side]=facing?820.f:880.f;
+   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+   for(unsigned t=0;t<6;++t)m.practice_tick();
+   auto& f=m.practice_players[side];auto& a=*f.beowulf;
+   auto& target=m.practice_players[1-side];
+   a.facing_right=facing;
+   if(stagger){
+    a.state.variables[0x8b]=-1.f;
+    a.start(124);++f.attack_instance;
+    for(unsigned t=0;t<55&&target.hurt_group<0;++t)m.practice_tick();
+    check(target.heavy_reaction==skullgirls::HeavyReaction::stagger&&target.reaction_code==11,
+          "Lone Boot produced a grounded stagger");
+    for(unsigned t=0;t<20&&f.hit_stop;++t)m.practice_tick();
+   }else {
+    target.take_hit({0,130,0,3},!facing,-1);
+    check(target.hurt_group>=0&&target.heavy_reaction!=skullgirls::HeavyReaction::stagger,
+          "Ordinary hitstun control");
+   }
+   a.start(shoot?229u:169u);++f.attack_instance;
+   bool caught=false,overlap=false,finished=false;
+   for(unsigned t=0;t<230;++t){
+    m.practice_keys_held[side]=a.move==267?16u|(facing?2u:1u):0;
+    m.practice_tick();
+    caught|=a.captured_target&&a.move==230;
+    finished|=a.move==317;
+    if(a.hit&&a.move==(shoot?229u:169u)&&target.hurt_group>=0&&
+       m.practice_attack_overlap(a.pose,f.practice_x,f.jump_height,a.facing_right,target,
+                                 !target.mirror(m.practice_facing_right(1-side)),&f))overlap=true;
+    if(!stagger||!shoot)
+     check(!a.captured_target&&target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,
+           "Throw cannot capture an ineligible hitstun target");
+   }
+   if(stagger&&shoot)check(caught&&finished,"Wulf Shoot into Fisherman Slam from stagger");
+   else check(overlap,"The negative control must overlap during hitstun");
+   check(!a.captured_target&&!a.attacking()&&target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,
+         "Both fighters recover after Wulf Shoot or the rejected grab");
+  }
+  if(side)std::swap(m.fighters[0],m.fighters[1]);
+ }
+ m.practice_keys_held={};m.practice_keys_previous={};m.training_options=options;
+ m.practice_starts=starts;m.reset_practice();m.practice_presentation={};
+}
+void alpha_clinch(Menu& m) {
+ const auto options=m.training_options;const auto starts=m.practice_starts;
+ for(unsigned side:{0u,1u}) {
+  if(side)std::swap(m.fighters[0],m.fighters[1]);
+  for(bool facing:{true,false})for(bool air:{false,true})for(bool guard:{false,true}) {
+   m.training_options.clear();
+   if(guard)m.training_options.push_back({L"Block",{},2,"OPT_STR_BLOCKING"});
+   m.practice_starts[side]=facing?700.f:1000.f;
+   m.practice_starts[1-side]=facing?870.f:830.f;
+   m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+   for(unsigned t=0;t<6;++t)m.practice_tick();
+   auto& f=m.practice_players[side];auto& a=*f.beowulf;
+   auto& target=m.practice_players[1-side];
+   const unsigned attack=air?159:122,success=air?161:123;
+   const auto& hit=m.beowulf_assets.animations.at(attack).at(air?7:10).hit;
+   check(hit && hit->responses==std::array<std::uint8_t,4>{3,2,3,2},"Chairless HP is blockable on the ground or in the air");
+   a.facing_right=facing;a.state.variables[0x8b]=-1.f;
+   if(air) {
+    m.practice_keys_held[side]=8;
+    for(unsigned t=0;t<24;++t)m.practice_tick();
+    m.practice_keys_held[side]=0;
+   }
+   a.start(attack);++f.attack_instance;
+   bool blocked=false,caught=false,finished=false;
+   for(unsigned t=0;t<265;++t){
+    m.practice_keys_held[1-side]=guard && t>=12?(facing?2u:1u):0u;
+    m.practice_keys_held[side]=a.move==267?16u|(facing?2u:1u):0;
+    m.practice_tick();
+    blocked|=target.blockstun!=0;
+    caught|=a.captured_target&&a.move==success;
+    finished|=air?m.beowulf_assets.names.at(a.move)=="GrabMode_FrogSplash_ForReal":a.move==317;
+    if(guard)check(!a.captured_target && target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,
+                   "A blocked chairless HP never captures");
+   }
+   check(blocked==guard&&caught!=guard&&finished!=guard,"Chairless HP links to Grab Mode and a finisher only on a hit");
+   check(!a.captured_target&&!a.attacking()&&target.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,
+         "Both fighters recover after a chairless HP");
+  }
+  if(side)std::swap(m.fighters[0],m.fighters[1]);
+ }
+ m.practice_keys_held={};m.practice_keys_previous={};m.training_options=options;
+ m.practice_starts=starts;m.reset_practice();m.practice_presentation={};
+}
+
+void repeated_clinch_strikes(Menu& m) {
+ const auto starts=m.practice_starts;
+ for(unsigned button:{16u,128u})for(bool hold:{false,true}) {
+  m.practice_starts={700.f,870.f};
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.beowulf;
+  a.facing_right=true;a.start(169);++f.attack_instance;
+  for(unsigned t=0;t<90&&a.move!=267;++t)m.practice_tick();
+  check(a.captured_target&&a.move==267,"Clinch Up lets the player choose Grab Mode strikes");
+  for(unsigned t=0;t<23*4;++t) {
+   m.practice_keys_held[0]=hold||t%23==0?button:0;
+   m.practice_tick();
+   if(t%23==14&&(!hold||t<23)) {
+    const auto& move=m.beowulf_assets.names.at(a.move);
+    check(move==(button==16?"GrabMode_Headbutt":"GrabMode_Knee")&&a.value(0x63)==3-float(t/23),
+          "Each new clinch strike spends exactly one remaining light attack");
+   }
+   if(hold&&a.captured_target)check(a.value(0x63)>=3,"Holding the input must not repeat clinch strikes");
+  }
+ }
+ m.practice_keys_held={};m.practice_keys_previous={};m.practice_starts=starts;
+ m.reset_practice();m.practice_presentation={};
+}
+void moonsault_regrab(Menu& m) {
+ const auto starts=m.practice_starts;
+ const auto width=m.practice_width;
+ m.practice_width=3750;
+ const auto& tick=m.beowulf_assets.tick_overrides.at(251);
+ const auto& landing=m.beowulf_assets.animations.at(251).at(3).hit;
+ check(landing&&tick&&tick->frame.hit&&landing->damage&&
+       landing->responses==std::array<std::uint8_t,4>{1,2,1,2}&&
+       tick->frame.hit->responses==std::array<std::uint8_t,4>{3,0,3,0},
+       "Moonsault distinguishes its ordinary landing strike from the regrab");
+ for(bool facing:{true,false})for(bool charged:{false,true})for(bool pressed:{false,true}) {
+  m.practice_starts={facing?3200.f:550.f,facing?3600.f:150.f};
+  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+  auto& f=m.practice_players[0];auto& a=*f.beowulf;
+  const auto key=[&](unsigned keys,unsigned count=1u){m.practice_keys_held[0]=keys;for(unsigned i=0;i<count;++i)m.practice_tick();};
+  const unsigned forward=facing?2u:1u,back=facing?1u:2u;
+  a.facing_right=facing;f.tension=5;
+  key(0,9);
+  if(charged){key(16,2);key(32,2);key(forward,2);key(128,2);key(256,2);key(0,182);}
+  const auto before=a.value(0x64);
+  check((before>=2)==charged,"Taunt supplies enough Hype for Moonsault");
+  key(forward,93);key(4);key(4|back);key(back|48);
+  bool landing_hit=false,regrab=false,connected=false;
+  unsigned damage=0;
+  for(unsigned t=0;t<720;++t) {
+   key(pressed&&t==411?4|48:0);
+   landing_hit|=a.move==251&&a.value(1)>0;
+   regrab|=a.move==252||a.move==253;
+   connected|=a.captured_target;
+   damage=std::max(damage,m.hud_stats[0].damage);
+  }
+  check(landing_hit&&damage>0,"Three Wulf Moonsault retains its landing strike");
+  check(regrab==(charged&&pressed)&&connected==regrab,"Moonsault regrabs only with sufficient Hype and down + PP");
+  check(!a.captured_target&&!a.attacking(),"Moonsault recovers and releases its opponent");
+ }
+ m.practice_starts=starts;m.practice_width=width;m.practice_keys_held={};m.practice_keys_previous={};
+ m.reset_practice();m.practice_presentation={};
+}
+
 void grabs(Menu& m){
  m.practice_keys_held={};m.practice_keys_previous={};
  for(unsigned move:{169u,176u,229u,238u,254u}){
@@ -336,10 +498,10 @@ if(argc==3&&std::filesystem::path(argv[2])=="--takeoff"){
  m->load_beowulf();takeoff_inputs(*m);std::cout<<"Fourteen Beowulf takeoff, crouch and restoration checks passed\n";
 }else{setup(*m);if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--capture-gameplay"){capture_channels(*m);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);}else if(std::filesystem::path(argv[2])==L"--grab-sequence")grab_sequence(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/beowulf-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--capture-gameplay"){capture_channels(*m);wulf_shoot_stagger(*m);alpha_clinch(*m);repeated_clinch_strikes(*m);moonsault_regrab(*m);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);}else if(std::filesystem::path(argv[2])==L"--grab-sequence")grab_sequence(*m);else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/beowulf-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{takeoff_inputs(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);std::cout<<"Beowulf movement, normals, specials, chair pickup, grab finishers, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}}
+}else{takeoff_inputs(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);wulf_shoot_stagger(*m);alpha_clinch(*m);repeated_clinch_strikes(*m);moonsault_regrab(*m);grabs(*m);chair_and_finishers(*m);hype(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);grab_sequence(*m);std::cout<<"Beowulf movement, normals, specials, chair pickup, grab finishers, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

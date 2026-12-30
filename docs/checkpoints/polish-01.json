@@ -1,0 +1,74 @@
+{
+  "application_sha256": "cac755352ec842f73118c3e45178f0b7dd3638474534777d4a74501916625398",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "Earlier combat trace is a separate executable.",
+    "Unreached cases retain their grade.",
+    "No cross-platform, real-network or full-game acceptance."
+  ],
+  "data_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "earlier_combat_candidate": {
+    "combat_cases": 20166,
+    "combat_frames": 3174528,
+    "filia_order_differences": 0,
+    "raw_frozen_differences": 16,
+    "reconciled_reference_differences": 16,
+    "rollback_differences": 0,
+    "scope": "Filia checks order. Roster and shared banks check rollback. Rechecks overlap the roster.",
+    "shared_cases": 1208,
+    "shared_frames": 147464,
+    "simulator_sha256": "6494ab3d46530df85c174d4adbc1763a69ff990e5ff0c1093cde20c915d77229",
+    "unresolved_differences": 0
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-01",
+  "platform": "Windows x64 Release",
+  "sha256": {
+    "app-before-suite.txt": "70c797085fd671a4106c61536743a6e454da316ba7dd00105e55faa233c4f3ca",
+    "audio-before.log": "d6c10e15057ad8bce8023728c00cfd690f91c4188b037c5d00a09007064d705a",
+    "boardwalk-audit/clock/verification.md": "c70b1904e71d4b788933a88ff5fc5c2b1e775411a8f7f8b14fd32dd1154dfebf",
+    "boardwalk-audit/data01-comparison.txt": "7ffa098de1294a4eaf8a828f9a5e3aea92d656647a8e258861ae3508cdfb92b2",
+    "boardwalk-audit/data02-comparison.txt": "d11c1a5397d99ac909ca794b02b356f6a22b56a515e277ca4c7120b590285bc0",
+    "candidate2-tests.log": "a30da1e4472478054ccb39732a4c5f6cdeaba0df3aa04b936a3f5dbb904cb865",
+    "candidate3-tests.log": "184d7d852192933455e78481e1809dac4fe9a7361754a4d90feb2868fdc5484c",
+    "candidate4-tests.log": "040d1070ff21b46b061afcfec6dc14eb6146c9dde137322a8ce0a9a2eb21bffa",
+    "candidate5-source.json": "391602c8d802b2e60675e646e7bd299385778a85b612816fb766fcd5fc39157e",
+    "candidate5-tests.log": "e344d8dd36ead5cad2774622e82757048b18d5ee39a84f4f2c3f0d94c5e74608",
+    "cpu/matrix.log": "40bc202170cc893c70ad79a9fad0d0a5155f3cdd855f1fff3b294303859410d0",
+    "cpu/matrix.manifest.json": "9178554513bc14a0825e3d8297fa48e95bdcc87de93b72029b87151327789b38",
+    "dahlia-final-data01/report.json": "446b199a3afdf499225ffe9ec3c964eafaf01f66f6f47ac59b70f44e8e009d2c",
+    "dahlia-final-data02/report.json": "446b199a3afdf499225ffe9ec3c964eafaf01f66f6f47ac59b70f44e8e009d2c",
+    "depots.json": "1d0d3e877534c639e8f05b3a6aee091b684082d535959b439b50a5ae7a3e375a",
+    "filia-voice-before.log": "0ffcbe5d23c23f9a531c7c901fcb142a02ef77c56146695b89b2b5e2060dabf6",
+    "first-tests.log": "feff81d6fbe18ad5daf2411f31be7aa1ef4dfc3977eadec50d61cb0e720f647d",
+    "frozen-candidate/manifest.json": "95fec2e387e8e4909a0e95cdff4f698dbc7da97df413cd49575f147e0caaeb8e",
+    "frozen/reconciliation.json": "13e6e18499c4f44242c023c35c54760029ddaf800c49a5958e29420b1ca017cb",
+    "fukua-final-data01/report.json": "5815f963265fcd94eee7696ae3941dd19869771a5c989ab9d6affb60fcae9648",
+    "fukua-final-data02/report.json": "5815f963265fcd94eee7696ae3941dd19869771a5c989ab9d6affb60fcae9648",
+    "peacock3/report.json": "6055b0c2aeb0e9f2f6529f2e63aca97bfc375f3e1f25b96acfd37fed2218f496",
+    "reconcile_frozen.py": "b3995a3a61b1dbe273c17160ff0267ce54ed3fa7f032be2d34ea948e3ee45ca5",
+    "second-depot/results.txt": "452ecd700e04d0bb48e61fb2c0e5fa0da85bfac06b435c90999ef8d741afc450",
+    "selector/data01.json": "53c3eff33eec65db0cc766d21a7a13ec33e7712ec7acb21d2fcb00dc38bae478",
+    "selector/data02.json": "77d1c0d8ca671feafbaea6823b0f33d353128bc99b49044846a1d6637493eed2",
+    "tests-all-1.xml": "2440bf1b01d4c591f4f96c4931392305c47aabfa8708ed6b30aa5bf102d37f8e",
+    "voice-before.log": "7c5b5a8df68b267c3eaa187ef77ad896fe43366bedb9ff0ad38a4848e3f554fb"
+  },
+  "suite": {
+    "cpu_cases": 216,
+    "failed": 0,
+    "passed": 181,
+    "second_depot": [
+      "stage-scene",
+      "settings-moves",
+      "hud-moves",
+      "arcade-moves",
+      "gallery-moves"
+    ],
+    "skipped": 0
+  }
+}

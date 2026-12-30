@@ -36,26 +36,36 @@ waiting for a partner or receiving the next input times out after 30 seconds.
 disconnect or timeout closes both sides and frees the room; reconnect starts a
 new match, without restoring the previous match.
 
-Link a development client against `skullgirls_netplay_tcp`:
+Link a version 2 development client against `skullgirls_netplay_tcp`.
 
 ```cpp
 auto transport = std::make_shared<skullgirls::TcpNetplayTransport>(
     "127.0.0.1", 24517, room_token, compatibility_label, 2);
 const auto agreement = transport->agreement();
 // Initialize identical teams, stage and rules, using agreement.seed.
-// Construct NetplaySession with agreement.side, the combat callbacks, transport,
-// agreement.local_delay and agreement.remote_delay, then signal running.
+skullgirls::OriginalNetplayProtocol::Config config;
+config.magic = local_nonzero_magic;
+config.local_delay = agreement.local_delay;
+config.remote_delay = agreement.remote_delay;
+auto protocol = std::make_shared<skullgirls::OriginalNetplayProtocol>(
+    transport, config, clock_ms, random_word, forward_session_event);
+skullgirls::NetplaySession session(agreement.side, callbacks, protocol,
+    agreement.local_delay, agreement.remote_delay);
+protocol->start();
 ```
+
+Supply the [protocol callbacks](original-netplay-protocol.md) and forward each
+event to `session.notify` after constructing the session. Pass a nonzero lobby
+role after `NetSecurity` to request version 3.
 
 Connection and agreement have a bounded blocking wait (30 seconds by default),
 so construct the transport away from the UI thread. All subsequent calls belong
 to the simulation thread; the adapter is not thread-safe. Catch transport errors
 around `idle()`/`step()`, notify `Event::disconnected` and tear down the match.
-Do not continue after a transport error. The adapter buffers partial TCP records
-and nonblocking writes, caps queued writes at 64 KiB, and rejects unexpected
-frame numbers. TCP supplies reliable ordered delivery, but its head-of-line
-blocking makes this a development transport rather than a final fighting-game
-networking solution. Input delay must remain fixed for each session.
+Do not continue after a transport error. The packet adapter buffers partial
+TCP records and caps queued writes at 256 KiB. Input delay is fixed for each
+session. The test peer in `tests/netplay_tcp_peer.cpp` retains the separate
+version 1 frame adapter with a 64 KiB send limit and sequential frame checks.
 
 Protocol v1 is little endian. Each client sends a 64-byte hello: `SGTH`, one-byte
 version 1, one-byte delay (0–35), two zero bytes, a zero-padded 32-byte room token,
@@ -77,7 +87,7 @@ ctest --test-dir build-netplay-host -C Release -R "^(netplay|netplay-protocol|ne
 
 Relay version 2 uses the same hello/welcome layout with version 2 and carries
 uint32 length-prefixed opaque packets (7–4,135 bytes). Use
-`TcpNetplayTransport(..., timeout_ms, true)` beneath `OriginalNetplayProtocol`.
+`TcpNetplayTransport(..., timeout_ms)` beneath `OriginalNetplayProtocol`.
 The room handshake agrees on the development match; the original five-round
 peer handshake then runs between the clients before GGPO receives running events.
 

@@ -1,0 +1,41 @@
+{
+  "application_sha256": "515cb2fe69bc63b7b34b3ba4911fa12a6025546a978b5162285eb97c63ffe37f",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "See polish-02.json for the extended Windows and reference checks with the earlier binaries.",
+    "Cairo drawing check used Windows MinGW and Cairo 1.18.6. Linux launch script checked with mock commands only.",
+    "No native Linux, physical controller, public network or full-game acceptance."
+  ],
+  "changed_from_local_check_02": [
+    "scripts/test-linux-assets.sh",
+    "src/linux_platform.hpp",
+    "tests/linux_platform_test.cpp"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-03",
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "c75e4f50f7fd0ccc79ac1bacf0f532fe1eecbf6113f6cf1d8f5e0269226fb39a",
+  "sha256": {
+    "../polish-02/cairo/verification.json": "b22ad40d1e49d189bbc8408e3a47aaefba7e677d3c28065a5d6dd8f6dbc45cfb",
+    "../polish-02/cpu/compare.json": "8bd7ab2bc21122accb705691e8acd72d1cffe0dfc7f57b0dfd548c5be9b40075",
+    "../polish-02/cpu/matrix.log": "e6906695fc4e4148d4d07a5cc8f00c39cd7e37416d3134122ee3f493f372fb60",
+    "../polish-02/cpu/matrix.manifest.json": "91d754c1e7b83cedfa402cbe54163c9da5c8d1012e68b2694e74277985ae6d9e",
+    "../polish-02/linux-launcher/whole.log": "fafd29e7f4b844304bc671a816c70199b94ad958adf1cb1ba78a15b65718217d",
+    "../polish-02/second-depot/results.json": "a34f735d13f0c8ffeddf7fbf487ba95d366ad7a87cc3bce35bbda36633b95f2e",
+    "app-before-suite.txt": "d8e26b675c7a4faa5d5e5455642cc077c0827aa7b4bead1dc264f69481faaf52",
+    "data-recheck.json": "0a61fd104327d975fbf23c72f007d6000d2e553171a106dc926d9d09d11e0bbb",
+    "source.json": "c3c6a9c3b7235e9582bcc1796b0cdbbdad1ff19cb340fb93544304eb07f8c7d6",
+    "tests-all-3.xml": "bd6251372635e26a91a18c167515b8014fd0468ba03772cb9e34911a8e2d771a"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 181,
+    "skipped": 0
+  }
+}

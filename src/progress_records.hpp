@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 namespace skullgirls {
 // Host-owned storage. It never opens or changes the original game's save file.
@@ -36,16 +37,32 @@ inline ProgressRecords read_progress_records(const std::filesystem::path& file) 
     if(in.bad()||!in.eof()||!complete)throw std::runtime_error("Incomplete progress file");
     return records;
 }
-inline ProgressRecords merge_progress_records(const std::filesystem::path& file,const ProgressRecords& updates) {
-    if(std::filesystem::is_symlink(file))throw std::runtime_error("Invalid progress destination");
-    auto records=read_progress_records(file);
+// A Gallery page is a set of seen entries. A stale catalog or a failed
+// initial read can leave zeros for entries already viewed on disk. Merge
+// those pages on both the pending overlay and the final read before save.
+inline bool apply_progress_updates(ProgressRecords& records,const ProgressRecords& updates) {
+    constexpr std::string_view prefix="GalleryViewed_";
     bool changed=false;
     for(const auto& [key,value]:updates) {
         validate_progress_record(key,value);
-        const auto found=records.find(key);
-        if(found==records.end()||found->second!=value){records[key]=value;changed=true;}
+        auto [it,inserted]=records.try_emplace(key,value);
+        if(inserted){changed=true;continue;}
+        auto& prior=it->second;
+        if(prior==value)continue;
+        if(key.rfind(prefix,0)==0&&key.size()>prefix.size()&&key[prefix.size()]!='0'&&
+           key.find_first_not_of("0123456789",prefix.size())==std::string::npos&&
+           value.size()==128&&value.find_first_not_of("01")==std::string::npos) {
+            if(prior.size()<128){prior.resize(128,'0');changed=true;}
+            for(std::size_t i=0;i<128;++i)
+                if(value[i]=='1'&&prior[i]!='1'){prior[i]='1';changed=true;}
+        }else {prior=value;changed=true;}
     }
-    if(!changed)return records;
+    return changed;
+}
+inline ProgressRecords merge_progress_records(const std::filesystem::path& file,const ProgressRecords& updates) {
+    if(std::filesystem::is_symlink(file))throw std::runtime_error("Invalid progress destination");
+    auto records=read_progress_records(file);
+    if(!apply_progress_updates(records,updates))return records;
     auto staging=file;
     staging+=".tmp-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     if(!std::filesystem::create_directory(staging))throw std::runtime_error("Cannot stage progress file");
@@ -57,6 +74,9 @@ inline ProgressRecords merge_progress_records(const std::filesystem::path& file,
     out.open(cleanup.file,std::ios::binary);out<<"rough-cut-progress 1\n";
     for(const auto& [key,value]:records)out<<std::quoted(key)<<' '<<std::quoted(value)<<'\n';
     out<<"\"end\" \"1\"\n";out.close();
+    // Escaping expands rows and the end marker also counts toward the
+    // reader's limit. Never publish a replacement we could not reload.
+    if(read_progress_records(cleanup.file)!=records)throw std::runtime_error("Incomplete staged progress");
     std::filesystem::rename(cleanup.file,file);
     return records;
 }

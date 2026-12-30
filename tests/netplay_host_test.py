@@ -102,6 +102,20 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_two_live_original_protocol_processes(self):
         await self.live_peers(True)
 
+    @unittest.skipUnless(PEER, 'C++ peer executable not supplied')
+    async def test_live_lobby_browser(self):
+        proc = await asyncio.create_subprocess_exec(
+            PEER, str(self.port), 'browser_test_room', '0', 'browser',
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        try:
+            output, error = await asyncio.wait_for(proc.communicate(), 10)
+            self.assertEqual(proc.returncode, 0, error.decode())
+            self.assertEqual(output.strip(), b'PASS browser')
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+
     async def test_packet_relay_and_version_isolation(self):
         a, aw = await self.connect(version=2)
         wrong, _ = await self.connect(version=1)
@@ -133,6 +147,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotEqual(p.returncode, 0)
                 self.assertRegex(error.decode(), 'certificate|TLS')
                 self.assertFalse(self.host.rooms)
+            await self.live_peers(False, env)
             await self.live_peers(True, env)
 
     async def live_peers(self, original, env=None):

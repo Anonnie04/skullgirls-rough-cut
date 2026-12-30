@@ -334,6 +334,63 @@ void hunger_options(Menu& m){
  check(m.practice_players[0].umbrella->value(0x6a)==444,"Versus ignores training Hunger overrides");
  m.local_versus=false;m.training_options=saved;m.reset_practice();
 }
+void hunger_reaction(Menu& m){
+ struct Probe final:skullgirls::AudioOutput{
+  unsigned requests=0;
+  void music(const std::string&,const std::string&)override{}
+  void stage_music(const std::string&,const std::string&)override{}
+  void announce(const std::string&)override{}
+  void stop_combat()override{}
+  void prepare_character(const std::string&)override{}
+  void ui(const std::string&)override{}
+  void volumes(float,float,float)override{}
+  void pause_combat(bool)override{}
+  void tick()override{}
+  skullgirls::AudioEventResult event(const std::string& name,unsigned id,const skullgirls::FoitScriptState&,
+        float,unsigned,const skullgirls::AudioEventNames&)override{
+    if(name=="umbrella" && id==2347818743u)++requests;
+    return {};
+  }
+ };
+ m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
+ for(unsigned i=0;i<10;++i)m.practice_tick();
+ const auto previous=m.audio;
+ auto probe=std::make_shared<Probe>();m.audio=probe;
+ auto& point=m.practice_players[0];
+ const auto& moves=m.umbrella_assets;
+ const auto hit=std::find(moves.names.begin(),moves.names.end(),"s.Hit");
+ check(hit!=moves.names.end(),"Hunger reaction move");
+ auto& live=m.start_victim_reaction(point,point.umbrella->state,unsigned(hit-moves.names.begin()));
+ live.state.variables[0x68]=0.f;
+ live.state.variables[0x6a]=444.f;
+ live.state.variables[0xa4]=1.f;
+ live.state.variables[0x40]=10000.f;
+ const auto managers=[&]{
+  return std::count_if(m.practice_effects.begin(),m.practice_effects.end(),[&](const auto& e){
+   return e.side==0 && e.palette_slot==0 && e.alive && e.table==&moves.children[0];
+  });
+ };
+ check(managers()==1,"Hunger starts with a single manager");
+ const auto before=m.capture_netplay_state();
+ for(int pass=0;pass<2;++pass){
+  if(pass)m.load_netplay_state(before);
+  probe->requests=0;
+  for(unsigned i=0;i<84;++i)m.advance_practice_effects(false);
+  check(probe->requests==1,"Hunger announces a tier change once during a reaction");
+  auto& state=m.related_fighter_state(point);
+  check(state.variables[0x68]==3.f && point.umbrella->value(0x68)==3.f,"Hunger tier survives the reaction");
+  state.variables[0x6a]=100.f;m.advance_practice_effects(false);
+  check(state.variables[0x68]==4.f,"Second Hunger threshold crossed");
+  state.variables[0x6a]=444.f;m.advance_practice_effects(false);
+  check(probe->requests==2,"A new Hunger transition can announce the same tier again");
+ }
+ skullgirls::FoitSpawn spawn{};spawn.child=0;
+ skullgirls::FoitVisualState pending;
+ pending.pending.push_back({0,&spawn,0,0,0,false,point.umbrella->state});
+ m.spawn_practice_visuals(pending,moves,0,0,point.practice_x,0,true,1);
+ check(managers()==1,"Recovery cannot install a second live Hunger manager for one slot");
+ m.audio=previous;m.reset_practice();
+}
 void hunger(Menu& m){
  m.reset_practice();m.practice_presentation={};m.practice_keys_held={};m.practice_keys_previous={};
  auto& a=*m.practice_players[0].umbrella;
@@ -497,5 +554,5 @@ else if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{immediate_hunger_overrides(m->umbrella_assets);heavy_kick_gate(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);hunger_options(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);heavy_kick_contact(*m);std::cout<<"Umbrella tests passed\n";}}}
+}else{immediate_hunger_overrides(m->umbrella_assets);heavy_kick_gate(*m);basic(*m,true);basic(*m,false);movement(*m,true);movement(*m,false);hunger(*m);hunger_reaction(*m);hunger_options(*m);commands(*m,true);commands(*m,false);grabs(*m);jump_hp_startup(*m);combat(*m);bubbles(*m);snapshot(*m);teams(*m);heavy_kick_contact(*m);std::cout<<"Umbrella tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

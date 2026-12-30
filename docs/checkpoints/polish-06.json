@@ -1,0 +1,226 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "arcade",
+    "controller",
+    "story"
+  ],
+  "application_sha256": "043309140cf5af136bf4d2e3426dd2dae7229263353114b9aa1af76bca260440",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "The check 05 receipt covers all 116 lesson starts, Story and Challenge opening-state comparisons.",
+    "The compact lesson counters and hint backgrounds are local readability changes.",
+    "The credits probe counts requests and simulates fight results. It does not play full Arcade runs.",
+    "Native Linux, hardware controllers and public Internet sessions remain unverified."
+  ],
+  "changed_from_local_check_05": [
+    "src/controls_menu.inc",
+    "src/main_menu.cpp",
+    "src/replay_menu.inc",
+    "src/story_scene.hpp",
+    "tests/controller_moves_test.cpp",
+    "tests/story_moves_test.cpp"
+  ],
+  "completed_lesson_frames": {
+    "data01": {
+      "core/training/beginner/advancedattacks.lua": 1224,
+      "core/training/beginner/advancedmovement.lua": 669,
+      "core/training/beginner/basicattacks.lua": 473,
+      "core/training/beginner/basicmovement.lua": 1848,
+      "core/training/beginner/blocking.lua": 775,
+      "core/training/beginner/teamdynamics.lua": 2173,
+      "core/training/combosystem/defensivetechniques.lua": 2115,
+      "core/training/combosystem/puttingittogether1.lua": 648,
+      "core/training/intermediate/hitconfirmation.lua": 1663,
+      "core/training/intermediate/mixupdefense.lua": 2790,
+      "core/training/intermediate/mixupoffense.lua": 2710,
+      "core/training/intermediate/punishing.lua": 3268,
+      "core/training/intermediate/throwing.lua": 4328,
+      "core/training/trials/annie/annie_01.lua": 655,
+      "core/training/trials/bigband/big_01.lua": 808,
+      "core/training/trials/cere/cere_01.lua": 668,
+      "core/training/trials/filia/filia_01.lua": 581,
+      "core/training/trials/pea/pea_01.lua": 545,
+      "core/training/trials/squig/squig_01.lua": 369,
+      "core/training/trials/val/val_01.lua": 818
+    },
+    "data02": {
+      "core/training/beginner/advancedattacks.lua": 1224,
+      "core/training/beginner/advancedmovement.lua": 669,
+      "core/training/beginner/basicattacks.lua": 473,
+      "core/training/beginner/basicmovement.lua": 1848,
+      "core/training/beginner/blocking.lua": 775,
+      "core/training/beginner/teamdynamics.lua": 2173,
+      "core/training/combosystem/defensivetechniques.lua": 2115,
+      "core/training/combosystem/puttingittogether1.lua": 648,
+      "core/training/intermediate/hitconfirmation.lua": 1663,
+      "core/training/intermediate/mixupdefense.lua": 2790,
+      "core/training/intermediate/mixupoffense.lua": 2710,
+      "core/training/intermediate/punishing.lua": 3268,
+      "core/training/intermediate/throwing.lua": 4328,
+      "core/training/trials/annie/annie_01.lua": 655,
+      "core/training/trials/bigband/big_01.lua": 808,
+      "core/training/trials/cere/cere_01.lua": 668,
+      "core/training/trials/filia/filia_01.lua": 581,
+      "core/training/trials/pea/pea_01.lua": 545,
+      "core/training/trials/squig/squig_01.lua": 369,
+      "core/training/trials/val/val_01.lua": 818
+    }
+  },
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "ending_audio_per_layout": {
+    "arcade_cancel_exits": 18,
+    "arcade_credits_only_runs": 36,
+    "arcade_identical_to_05": true,
+    "arcade_natural_exits": 18,
+    "natural_scroll_ticks": [
+      38016
+    ],
+    "script_order_diagnostics_identical_to_05": true,
+    "single_menu_restoration_no_leaks": 36,
+    "story": {
+      "complete": 18,
+      "credits": 18,
+      "expected": 3707,
+      "fights": 129,
+      "matched": 18,
+      "music": 388,
+      "scenes": 205,
+      "sfx": 367,
+      "stale": 0,
+      "voices": 3707
+    }
+  },
+  "integrated_render_pairs": 19,
+  "local_changes": true,
+  "local_evidence": "build/polish-06",
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 0.7438,
+      "p95_ms": 0.839
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 0.7858,
+      "p95_ms": 1.4554
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 0.4932,
+      "p95_ms": 2.2181
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 0.4758,
+      "p95_ms": 0.8395
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 0.7423,
+      "p95_ms": 0.8343
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 0.4593,
+      "p95_ms": 0.5809
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 1.4082,
+      "p95_ms": 2.2074
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 0.7291,
+      "p95_ms": 0.8032
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 0.4655,
+      "p95_ms": 0.5119
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 0.7324,
+      "p95_ms": 1.2121
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 0.4879,
+      "p95_ms": 0.765
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 0.4842,
+      "p95_ms": 0.7886
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 0.4624,
+      "p95_ms": 0.5706
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 0.4811,
+      "p95_ms": 0.5441
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 0.4694,
+      "p95_ms": 1.0963
+    }
+  },
+  "per_data_layout": {
+    "keyboard_completions": 20,
+    "matching_step_and_frame_counts": true,
+    "named_objectives": 93,
+    "private_window_launch": "1280x720, three responses and clean exit"
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "1aaa49a298be213f5b093ce973eb4bf2cd84756c11f0a1d882f018b6308e4229",
+  "sha256": {
+    "app-before-suite.txt": "aa4906ae2031eb550004b35e52055801ee62d4d1138bb758dcd89b4bae7e2aa2",
+    "benchmark/measurements.log": "cf87f44bec9acce747d20379882702a235f15aca5fa9f6650d786d13ddf81425",
+    "benchmark/renderer.sha256": "92945f60d618466680dd696974bbbf5bb7345ec3d15110363b3f368981dccf28",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "extra/arcade/data01/result.log": "a026a59fbc9d19cdb0d891fc2ff17f59bfab08ad2bce2ea4799e0cb09c1b5585",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "extra/story/data01/result.log": "b417c3157768b9b37f69a56bef5c13045d32bd5ccef5fdb80b94063bb1efc223",
+    "footer/compare.log": "4fb087fd94c8bacffc2e8ea0751c79efefcc7ea1328f962eb7c84080b5e6ad14",
+    "hud/dense/final.log": "26020387d0d1780d37df5945d6fa3396a8757925693eab15a49ff7a9a8a3371b",
+    "hud/final.log": "1fc17cd2d792fc2fcd009e90ec1da3947bc061404fb328602adeb52a64219027",
+    "keyboard20/data01/result.log": "c3cd27a0bce5dcb8fd4de386418a96b871de85460d9c9bd5f2964f4e6aa60e69",
+    "keyboard20/data02/result.log": "c3cd27a0bce5dcb8fd4de386418a96b871de85460d9c9bd5f2964f4e6aa60e69",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "review/manifest.json": "eeb21f333fd6e8a52c2c14f027d4be53be936e13ef499a050bd10250688b8918",
+    "review/pixels.json": "ec8e16ec21e6fdefa629a05e772c14998bc5b86404e9a4a76c3784d8cafad93a",
+    "source.json": "e1aa2ea1aba0918aac4bc8e52f311e7e7c0d63aea44a1ec7d6ddd0be4ab01f18",
+    "story/arcade01.log": "0d8214497c99125beed42ead9206f2ae809d1cbe43e02224a9b59f2a96f2fed5",
+    "story/arcade02.log": "0d8214497c99125beed42ead9206f2ae809d1cbe43e02224a9b59f2a96f2fed5",
+    "story/routes01.log": "fa91af1376c1c56885ac08a643b43b5fc7d7f75f1c8a5adb5d1c580019a4cbc6",
+    "story/routes02.log": "fa91af1376c1c56885ac08a643b43b5fc7d7f75f1c8a5adb5d1c580019a4cbc6",
+    "story/source-hashes.json": "ee602eeddfeeaf699ca2bde329e156dd5ec13a6f7cebdf9ed6171a51d18be174",
+    "story/summary.json": "925fe3dd94d289495dc4274aaa0fc258d5913cbd8e810664d0c5708b9b9ba1e6",
+    "tests-all-6.xml": "b7c6d10e84b38f51d38243cee7feac657996cdb43e440a0da347469ebf8d6afb",
+    "visual/capture.log": "7ac10df29f79f66d0e1a5ea242906be8b06c3cd25835650d56354d1ed60663f7"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 181,
+    "skipped": 0
+  }
+}

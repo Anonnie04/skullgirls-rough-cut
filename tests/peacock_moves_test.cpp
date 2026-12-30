@@ -1031,6 +1031,38 @@ void conditional_projectiles(Menu& menu) {
     }
 }
 
+void close_argus_landing(Menu& m) {
+    m.local_versus=true;
+    m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
+    m.locked_colors[0]=m.locked_colors[1]={0};
+    m.fighters[0]={character("peacock")};m.fighters[1]={character("filia")};
+    m.practice_starts={1725,2025};
+    m.practice_keys_held=m.practice_keys_previous=m.practice_attack_edges={};
+    m.practice_stage_tick=0;m.next_effect_id=1;
+    m.reset_practice();m.practice_presentation={};m.training_rng_state=0;
+    for(auto& fighter:m.practice_players)fighter.set_meter(300);
+    const auto& victim=m.practice_players[1];
+    for(unsigned tick=0;tick<=294;++tick) {
+        m.practice_keys_held[0]=tick==6?4u:tick==7?6u:tick==8?50u:0u;
+        m.practice_tick();
+        if(tick==170 || tick==171)
+            check(m.hud_stats[0].total_hits==(tick==170?7u:8u) && victim.hit_stop==2,
+                  "Close Argus resolves the overlapping small lasers on consecutive ticks");
+        if(tick==277)
+            check(m.hud_stats[0].total_hits==36 && victim.reaction_playback && victim.reaction_playback->move==232 &&
+                  victim.practice_x==3029 && victim.jump_height==11.5f && victim.jump_velocity==-19.5f,
+                  "Close Argus reaches Filia's airborne hit loop at the viewport edge");
+        // The original clips the 14-unit recoil to 2 at the wall, then
+        // travels 11.5/19.5 of that step to the floor. Preserve its remainder.
+        if(tick==278)
+            check(victim.practice_x==3030.179443359375f && victim.jump_height==0,
+                  "The wall limits horizontal recoil before the diagonal floor intersection");
+        if(tick==294)
+            check(victim.practice_x==3041.179443359375f && !victim.reaction_playback,
+                  "Filia retains the fractional landing position through Argus recovery");
+    }
+}
+
 void lenny_clocks(Menu& m) {
     m.local_versus=true;
     m.practice_width=3750;m.practice_height=2000;m.practice_floor=64;
@@ -1931,6 +1963,7 @@ int main(int argc, char** argv)
                 projectile_protection(menu);
                 paired_filia(menu,false);
                 lenny_clocks(menu);
+                close_argus_landing(menu);
                 std::cout<<"Peacock moves, projectiles, throws, and Training integration passed\n";
             }
         }

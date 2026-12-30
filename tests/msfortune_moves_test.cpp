@@ -52,7 +52,9 @@ void load_with_retry(Menu& menu) {
     bool loaded_headless_frame = false;
     for (std::size_t ref = 2; ref < menu.msfortune_headless_frames.size(); ++ref) {
         const auto& layer = menu.msfortune_assets.sprites[ref - 1].layers[4];
-        if (layer && layer->used_tiles && menu.msfortune_headless_frames[ref].pixels != menu.msfortune_frames[ref].pixels) {
+        skullgirls::SpriteBytes headless, body;
+        if (layer && layer->used_tiles &&
+            menu.msfortune_headless_frames[ref].pixel_data(headless) != menu.msfortune_frames[ref].pixel_data(body)) {
             loaded_headless_frame = true;
             break;
         }

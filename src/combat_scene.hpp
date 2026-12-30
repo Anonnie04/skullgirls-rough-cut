@@ -56,6 +56,7 @@ struct CombatScene {
         unsigned frames = 0;
         bool native_timing = false;
         std::map<unsigned, std::vector<Key>> tracks;
+        unsigned loop_start=~0u,loop_end=~0u;
         // FUN_006b7820: power easing, with the original 0..100 strength.
         static float ease(float t,int mode,int strength) {
             if(!mode || !strength)return t;
@@ -224,7 +225,9 @@ inline CombatScene read_combat_scene(const SpriteBytes& data, std::string_view v
                 {
                     CombatScene::Animation animation;
                     animation.frames = word(at+72);
-                    animation.native_timing=view_name!="HUD" || title.find("Hungern")!=std::string::npos || title.find("Dahlia")!=std::string::npos;
+                    animation.loop_start=word(at+76);animation.loop_end=word(at+80);
+                    animation.native_timing=view_name!="HUD" || title.find("Hungern")!=std::string::npos ||
+                        title.find("Dahlia")!=std::string::npos || title.find("_Stun_")!=std::string::npos;
                     auto track = at+96;
                     for (unsigned j=0;j<word(at+84);++j) {
                         const auto track_end = end_record(track,16,animation_end);
@@ -326,6 +329,13 @@ struct CombatPresentation {
         }
     };
     std::array<Meter,2> meters{};
+    // The Stun_Glow_On clips loop from frame 0 through 99. A hit that
+    // crosses the threshold later in this simulation step starts on frame 0.
+    struct Drama {
+        unsigned frame=0;
+        void advance(bool was_full) { frame=was_full?(frame+1)%100:0; }
+    };
+    std::array<Drama,2> drama{};
     struct Hunger {
         unsigned level=0, previous=0, frame=0, glow=0;
         bool full=false;

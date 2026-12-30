@@ -17,6 +17,130 @@ struct StoryAudioSpy final:skullgirls::AudioOutput {
  void announce(const std::string& s)override{announcements.push_back(s);}
 };
 
+void check_menu_handoffs(Menu& m,StoryAudioSpy& audio) {
+    using View=Menu::TrainingView;
+    std::array<skullgirls::ControllerSample,2> pads{};
+    pads[0].connected=pads[1].connected=true;
+    bool quit=false;
+    const auto send=[&](WPARAM key){quit|=m.dispatch_menu_input(m.selection_key(key));};
+    const auto poll=[&](unsigned first,unsigned second) {
+        pads[0].buttons=first;pads[1].buttons=second;
+        m.controller_frame(pads,true,send);
+        m.tick_frontend();
+    };
+    const auto selected=m.selected;
+    const auto submenu=m.submenu;
+    const auto previous=m.controller_mappers;
+    const auto devices=m.physical_controllers;
+    m.controller_mappers={};
+    for(bool keyboard:{false,true})for(const auto second:{1u,2u}) {
+        m.begin_local_versus();m.team_size={1,1};poll(0,0);
+        send('A');poll(0,0);
+        check(m.training==View::fighters&&m.player==0,"Ready for P1's last fighter");
+        const auto cues=audio.ui_cues.size();
+        if(keyboard)send('A');
+        poll(keyboard?0:1,second);
+        poll(keyboard?0:1,second);
+        check(m.player==1&&m.training==View::team_size&&m.fighters[0].size()==1&&
+              audio.ui_cues.size()==cues+1&&audio.ui_cues.back()=="charconfirm.filia.p1.wav",
+              "P2 cannot skip team size or cancel the last P1 pick during the handoff");
+        poll(0,0);poll(0,second);
+        const bool back=second==2;
+        check(m.training==View::fighters&&m.player==(back?0:1)&&m.fighters[0].empty()==back&&
+              audio.ui_cues.size()==cues+2&&audio.ui_cues.back()==(back?"ui.nope.wav":"submenu.select.wav"),
+              "A new P2 press performs exactly one action");
+        m.leave_local_versus(false);
+    }
+    m.selected=8;m.submenu=false;
+    for(const auto opener:{WPARAM(VK_ESCAPE),WPARAM('A')}) {
+        poll(0,0);send(opener);poll(1,0);poll(1,0);
+        check(m.exit_prompt&&!quit,"An overlapping controller press cannot answer a new Exit prompt");
+        poll(0,0);poll(1,0);
+        check(quit,"Releasing and pressing again confirms the visible Exit prompt");
+        quit=false;send(VK_ESCAPE);poll(0,0);
+        check(!m.exit_prompt&&!quit,"Back dismisses the prompt");
+    }
+    m.controller_mappers=previous;m.physical_controllers=devices;
+    m.selected=selected;m.submenu=submenu;
+}
+
+void check_story_handoffs(Menu& m,StoryAudioSpy& audio) {
+    using Phase=skullgirls::StoryPlayback::Phase;
+    std::array<skullgirls::ControllerSample,2> pads{};pads[0].connected=true;
+    const auto send=[&](WPARAM key) {
+        if(m.accept_key_down(key,false)&&!m.credits_input(key,false)) {
+            const auto action=m.selection_key(key);
+            if(!m.story_input(action,false))check(!m.dispatch_menu_input(action),"Unexpected quit");
+        }
+        m.controls_key_event(key,false);m.credits_input(key,false,false);
+    };
+    const auto poll=[&](unsigned buttons=0) {
+        pads[0].buttons=buttons;m.controller_frame(pads,true,send);m.tick_frontend();
+    };
+    m.selected=4;m.submenu=true;const auto& options=m.options[4];
+    const auto item=std::find_if(options.begin(),options.end(),[](const auto& r){return r.keyword=="Story Mode";});
+    check(item!=options.end(),"Story action");m.cursor=item-options.begin();poll();
+    send('A');poll(1);poll(1);
+    check(m.story_select&&!m.story,"Entry cannot select the first character");
+    poll();send('A');poll(64);poll(64);
+    check(m.story&&m.story->phase==Phase::scene,"Character confirmation cannot also skip the opening");
+    const auto line=[&](const char* key) {
+        for(unsigned i=0;i<2000&&m.story&&m.story->text.empty();++i)poll();
+        check(m.story&&m.story->text_key==key,"Expected dialogue "+std::string(key));
+    };
+    poll();line("Filia Intro 100");send('A');poll();line("Filia Intro 200");
+    const auto calls=audio.voices.size();
+    send('A');poll(1);poll(1);
+    check(m.story&&m.story->text_key=="Filia Intro 300"&&audio.voices.size()==calls+1&&audio.voices.back()=="Filia Intro 300",
+          "Keyboard and pad must advance once, leaving the new voice active");
+    poll();poll(1);check(m.story&&m.story->text_key!="Filia Intro 300","A fresh press advances again");
+    poll();send(VK_ESCAPE);poll(1);check(!m.story&&!m.story_select,"Exit cannot reopen the roster");
+    poll();m.begin_story("squigly");check(bool(m.story),"Squigly opening");
+    const auto& route=m.story->route;
+    const auto idx=std::find_if(route.begin(),route.end(),[](const auto& node){return node.type=="Credits";})-route.begin();
+    check(idx>0&&std::size_t(idx+1)<route.size(),"Squigly has an epilogue");
+    m.story->route_index=idx-1;m.story->enter();m.story_update_assets();m.story_audio_update();poll();
+    const auto tracks=audio.tracks.size();
+    send(VK_RETURN);poll(2);poll(2);
+    check(m.credits_open()&&!audio.messages.empty()&&audio.messages.back()=="MUSIC_CREDITS","Start cannot also dismiss the credits");
+    poll();send(VK_ESCAPE);poll(64);poll(64);
+    check(m.story&&m.story->route_index==std::size_t(idx+1)&&m.story->phase==Phase::scene&&
+          !audio.messages.empty()&&audio.messages.back()=="MUSIC_U"&&audio.tracks.size()==tracks,"Credits cancel preserves the epilogue and its music");
+    poll();poll(64);
+    check(!m.story&&audio.tracks.size()==tracks+1&&audio.tracks.back()=="menu_intro",
+          "A fresh Start skips the epilogue and restores the menu once");
+}
+
+void check_selection_sounds(Menu& menu,StoryAudioSpy& audio) {
+    constexpr WPARAM p1[]{'A','S','D','Z','X','C'},p2[]{'V','B','N','F','G','H'};
+    for(unsigned i=0;i<6;++i){
+        menu.begin_local_versus();menu.team_size={1,1};
+        menu.training_input('A',true,false);
+        const auto before=audio.ui_cues.size();
+        menu.training_input(p1[i],i==0||i==3,i==1||i==4);
+        check(audio.ui_cues.size()==before+1&&audio.ui_cues.back()=="charconfirm.filia.p1.wav",
+              "P1 direct color sends just the character callout");
+        menu.training_input('V',false,false);
+        const auto second=audio.ui_cues.size();
+        menu.training_input(p2[i],false,false);
+        check(audio.ui_cues.size()==second+1&&audio.ui_cues.back()=="charconfirm.filia.p2.wav",
+              "P2 direct color sends just the character callout");
+    }
+    menu.training=Menu::TrainingView::stage_confirmed;
+    const auto held=audio.ui_cues.size();
+    menu.training_input('V',false,false);menu.training_input('J',false,false);
+    check(audio.ui_cues.size()==held,"Inactive stage controls do not make sounds");
+    menu.training_input('G',false,false);
+    check(menu.training==Menu::TrainingView::stage_select&&audio.ui_cues.size()==held+1&&
+          audio.ui_cues.back()=="ui.nope.wav","Back from stage confirmation plays one cancel cue");
+    menu.begin_local_versus();menu.training_input('A',true,false);menu.training_input(VK_RETURN,false,false);
+    const auto cancel=audio.ui_cues.size();
+    menu.training_input('S',false,true);
+    check(!menu.choosing_palette&&audio.ui_cues.size()==cancel+1&&audio.ui_cues.back()=="ui.nope.wav",
+          "Cancel inside the palette panel still plays its cue");
+    menu.leave_local_versus(false);
+}
+
 void check_local_announcements(Menu& menu, StoryAudioSpy& audio, bool versus) {
     using Phase = Menu::PracticePresentation::Phase;
     if (versus) menu.begin_local_versus();
@@ -35,7 +159,10 @@ void check_local_announcements(Menu& menu, StoryAudioSpy& audio, bool versus) {
 
     const auto stages = menu.random_stages;
     menu.random_stages = {menu.stage_groups.front().front()};
+    const auto before_start=audio.ui_cues.size();
     menu.training_input(VK_RETURN, false, false);
+    check(audio.ui_cues.size()==before_start+1&&audio.ui_cues.back()=="stageselect.whoosh.wav",
+          "Enter plays one stage confirmation cue");
     menu.random_stages = stages;
     check(menu.practice_load.valid(), "Stage confirmation loads the selected teams");
     const auto initial_cues = audio.announcements.size();
@@ -125,6 +252,8 @@ int main(int argc,char** argv)
  m->start_character_select();
  m->training_input(VK_ESCAPE, false, true);
  check(m->training == Menu::TrainingView::options && audio->tracks.back() == "menu_intro", "Canceling Training team selection restores menu music");
+ check_menu_handoffs(*m,*audio);
+ check_selection_sounds(*m,*audio);
  check_local_announcements(*m, *audio, false);
  check_local_announcements(*m, *audio, true);
 
@@ -139,10 +268,12 @@ int main(int argc,char** argv)
  m->game_data = installed_data;
  check(m->story_input(VK_ESCAPE, false) && m->story_error.empty(), "Escape returns from a failed Story start");
 
- m->selected=4;m->cursor=0;m->activate_menu_option();check(m->story_select&&!m->story&&m->training==Menu::TrainingView::fighters,"Story Mode opens single-character select before playback");
+ m->selected=4;m->set_submenu(true);m->cursor=0;m->front_menu_input('Z');check(m->story_select&&!m->story&&m->training==Menu::TrainingView::fighters,"Story Mode opens single-character select before playback");
 #ifdef _WIN32
  snapshot(*m,L"story-character-select.png");
 #endif
+ m->story_input('S',false);check(!m->story_select,"Both cancel actions can leave the Story roster");
+ m->activate_menu_option();
  m->story_input(VK_LEFT,false);check(std::string_view(roster[m->fighter_cursor])!="filia","Story roster navigation works");
  m->story_input('Z',false);check(m->story&&m->story->character_id=="cerebella","Cerebella selects her own native story");
  check(audio->ui_cues.back()=="charconfirm.cerebella.p1.wav","Story character confirmation requests the P1 announcer cue");
@@ -153,6 +284,16 @@ int main(int argc,char** argv)
  check(!audio->voices.empty()&&audio->voices.back()=="Filia Intro 100","Dialogue requests original voice key");
  const auto voice_count=audio->voices.size();for(unsigned i=0;i<100;++i){m->story->tick();m->story_audio_update();}
  check(audio->voices.size()==voice_count,"Waiting on dialogue does not restart its voice");
+ const auto original_profile=m->controls_profile;
+ auto& keys=m->controls_profile.tables.keyboard[m->controls_profile.keyboard_slots[0]];
+ for(auto& binding:keys)if(binding.code==' ')binding={};
+ keys[11]={false,'Q'};
+ check(m->controls_menu_key(' ')==' '&&m->story_footer().find(L"Q")!=std::wstring::npos&&
+       m->story_footer().find(L"Space")!=std::wstring::npos,"Dialogue shows remapped advance and spare Space");
+ keys[14]={false,' '};
+ check(m->controls_menu_key(' ')==VK_RETURN&&m->story_footer().find(L"Space")==std::wstring::npos,
+       "Configured Start takes priority over the Space shortcut");
+ m->controls_profile=original_profile;
  const auto stop_count=audio->stops;
  const auto initial_node=m->story->route_index;m->story_input(VK_RETURN,true);check(m->story->route_index==initial_node,"Held confirm does not also skip opening");
  m->story_input(VK_RETURN,false);check(m->story->phase==skullgirls::FiliaStory::Phase::fight&&m->story->route_index==1,"Start skips opening to first encounter");
@@ -162,7 +303,22 @@ int main(int argc,char** argv)
  m->story->route_index=14;m->story->enter();m->story_update_assets();m->story_input(VK_RETURN,false);
  check(m->story->phase==skullgirls::FiliaStory::Phase::credits,"Skipping ending reaches credits");
  check(audio->messages.back()=="MUSIC_CREDITS","Credits start their native song pair");
- m->story_input(VK_ESCAPE,false);m->begin_story_select();m->story_input('Z',false);
+ const auto before_exit=audio->tracks.size();
+ m->story_input(VK_ESCAPE,false);
+ check(!m->story&&!m->credits_open()&&audio->tracks.size()==before_exit+1&&audio->tracks.back()=="menu_intro",
+       "Exiting Story during credits requests menu music exactly once");
+ {
+  // The end of Arcade uses the same credits handler without selecting a
+  // Story character or initializing their opening scene or epilogue.
+  const auto calls=audio->ui_cues.size(),music=audio->messages.size(),effects=audio->sounds.size(),speech=audio->voices.size();
+  m->begin_story("squigly",true);
+  check(m->credits_open()&&m->credits_error.empty()&&audio->ui_cues.size()==calls&&
+        audio->messages.size()==music+1&&audio->messages.back()=="MUSIC_CREDITS"&&
+        audio->sounds.size()==effects&&audio->voices.size()==speech,"Arcade enters only the credits audio");
+  m->close_credits();m->tick_frontend();
+  check(!m->story&&!m->credits_open(),"Arcade ends without a Story epilogue");
+ }
+ m->begin_story_select();m->story_input('Z',false);
  unsigned captured=0;
  for(unsigned tick=0;tick<100000&&m->story->phase!=skullgirls::FiliaStory::Phase::complete;++tick){
   if(m->story->phase==skullgirls::FiliaStory::Phase::fight){m->story_continue();continue;}
@@ -173,16 +329,25 @@ int main(int argc,char** argv)
 #endif
 #ifdef _WIN32
   const auto& key=m->story->text_key;
-  if(!key.empty()&&(key=="Filia Intro 100"||key=="Filia Intro 700"||key=="Filia Post-Middle 700"||key=="Filia Pre-Endboss 400"||key=="Filia Ending A 100"||key=="Filia Ending A 1000")){snapshot(*m,Menu::story_wide(key)+L".png");++captured;}
+  if(!key.empty()&&(key=="Filia Intro 100"||key=="Filia Intro 700"||key=="Filia Post-Middle 700"||key=="Filia Pre-Endboss 400"||key=="Filia Ending A 100"||key=="Filia Ending A 1000")){
+   while(m->story->line_ticks<9)m->story->tick();
+   m->story_update_assets();
+   snapshot(*m,Menu::story_wide(key)+L".png");++captured;
+  }
   if(m->story->phase==skullgirls::FiliaStory::Phase::credits&&m->story->credit_page==0)snapshot(*m,L"credits.png");
 #endif
   if(!m->story->text.empty()||m->story->phase==skullgirls::FiliaStory::Phase::credits)m->story_continue();
  }
  check(m->story->phase==skullgirls::FiliaStory::Phase::complete,"Complete narrative traversal from menu");
  check(!std::filesystem::exists(m->progression_file()),"Skipping narrative/fight fixtures and credits does not award Story completion");
+ m->tick_frontend();
+ check(!m->story&&!m->credits_open()&&m->training==Menu::TrainingView::none&&
+       m->submenu&&m->selected==4&&m->cursor==0&&m->window_caption()==L"Skullgirls: Rough Cut",
+       "Story restores its Single Player row and main window title without another confirmation");
 #ifdef _WIN32
  check(captured==6,"Rendered opening, dialogue, flashback return, boss dialogue, ending and last line");snapshot(*m,L"complete.png");
 #endif
+ m->begin_story("filia");
  m->story->route_index=1;m->story->enter();m->story_fight_started=false;m->story_tick();
  check(m->practice_load.valid(),"First native encounter loads combat");
  const auto story_cues = audio->announcements.size();
@@ -247,12 +412,47 @@ int main(int argc,char** argv)
  settle(true,false);
  m->story_tick();
  check(m->story->route_index==1&&!m->story_won(),"Defeat retains the current encounter");
- emit(VK_RETURN);
- check(!m->versus_match.match_over&&m->hud_stats[0].life==14300&&!m->original_cpu,"Retry restores health and discards AI state");
- m->finish_practice_intro();
- settle(true,true);m->story_tick();
- check(m->story->route_index==1&&!m->story_won(),"A draw cannot advance Story");
- emit(VK_RETURN);m->finish_practice_intro();
+ {
+  using Phase=Menu::PracticePresentation::Phase;
+  const auto previous=m->controls_profile;
+  auto& p1=m->controls_profile.tables.keyboard[m->controls_profile.keyboard_slots[0]];
+  auto& p2=m->controls_profile.tables.keyboard[m->controls_profile.keyboard_slots[1]];
+  p1[8]={false,'Q'};p1[11]={false,'W'};
+  p2[14]={false,'Y'};p2[15]={false,'Q'};
+  pads={};pads[0].connected=pads[1].connected=true;
+  const auto tap=[&](WPARAM key){
+   if(m->accept_key_down(key,false))emit(key);
+   m->controls_key_event(key,false);m->practice_key(key,false);
+  };
+  const auto poll=[&](unsigned first=0,unsigned second=0){
+   pads[0].buttons=first;pads[1].buttons=second;
+   m->controller_frame(pads,true,tap);m->tick_frontend();m->practice_tick();
+  };
+  poll();tap('A');tap('Z');tap('Y');m->practice_input('Q',true);poll(0,1);poll();
+  check(m->practice_presentation.phase==Phase::results,"Former LP/LK, repeats and P2 cannot retry Story");
+  for(const auto button:{1u,64u}){
+   const auto calls=audio->announcements.size();
+   tap(button==1?'Q':'W');tap(VK_RETURN);poll(button);poll(button);
+   check(!m->versus_match.match_over&&m->hud_stats[0].life==14300&&!m->original_cpu,"Retry restores health and discards AI state");
+   check(m->practice_presentation.phase==Phase::intro&&!m->practice_paused&&audio->announcements.size()==calls+1&&
+         audio->announcements.back()=="MatchIntro","A remapped retry owns this poll even with overlapping Enter and controller presses");
+   poll();poll(button);
+   if(button==1){
+    check(m->practice_presentation.phase==Phase::none&&audio->announcements.size()==calls+2&&
+          audio->announcements.back()=="MatchStart","A fresh confirm can skip the new entrance");
+    settle(true,true);m->story_tick();
+    check(m->story->route_index==1&&!m->story_won(),"A draw cannot advance Story");
+   }else{
+    check(m->practice_paused,"A fresh Start can pause the new entrance");
+    poll();m->pause_cursor=2;tap(VK_RETURN);poll(64);
+    check(!m->practice_paused&&m->practice_presentation.phase==Phase::intro,"Pause Retry also consumes the overlapping Start");
+    poll();m->finish_practice_intro();settle(true,false);poll(8);
+    check(m->practice_presentation.phase==Phase::intro,"Pad Y retries the current encounter");
+    poll();m->finish_practice_intro();
+   }
+  }
+  m->controls_profile=previous;
+ }
  settle(false,true);m->story_tick();
  check(m->story->route_index==2&&!m->story_fight_started,"Victory reaches exactly the next encounter");
  emit(VK_RETURN);
@@ -282,14 +482,38 @@ int main(int argc,char** argv)
  settle(false,true);
  check(m->progression_save_failed&&m->progression_pending==skullgirls::ProgressRecords{{"StoryFilia","C"}},
        "A marked fight grants live completion and retains pending progress when its save fails");
- m->story_tick();
- check(m->story->route_index==14&&m->story->phase==skullgirls::StoryPlayback::Phase::scene,
-       "Defeating the original boss reaches the ending");
+ // A keyboard result confirmation and a simultaneous pad Start
+ // must leave the ending visible before the first credits frame.
+ pads={};pads[0].connected=true;
+ const auto story_key=[&](WPARAM key) {
+  if(m->accept_key_down(key,false))emit(key);
+  m->controls_key_event(key,false);
+ };
+ m->controller_frame(pads,true,story_key);
+ story_key(VK_RETURN);pads[0].buttons=1u<<6;
+ m->controller_frame(pads,true,story_key);m->tick_frontend();
+ check(m->story&&m->story->route_index==14&&m->story->phase==skullgirls::StoryPlayback::Phase::scene,
+       "Defeating the original boss reaches the ending without skipping straight to credits");
  std::filesystem::remove(progression);m->persist_progression();
  check(!m->progression_save_failed&&m->progression_pending.empty()&&
        skullgirls::read_progress_records(progression)==skullgirls::ProgressRecords{{"StoryFilia","C"}},
        "Pending Story completion saves on retry before the ending or credits complete");
  m->story_input(VK_ESCAPE,false);check(!m->story&&m->training==Menu::TrainingView::none,"Escape returns to main menu");
+ m->begin_story("marie");
+ m->story->route_index=2;m->story->enter();m->story_tick();
+ check(m->practice_load.valid()&&m->story_error.empty(),"Marie opening encounter loads");
+ m->finish_practice(nullptr);m->finish_practice_intro();
+ check(m->practice_players[0].bossmarie && m->story->route.at(2).progression_unlock.empty(),
+       "The opening fight uses BossMarie for Player 1 without a completion award");
+ for(auto& member:m->practice_teams[1].health)member.reset_life(0);
+ settle(false,true);
+ check(m->story_won() && !m->versus_match.timeout,"BossMarie wins the opening encounter by KO");
+ m->story_tick();
+ check(m->story->route_index==3 && !m->story_fight_started && m->progression_pending.empty() &&
+       skullgirls::read_progress_records(progression)==skullgirls::ProgressRecords{{"StoryFilia","C"}},
+       "A BossMarie win advances the route and preserves unrelated awards");
+ m->story_input(VK_ESCAPE,false);
+ check(!m->story && m->training==Menu::TrainingView::none,"Leave Marie after the opening win");
  m->begin_story();
  m->practice_load = std::async(std::launch::async, [] { throw std::runtime_error("Encounter asset load failed"); });
  try {
@@ -300,5 +524,6 @@ int main(int argc,char** argv)
  check(!m->practice_load.valid() && m->story_error == "Encounter asset load failed", "Story reports an asynchronous encounter load failure");
  check(m->story_input(VK_ESCAPE, false) && !m->story && m->story_error.empty(), "Escape returns from a failed encounter load");
  check(!audio->sounds.empty(),"Full narrative emits native timed sound effects");
+ check_story_handoffs(*m,*audio);
  std::cout<<"Story menu, narrative rendering, original CPU combat, retry, victory and boss handoff passed\n";
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

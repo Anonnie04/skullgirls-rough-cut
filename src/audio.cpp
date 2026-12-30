@@ -45,7 +45,8 @@ class GameAudio final : public AudioOutput {
     bool window_focused=true;
     StoryVoiceStatus story_status;
 
-    static constexpr unsigned announcer_actor=10000,story_voice_actor=10001,story_fx_actor=10002,selection_actor=10010;
+    static constexpr unsigned announcer_actor=10000,story_voice_actor=10001,story_fx_actor=10002;
+    static constexpr unsigned selection_actor=10010,selection_announcer_actor=10012;
     std::map<std::string,SoundBank> japanese_banks;
     std::map<std::string,bool> use_japanese;
     std::vector<MusicTrack> tracks;
@@ -286,7 +287,14 @@ public:
         }return {};
     }
     void configure(const AudioPreferences& p) override {
-        reset_banks();preferences=p;
+        // The pause menu saves on each slider step. Resetting the cast there
+        // drops held sounds and makes the next poll announce PauseGame again.
+        if (p.announcer!=preferences.announcer ||
+            p.character_japanese!=preferences.character_japanese ||
+            p.character_alternate!=preferences.character_alternate ||
+            use_opponent_voices(p,0,0)!=use_opponent_voices(preferences,0,0))
+            reset_banks();
+        preferences=p;
         const float master=audio_master_gain(p);
         volumes(p.effects*master,p.music*master,p.voices*master);
     }
@@ -301,7 +309,14 @@ public:
                 const auto index=select_sound_choice(group,generator,previous==previous_choices.end()?std::nullopt:std::optional<std::size_t>(previous->second));
                 previous_choices[&group]=index;
                 const auto& choice=group.choices[index];
-                play_choice(choice,selected,0,announcer_actor,false);
+                // Arcade starts loading immediately after a one-button pick.
+                // Keep the selection callout alive through reset_banks(), and
+                // replace only this player's previous selection on a new pick.
+                const unsigned side=slot.size()>=3 && slot.compare(slot.size()-3,3,"_P2")==0;
+                const auto speaker=fallback_sound.empty()?announcer_actor:selection_announcer_actor+side;
+                if(speaker!=announcer_actor)
+                    for(auto& voice:playing)if(voice.actor==speaker)destroy(voice);
+                play_choice(choice,selected,0,speaker,false);
                 // The native UI sound callback resolves the fifth forwarding
                 // operand against the GBS sound paths. Character confirmations
                 // use it to play the fighter's quote alongside the announcer.
@@ -314,7 +329,7 @@ public:
                 if(!wave_path.empty()) {
                     auto& wave=ui_cache[wave_path];
                     if(!wave)wave=std::make_shared<AudioWave>(read_audio_wave(ui_archive.read("ui/Win/"+wave_path)));
-                    const unsigned actor=selection_actor+(slot.size()>=3&&slot.substr(slot.size()-3)=="_P2");
+                    const unsigned actor=selection_actor+side;
                     for(auto& voice:playing)if(voice.actor==actor)destroy(voice);
                     submit({wave},Bus::voices,false,1,0,actor,false);
                 }
@@ -396,6 +411,19 @@ public:
         }
         playing.erase(std::remove_if(playing.begin(),playing.end(),[](const Voice& v){return !v.handle;}),playing.end());
     }
+    // Use the device's source counters to verify that the cue played.
+    void rendered_actor(unsigned actor, const std::string& cue) {
+        auto found=std::find_if(playing.begin(),playing.end(),[&](const Voice& v){return v.handle&&v.actor==actor;});
+        if (found == playing.end()) throw std::runtime_error("No audio source for " + cue);
+        const auto deadline = Clock::now() + std::chrono::milliseconds(300);
+        do {
+            FAudioVoiceState rendered{};
+            api.FAudioSourceVoice_GetState(found->handle, &rendered, 0);
+            if (rendered.SamplesPlayed) return;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        } while (Clock::now() < deadline);
+        throw std::runtime_error("No audio samples processed for " + cue);
+    }
     void verify_settings() {
         const auto check=[](bool ok,const char* text){if(!ok)throw std::runtime_error(text);};
         AudioPreferences p;p.effects=p.music=p.voices=1;p.original_settings["OPT_INT_MASTER_VOL"]="50";p.original_settings["OPT_STR_FOCUS_MUTE"]="Yes";
@@ -410,6 +438,27 @@ public:
 #endif
         focus(true);check(gain()==.5f,"Focus restores the configured master gain");
         p.original_settings["OPT_INT_MASTER_VOL"]="0";configure(p); // Keep all fixture speech silent.
+        prepare_character("filia");
+        pause_combat(true);
+        const auto held=submit({silence},Bus::effects,true,1,0,42,false);
+        check(held!=nullptr,"Paused effect is queued");
+        for(float gain:{.99f,.98f,1.f}) {
+            p.music=gain;
+            configure(p);
+            check(combat_paused,"Changing volume must not re-arm the pause announcement");
+            check(banks.count("filia")&&banks.count("hitspark"),"Changing volume keeps the live cast loaded");
+            check(std::any_of(playing.begin(),playing.end(),[&](const Voice& v){return v.handle==held;}),
+                  "Changing volume preserves a paused effect");
+            pause_combat(true); // Next host poll while the settings panel is still open.
+        }
+        pause_combat(false);
+        FAudioVoiceState resumed{};
+        for(int i=0;i<60 && !resumed.SamplesPlayed;++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            api.FAudioSourceVoice_GetState(held,&resumed,0);
+        }
+        check(resumed.SamplesPlayed>0,"Paused effect resumes after changing volume");
+        stop_combat();
         prepare_character("filia");AudioPreferences peer;peer.character_japanese["filia"]=true;opponent_voices(peer,1);
         FoitScriptState context;event_for_side(1,"filia",0,context,0,3);
         check(banks.count("filia@opponent")&&use_japanese["filia@opponent"]&&!use_japanese["filia"],"Peer character voice uses an independent bank route");
@@ -417,9 +466,31 @@ public:
         check(!banks.count("filia@opponent")&&!use_japanese["filia"],"Opponent switch restores local voice preference");
         story_voice("Filia Intro 100");const auto status=story_voice_status();check(status.available&&status.duration>0,"Story autoplay observes real recording duration");
         stop_story();check(!story_voice_status().available,"Story stop clears speech status");
-        std::fprintf(stderr,"Native audio settings: live master gain, focus mute/restore, independent peer banks and story speech status passed\n");
+        // Keep master volume at zero while checking real selection voices.
+        const auto active=[&](unsigned actor) {
+            return std::count_if(playing.begin(),playing.end(),[&](const Voice& v){return v.handle&&v.actor==actor;});
+        };
+        ui("charconfirm.filia.p1.wav");
+        ui("charconfirm.filia.p2.wav");
+        ui("charconfirm.filia.p1.wav");
+        reset_banks();
+        for(unsigned side=0;side<2;++side) {
+            check(active(selection_actor+side)==1 && active(selection_announcer_actor+side)==1,
+                  "Rapid selection must leave one quote and announcement per side through loading");
+            rendered_actor(selection_actor+side,"selection quote during load");
+            rendered_actor(selection_announcer_actor+side,"selection announcement during load");
+        }
+        announce("MatchStart");
+        rendered_actor(announcer_actor,"match announcement");
+        stop_combat();
+        check(!active(announcer_actor),"Combat reset clears match announcements");
+        std::fprintf(stderr,"Selection: one announcement and one fighter quote per side survived bank reset\n");
+        std::fprintf(stderr,"Native audio settings: live master gain, focus mute/restore, paused volume and resume, independent peer banks and story speech status passed\n");
     }
-    void verify() {
+    void verify(bool muted) {
+        // Mute only this engine. Adjusting bus gains would be undone by
+        // the language and announcer changes exercised below.
+        if(muted)check_audio(api.FAudioVoice_SetVolume(master,0.f,0),"mute diagnostic output");
         for(const auto* name:{"filia","cerebella","peacock","parasoul","msfortune","painwheel","hitspark"})prepare_character(name);
         ui("menu.select.wav");
         for (const auto& pair : std::vector<std::pair<std::string,std::string>>{
@@ -504,19 +575,6 @@ public:
             std::any_of(playing.begin(),playing.end(),[](const Voice& v){return v.combat&&v.handle;}))
             throw std::runtime_error("Silent sound events must forward without creating a source voice");
         stop_combat();
-        // Use the device's source counters to verify that the cue played.
-        const auto rendered_actor=[&](unsigned actor, const std::string& cue) {
-            auto found=std::find_if(playing.begin(),playing.end(),[&](const Voice& v){return v.handle&&v.actor==actor;});
-            if (found == playing.end()) throw std::runtime_error("No audio source for " + cue);
-            const auto deadline = Clock::now() + std::chrono::milliseconds(300);
-            do {
-                FAudioVoiceState rendered{};
-                api.FAudioSourceVoice_GetState(found->handle, &rendered, 0);
-                if (rendered.SamplesPlayed) return;
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            } while (Clock::now() < deadline);
-            throw std::runtime_error("No audio samples processed for " + cue);
-        };
         const std::string prefix = "ui/Win/UISound/charconfirm.";
         std::vector<std::string> confirmations;
         for (const auto& entry : ui_archive.entries()) {
@@ -532,7 +590,8 @@ public:
         if (confirmations.size() != 36) throw std::runtime_error("Expected two confirmations per playable fighter");
         const auto clear_announcer = [&] {
             for (auto& voice : playing)
-                if (voice.actor == announcer_actor || voice.actor==selection_actor || voice.actor==selection_actor+1) destroy(voice);
+                if (voice.actor == announcer_actor || voice.actor==selection_actor || voice.actor==selection_actor+1 ||
+                    voice.actor==selection_announcer_actor || voice.actor==selection_announcer_actor+1) destroy(voice);
         };
         const unsigned announcers = japanese_archive ? 7 : 4;
         for (unsigned i = 0; i < announcers; ++i) {
@@ -544,8 +603,9 @@ public:
             for (const auto& confirmation : confirmations) {
                 clear_announcer();
                 ui(confirmation);
-                rendered_actor(announcer_actor, confirmation + " in " + bank);
-                rendered_actor(selection_actor+(confirmation.find(".p2.wav")!=std::string::npos),
+                const unsigned side=confirmation.find(".p2.wav")!=std::string::npos;
+                rendered_actor(selection_announcer_actor+side, confirmation + " in " + bank);
+                rendered_actor(selection_actor+side,
                     "fighter selection quote: "+confirmation+" in "+bank);
             }
             for (const auto* slot : {"MatchIntro", "MatchStart", "RoundAction", "CutNormal", "CutDoubleKO", "CutTimeOut",
@@ -619,5 +679,5 @@ std::shared_ptr<AudioOutput> create_game_audio(const std::filesystem::path& data
 }
 std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data) {return create_game_audio(data);}
 void run_audio_settings_test(const std::filesystem::path& data) {GameAudio audio(data);audio.verify_settings();}
-void run_audio_smoke_test(const std::filesystem::path& data) {GameAudio audio(data,true);audio.verify();}
+void run_audio_smoke_test(const std::filesystem::path& data,bool muted) {GameAudio audio(data,true);audio.verify(muted);}
 }

@@ -16,6 +16,39 @@ void tick(Menu& m,Menu::PracticeFighter& f,bool facing,unsigned dir=8,unsigned b
  f.practice_left=dir>=3&&dir<=5;f.practice_right=dir==0||dir==1||dir==7;f.practice_down=dir>=1&&dir<=3;f.practice_up=dir>=5&&dir<=7;
  auto edges=buttons&~f.held_attack_buttons;f.pressed_punches=edges&7;f.pressed_kicks=edges>>3;f.held_attack_buttons=buttons;
  m.tick_annie(f,facing?1500:100,0,1700,facing);}
+void reflection(Menu& m) {
+ const bool versus=m.local_versus;m.local_versus=true;
+ // Press HP as the taunt starts, or after its active frames. The
+ // second case must deliver the strike exactly once through hitstun.
+ for(bool facing:{true,false})for(unsigned delay:{0u,22u,42u}) {
+  m.reset_practice();m.practice_presentation={};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  auto& user=m.practice_players[0];auto& attacker=m.practice_players[1];
+  user.practice_x=800;attacker.practice_x=facing?995:605;
+  auto& annie=*user.annie;annie.facing_right=facing;attacker.parasoul->facing_right=!facing;
+  bool entered=false,returned=false;unsigned paused=0,response=0;
+  const auto input=[&](unsigned held,unsigned strike=0) {
+   m.practice_keys_held={held,strike};m.practice_tick();
+   entered|=annie.move==242;
+   if(annie.move==245) {
+    returned=true;paused=std::max(paused,attacker.hit_stop);
+   }
+   response=std::max(response,m.hud_stats[0].damage);
+  };
+  for(unsigned n=0;n<63;++n)input(0);
+  const auto initial=m.hud_stats[0].life;
+  const unsigned back=facing?1u:2u;
+  for(unsigned key:{back,0u,back,3u-back,4u,24u})input(key);
+  for(unsigned n=0;n<180;++n)input(0,n==delay?64u:0u);
+  check(entered && !annie.attacking(),"Reflection Nebula starts and returns to neutral");
+  if(!delay)check(returned && paused==32 && response>0 && initial-m.hud_stats[0].life==700,
+     "Active taunt resolves the branch, pauses the attacker, takes reduced damage and returns the punch");
+  else check(!returned && !response && initial-m.hud_stats[0].life==1050,
+     "A late contact hits normally and does not trigger the punch");
+ }
+ m.local_versus=versus;m.practice_keys_held={};m.practice_keys_previous={};
+}
+
 void autograph(Menu& m){
  for(bool facing:{true,false}){
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.annie;auto& target=m.practice_players[1];
@@ -247,5 +280,5 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{autograph_command(*m);autograph(*m);basic(*m,true);basic(*m,false);takeoff_inputs(*m);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);star_and_throws(*m);combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);fractional_meter();throw_meter(*m);std::cout<<"Annie tests passed\n";}}
+}else{reflection(*m);autograph_command(*m);autograph(*m);basic(*m,true);basic(*m,false);takeoff_inputs(*m);movement(*m,true);movement(*m,false);commands(*m,true);commands(*m,false);star_and_throws(*m);combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);fractional_meter();throw_meter(*m);std::cout<<"Annie tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

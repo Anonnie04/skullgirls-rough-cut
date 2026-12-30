@@ -51,6 +51,10 @@ int main(int argc,char**) try {
     const auto saved=bytes();
     bool rejected=false;try{merge_progress_records(file,{{"bad\nkey","C"}});}catch(...){rejected=true;}
     check(rejected&&bytes()==saved,"Invalid update cannot damage the accepted file");
+    rejected=false;
+    try{merge_progress_records(file,{{"FutureValue",std::string(40000,'\\')}});}catch(const std::runtime_error&){rejected=true;}
+    check(rejected&&bytes()==saved&&read_progress_records(file)==records,
+          "Escaped progress rows exceeding the on-disk limit cannot replace readable progress");
     {std::ofstream out(file,std::ios::binary);out<<saved.substr(0,saved.find("\"end\""));}
     rejected=false;try{merge_progress_records(file,{{"StoryMarie","C"}});}catch(...){rejected=true;}
     check(rejected,"Truncated saves cannot be overwritten by a merge");

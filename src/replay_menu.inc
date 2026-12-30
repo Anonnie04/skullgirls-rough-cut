@@ -20,18 +20,37 @@
             replay_preview=skullgirls::read_replay_metadata(std::string(bytes.begin(),bytes.end()));
         }catch(const std::exception& e){replay_menu_error=e.what();}
     }
+    const wchar_t* replay_version_warning() const {
+        if(!replay_preview)return nullptr;
+        using Status=skullgirls::ReplayCompatibility;
+        switch(skullgirls::compare_replay_version(replay_preview->version,replay_identity.version())) {
+        case Status::same:return nullptr;
+        case Status::build:return L"Game build differs. Playback may differ.";
+        case Status::data:return L"Game data differs. Playback may differ.";
+        case Status::both:return L"Game build and data differ. Playback may differ.";
+        case Status::legacy:return L"Older replay. Build and data could not be verified.";
+        case Status::external:return L"Game version differs. Playback may differ.";
+        default:return L"Replay compatibility could not be verified.";
+        }
+    }
     void open_replays() {
         replay_retry_saves();replay_menu_open=true;replay_ui_active=false;replay_exit_after_load=false;
         unavailable=false;replay_clear_input();replay_preview.reset();replay_menu_error.clear();
         try {
+            // A pending recording can fill an earlier gap between visits.
+            // Preserve the selected round, even when its list index changes.
+            const auto round=replay_selection<replay_numbers.size()?replay_numbers[replay_selection]:0u;
             replay_numbers=skullgirls::list_replays(replay_directory());
-            replay_selection=replay_numbers.empty()?0:std::min(replay_selection,replay_numbers.size()-1);
+            if(!replay_numbers.empty())replay_identity.resolve(game_data);
+            const auto found=std::find(replay_numbers.begin(),replay_numbers.end(),round);
+            if(found!=replay_numbers.end())replay_selection=std::size_t(found-replay_numbers.begin());
+            else replay_selection=replay_numbers.empty()?0:std::min(replay_selection,replay_numbers.size()-1);
             replay_refresh_preview();
         }catch(const std::exception& e){replay_numbers.clear();replay_menu_error=e.what();}
     }
     void replay_return_to_browser() {
         if(practice_load.valid()){replay_exit_after_load=true;return;}
-        replay_stop();replay_ui_active=false;leave_local_versus(false);open_replays();
+        replay_stop();replay_menu_open=true;leave_local_versus(false);open_replays();
     }
     void replay_load_selected() {
         if(replay_numbers.empty())return;
@@ -41,7 +60,12 @@
             // only a warning in 00594D10, not a reason to reject the file.
             replay_install(skullgirls::read_replay_file(replay_directory(),replay_numbers.at(replay_selection)));
             replay_ui_active=true;replay_menu_open=false;replay_exit_after_load=false;replay_clear_input();start_practice();
-        }catch(const std::exception& e){replay_stop();leave_local_versus(false);replay_menu_error=e.what();replay_menu_open=true;replay_ui_active=false;}
+        }catch(const std::exception& e){
+            // A bad file failed before the switch to gameplay. Leave the
+            // browser and its menu music alone in that case.
+            if(replay_ui_active){replay_stop();replay_menu_open=true;leave_local_versus(false);}
+            replay_menu_error=e.what();
+        }
     }
     bool replay_input(WPARAM key,bool repeated,bool down=true) {
         if(!replay_menu_open&&!replay_ui_active)return false;
@@ -51,56 +75,83 @@
         }
         return true; // Mapped keyboard/pad states are consumed together per frame.
     }
-    void replay_control_frame(unsigned mask) {
-        const auto pressed=mask&~replay_control_previous;
-        const auto input=skullgirls::replay_original_input({mask&1023u,pressed&1008u},replay_control_previous&1023u);
+    void replay_control_frame(unsigned held,unsigned taps=0) {
+        // Consume the poll even when loading or a damaged pair causes an early
+        // return. An old accept must not fire again on the next selection.
+        const auto previous=std::exchange(replay_control_previous,held);
+        const auto mask=held|taps;
+        const bool enter=std::exchange(replay_enter,false),escape=std::exchange(replay_escape,false);
+        const auto pressed=mask&~previous;
+        const auto input=skullgirls::replay_original_input({mask&1023u,pressed&1008u},previous&1023u);
         if(replay_menu_open) {
-            if(replay_escape||(pressed&(32u|256u|2048u))) {
-                replay_menu_open=false;replay_clear_input();return;
+            if(escape||(pressed&(32u|256u|2048u))) {
+                replay_menu_open=false;replay_clear_input();restart_menu_backdrop();return;
             }
             // 00593AD0: directions move by 1/25; repeat after25 every7,
             // multiplied by4 after120. Sparse host numbering uses valid pairs.
             const int delta=skullgirls::original_replay_selection(replay_direction,replay_repeat,input.direction);
+            if(!(held&15u))replay_direction=8;
             if(delta&&!replay_numbers.empty()) {
                 const int count=int(replay_numbers.size());
                 replay_selection=std::size_t((int(replay_selection)+(delta%count)+count)%count);replay_refresh_preview();
             }
-            if(replay_enter||(pressed&(16u|128u|1024u))) {
+            if(enter||(pressed&(16u|128u|1024u))) {
                 if(replay_menu_error.empty())replay_load_selected();
                 return;
             }
         }else if(replay_ui_active) {
-            if(replay_escape){replay_return_to_browser();return;}
+            if(escape){replay_return_to_browser();return;}
             if(practice_load.valid())return;
-            if(replay_enter||(pressed&1024u)) {
+            if(enter||(pressed&1024u)) {
                 if(replay_finished){practice_paused=false;reset_practice();start_practice_intro();replay_clear_input();return;}
                 practice_paused=!practice_paused;
             }
             auto controls=input;
             // Configured Select is action15, packet+17 (button14): 00458BBB
             // calls 004545B0 with15; 005A39F0 consumes it for takeover.
-            controls.buttons[14]=(mask&2048u)?((replay_control_previous&2048u)?3:0):(replay_control_previous&2048u)?1:4;
+            controls.buttons[14]=(mask&2048u)?((previous&2048u)?3:0):(previous&2048u)?1:4;
             if(replay_finished)controls.buttons[14]=4;
             const bool active=!practice_paused&&(replay_finished||practice_presentation.phase==PracticePresentation::Phase::none);
             const auto effects=skullgirls::original_replay_controls(replay_controls,active,false,&controls);
             if(effects.clear_checkpoints)replay_checkpoints.clear_checkpoints();
-            replay_live_input={mask&1023u,pressed&1008u};
+            // Slow motion polls controls more often than replay_begin_tick
+            // consumes input. Keep taps until that tick, but never across a
+            // pause or a change of takeover branch.
+            replay_live_input.held=held&1023u;
+            if(!practice_paused&&replay_controls.has_takeover&&replay_controls.takeover_ticks>0&&!replay_controls.takeover_action)
+                replay_live_input.attack_edges|=pressed&1008u;
+            else replay_live_input.attack_edges=0;
             replay_apply_actions();
         }
-        replay_control_previous=mask;replay_enter=replay_escape=false;
     }
     void replay_frame(const std::array<skullgirls::ControllerSample,2>& samples,bool focused) {
         struct EndFrame {Menu& m;~EndFrame(){m.controls_keyboard.next_frame();}} end{*this};
         if(!focused){replay_clear_input();return;}
-        unsigned mask=0;skullgirls::OriginalControlsPad no_pad;
+        // Both hosts can deliver a keydown and its release before this poll.
+        // Preserve those taps without making them held inputs during takeover.
+        skullgirls::OriginalControlsKeyboard released;
+        const bool has_taps=controls_keyboard.released_taps(released);
+        const auto bits=[](const auto& input){return input.held|(input.start?1024u:0u)|(input.select?2048u:0u);};
+        unsigned held=0,taps=0;skullgirls::OriginalControlsPad no_pad;
         for(unsigned side=0;side<2;++side) {
             auto& mapper=controller_mappers[side];mapper.update(samples[side],focused,controls_profile,side);
-            const auto input=controls_profile.input(side,mapper.armed?mapper.pad:no_pad,controls_keyboard.state);
-            mask|=input.held;if(input.start)mask|=1024u;if(input.select)mask|=2048u;
+            held|=bits(controls_profile.input(side,mapper.armed?mapper.pad:no_pad,controls_keyboard.state));
+            if(has_taps)taps|=bits(controls_profile.input(side,no_pad,released));
         }
-        replay_control_frame(mask);
+        replay_control_frame(held,taps);
     }
     void replay_presentation_tick() {
+        // 005A53B0 skips presentation while a Training super owns the
+        // freeze. Keep the authored fighter, projectile and sound clocks.
+        if(training_room_input()&&!competitive_match()&&training_value("OPT_STR_SKIPSUPERFLASHES")){
+            for(unsigned skipped=0;skipped<300&&!practice_paused;++skipped){
+                practice_tick();
+                if(!practice_super_frozen())break;
+            }
+            super_flash_amount=0;
+            combat_presentation.cutins={};
+            return;
+        }
         // 005A53B0 suppresses presentation on frame%5==0 (speed1),
         // frame%3==0 (speed2), or frame%5!=0 (speed3). Consume those skipped
         // ticks before yielding to the host presenter, bounded to five.
@@ -131,11 +182,11 @@
             draw_text(dc,stage.c_str(),{230,320,820,35},22,Gdiplus::StringAlignmentCenter);
             const auto version=L"Recorded version: "+story_wide(replay_preview->version);
             draw_text(dc,version.c_str(),{230,370,820,32},18,Gdiplus::StringAlignmentCenter);
-            if(replay_preview->version!="rough-cut-replay-1")draw_text(dc,L"Game version differs. Playback may differ.",{230,409,820,35},20,Gdiplus::StringAlignmentCenter);
+            if(const auto* warning=replay_version_warning())draw_text(dc,warning,{230,409,820,35},20,Gdiplus::StringAlignmentCenter);
         }
         if(!replay_menu_error.empty())draw_text(dc,story_wide(replay_menu_error).c_str(),{220,465,840,75},19,Gdiplus::StringAlignmentCenter);
         else if(!replay_save_error.empty())draw_text(dc,L"A recording is waiting to be saved. Reopen this menu to retry.",{220,465,840,75},19,Gdiplus::StringAlignmentCenter);
-        draw_text(dc,L"Left / Right: select    Up / Down: 25 replays    LP / Start / Enter: play    MP / Esc: back",{65,615,1150,55},18,Gdiplus::StringAlignmentCenter);
+        paint_menu_hint(dc,L"Left / Right: select    Up / Down: 25 replays    LP / Start / Enter: play    MP / Esc: back",615);
     }
     void paint_replay_status(Gdiplus::Graphics& dc) const {
         std::wstring status=replay_finished?L"Replay complete":practice_paused?L"Replay paused":L"Replay";

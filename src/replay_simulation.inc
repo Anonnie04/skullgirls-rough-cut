@@ -20,10 +20,15 @@
                 const auto name=skullgirls::story_fold(member.name);const auto at=std::find(roster.begin(),roster.end(),name);
                 if(at==roster.end()||name=="bossmarie")throw std::runtime_error("Replay fighter is not playable: "+member.name);
                 const auto id=int(at-roster.begin());
-                if(std::find(teams[side].begin(),teams[side].end(),id)!=teams[side].end())throw std::runtime_error("Replay repeats a fighter on one team");
                 const auto color=std::find_if(palettes[id].begin(),palettes[id].end(),[&](const auto& p){return p.number==member.color;});
                 if(color==palettes[id].end())throw std::runtime_error("Replay palette is unavailable");
-                teams[side].push_back(id);colors[side].push_back(std::size_t(color-palettes[id].begin()));
+                const auto index=std::size_t(color-palettes[id].begin());
+                // Local selection advances the palette for each repeated fighter.
+                // The host trailer retains each slot's own assist and input state.
+                for(std::size_t i=0;i<teams[side].size();++i)
+                    if(teams[side][i]==id&&(!host||colors[side][i]==index))
+                        throw std::runtime_error("Replay repeats a fighter on one team");
+                teams[side].push_back(id);colors[side].push_back(index);
             }
         }
         const auto stage=std::find_if(stages.begin(),stages.end(),[&](const auto& s){return skullgirls::story_fold(s.id)==skullgirls::story_fold(file.metadata.fight.world);});

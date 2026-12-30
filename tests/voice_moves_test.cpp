@@ -69,6 +69,86 @@ void routes(Menu& m,VoiceProbe& probe) {
     check(probe.cues.size()==count,"Rollback replay suppresses duplicate voices");
     m.practice_effects.clear();m.reset_practice();
 }
+void filia_contact_audio(Menu& m,VoiceProbe& probe) {
+    constexpr std::uint32_t hurt_voice=0x5b26b087u;
+    check(probe.banks.at("filia").events.count(hurt_voice),"Filia bank contains the new-hit event");
+    const auto& table=m.filia_move_table;
+    for(const auto* name:{"s.HitHigh1","j.HitMid1","Hit_Wallbounce"}) {
+        bool present=false;
+        for(const auto& frame:table.animations.at(Menu::named_record(table,name)))
+            for(const auto& part:frame.variants)
+                present|=std::find(part.sounds.begin(),part.sounds.end(),hurt_voice)!=part.sounds.end();
+        check(present,std::string("Filia new-hit event is authored in ")+name);
+    }
+    // The point reaction and the fallback voice actor can be a tick apart.
+    // Observe actual contacts in both directions, counting only the victim.
+    for(unsigned side:{0u,1u})for(unsigned attack:{16u,64u,512u,48u,384u}) {
+        m.reset_practice();probe.cues.clear();
+        m.practice_players[0].practice_x=800;m.practice_players[1].practice_x=915;
+        m.practice_players[side].set_meter(500.f);
+        const bool super=attack==48 || attack==384;
+        const unsigned back=side?2u:1u;
+        std::map<unsigned,std::vector<unsigned>> ticks;
+        for(unsigned t=0;t<(super?270u:100u);++t) {
+            const unsigned motion=t==2?4u:t==3?(4u|back):t==4?(back|attack):0u;
+            m.practice_keys_held[side]=super?motion:(t==2?attack:0u);
+            m.practice_tick();
+            for(const auto& cue:probe.cues)
+                if(cue.actor==(1-side)*3)ticks[cue.id].push_back(t);
+            probe.cues.clear();
+        }
+        const auto expect=[&](unsigned id,std::vector<unsigned> frames) {
+            check(ticks[id]==frames,"Filia victim cue "+std::to_string(id)+" side "+std::to_string(1-side)+
+                " attack "+std::to_string(attack)+" count "+std::to_string(ticks[id].size()));
+        };
+        // Preserve the fallback LP voice, the single HP launch voice, and
+        // each separate hit of the kick super, even within a few frames.
+        if(attack==16)expect(hurt_voice,{14});
+        if(attack==64)expect(hurt_voice,{26});
+        if(attack==512)expect(hurt_voice,{36});
+        if(attack==48)expect(hurt_voice,{69});
+        if(attack==384)expect(hurt_voice,{112,119,126,132,156});
+        if(attack==512 || super) {
+            const unsigned impact=attack==512?58:attack==48?130:231;
+            expect(skullgirls::sound_hash("FloorImpact"),{impact});
+            if(attack==384)expect(skullgirls::sound_hash("FloorImpactVO"),{185,impact}); // wall, then floor
+            else expect(skullgirls::sound_hash("FloorImpactVO"),{impact});
+            expect(skullgirls::sound_hash("FloorImpactSmall"),{impact+23});
+            expect(skullgirls::sound_hash("FloorImpactSmallVO"),{impact+23});
+        }
+    }
+    m.reset_practice();
+}
+void fukua_results(Menu& m,VoiceProbe& probe) {
+    for (unsigned side:{0u,1u}) for(unsigned choice:{1u,0u}) {
+        m.reset_practice();m.practice_presentation={};
+        auto& scene=m.practice_presentation;
+        scene.phase=Menu::PracticePresentation::Phase::knockout;scene.tick=44;
+        scene.defeated[1-side]=true;
+        auto& body=*m.practice_players[side].fukua;
+        body.state.variables[0xa8]=float(choice);
+        body.state.variables[0xa9]=1.f;
+        body.state.variables[0x87]=2.f;
+        probe.cues.clear();
+        const auto steps=[&] {
+            return std::count_if(probe.cues.begin(),probe.cues.end(),[&](const auto& cue){
+                return cue.actor==side*3 && cue.id==3791495454u;
+            });
+        };
+        for(unsigned i=0;i<300;++i)m.practice_tick();
+        const auto early=steps();
+        for(unsigned i=0;i<900;++i)m.practice_tick();
+        std::cout<<"Fukua result side "<<side<<" choice "<<choice<<": "<<early
+                 <<" early footsteps, "<<steps()-early<<" late\n";
+        check(early==steps(),"Fukua must not replay footsteps indefinitely at results");
+        check(choice ? early>0 : early==0,"Only the running win pose plays steps");
+        const auto& timeline=scene.actors[side].intro;
+        check(timeline&&timeline->move==(choice?515u:511u)&&timeline->value(0x87)==0,
+              "Fukua reaches the selected post-signal win loop");
+        if(choice)check(m.practice_horizontal_exit(m.fukua_assets,timeline->x,timeline->facing_right)==2,
+                        "Fukua crosses the camera boundary before the silent run");
+    }
+}
 void playback(Menu& m,VoiceProbe& probe,const std::string& name) {
     probe.cues.clear();
     // The original intentionally leaves some individual jabs unvoiced.
@@ -110,6 +190,7 @@ void playback(Menu& m,VoiceProbe& probe,const std::string& name) {
     m.reset_practice();probe.cues.clear();m.start_practice_intro();
     for(unsigned tick=0;tick<900 && m.practice_presentation.phase==Menu::PracticePresentation::Phase::intro;++tick)m.practice_tick();
     check(probe.voices()>0,"Native entrance voice reaches the output: "+name);
+    if(name=="fukua")fukua_results(m,probe);
     std::cout<<name<<": attack, hurt and intro speech events reached matching voice groups\n";
 }
 }
@@ -122,7 +203,7 @@ int main(int argc,char** argv) {
             auto storage=std::make_unique<Menu>();auto& m=*storage;m.game_data=argv[1];load(m,name);
             auto probe=std::make_shared<VoiceProbe>();probe->banks.emplace(name,skullgirls::read_sound_bank(sounds.read("characters/"+std::string(name)+".snd-wav")));
             probe->banks.emplace("hitspark",skullgirls::read_sound_bank(sounds.read("characters/hitspark.snd-wav")));m.audio=probe;
-            if(std::string_view(name)=="filia")routes(m,*probe);
+            if(std::string_view(name)=="filia"){routes(m,*probe);filia_contact_audio(m,*probe);}
             playback(m,*probe,name);
         }
         std::cout<<"All eighteen fighters' native voice paths, forwarding, context, channels and pause passed\n";

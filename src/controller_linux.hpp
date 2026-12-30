@@ -3,6 +3,15 @@
 #include "controller_input.hpp"
 #include <SDL2/SDL.h>
 namespace skullgirls {
+// Keep all logical buttons supported by SDL2 and the shared input bank.
+// Slots 15 through 24 feed the generic Button 11 through 20 bindings.
+template<class Read>
+inline std::uint32_t linux_controller_buttons(Read pressed) {
+    std::uint32_t bits=0;
+    for(unsigned b=0;b<unsigned(SDL_CONTROLLER_BUTTON_MAX) && b<25;++b)
+        if(pressed(SDL_GameControllerButton(b)))bits|=1u<<b;
+    return bits;
+}
 class LinuxControllers {
     std::array<SDL_GameController*,5> pads{};
 public:
@@ -21,8 +30,7 @@ public:
         for(unsigned i=0;i<pads.size();++i)if(auto* p=pads[i]){
             auto& s=samples[i];s.connected=true;if(const char* name=SDL_GameControllerName(p))s.name=name;
             s.instance_id=std::uint32_t(SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(p)));
-            // SDL2/SDL3 share the first fifteen gamepad buttons and six axes.
-            for(unsigned b=0;b<15;++b)if(SDL_GameControllerGetButton(p,SDL_GameControllerButton(b)))s.buttons|=1u<<b;
+            s.buttons=linux_controller_buttons([&](SDL_GameControllerButton b){return SDL_GameControllerGetButton(p,b);});
             for(unsigned a=0;a<6;++a)s.axes[a]=SDL_GameControllerGetAxis(p,SDL_GameControllerAxis(a));
         }
         return samples;

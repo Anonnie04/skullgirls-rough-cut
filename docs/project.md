@@ -2210,9 +2210,10 @@ Art is cached only for currently assigned shots and portraits and discarded when
 those assignments change. Story sources up to 8,192 pixels are accepted (the
 installed Annie panoramas reach 4,800), while decoded textures stay within 2,048
 pixels per side. Other texture loaders retain their existing source limit. Case-insensitive lookup follows shipped script spelling
-variants. Two shipped references have no corresponding texture: Dahlia's disabled
-Shot_02 placeholder `BlackDahlia_03a`, and MarieFight3_Intro's
-`shadow/peacock_neutral`. Those remain blank; no replacement art is invented.
+variants. Dahlia's disabled Shot_02 placeholder `BlackDahlia_03a` has no
+corresponding image and stays blank. The [portrait correction](polish-15.md#story-frames)
+in MarieFight3_Intro uses the existing neutral Peacock portrait when the supplied
+shadow folder does not contain the requested file.
 Other missing assets still fail validation. UmbrellaFight6_Outro contains an
 animation name in an AnimSpeed command; that invalid speed is ignored.
 

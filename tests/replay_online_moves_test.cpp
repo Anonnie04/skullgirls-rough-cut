@@ -21,7 +21,7 @@ void prepare(Menu& m,const std::filesystem::path& data,const std::filesystem::pa
     m.fighters[0]={id("filia")};m.fighters[1]={id("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
     m.stage_selection.resolved=0;m.practice_width=1700;m.practice_height=2000;m.practice_floor=64;m.practice_starts={700,760};
     m.online_rules.emplace();m.online_rules->time=1;m.online_rules->rounds=3;m.online_rules->stage=m.stages[0].id;
-    m.online_competitive=true;m.replay_record_enabled=true;m.training=Menu::TrainingView::practice;
+    m.online_competitive=true;m.enable_replay_recording();m.training=Menu::TrainingView::practice;
     m.begin_netplay_match(1234);m.start_practice_intro();
     check(m.replay_timeline.active()!=nullptr,"Online intro starts recording");
 }
@@ -80,6 +80,8 @@ int main(int argc,char** argv)
         unsigned number=0,total=0;
         for(const auto& [start,expected]:hashes){
             ++number;const auto file=skullgirls::read_replay_file(base->replay_directory(),number);
+            check(skullgirls::compare_replay_version(file.metadata.version,base->replay_identity.version())==skullgirls::ReplayCompatibility::same,
+                "Online baseline records the build and data identity");
             for(Menu* peer:{a.get(),b.get()}){
                 const auto actual=skullgirls::read_replay_file(peer->replay_directory(),number);
                 check(skullgirls::write_original_replay(actual.round)==skullgirls::write_original_replay(file.round),"Predicted peer recording equals confirmed baseline");
@@ -96,6 +98,7 @@ int main(int argc,char** argv)
         check(spectator->replay_last_saved==2,"Confirmed spectator catch-up saves both rounds");
         for(unsigned n=1;n<=2;++n){
             const auto actual=skullgirls::read_replay_file(spectator->replay_directory(),n),expected=skullgirls::read_replay_file(base->replay_directory(),n);
+            check(actual.metadata.version==expected.metadata.version,"Spectator and peer replay identities match");
             check(skullgirls::write_original_replay(actual.round)==skullgirls::write_original_replay(expected.round),"Spectator catch-up recording matches the confirmed baseline");
         }
         spectator->stop_online_match();check(skullgirls::list_replays(spectator->replay_directory()).size()==2,"Leaving a completed stream does not save duplicates");

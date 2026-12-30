@@ -21,6 +21,7 @@
 #include "original_gallery_controls.hpp"
 #include "original_gallery_bgm.hpp"
 #include "replay_file.hpp"
+#include "replay_identity.hpp"
 #include "replay_host.hpp"
 #include "replay_timeline.hpp"
 #include "original_replay_playback.hpp"
@@ -32,6 +33,7 @@
 #include "original_ingame_help.hpp"
 #include "original_ingame_settings.hpp"
 #include "original_ui_text.hpp"
+#include "story_dialogue.hpp"
 #include "original_controls_glyph.hpp"
 #include "controller_windows.hpp"
 #include "controller_linux.hpp"
@@ -616,11 +618,11 @@ float4 shade(Pixel i) : SV_TARGET {
             }
             buffers.push_back({
                 upload(vertices.data(), static_cast<UINT>(vertices.size() * sizeof(Vertex)), D3D11_BIND_VERTEX_BUFFER,
-                       !mesh.idle_positions.empty()),
+                       bool(mesh.motion)),
                 upload(mesh.indices.data(), static_cast<UINT>(mesh.indices.size() * sizeof(unsigned)), D3D11_BIND_INDEX_BUFFER),
                 texture,
             });
-            if (!mesh.idle_positions.empty()) buffers.back().animated=std::move(vertices);
+            if (mesh.motion) buffers.back().animated=std::move(vertices);
         }
     }
 
@@ -777,7 +779,9 @@ struct PracticeScene {
     }
 
     void draw(Gdiplus::Graphics& target, float center, float view_width, float view_height, float bottom,
-              std::uint64_t tick, skullgirls::SpriteGpu* frame_renderer=nullptr) {
+              std::uint64_t tick, skullgirls::SpriteGpu* frame_renderer=nullptr,
+              std::optional<skullgirls::StageClock> display_clock={},
+              const skullgirls::TrainEvents& events={}) {
         const bool direct=frame_renderer && frame_renderer->presenting();
 #ifdef _WIN32
         if(direct && gpu && gpu->device.Get()!=frame_renderer->native_device()) {
@@ -788,8 +792,11 @@ struct PracticeScene {
         const double seconds = tick / 60.0;
         bool moved=false;
         for (std::size_t i = 0; i < meshes.size(); ++i) {
-            current_uv[i] = meshes[i].uv_at(seconds);
-            moved |= meshes[i].update_positions(seconds);
+            auto& mesh=meshes[i];
+            if (mesh.time_source!=skullgirls::StageTime::elapsed && !display_clock)
+                display_clock=skullgirls::StageClock::local();
+            const auto time=display_clock ? mesh.animation_seconds(seconds,*display_clock) : seconds;
+            moved |= mesh.sample_scene(time,tick,events,current_uv[i]);
         }
         if (!has_drawn || moved || camera != drawn_camera || current_uv != drawn_uv) {
             if (gpu) {
@@ -998,9 +1005,13 @@ std::wstring option_label(const std::string& key) {
 }
 
 thread_local const std::map<std::wstring,std::wstring>* active_ui_translations=nullptr;
-void draw_text(Gdiplus::Graphics& dc, const wchar_t* text, Gdiplus::RectF bounds,
-               const Gdiplus::Font& font, Gdiplus::StringAlignment alignment) {
-    if(active_ui_translations){const auto translated=active_ui_translations->find(text);if(translated!=active_ui_translations->end())text=translated->second.c_str();}
+const wchar_t* translated_ui_text(const wchar_t* text) {
+    if(!active_ui_translations)return text;
+    const auto found=active_ui_translations->find(text);
+    return found==active_ui_translations->end()?text:found->second.c_str();
+}
+void draw_resolved_text(Gdiplus::Graphics& dc, const wchar_t* text, Gdiplus::RectF bounds,
+                        const Gdiplus::Font& font, Gdiplus::StringAlignment alignment) {
     Gdiplus::StringFormat format;
     format.SetAlignment(alignment);
     Gdiplus::SolidBrush shadow(Gdiplus::Color(235, 0, 0, 0));
@@ -1011,6 +1022,10 @@ void draw_text(Gdiplus::Graphics& dc, const wchar_t* text, Gdiplus::RectF bounds
     dc.DrawString(text, -1, &font, bounds, &format, &cream);
 }
 
+void draw_text(Gdiplus::Graphics& dc, const wchar_t* text, Gdiplus::RectF bounds,
+               const Gdiplus::Font& font, Gdiplus::StringAlignment alignment) {
+    draw_resolved_text(dc,translated_ui_text(text),bounds,font,alignment);
+}
 void draw_text(Gdiplus::Graphics& dc, const wchar_t* text, Gdiplus::RectF bounds,
                float size, Gdiplus::StringAlignment alignment) {
     const Gdiplus::Font font(L"Arial", size, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
@@ -1099,7 +1114,7 @@ struct Menu {
     std::vector<skullgirls::OriginalSetting> original_settings_rows, original_voice_rows;
     std::size_t audio_cursor=0;
     unsigned story_voice_serial=0;
-    bool audio_save_failed=false;
+    bool audio_save_failed=false,audio_load_failed=false;
     Texture training_frame, player_header, select_header, select_film, select_overlay, select_side,
             select_pedestal, select_cursor, select_cursor_p2, team_frame;
     std::array<Texture, roster.size()> portraits;
@@ -1303,6 +1318,7 @@ struct Menu {
     mutable std::map<unsigned, std::unique_ptr<Gdiplus::Bitmap>> combat_tiles;
     struct HudOverlaySide {
         std::array<std::array<int, 2>, 3> life_bars{};
+        std::array<std::size_t, 2> reserve_slots{};
         std::array<unsigned, 5> attack_stats{};
         std::size_t active_slot = 0;
         unsigned meter = 0, hitstun = 0;
@@ -1311,8 +1327,8 @@ struct Menu {
         bool assist_ready = false;
 
         bool operator==(const HudOverlaySide& other) const {
-            return std::tie(life_bars, attack_stats, active_slot, meter, exact_meter, meter_frame, hitstun, assist_ready) ==
-                std::tie(other.life_bars, other.attack_stats, other.active_slot, other.meter, other.exact_meter, other.meter_frame, other.hitstun, other.assist_ready);
+            return std::tie(life_bars, reserve_slots, attack_stats, active_slot, meter, exact_meter, meter_frame, hitstun, assist_ready) ==
+                std::tie(other.life_bars, other.reserve_slots, other.attack_stats, other.active_slot, other.meter, other.exact_meter, other.meter_frame, other.hitstun, other.assist_ready);
         }
     };
     using HudOverlayState = std::pair<std::size_t, std::array<HudOverlaySide, 2>>;
@@ -1323,6 +1339,7 @@ struct Menu {
     enum class CombatEffect {
         light, medium, heavy, block, pushblock, grab, throw_tech, ground_impact, wall_impact, air_recovery, burst, count
     };
+    enum class LessonBurst { none, ips, drama };
     struct CombatSpark {
         CombatEffect effect;
         Gdiplus::PointF position;
@@ -1355,15 +1372,15 @@ struct Menu {
             displayed_life = damage_trail = recoverable_life = static_cast<float>(value);
         }
 
-        void advance_life(bool stunned=false) {
+        void advance_life(bool in_combo=false,float maximum=15500.f) {
             const float target = static_cast<float>(life);
             displayed_life=target;
             recoverable_life=std::max(target,recoverable_life);
-            // FUN_0063dde0 holds the red layer during hitstun, then advances
-            // it by 0.005 of a full bar per tick, snapping upward on healing.
+            // FUN_0063dde0 holds the red layer while a living victim's +36C
+            // combo count is positive. Decay is 0.005 of that fighter's bar.
             const float red=target>0?recoverable_life:0;
             if(red>damage_trail)damage_trail=red;
-            else if(!stunned)damage_trail=std::max(red,damage_trail-15500.0f*0.005f);
+            else if(!in_combo || !life)damage_trail=std::max(red,damage_trail-maximum*0.005f);
         }
     };
     struct PracticeHudStats : PracticeLife {
@@ -1375,6 +1392,28 @@ struct Menu {
         const wchar_t* notice = nullptr;
         std::vector<CombatSpark> sparks;
         bool combo = false;
+        // Scripted point strikes in lessons use authored IPS groups. Keep
+        // them separate from Filia's move-indexed damage bookkeeping.
+        struct LessonChain {
+            std::vector<std::uint32_t> groups;
+            unsigned stage=0;
+            bool ready=true,air=false,burst_cue=false;
+            bool hit(std::uint32_t group,bool airborne,bool full) {
+                const bool start=ready || air!=airborne;
+                ready=false;air=airborne;
+                if(start) {
+                    // 004A3F20 and the installed Combo Stages tutorial.
+                    if(!stage)stage=air?1:2;
+                    else if(stage<3)++stage;
+                    else if(stage==3&&air)stage=4;
+                    else stage=5;
+                }
+                if(stage<3)return false;
+                const bool repeated=std::find(groups.begin(),groups.end(),group)!=groups.end();
+                if(!repeated)groups.push_back(group);
+                return start && stage==5 && (repeated || full);
+            }
+        } lesson_chain;
         std::array<std::uint64_t, skullgirls::filia_snapback + 1> combo_attacks{};
     };
     std::array<PracticeHudStats, 2> hud_stats{};
@@ -1684,6 +1723,8 @@ struct Menu {
         const skullgirls::NormalHit* normal_hit = nullptr;
         const skullgirls::NormalHit* last_contact = nullptr;
         unsigned hit_stop = 0, hurt_frame = 0, hurt_tick = 0, hurt_hold = 0;
+        std::optional<float> pending_contact_damage;
+        std::optional<std::array<float,3>> pending_grab_contacts;
         unsigned blockstun = 0;
         enum class GuardStance { standing, crouching, airborne };
         enum class GuardPhase { none, entering, idle, leaving, stun, pushblock, air_recovery };
@@ -1703,7 +1744,10 @@ struct Menu {
         bool reaction_voice_pending=false;
         skullgirls::FoitPlaybackState<skullgirls::FoitEffectPlayback> reaction_voice;
         // A throw exit or wall bounce suspends the regular movement adapter.
-        skullgirls::FoitPlaybackState<skullgirls::FoitEffectPlayback> reaction_playback;
+        struct ReactionPlayback : skullgirls::FoitEffectPlayback {
+            std::optional<unsigned> pending_burst;
+        };
+        skullgirls::FoitPlaybackState<ReactionPlayback> reaction_playback;
         skullgirls::HurtPhase hurt_phase = skullgirls::hurt_entry;
         skullgirls::HurtHeight hurt_height = skullgirls::HurtHeight::mid;
         bool hurt_facing_right = true;
@@ -1720,6 +1764,9 @@ struct Menu {
         bool published_support = true;
         std::uint64_t attack_instance = 0;
         bool burst_available = false;
+        struct TrainingEscape {
+            unsigned first=0, threshold=0, elapsed=0, mode=0;
+        } training_escape;
         unsigned burst_ticks = 0;
         unsigned burst_fall_tick = 0;
         bool burst_connected = false;
@@ -3762,7 +3809,7 @@ struct Menu {
                 }
                 special_playback.reset();
             }
-            const int relative = facing_right ? direction : -direction;
+            const int relative = script_state.locked.contains("Movement") ? 0 : (facing_right ? direction : -direction);
             // FOIT 43 can branch to jump (44), walk (26/29), or crouch (22).
             if (landing && (practice_up || relative || practice_down)) landing = 0;
             if (!airborne && active_normal < 0 && !practice_down && relative && (crouching || rising)) {
@@ -3774,7 +3821,8 @@ struct Menu {
             const bool doing_updo = active_normal >= skullgirls::updo_light && active_normal < skullgirls::ground_hairball;
             const bool ground_double_tap = repeated_direction && !dash_direction && !practice_down && !crouching &&
                 !rising && !jump_start && !landing && !practice_up;
-            if (!airborne && active_normal < 0 && (idle_button_dash || ground_double_tap)) {
+            if (!airborne && active_normal < 0 && (idle_button_dash || ground_double_tap) &&
+                !script_state.locked.contains("Dash")) {
                 dash_direction = dash_link >= 0 ? (dash_link == 35 || dash_link == 40 ? -1 : 1) :
                     relative < 0 ? -1 : 1;
                 dash_facing_right = facing_right;
@@ -4459,7 +4507,10 @@ struct Menu {
         PracticeFighter::SpecialCommand command;
         PracticeTeamActor actor;
         skullgirls::FoitEffectPlayback::PointContact point_contact;
-        enum class Phase { entering, acting, leaving } phase = Phase::entering;
+        enum class Phase { entering, acting, leaving, authored_exit } phase = Phase::entering;
+        bool owns_actor(std::size_t slot) const {
+            return actor.slot==slot && phase!=Phase::authored_exit;
+        }
     };
     struct DefeatedReserve {
         skullgirls::FoitEffectPlayback playback;
@@ -4820,6 +4871,8 @@ struct Menu {
             if (!bank) continue;
 
             auto& frame = frames[ref];
+            // A replacement headless pose must drop any shared full-body art.
+            frame = {};
             frame.width = layer->tile_columns * 16;
             frame.height = layer->tile_rows * 16;
             frame.origin_x = static_cast<float>(std::int64_t(sprite.origin[0]) - sprite.layer_offsets[4][0]);
@@ -4838,7 +4891,7 @@ struct Menu {
         msfortune_headless_frames = std::move(frames);
         msfortune_headless_overlays = std::move(overlays);
     }
-    // Decode a fighter's FOIT and sprite channels once. Apply the selected palette when drawing.
+    // Validate a fighter's FOIT and sprite channels on load. Apply the selected palette when drawing.
     void load_scripted_character(const std::string& name, skullgirls::FoitAnimationAsset& destination,
                                  std::vector<skullgirls::SelectFrame>& frames,
                                  std::map<unsigned, skullgirls::SelectFrame>& layer_overlays) {
@@ -4874,7 +4927,7 @@ struct Menu {
             const auto& key = source.art_bank == 5 ? main_key : alt_key;
             const auto* entry = bank->find_entry(key);
             if (!entry || !entry->size) continue;
-            const auto decode = [&](skullgirls::SpriteLayer part) {
+            const auto decode = [&](skullgirls::SelectFrame& frame, skullgirls::SpriteLayer part) {
                 std::size_t length = 0;
                 for (auto bytes : part.channel_sizes) {
                     if (bytes > SIZE_MAX - length) throw std::runtime_error("Oversized sprite layer");
@@ -4882,25 +4935,27 @@ struct Menu {
                 }
                 auto bytes = bank->read_range(key, part.art_offset, length);
                 part.art_offset = 0;
-                return skullgirls::decode_sprite_layer(part, bytes);
+                frame.store_layer(std::move(part), std::move(bytes));
             };
 #else
             const auto* bank = assets.find_art(source.art_bank);
             if (!bank) continue;
-            const auto decode = [&](const auto& part) { return skullgirls::decode_sprite_layer(part, *bank); };
+            const auto decode = [&](skullgirls::SelectFrame& frame, const auto& part) {
+                frame.pixels = skullgirls::decode_sprite_layer(part, *bank);
+            };
 #endif
             auto& frame = decoded[ref];
             frame.width = layer->tile_columns * 16;
             frame.height = layer->tile_rows * 16;
             frame.origin_x = float(source.origin[0]) - float(source.layer_offsets[layer_index][0]);
             frame.origin_y = float(source.origin[1]) - float(source.layer_offsets[layer_index][1]);
-            frame.pixels = decode(*layer);
+            decode(frame, *layer);
             if (const auto& overlay = source.layers[layer_index+1]; overlay && overlay->used_tiles &&
                 overlay->tile_columns == layer->tile_columns && overlay->tile_rows == layer->tile_rows) {
                 auto& effect = overlays[ref];
                 effect.width = frame.width;
                 effect.height = frame.height;
-                effect.pixels = decode(*overlay);
+                decode(effect, *overlay);
             }
         }
         destination = std::move(data);
@@ -5259,6 +5314,7 @@ struct Menu {
     float practice_camera_zoom = 0;
     int practice_camera_bottom = 0;
     std::uint64_t practice_stage_tick = 0;
+    skullgirls::TrainEvents train_events;
 
     float camera_half_width() const {
         return (1.f-practice_camera_zoom)*640.f + practice_camera_zoom*800.f;
@@ -5498,7 +5554,7 @@ struct Menu {
                 if(slot==team.active_slot) {
                     const auto& point=practice_players[side];
                     state=point.regular_tag_entry && point.sequel_entry ? point.sequel_entry->state : effect_parent_state(point,true);
-                } else if(team.assist && team.assist->actor.slot==slot) {
+                } else if(team.assist && team.assist->owns_actor(slot)) {
                     if(team.assist->phase==PracticeAssist::Phase::acting)state=effect_parent_state(team.assist->fighter,true);
                     else if(team.assist->phase==PracticeAssist::Phase::entering) {
                         const auto move=named_record(table,team.assist->actor.travel.landing_ticks?"Assist_Called_Landing":"Assist_Called_Loop");
@@ -5585,7 +5641,16 @@ struct Menu {
         for(unsigned i=0;i<context.variables.size();++i)if(!context.variables[i])context.variables[i]=source_table.initial_variables[i];
         for(auto& bit:context.bits)if(!bit)bit=false;
         state.last_contact=std::make_shared<const skullgirls::FoitScriptState>(std::move(context));
-        state.last_contact_defaults=std::make_shared<const std::array<float,0xb1>>(source_table.initial_variables);
+        auto defaults=std::make_shared<std::array<float,0xb1>>(source_table.initial_variables);
+        // Sekhmet's hit script caps healing at the contacting fighter's
+        // default Health (opcode 8, 81:40), including encounter bonuses.
+        if(&source_table==&eliza_assets && (source_id&0xffff000000000000ull)==0xffff000000000000ull &&
+           (challenge_match() || story_fight())) {
+            const auto side=unsigned(source_id&1),reserve=unsigned((source_id>>1)&3);
+            const auto slot=reserve?reserve-1:practice_teams[side].active_slot;
+            if(slot<fighters[side].size())(*defaults)[0x40]=float(match_maximum_life(side,unsigned(slot)));
+        }
+        state.last_contact_defaults=std::move(defaults);
         state.last_contact_id=source_id;
     }
 
@@ -5721,18 +5786,37 @@ struct Menu {
         }
     }
 
+    static float base_stun(const skullgirls::FoitHit& hit) {
+        // FUN_00484370 loads these values from characters/_dizzy_values.ini.
+        constexpr float dizzy[]{0,15,20,30,0,0,0,0};
+        return hit.strength<8?dizzy[hit.strength]:0;
+    }
+
+    static float lesson_strike_stun(const skullgirls::FoitMoveTable& moves, unsigned move,
+                                    const skullgirls::FoitHit& hit) {
+        if (move >= moves.categories.size()) return base_stun(hit);
+        const auto& tags = moves.categories[move];
+        const auto tagged = [&](const char* name) {
+            return std::find(tags.begin(), tags.end(), skullgirls::category_hash(name)) != tags.end();
+        };
+        if (tagged("Super")) return 0.f;
+        return tagged("Special") ? 20.f : base_stun(hit);
+    }
+
     void publish_native_incoming_hit(std::size_t side,const skullgirls::FoitHit& hit) {
-        auto& victim=practice_players[1-side];auto& state=native_fighter_state(victim);
-        const auto& table=practice_move_table(victim);
+        publish_native_incoming_hit(side,hit,native_fighter_state(practice_players[1-side]));
+    }
+
+    void publish_native_incoming_hit(std::size_t side,const skullgirls::FoitHit& hit,
+                                     skullgirls::FoitScriptState& state) {
+        const auto& table=practice_move_table(practice_players[1-side]);
         for(unsigned i=0;i<state.variables.size();++i)if(!state.variables[i])state.variables[i]=table.initial_variables[i];
         for(auto& bit:state.bits)if(!bit)bit=false;
         state.variables[0x06]=1.0f;state.variables[0x04]=float(hit.height&3u);
         state.variables[0x5a]=(hit.extra_flags&1)?1.0f:0.0f;
         state.variables[0x54]=float(hit.damage);state.variables[0x55]=float(hit.damage);
         state.variables[0x56]=float(std::int16_t(hit.chip));
-        // FUN_00484370 loads these values from characters/_dizzy_values.ini.
-        constexpr float dizzy[]{0,15,20,30,0,0,0,0};
-        state.variables[0x58]=hit.strength<8?dizzy[hit.strength]:0;
+        state.variables[0x58]=base_stun(hit);
         state.variables[0x59]=hit.meter;state.variables[0x5c]=hit.meter;
         state.variables[0x5d]=state.variables[0x5e]=0.0f;
         state.variables[0x40]=float(hud_stats[1-side].life);
@@ -5763,9 +5847,51 @@ struct Menu {
     bool intercept_native_hit(std::size_t side,const skullgirls::FoitHit& hit) {
         auto& victim=practice_players[1-side];
         const bool counter=victim.valentine && victim.valentine->move==227;
-        if(!counter && !victim.bigband)return false;
+        const bool reflection=victim.annie && victim.annie->move==242 && victim.hurt_group<0 && !victim.blockstun;
+        if(!counter && !reflection && !victim.bigband)return false;
         const unsigned response=(victim.ground_clearance()<=0&&victim.jump_velocity<=0)?2:0;
         if(hit.responses[response]==0 || hit.responses[response]>=3)return false;
+        if(reflection) {
+            // Taunt_OnHitBranch computes damage and meter before deciding
+            // between OneInchPunch and ordinary hitstun. Evaluate on a copy
+            // so a rejected contact still uses the normal damage path once.
+            auto actor=*victim.annie;
+            actor.bind_defaults(annie_assets);
+            auto& state=actor.state;
+            publish_native_incoming_hit(side,hit,state);
+            const auto next=actor.transition(annie_assets,actor.move,[](unsigned id){return id==243 || id==244;});
+            if(next!=243)return false;
+            auto& health=hud_stats[1-side];
+            actor.opponent=effect_parent_state(practice_players[side],true);
+            actor.opponent.variables[0x42]=practice_players[side].exact_meter();
+            state.bind_opponent(actor.opponent);
+            state.variables[0x42]=state.team_variables[0x42]=victim.exact_meter();
+            state.variables[0x40]=health.exact_life();
+            state.variables[0x41]=health.recoverable_life;
+            state.variables[0x34]=float(hit.stop);
+            state.variables[0x35]=float(hit.stun);
+            state.variables[0x05]=response==2?1.f:0.f;
+            auto reaction=state;
+            skullgirls::apply_foit_script(hit.scripts[response==2?1:0],reaction,actor.script_defaults());
+            state.variables[0x5d]=reaction.variables[0x5d];
+            actor.start(next);
+            actor.animate(annie_assets);
+            if(actor.move!=245)return false;
+            state.variables[0x06]=0.f;state.native_hit_pending=false;
+            victim.set_meter(state.team_variables[0x42].value_or(victim.exact_meter()));
+            if(training_value("OPT_STR_LIFEBAR_SETTING")!=2 &&
+               (!challenge_match() || challenge_damage_allowed(side,nullptr,false,-1))) {
+                health.set_exact_life(PracticeLife::settled(actor.value(0x40)));
+                health.recoverable_life=PracticeLife::settled(actor.value(0x41));
+            }
+            state.variables[0x40]=health.exact_life();
+            state.variables[0x41]=health.recoverable_life;
+            victim.hit_stop=unsigned(std::max(0.f,actor.value(0x34)));
+            victim.active_normal=int(actor.move);victim.normal_hit=nullptr;
+            commit_native_contact_writes(state,1-side);
+            *victim.annie=std::move(actor);
+            return true;
+        }
         if(counter) {
             auto& actor=*victim.valentine;actor.bind_defaults(valentine_assets);
             publish_native_incoming_hit(side,hit);
@@ -5881,7 +6007,14 @@ struct Menu {
                     actor->move : named_record(moves,defense_entry(fighter,fighter.hit_stop!=0));
             } else if (actor) {
                 if (fighter.msfortune || (native_categories && !state.move_categories))move=actor->move;
-            } else if (!state.move_categories) {
+            } else if (!state.move_categories ||
+                    (lesson_active && native_categories && !fighter.blockbuster_playback &&
+                     !fighter.special_playback && !fighter.dash_direction && !fighter.air_dash_direction &&
+                     !fighter.jump_start && !fighter.landing && !fighter.tag_entry_ticks &&
+                     (fighter.active_normal<12 || fighter.active_normal==skullgirls::rapid_crouch_lp) && fighter.ground_clearance()<=0)) {
+                // A completed air reaction can leave DoubleJumpFall in Filia's
+                // cached state after landing. AttackLib needs the active Jab
+                // category (c.WP1) to continue the next punishable string.
                 // Filia's movement is hosted separately. Missing tags
                 // make both a category check and its inverse fail.
                 move=fighter.active_normal>=0 && fighter.visual.source>=0 ? unsigned(fighter.visual.source) :
@@ -6074,6 +6207,7 @@ struct Menu {
 #ifdef SKULLGIRLS_TAG_VISUAL_OBSERVER
         SKULLGIRLS_TAG_VISUAL_OBSERVER(visual,root,side,slot,spawner_id);
 #endif
+        train_events.pending.take(visual.stage_shake);
         auto sounds = std::exchange(visual.pending_sounds, {});
         for (const auto& sound : sounds)
             dispatch_practice_sound(root, sound.first, sound.second, side, slot, x, spawner_id);
@@ -6089,6 +6223,12 @@ struct Menu {
             if (request.spawn && request.spawn->child >= source.children.size()) continue;
             if(&source==&bossmarie_assets&&request.spawn&&request.spawn->child==1&&
                 std::any_of(practice_effects.begin(),practice_effects.end(),[&](const auto& e){return e.root==&bossmarie_assets&&e.table==&bossmarie_assets.children[1]&&e.side==side&&e.palette_slot==slot&&e.alive;}))continue;
+            // A returning slot may already have a live Hunger manager.
+            if (&source==&umbrella_assets && request.spawn && request.spawn->child==0 &&
+                std::any_of(practice_effects.begin(),practice_effects.end(),[&](const auto& e) {
+                    return e.alive && e.side==side && e.palette_slot==slot && e.root==&source &&
+                           e.table==&source.children[0];
+                })) continue;
             const bool fortune_head = &source == &msfortune_assets && request.spawn && request.spawn->child == 0;
             const bool fortune_head_helper = &source == &msfortune_assets && spawner_id;
             if (fortune_head && std::any_of(practice_effects.begin(), practice_effects.end(), [&](const auto& effect) {
@@ -6096,8 +6236,16 @@ struct Menu {
             })) continue;
             skullgirls::FoitEffectPlayback effect;
             effect.root = &source;
+            // 0058A190 raises the owning slot's default Health for enhanced
+            // encounters. Blood_Ground_Collected reads it through 9:40.
+            if(&source==&eliza_assets && (challenge_match() || story_fight()) && slot<fighters[side].size())
+                effect.owner_default_life=float(match_maximum_life(unsigned(side),unsigned(slot)));
             effect.entity_id = next_effect_id++;
             effect.spawner_id = spawner_id;
+            // 0049a650 copies the originating move at the moment a
+            // fighter spawns a child. The fighter may recover before impact.
+            if(challenge_match() && request.spawn && !request.owned_spawn && !spawner_id)
+                effect.challenge_origin=request.parent.category_move;
             effect.floor_collision = &source==&bossmarie_assets || &source == &squigly_assets || &source == &fukua_assets || &source == &double_assets || &source == &bigband_assets || &source == &eliza_assets || &source == &beowulf_assets || &source == &annie_assets || &source == &umbrella_assets || &source == &marie_assets || &source == &blackdahlia_assets || &source == &valentine_assets || &source == &robofortune_assets || &source == &painwheel_assets || &source == &peacock_assets || &source == &parasoul_assets || &source == &msfortune_assets;
             effect.preserve_world_velocity_on_turn=&source==&squigly_assets ||
                 (&source==&blackdahlia_assets && practice_presentation.phase==PracticePresentation::Phase::results);
@@ -6328,6 +6476,9 @@ struct Menu {
             else {
                 effect.state.variables[0xa8] = float(request.effect);
                 effect.state.variables[0x98] = request.parameter;
+                // FUN_005A5870 copies the fighter's name to the effect.
+                if(request.effect==401 && !spawner_id)
+                    effect.state.variables[0x26]=request.parent.variables[0x2f];
                 effect.state.variables[0xa4] = effect.state.variables[0xa5] = effect.state.variables[0xa6] = 1.0f;
                 effect.state.variables[0x8f] = 8.0f;
                 if (request.attached) effect.state.variables[0x39] = 1.0f;
@@ -6413,7 +6564,21 @@ struct Menu {
         fighter.script_state.bits[0]=voice.state.bits[0];
         const auto sounds=std::exchange(voice.visual.pending_sounds,{});voice.visual.pending.clear();
         voice.parent_writes.clear();voice.spawner_writes.clear();
-        for(const auto& sound:sounds)dispatch_practice_sound(filia_move_table,sound.first,sound.second,side,slot,fighter.practice_x,0);
+        for(const auto& sound:sounds) {
+            if(fighter.reaction_playback) {
+                // The live reaction owns landing, settling and other follow-ups.
+                // Filia's new-hit variants (s.HitHigh1, j.HitMid1, Hit_Wallbounce)
+                // share one voice event. A record entered in hitstop can omit it,
+                // so let the private actor supply only that missing call on thaw.
+                constexpr std::uint32_t hurt_voice=0x5b26b087u; // filia.snd-wav event hash
+                const auto queued=[&](const auto& visual) {
+                    return std::any_of(visual.pending_sounds.begin(),visual.pending_sounds.end(),
+                        [&](const auto& entry){return entry.first==sound.first;});
+                };
+                if(sound.first!=hurt_voice || queued(fighter.visual) || queued(fighter.reaction_playback->visual))continue;
+            }
+            dispatch_practice_sound(filia_move_table,sound.first,sound.second,side,slot,fighter.practice_x,0);
+        }
     }
 
     void collect_practice_visuals(PracticeFighter& fighter, std::size_t side, std::size_t slot,
@@ -7074,6 +7239,17 @@ struct Menu {
                     if(reserve && team.assist && team.assist->actor.slot==effect.palette_slot)
                         skullgirls::apply_foit_assignment(expression,native_fighter_state(team.assist->fighter));
                 }
+            // Hunger reads the owner's active bank above. A captured or
+            // recovering Umbrella still owns that gauge, so publish changes
+            // there as well as on the suspended point. Otherwise every tick
+            // sees a new tier and requests its sound again.
+            if (!intro && !reserve && owner->umbrella && effect.root==&umbrella_assets &&
+                effect.table==&umbrella_assets.children[0]) {
+                auto& active=related_fighter_state(*owner);
+                if (&active!=&owner_state && (!owner->throw_playback || &active!=&owner->throw_playback->state))
+                    for (const auto& write : effect.parent_writes)
+                        skullgirls::apply_foit_assignment(write,active);
+            }
             // 0048BEC0 resolves a child's owner to the same native actor
             // while its grab timeline is running. Keep that active bank in
             // step with the point copy; Anchor_Loop writes the return flags.
@@ -7089,6 +7265,12 @@ struct Menu {
                 effect.root == &valentine_assets && valentine_assets.children.size() > 53 &&
                 effect.table == &valentine_assets.children[53] && !effect.parent_writes.empty())
                 owner->throw_playback->state.bits = owner_state.bits;
+            // SingMidEnd may release Squigly's note while a capture or
+            // reaction owns the active flag bank. Keep that bank in sync.
+            if (!intro && !reserve && owner->squigly && effect.root==&squigly_assets &&
+                squigly_assets.children.size()>66 && effect.table==&squigly_assets.children[66] &&
+                !effect.parent_writes.empty())
+                related_fighter_state(*owner).bits[20]=owner_state.bits[20];
             // During Boom the active hit record owns Peacock's flag bank.
             // Expose the bomb's release of bit 22 to its meter helper in
             // this same tick, including while the owner is in hitstop.
@@ -7797,7 +7979,8 @@ struct Menu {
     void hit_active_assist(std::size_t side,PracticeAssist& assist,const PracticeFighter& owner,
                            const skullgirls::FoitHit& hit,const skullgirls::FoitScriptState& source,
                            const skullgirls::FoitMoveTable& definition,std::uint64_t source_id,
-                           Gdiplus::PointF impact,bool forward,std::array<bool,3>* child_flags=nullptr) {
+                           Gdiplus::PointF impact,bool forward,std::array<bool,3>* child_flags=nullptr,
+                           const skullgirls::FoitEffectPlayback* projectile=nullptr) {
         auto& body=assist.fighter;
         const auto target=effect_parent_state(body,true);
         const auto& table=practice_move_table(body);
@@ -7812,39 +7995,42 @@ struct Menu {
         const skullgirls::NormalHit contact{0,hit.stun,hit.stop,hit.height&3u};
         interrupt_reserve_grab(1 - side, body);
         body.take_hit(contact,!forward,-1,cerebella_hit_reaction(hit,body,false,&source,child_flags));
-        apply_contact_meter(side,hit,false,amount,scaling.attacker_categories,&assist);
+        // 0049f8b4..0049f9d8 applies the Challenge filter after the
+        // reserve multiplier. Suppress damage while preserving the contact.
+        const bool filtered=challenge_match() && !challenge_damage_allowed(side,&source,true,-1,projectile);
+        apply_contact_meter(side,hit,false,filtered?0.f:amount,scaling.attacker_categories,&assist);
         show_defense_contact(body);
         spawn_combat_spark(side,hit.strength<=1?CombatEffect::light:
             hit.strength==2?CombatEffect::medium:CombatEffect::heavy,impact);
     }
 
-    void resolve_assist_strike(std::size_t side,PracticeAssist& assist,bool active) {
+    bool resolve_assist_strike(std::size_t side,PracticeAssist& assist,bool active,bool snap=false) {
         auto& point=practice_players[side];
         auto* actor=point.scripted();
         auto& target=assist.fighter;
         if(!active || point.hurt_group>=0 || point.blockstun || point.fenrir_captured ||
            point.throw_phase!=PracticeFighter::ThrowPhase::none || target.burst_protected() ||
-           target.ground_tech_direction || !practice_teams[1-side].health[assist.actor.slot].life)return;
+           target.ground_tech_direction || !practice_teams[1-side].health[assist.actor.slot].life)return false;
         if(!point.blockbuster_playback) {
-            if(actor && (!point.scripted_attacking() || point.scripted_grab_successor()))return;
-            if(!actor && (!point.normal_hit || point.striking_normal<0 || point.movement_sprite<198))return;
+            if(actor && (!point.scripted_attacking() || point.scripted_grab_successor()))return false;
+            if(!actor && (!point.normal_hit || point.striking_normal<0 || point.movement_sprite<198))return false;
         }
         const auto* hit=current_practice_hit(point);
-        if(!hit || !hit->damage || (hit->height&4u) || (hit->extra_flags&0x10u) ||
+        if(!hit || (!hit->damage && !snap) || (hit->height&4u) || (hit->extra_flags&0x10u) ||
            hit->responses[(target.ground_clearance()>0 || target.jump_velocity>0)?0:2]!=1 ||
-           practice_contact_protected(target,hit->height))return;
+           practice_contact_protected(target,hit->height))return false;
         const auto slot=practice_teams[side].active_slot;
         auto& last=assist.point_contact;
-        if(last.descriptor==hit && last.instance==point.attack_instance && last.slot==slot)return;
+        if(last.descriptor==hit && last.instance==point.attack_instance && last.slot==slot)return false;
         const bool forward=point.blockbuster_playback?point.blockbuster_playback->facing_right:
                            actor?actor->facing_right:point.normal_facing_right;
         const auto impact=practice_attack_overlap(point.sprite(),point.practice_x,point.jump_height,forward,
             target,!target.mirror(target.practice_x<=point.practice_x),&point);
-        if(!impact || !descriptor_eligible(*hit,target,point))return;
+        if(!impact || !descriptor_eligible(*hit,target,point))return false;
         auto source=point.blockbuster_playback?point.blockbuster_playback->state:effect_parent_state(point,true);
         const auto victim=effect_parent_state(target,true);
         if(!skullgirls::foit_contact_allowed(false,unsigned(source.variables[0x8f].value_or(0)),
-                                            unsigned(victim.variables[0x8f].value_or(0))))return;
+                                            unsigned(victim.variables[0x8f].value_or(0))))return false;
         const auto& definition=practice_move_table(point);
         if(!actor && !point.blockbuster_playback && point.visual.source>=0 &&
            std::size_t(point.visual.source)<definition.categories.size())
@@ -7862,6 +8048,7 @@ struct Menu {
         point.hit_stop=std::max(point.hit_stop,unsigned(hit->stop));
         hit_active_assist(side,assist,point,*hit,source,definition,point_entity_id(side),*impact,forward);
         queue_native_hit_spawn(side,*hit,definition,state,*impact,0,slot,&assist);
+        return true;
     }
 
     // An active assist has its own hurtboxes, reaction count and health.
@@ -7890,7 +8077,7 @@ struct Menu {
         const auto& owner=own.assist && own.assist->actor.slot==shot.palette_slot?
             own.assist->fighter:point;
         hit_active_assist(side,*assist,owner,hit,effect_contact_state(shot),*shot.table,shot.entity_id,
-                          *impact,shot.facing_right,child_flags);
+                          *impact,shot.facing_right,child_flags,&shot);
         shot.report_helper_contact(id);
         shot.hit_stop=hit.stop;
         queue_native_hit_spawn(side,hit,*shot.root,shot.state,*impact,shot.entity_id,shot.palette_slot,&*assist);
@@ -7981,6 +8168,14 @@ struct Menu {
                 auto& owner=practice_players[effect.side];
                 if(!owner.umbrella||owner.umbrella->captured_target||
                    (owner.umbrella->move!=233&&owner.umbrella->move!=234)||target.ground_clearance()>0||target.hurt_group>=0||target.blockstun)continue;
+                // Bite's tongue can connect while recovery from an earlier
+                // throw is still driving the point. The successful bite owns
+                // the actor from this frame, including its captured target.
+                if(owner.throw_playback) {
+                    if(owner.throw_playback->captured_target)continue;
+                    owner.throw_playback.reset();
+                    owner.throw_phase=PracticeFighter::ThrowPhase::none;
+                }
                 auto& actor=*owner.umbrella;effect.report_contact(false);effect.start(4);
                 actor.target_state=capture_state_for(target);actor.captured_defaults=&practice_move_table(target).initial_variables;
                 actor.captured_target=true;actor.capture_attached=false;actor.release_target=false;
@@ -8088,7 +8283,7 @@ struct Menu {
                 bool hit_facing = !effect.facing_right;
                 const auto response = cerebella_hit_reaction(hit,target,false,&source,returned,nullptr,nullptr,&effect,&hit_facing);
                 target.take_hit(contact,hit_facing,-1,practice_hit_reaction(effect.side,response));
-                record_practice_damage(effect.side, hit.damage,-1,0,&hit,&effect.state,nullptr,effect.palette_slot);
+                record_practice_damage(effect.side, hit.damage,-1,0,&hit,&effect.state,nullptr,effect.palette_slot,&effect);
                 // The projectile dispatcher enters the first reaction during
                 // impact. Code 7 holds the victim on Floorbounce_Land_ForReal
                 // before releasing the script's stored upward velocity.
@@ -8247,6 +8442,20 @@ struct Menu {
         }
     }
 
+    bool spawn_lesson_burst_spark(std::size_t side, LessonBurst reason, Gdiplus::PointF impact, bool facing) {
+        if (reason == LessonBurst::none) return false;
+        skullgirls::FoitVisualState visual;
+        visual.pending.emplace_back();
+        const auto before = practice_effects.size();
+        spawn_practice_visuals(visual, shared_effects, side, practice_teams[side].active_slot,
+                               impact.X, impact.Y, facing, practice_players[side].attack_instance);
+        if (practice_effects.size() == before) return false;
+        // hitspark.foit dispatches a normal strike to Burstable by InfiniteFound.
+        // Its immediate record owns the sound, letters and color selection.
+        practice_effects.back().state.variables[0x16] = reason == LessonBurst::drama ? 2.f : 1.f;
+        return true;
+    }
+
     void spawn_combat_spark(std::size_t side, CombatEffect effect, Gdiplus::PointF position, float scale = 1.0f) {
         hud_stats[side].sparks.push_back({effect, position, 0, scale});
     }
@@ -8288,6 +8497,13 @@ struct Menu {
         if(online_competitive && online_rules)for(unsigned i=0;i<practice_assist_options.size();++i)
             if(keyword==practice_assist_options[i])return online_rules->teams[i/3].assists[i%3];
         if(lesson_active) {
+            if(keyword=="OPT_STR_ATTACK_DATA")return 0;
+            // Both script flags refer to P1 (history and live display).
+            if(keyword=="OPT_STR_INPUT_DISPLAY")return tutor&&tutor->lesson().input_display?1:0;
+            if(keyword=="OPT_STR_INPUT_DISPLAY_TYPE") {
+                const auto flags=tutor?tutor->lesson().input_display:0;
+                return flags==3?2:flags==2?1:0;
+            }
             if(keyword=="OPT_STR_LIFEBAR_LEVEL")return 100;
             if(keyword=="OPT_STR_METERLEVEL")return 5;
             return fallback;
@@ -8320,6 +8536,26 @@ struct Menu {
         constexpr std::array<float,11> levels{1000,999,888,777,666,555,444,333,222,111,0};
         const auto index=training_value("OPT_STR_TRAINING_UMBRELLA_HUNGER_LEVEL",6);
         if(index<levels.size())fighter.umbrella->state.variables[0x6a]=levels[index];
+    }
+    void update_training_meter() {
+        if(!training_room_input()||competitive_match())return;
+        // Both training menus order their choices Refill, Start With, Hold.
+        // 0058B2B7 leaves meter in the super's control during freeze and
+        // super mode. Start With only initializes it on entry or reset.
+        const auto mode=training_value("OPT_STR_METERSETTING",1);
+        if(mode==1)return;
+        if(mode==0)for(std::size_t side=0;side<2;++side){
+            const auto& point=practice_players[side];
+            if(hud_stats[side].combo||point.hurt_group>=0||point.hit_stop||point.blockstun||
+               point.throw_active()||point.fenrir_captured)return;
+        }
+        const float level=float(training_value("OPT_STR_METERLEVEL",5))*100;
+        for(auto& point:practice_players){
+            const auto& visual=fighter_visuals(point);
+            if(visual.freeze||visual.super_mode)continue;
+            if(mode==0&&(point.active_normal>=0||point.scripted_attacking()||point.ringlet_locked()))continue;
+            if(point.exact_meter()!=level)point.set_meter(level);
+        }
     }
     unsigned training_life() const {
         return std::max(1u, static_cast<unsigned>(training_value("OPT_STR_LIFEBAR_LEVEL", 100)) * 155);
@@ -8735,6 +8971,8 @@ struct Menu {
         if (selected("msfortune")) load_msfortune();
         load_practice_effects();
         skullgirls::SpriteArchive hud_assets(game_data / "ui.gfs");
+        if(arcade&&arcade->mode==skullgirls::ArcadeRun::Mode::arcade)
+            load_arcade_continue(hud_assets);
         for (const auto& team : fighters) for (const auto id : team) {
             if (super_portraits[id]) continue;
             auto portrait = std::make_unique<Texture>();
@@ -8755,6 +8993,14 @@ struct Menu {
         practice_music_intro.clear(); practice_music_loop.clear();
         std::istringstream stream(std::string(config.begin(), config.end()));
         std::string background_asset, texture_subpath, world = level;
+        // 004b2500 checks all six selected slots and the current story node.
+        // Tags and KOs don't rebuild the background.
+        skullgirls::StageVisibility visibility;
+        for (const auto& team:fighters) for (int id:team) visibility.add_character(roster[id]);
+        if (story_fight() && story->route_index<story->route.size()) {
+            for (const auto& id:story->route[story->route_index].stage_characters)
+                visibility.add_character(id);
+        }
         std::map<std::string, std::string> replacements;
         unsigned replacement_index = 0;
         bool replace_ignore_first = false;
@@ -8775,6 +9021,7 @@ struct Menu {
             else if (key == "Start2:") row >> starts[1];
             else if (key == "2D") row >> background_asset;
             else if (key == "OverrideWorldName") row >> world;
+            else if (key == "ONOFF_CharPresent") visibility.read_rule(row);
             else if (key == "TextureSubpath") row >> texture_subpath;
             else if (key == "ForceReplace") row >> replacement_index;
             else if (key == "ReplaceIgnoreFirst") replace_ignore_first = true;
@@ -8819,12 +9066,9 @@ struct Menu {
         const auto& entries = stages_archive.entries();
         const bool has_scene = std::any_of(entries.begin(), entries.end(),
             [&](const auto& entry) { return entry.name == scene_name; });
-        // Use the authored flat backdrops where the bind pose leaves scenery detached.
-        const bool use_flat_backdrop = level == "medici_office_3d" || level == "training_3d" ||
-            level == "rooftops_day_3d" || level == "rooftops_night_3d";
-        if (has_scene && !use_flat_backdrop && !applied_video_settings().flat_backgrounds && fov > 0 && fov < 180 && near_plane > 0 && far_plane > near_plane) {
+        if (has_scene && !applied_video_settings().flat_backgrounds && fov > 0 && fov < 180 && near_plane > 0 && far_plane > near_plane) {
             try {
-                auto meshes = skullgirls::read_stage_scene(stages_archive, world, width, height, floor);
+                auto meshes = skullgirls::read_stage_scene(stages_archive, world, width, height, floor, visibility);
                 if (meshes.empty()) throw std::runtime_error("Training stage contains no drawable scenery");
                 scene = std::make_unique<PracticeScene>(game_data, std::move(meshes), fov, near_plane, far_plane,
                                                         texture_subpath, replacements);
@@ -8854,7 +9098,16 @@ struct Menu {
 
     // Rethrow loading errors and initialize rendering on the window thread before starting the intro.
     void finish_practice(HWND window) {
-        // Collect the worker's result here so asset-loading errors reach the match setup code.
+        // A cancelled worker still owns the scene until it finishes. Release
+        // its assets without starting a stage, intro or replay recording.
+        if(std::exchange(online_aborted_loading,false)||(replay_ui_active&&replay_exit_after_load)) {
+            try {practice_load.get();}
+            catch(const std::exception& error){std::fprintf(stderr,"Cancelled loading: %s\n",error.what());}
+            practice_scene.reset();practice_background.reset();
+            intro_loading_keys={};intro_loading_pads={};
+            if(replay_ui_active)replay_return_to_browser();
+            return;
+        }
         practice_load.get();
         if (audio) {
             try {
@@ -8871,16 +9124,21 @@ struct Menu {
 #endif
             );
         practice_stage_tick = 0;
+        train_events={};
         if(local_versus||arcade||story_fight())versus_match={};
         practice_paused = false;
         practice_snapshot.reset();
         practice_keys_held = {};
-        reset_practice();
-        start_practice_intro();
-        if(lesson_active)finish_practice_intro();
+        // Online intro setup needs the agreed seed and opponent voices.
+        // Let finish_online_loading own that start on both platforms.
+        if(!online_rules) {
+            reset_practice();
+            start_practice_intro();
+            if(lesson_active)finish_practice_intro();
+        }
         idle_start = std::chrono::steady_clock::now();
         training = TrainingView::practice;
-        if(replay_ui_active&&replay_exit_after_load)replay_return_to_browser();
+        if(online_rules)finish_online_loading();
     }
 
     // FUN_0051e6a0 copies the Windows keyboard state to the current snapshot
@@ -8927,6 +9185,7 @@ struct Menu {
         int camera_center, camera_bottom, boundary_center;
         float camera_zoom;
         std::uint64_t stage_tick;
+        skullgirls::TrainEvents train_events;
         unsigned recent_dummy_contact;
         std::uint32_t training_rng;
         std::minstd_rand cpu_rng;
@@ -8960,6 +9219,11 @@ struct Menu {
         return ((training_rng_state >> 16) & 0x7fffu) * (range / 32768.0f);
     }
 
+    bool training_room_input() const {
+        return training==TrainingView::practice && !local_versus && !network_mode && !arcade &&
+            !story && !lesson_active && !replay_playing;
+    }
+
     bool dummy_input_override() const {
         return dummy_armed || dummy_recording.has_value() || dummy_playing.has_value();
     }
@@ -8967,7 +9231,7 @@ struct Menu {
     // Keep simulation state in one snapshot, including random state, effects, and the intro clock.
     PracticeSnapshot capture_practice_state() const {
         return {practice_players,practice_teams,hud_stats,hud_inputs,previous_push_boxes,
-            practice_camera_center,practice_camera_bottom,practice_boundary_center,practice_camera_zoom,practice_stage_tick,
+            practice_camera_center,practice_camera_bottom,practice_boundary_center,practice_camera_zoom,practice_stage_tick,train_events,
             recent_dummy_contact,training_rng_state,training_random,practice_presentation,
             practice_intro_cycle,practice_win_cycle,practice_effects,super_flash_amount,combat_presentation,versus_match,
             original_cpu,original_cpu?original_cpu->save():nullptr};
@@ -8985,6 +9249,7 @@ struct Menu {
         practice_camera_bottom = saved.camera_bottom;
         practice_camera_zoom = saved.camera_zoom;
         practice_stage_tick = saved.stage_tick;
+        train_events=saved.train_events;
         recent_dummy_contact = saved.recent_dummy_contact;
         training_rng_state = saved.training_rng;
         training_random = saved.cpu_rng;
@@ -9007,7 +9272,7 @@ struct Menu {
         offline_input_delay.reset();
         practice_keys_previous = practice_keys_held;
         practice_attack_edges = {};
-        dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
+        stop_dummy_controls();
     }
 
     struct NetplayState {
@@ -9031,7 +9296,7 @@ struct Menu {
         local_versus=false;network_mode=true;rollback_replaying=false;practice_paused=false;
         dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
         practice_keys_held={};practice_keys_previous={};practice_attack_edges={};
-        next_effect_id=1;practice_stage_tick=0;practice_intro_cycle=practice_win_cycle=0;
+        next_effect_id=1;practice_stage_tick=0;train_events={};practice_intro_cycle=practice_win_cycle=0;
         training_rng_state=shared_seed;training_random.seed(shared_seed);reset_practice();
     }
     // Include input history and the next effect ID so replay produces the same input edges and
@@ -9074,13 +9339,17 @@ struct Menu {
     #include "replay_simulation.inc"
     #include "replay_menu.inc"
 
-    void toggle_dummy_recording() {
-        dummy_armed = false;
-        if (dummy_recording) {
-            dummy_recording.reset();
-            return;
-        }
+    void stop_dummy_controls() {
+        dummy_recording.reset();
         dummy_playing.reset();
+        dummy_armed = dummy_waiting_for_reversal = dummy_was_stunned = false;
+        dummy_cursor = 0;
+    }
+
+    void toggle_dummy_recording() {
+        const bool stop = dummy_recording.has_value();
+        stop_dummy_controls();
+        if (stop) return;
         const auto slot = training_value("OPT_STR_PLAYBACKSLOT");
         if (slot >= dummy_recordings.size()) return;
         dummy_recordings[slot] = {{}, practice_facing_right(1)};
@@ -9104,16 +9373,11 @@ struct Menu {
     }
 
     void toggle_dummy_playback() {
-        dummy_armed = false;
-        if (dummy_playing) {
-            dummy_playing.reset();
-            return;
-        }
-        dummy_recording.reset();
+        const bool stop = dummy_playing.has_value();
+        stop_dummy_controls();
+        if (stop) return;
         dummy_playing = select_dummy_playback_slot();
-        dummy_cursor = 0;
-        dummy_waiting_for_reversal = training_value("OPT_STR_PLAYBACKMODE") == 2;
-        dummy_was_stunned = false;
+        dummy_waiting_for_reversal = dummy_playing && training_value("OPT_STR_PLAYBACKMODE") == 2;
     }
 
     const skullgirls::FoitMoveTable& ai_character_table(std::string_view name) const {
@@ -9156,24 +9420,51 @@ struct Menu {
                 if(story_fight()||challenge_match())sprite.defaults[0x40]=float(match_maximum_life(unsigned(side),unsigned(slot)));
                 const auto& life=slot==team.active_slot?static_cast<const PracticeLife&>(hud_stats[side]):team.health[slot];
                 const auto* actor=slot==team.active_slot?&practice_players[side]:
-                    team.assist&&team.assist->actor.slot==slot?&team.assist->fighter:nullptr;
+                    team.assist&&team.assist->owns_actor(slot)?&team.assist->fighter:nullptr;
                 if(actor) {
                     auto live=actor->regular_tag_entry && actor->sequel_entry ? actor->sequel_entry->state : effect_parent_state(*actor,true);
                     sprite.last_attacker=last_contact(live.last_contact_id);
                     sprite.state=contact_snapshot(std::move(live));
+                    // During attachment the suspended point actor has no active hurt clock.
+                    if (slot==team.active_slot && practice_players[1-side].cerebella)
+                        if (const auto* held=captured_visual_state(side))
+                            sprite.state.variables[0x35]=held->variables[0x35];
                     sprite.x=actor->practice_x;sprite.y=practice_floor+actor->jump_height;
-                    sprite.state.variables[5]=actor->ground_clearance()>0||actor->jump_velocity>0?0.0f:1.0f;
+                    // Lesson grd reads the same slot 5 published at the last
+                    // command scan as an opposing FOIT actor. A landing that
+                    // happened after that scan is not actionable until the next.
+                    sprite.state.variables[5]=lesson_active&&actor->scripted()
+                        ?(actor->published_support?1.f:0.f)
+                        :(actor->ground_clearance()>0||actor->jump_velocity>0?0.0f:1.0f);
                     sprite.state.variables[0x38]=!actor->mirror(practice_facing_right(side))?-1.0f:1.0f;
+                    // EnemyAhead is signed spacing between the facing edges
+                    // of the two body boxes (004981D0), not origin distance.
+                    if(lesson_active&&slot==team.active_slot)
+                        sprite.state.variables[0x14]=practice_body_gap(side,!actor->mirror(practice_facing_right(side)));
+                    // 0049e470 publishes the scaled strike with NumHits.
+                    // The next record pass consumes its damage modifiers.
+                    if(actor->pending_contact_damage)sprite.state.variables[0x54]=actor->pending_contact_damage;
+                    if(actor->pending_grab_contacts)
+                        for(unsigned i=0;i<3;++i)sprite.state.variables[1+i]=(*actor->pending_grab_contacts)[i];
                     sprite.state.variables[0x42]=actor->exact_meter();
                     const int move=actor->reaction_playback?int(actor->reaction_playback->move):
                         actor->scripted()?int(actor->scripted()->move):actor->visual.source;
                     // 00535DF0 uses 0069DC70: live authored AND added categories.
-                    if(const auto tags=categories(sprite.state))sprite.tags=*tags;
+                    const bool leaving_burst=slot==team.active_slot&&team.tag&&team.tag->from_burst;
+                    if(leaving_burst) {
+                        // Burst_ForReal links to DHC_Out when point control changes.
+                        // The legacy actor underneath it is already standing.
+                        const auto out=named_record(table,"DHC_Out");
+                        if(out<table.categories.size())sprite.tags=table.categories[out];
+                    } else if(const auto tags=categories(sprite.state))sprite.tags=*tags;
                     else if(move>=0&&std::size_t(move)<table.categories.size())sprite.tags=table.categories[move];
                     const auto add=[&](const char* tag){sprite.tags.push_back(skullgirls::OriginalAi::hash(tag));};
                     if(actor->hurt_group>=0||actor->fenrir_captured||actor->throw_phase==PracticeFighter::ThrowPhase::grabbed)add("Hitstun");
-                    else if(actor->blockstun)add("Blockstun");
-                    else if(!actor->scripted()&&actor->active_normal<0&&!actor->jump_start&&!actor->landing&&!actor->tag_entry_ticks&&
+                    else if(actor->blockstun) {
+                        if(actor->guard_phase!=PracticeFighter::GuardPhase::pushblock)add("Blockstun");
+                    }
+                    else if(!actor->scripted()&&!leaving_burst&&!actor->burst_ticks&&!actor->burst_fall_tick&&
+                            actor->active_normal<0&&!actor->jump_start&&!actor->landing&&!actor->tag_entry_ticks&&
                             !actor->dash_direction&&!actor->air_dash_direction&&actor->ground_clearance()<=0&&actor->jump_velocity<=0)add("Idle");
                     if(actor->active_normal>=0)add("Attack");
                     // CPU and lesson scripts query the same live fighter categories.
@@ -9338,10 +9629,27 @@ struct Menu {
                 const auto side=unsigned((write.id-1)/3),slot=unsigned((write.id-1)%3);
                 auto& team=practice_teams[side];
                 if(team.active_slot==slot)state=&related_fighter_state(practice_players[side]);
-                else if(team.assist&&team.assist->actor.slot==slot)state=&related_fighter_state(team.assist->fighter);
+                else if(team.assist&&team.assist->owns_actor(slot))state=&related_fighter_state(team.assist->fighter);
                 else if(team.fallen[slot])state=&team.fallen[slot]->playback.state;
                 else if(team.regular_departures[slot])state=&team.regular_departures[slot]->playback.state;
                 else if(team.effect_owners[slot])state=&*team.effect_owners[slot];
+                // The next lesson frame reads these resources from their owners.
+                // A sprite-only write loses Robo-Fortune's cannon tier limits
+                // and misses inactive reserves in the Double Snaps lesson.
+                if(lesson_active&&!write.bit) {
+                    if(write.slot==0x34) {
+                        const auto frames=unsigned(std::clamp(write.value,0.f,float(std::numeric_limits<int>::max())));
+                        if(team.active_slot==slot)practice_players[side].hit_stop=frames;
+                        else if(team.assist && team.assist->owns_actor(slot))team.assist->fighter.hit_stop=frames;
+                    } else if(write.slot==0x42) {
+                        practice_players[side].set_meter(write.value);
+                        if(state)state->team_variables[0x42]=practice_players[side].exact_meter();
+                    } else if(write.slot==0x40||write.slot==0x41) {
+                        auto& life=slot==team.active_slot?static_cast<PracticeLife&>(hud_stats[side]):team.health[slot];
+                        if(write.slot==0x40)life.set_exact_life(write.value);
+                        else life.recoverable_life=write.value;
+                    }
+                }
             } else if(write.id>=0x100000000ull) {
                 for(auto& effect:practice_effects)if(effect.entity_id==write.id-0x100000000ull){state=&effect.state;break;}
             }
@@ -9407,10 +9715,58 @@ struct Menu {
             }
             return input;
         }
+        if(!dummy.burst_available||dummy.hurt_group<0)dummy.training_escape={};
         if (manual.held || manual.attack_edges) return manual;
         const auto cpu = training_value("OPT_STR_TRAINING_CPU_DIFFICULTY");
         if (cpu) {
             return original_cpu_input(int(cpu)-1);
+        }
+        if(training_room_input()&&!competitive_match()&&!dummy_armed&&dummy.hurt_group>=0&&
+           !dummy.hit_stop&&!practice_super_frozen()&&!dummy.waking_up&&!dummy.ground_tech_direction&&
+           !dummy.fenrir_captured&&dummy.throw_phase==PracticeFighter::ThrowPhase::none) {
+            // Count from the first burstable contact of this combo. Delay
+            // advances on unfrozen ticks only, and Random rolls once.
+            if(dummy.burst_available&&hud_stats[0].combo&&hud_stats[0].hits) {
+                auto& escape=dummy.training_escape;
+                const auto hits=hud_stats[0].hits;
+                if(!escape.first||hits<escape.first)escape={hits};
+                const auto mode=unsigned(training_value("OPT_STR_ESCAPEINFCOMBOS"));
+                if(mode!=escape.mode){
+                    escape.mode=mode;escape.elapsed=0;
+                    escape.threshold=mode==11?1+unsigned(training_roll(10.f)):mode;
+                }
+                if(escape.threshold&&hits-escape.first+1>=escape.threshold &&
+                   escape.elapsed++>=training_value("OPT_INT_BURSTDELAY")*5)return {0,16u};
+            }
+            // Use the same direction and attack edge as a player. The hurt
+            // definition still decides if this tick can enter a tech.
+            const auto tech=training_value("OPT_STR_GROUNDTECH");
+            bool knocked_down=false;
+            bool stagger=false;
+            if(const auto& r=dummy.reaction_playback;r&&r->move<r->table->categories.size()) {
+                const auto& tags=r->table->categories[r->move];
+                const auto has=[&](const char* name){
+                    return std::find(tags.begin(),tags.end(),skullgirls::category_hash(name))!=tags.end();
+                };
+                const int code=int(r->value(0x5d));
+                knocked_down=has("Knockdown")&&(dummy.ground_clearance()<=0||code==9)&&
+                    code!=0&&code!=4&&code!=5&&
+                    code!=6&&code!=10&&code!=11&&code!=18;
+                stagger=r->table->names[r->move]=="Hit_Stagger_Loop";
+            } else {
+                using R=skullgirls::HeavyReaction;
+                const bool back=dummy.heavy_reaction==R::back_knockdown;
+                knocked_down=dummy.recoil_landed && !dummy.jump_height && !dummy.jump_velocity &&
+                    (back||dummy.heavy_reaction==R::sweep) &&
+                    dummy.recoil_ticks<=(back?skullgirls::filia_back_rebound_tick:skullgirls::filia_floor_rebound_tick);
+                stagger=dummy.heavy_reaction==R::stagger&&dummy.reaction_phase==0;
+            }
+            if(tech&&knocked_down&&!dummy.burst_available) {
+                const bool forward=tech==3?training_roll(10.f)>5.f:tech==2;
+                return {forward==dummy.hurt_facing_right?2u:1u,16u};
+            }
+            if(stagger&&training_value("OPT_STR_STAGGERRECOVERY"))
+                return {practice_keys_previous[1]&1u?6u:9u};
         }
         const auto action = training_value("OPT_STR_DUMMYACTION");
         if (action == 1) return {4};
@@ -9566,7 +9922,8 @@ struct Menu {
             if(!defender.blockstun) {defender.pushblock_pending=false;continue;}
             if(defender.guard_phase==PracticeFighter::GuardPhase::pushblock)continue;
             const auto punches = (defender.held_attack_buttons | defender.pressed_punches) & 7u;
-            const bool manual = defender.pressed_punches && (punches & (punches - 1));
+            const bool manual = (lesson_active && side == 0 && lesson_pushblock) ||
+                (defender.pressed_punches && (punches & (punches - 1)));
             const std::size_t attacker_side = 1 - side;
             auto& stats = hud_stats[attacker_side];
             if(manual) {
@@ -9638,9 +9995,10 @@ struct Menu {
     void advance_training_bursts() {
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             auto& defender = practice_players[side];
+            const auto locked_edges=lesson_active && side==0?lesson_burst_edges:0u;
             if (practice_point_snapped(side) || !defender.burst_available || defender.hurt_group < 0 || defender.fenrir_captured ||
                 defender.throw_phase != PracticeFighter::ThrowPhase::none || defender.ground_tech_direction ||
-                !(defender.pressed_punches || defender.pressed_kicks)) continue;
+                !(defender.pressed_punches || defender.pressed_kicks || locked_edges)) continue;
             if (defender.reaction_playback || (!defender.scripted() && filia_scripts())) {
                 // A live hurt record owns the burst condition and chooses
                 // the regular or always-safe entry from the current input.
@@ -9652,6 +10010,30 @@ struct Menu {
                     r.state.variables[0x16] = 1.f;
                     r.rescan_immediate_links = true;
                     r.initialize_before_links = false;
+                    // 004985c0 matches the press while 00499980 holds the
+                    // reaction clock. Latch only the ordinary zero-buffer
+                    // Burst link. A new hit replaces the pending reaction.
+                    if(lesson_active && defender.hit_stop && !r.pending_burst) {
+                        auto inputs=defender.script_inputs;
+                        std::move_backward(inputs.begin(),inputs.end()-1,inputs.end());
+                        const auto held=defender.held_attack_buttons&63u;
+                        const auto edges=defender.pressed_punches|(defender.pressed_kicks<<3)|locked_edges;
+                        inputs.front()=skullgirls::foit_input_sample(skullgirls::filia_input_direction(
+                            int(defender.practice_right)-int(defender.practice_left),
+                            int(defender.practice_up)-int(defender.practice_down)),
+                            edges,held,defender.script_held_buttons&~held);
+                        const auto& links=r.table->transitions[r.move];
+                        const auto chosen=skullgirls::select_foit_transition(links,inputs,
+                            r.input_facing.value_or(r.facing_right),r.state,[&](unsigned target) {
+                                return target!=r.move && (!r.check_command_locks || r.state.permits(*r.table,target));
+                            });
+                        if(chosen) {
+                            const auto& link=links[*chosen];
+                            if(!link.condition.buffer && !(link.condition.flags&1u) &&
+                               r.table->names[link.target]=="Burst_From_Infinite")
+                                r.pending_burst=link.target;
+                        }
+                    }
                     continue;
                 }
             }
@@ -9877,8 +10259,12 @@ struct Menu {
         std::size_t preferred = attacker.snapback_reserve;
         if (preferred >= team.active_slot) ++preferred;
         if (practice_slot_playable(side, preferred) && team.health[preferred].life) slot = preferred;
-        // The incoming slot already owns its health, even if it was on screen as an assist.
-        if (team.assist && team.assist->actor.slot == *slot) {
+        // Double Snap's zero-damage Outtake can hit both bodies. Resolve
+        // the active assist's hurtboxes before the handoff retires it.
+        const bool double_snap = lesson_active && team.assist && team.assist->actor.slot == *slot &&
+            team.assist->phase == PracticeAssist::Phase::acting &&
+            resolve_assist_strike(attacker_side, *team.assist, true, true);
+        if (!double_snap && team.assist && team.assist->actor.slot == *slot) {
             interrupt_reserve_grab(side, team.assist->fighter);
             if(team.assist->phase==PracticeAssist::Phase::acting)retain_effect_owner(side,*slot,team.assist->fighter);
             team.assist.reset();
@@ -10184,7 +10570,15 @@ struct Menu {
         fighter_visuals(f)=std::move(p.visual);
     }
     bool advance_regular_tag_entry(std::size_t side) {
-        auto& f=practice_players[side];auto& p=*f.sequel_entry;
+        auto& f=practice_players[side];
+        // The incoming fighter can block before the tag reaches Stand.
+        // Once the guard takes over, let the fighter update hitstop and
+        // blockstun. Advancing the old entry here would freeze PushBlock.
+        if(f.blockstun) {
+            f.sequel_entry.reset();f.regular_tag_entry=false;
+            return false;
+        }
+        auto& p=*f.sequel_entry;
         // Children can write the live point between authored owner ticks.
         // 004985C0 samples every actor tick even while an authored entry
         // owns the clock. Consume the current edges through that existing
@@ -10237,8 +10631,12 @@ struct Menu {
             if(!practice_slot_playable(side,slot))continue;
             // Their action/entry adapters own these live actors until the
             // handoff back to Offscreen_Idle. Never tick a second body.
-            if((t.assist && t.assist->actor.slot==slot) ||
-               (t.tag && t.tag->kind!=PracticeTag::Kind::regular && t.tag->incoming.slot==slot))continue;
+            // On a dropped Double Snap, the incoming slot must finish
+            // NotPoint_ExitScreen before its tag can begin.
+            const bool exiting_snap=lesson_active && practice_point_snapped(side) && t.assist &&
+                t.assist->actor.slot==slot && t.assist->phase==PracticeAssist::Phase::authored_exit;
+            if((t.assist && t.assist->owns_actor(slot)) ||
+               (t.tag && t.tag->kind!=PracticeTag::Kind::regular && t.tag->incoming.slot==slot && !exiting_snap))continue;
             if(!carrier) {
                 auto reserve=std::make_unique<PracticeFighter>();initialize_practice_slot(*reserve,side,slot);
                 auto& d=carrier.emplace();d.slot=slot;d.instance=reserve->attack_instance;
@@ -10260,6 +10658,12 @@ struct Menu {
                 // in its proxy. Preserve this real actor's own slot42.
                 const auto own_meter=p.state.variables[0x42];
                 p.state=*t.effect_owners[slot];p.state.variables[0x42]=own_meter;
+            }
+            // The effect owner copies last tick's state. Command locks come
+            // from the current lesson update, including on a new carrier.
+            if(lesson_active) {
+                p.state.locked=tutor->lesson().locks(1+3*side+slot);
+                p.check_command_locks=true;
             }
             p.state.variables[0x1b]=0.f;p.state.variables[0x1a]=practice_reserve_number(side,slot);
             p.state.variables[0x95]=action_claim;
@@ -10535,6 +10939,13 @@ struct Menu {
                         tag.forced_exit.reset();
                     continue;
                 }
+                // Keep the struck assist vulnerable until it can exit. A
+                // defeated reserve cannot replace the offscreen point.
+                if (lesson_active && team.assist && team.assist->actor.slot == tag.incoming.slot) continue;
+                if (lesson_active && !team.health[tag.incoming.slot].life) {
+                    team.tag.reset();
+                    continue;
+                }
             } else if (tag.kind != Kind::knockout &&
                 (point.hurt_group >= 0 || point.fenrir_captured || point.throw_phase != Phase::none)) {
                 if (tag.incoming.travel.pose) {
@@ -10549,7 +10960,7 @@ struct Menu {
             point.throw_input = false;
             point.pressed_punches = point.pressed_kicks = point.held_attack_buttons = 0;
             point.normal_input = -1;
-            if (tag.kind == Kind::guard && !tag.from_burst &&
+            if (tag.kind == Kind::guard &&
                 !practice_slot_is_filia(side, tag.incoming.slot) &&
                 !practice_slot_is_bossmarie(side, tag.incoming.slot) && guard_handoff(side, tag)) continue;
             if (!tag.incoming.travel.ticks)
@@ -10693,6 +11104,13 @@ struct Menu {
                 std::move_backward(history.begin(), history.end() - 1, history.end());
                 history.front() = skullgirls::filia_input_direction(x, int(point.practice_up) - int(point.practice_down));
                 if (point.tension && skullgirls::filia_quarter_circle(history, facing_right, false)) continue;
+                // A regular tag shares buttons with a snapback and an Alpha
+                // Counter. Only consume it here after those selectors ran.
+                if (lesson_active && native_fighter_state(point).locked.contains("TagOut")) {
+                    point.normal_input = -1;
+                    point.pressed_punches = point.pressed_kicks = 0;
+                    continue;
+                }
             }
 
             point.normal_input = -1;
@@ -10796,6 +11214,10 @@ struct Menu {
         std::array<skullgirls::ControllerSample,2> samples{};
         for(unsigned side=0;side<2;++side)if(controller_slots[side]>=0&&controller_slots[side]<5)
             samples[side]=physical_controllers[controller_slots[side]];
+        // Paused Controls and How to Play poll both pads directly. A keyboard
+        // Start mapped through the controller alias can also open either one.
+        if(menu_handoff&&practice_paused&&(controls_open||help_screen.active))
+            for(auto& mapper:controller_mappers)mapper.inhibit();
         if(controls_open){controls_frame(samples,focused);return;}
         if(help_screen.active){help_screen_frame(samples,focused);return;}
         if(gallery_open&&gallery_phase!=GalleryPhase::movie){gallery_frame(samples,focused);return;}
@@ -10803,6 +11225,15 @@ struct Menu {
         pause_panel_frame();
         struct DispatchScope {Menu& menu;bool previous;unsigned side;~DispatchScope(){menu.dispatching_controller=previous;menu.dispatching_controller_side=side;menu.controls_keyboard.next_frame();}} dispatch{*this,dispatching_controller,dispatching_controller_side};
         dispatching_controller=true;
+        if(training==TrainingView::challenges) {
+            try {challenge_frame(samples,focused);}
+            catch(const std::exception& e) {
+                std::fprintf(stderr,"Cannot start challenge: %s\n",e.what());
+                if(challenge_match())leave_arcade();
+                training=TrainingView::none;unavailable=true;
+            }
+            return;
+        }
         if(credits_open()) {
             std::array<skullgirls::ConfiguredControllerFrame,2> frames{};
             for(unsigned side=0;side<2;++side) {
@@ -10843,7 +11274,10 @@ struct Menu {
             dispatching_controller_side=side;
             const auto& sample=samples[side];auto frame=controller_mappers[side].update(sample,focused,controls_profile,side);
             controller_names[side]=sample.connected?sample.name:std::string{};
-            if (side == 1 && (story||arcade||cpu_quick_match)) {
+            // Sample both pads, but keep overlapping confirms or Start
+            // out of the next entrance or newly resumed practice frame.
+            if ((side == 1 && (story||arcade||cpu_quick_match)) ||
+                (menu_handoff&&(arcade||story_fight()||(training_room_input()&&!practice_paused)))) {
                 controller_held[side] = 0;
                 continue;
             }
@@ -10852,11 +11286,13 @@ struct Menu {
             controller_held[side]=playing?frame.held:0;
             if(!focused)continue;
             const auto edge=[&](unsigned b){return (frame.buttons_pressed&(1u<<b))!=0;};
-            if(lesson_active&&training==TrainingView::practice && side==0 &&
-               (tutor->lesson().explaining||tutor->lesson().finished||!tutor->error().empty()||!tutor->diagnostic().empty())){
+            if(lesson_active&&training==TrainingView::practice&&side==0&&lesson_modal()){
                 controller_held={};
                 if(edge(1)||edge(4))emit(VK_ESCAPE);
+                else if(edge(3))emit(lesson_retry_key());
                 else if(edge(0)||edge(6))emit(VK_RETURN);
+                else if(frame.pressed&4)emit(VK_DOWN);
+                else if(frame.pressed&8)emit(VK_UP);
                 continue;
             }
             if(playing){
@@ -10874,12 +11310,14 @@ struct Menu {
             }
             if(training==TrainingView::practice){
                 if(practice_presentation.phase==PracticePresentation::Phase::results){
-                    if(local_versus&&versus_match.match_over) {
+                    if((local_versus&&versus_match.match_over)||arcade_loss()) {
                         if(frame.pressed&4)emit(VK_DOWN);
                         else if(frame.pressed&8)emit(VK_UP);
+                        else if(arcade_loss()&&(frame.pressed&1))emit(VK_LEFT);
+                        else if(arcade_loss()&&(frame.pressed&2))emit(VK_RIGHT);
                     }
                     if(edge(6)||edge(0))emit(VK_RETURN);
-                    else if(edge(3))emit('S');else if(edge(1)||edge(4))emit(VK_ESCAPE);
+                    else if(edge(3))emit(arcade_loss()||story_fight()?VK_RETURN:'S');else if(edge(1)||edge(4))emit(VK_ESCAPE);
                     continue;
                 }
             }else if(local_versus&&!cpu_quick_match&&training!=TrainingView::none){if(side!=unsigned(player))continue;}
@@ -10890,6 +11328,20 @@ struct Menu {
                 }
                 emit(value);
             };
+            // 0066E970 resolves one option command per pane. A fixed menu
+            // button can also be bound to a direction. Consume its edge once,
+            // keeping any independent directions and the mapper's repeat clock.
+            constexpr unsigned menu_buttons=(1u<<0)|(1u<<1)|(1u<<4)|(1u<<6);
+            const auto buttons=frame.buttons_pressed&menu_buttons;
+            if(buttons&&(frame.pressed&15u)&&(original_settings_open||audio_settings||video_settings_open||
+               (training==TrainingView::none&&!story&&submenu&&selected==4&&
+                cursor<options[selected].size()&&!options[selected][cursor].choices.empty()))) {
+                auto other=sample;
+                other.buttons&=~buttons;
+                auto pad=controller_mappers[side].pad;
+                pad.current=skullgirls::controls_native_slots(other);
+                frame.pressed&=~15u|controls_profile.input(side,pad,{}).held;
+            }
             // UI direction repeats are independent from combat button edges.
             if(frame.pressed&1)key(VK_LEFT);if(frame.pressed&2)key(VK_RIGHT);
             if(frame.pressed&4)key(VK_DOWN);if(frame.pressed&8)key(VK_UP);
@@ -10916,6 +11368,8 @@ struct Menu {
     }
     void release_practice_inputs(){
         controls_keyboard.clear();
+        if(replay_menu_open||replay_ui_active)replay_clear_input();
+        if(gallery_open&&gallery_phase!=GalleryPhase::movie)gallery_clear_input();
         credits_keys.clear();credits_pad_held={};
         intro_loading_keys = {};
         intro_loading_pads = {};
@@ -10926,7 +11380,11 @@ struct Menu {
         }
         offline_input_delay.reset();
         controller_held={};for(auto& m:controller_mappers)m.inhibit();
-        if ((local_versus || story_fight()) && training == TrainingView::practice &&
+        // An unfocused window must not append neutral frames to a take
+        // or advance a recording that the player cannot see.
+        const bool pause_take = !audio_focused && (dummy_recording || dummy_playing);
+        if (!practice_paused && (local_versus || story_fight() || pause_take) &&
+            training == TrainingView::practice &&
             practice_presentation.phase != PracticePresentation::Phase::results) {
             practice_paused = true;
             pause_cursor = 0;
@@ -10977,6 +11435,10 @@ struct Menu {
         else if(story||arcade||cpu_quick_match)inputs[1]=original_cpu_input(story_cpu_difficulty());
         else if(!network_mode&&!local_versus)inputs[1]=training_dummy_input(inputs[1]);
         }
+        for(auto& point:practice_players) {
+            point.pending_contact_damage.reset();
+            point.pending_grab_contacts.reset();
+        }
         if(challenge_match())for(unsigned side=0;side<2;++side) {
             const auto& locked=arcade->current().sides[side].locked;
             native_fighter_state(practice_players[side]).locked=locked;
@@ -11000,6 +11462,7 @@ struct Menu {
             }
             history.last = shown;
             auto& player = practice_players[side];
+            if(player.reaction_playback)refresh_reaction_locks(player);
             player.practice_left = (held & 1u) != 0;
             player.practice_right = (held & 2u) != 0;
             player.practice_down = (held & 12u) == 4u;
@@ -11046,6 +11509,7 @@ struct Menu {
 
     void reset_practice() {
         result_cursor=0;
+        arcade_confirmation.reset();
         result_stage.reset();
         original_cpu.reset();
         native_hit_spawns.clear();
@@ -11084,9 +11548,7 @@ struct Menu {
         hud_stats = {};
         for (auto& stats : hud_stats) stats.reset_life(training_life());
         hud_inputs = {};
-        dummy_recording.reset();
-        dummy_playing.reset();
-        dummy_armed = false;
+        stop_dummy_controls();
         recent_dummy_contact = 0;
         for (std::size_t side = 0; side < practice_players.size(); ++side) {
             practice_teams[side] = {};
@@ -11116,6 +11578,30 @@ struct Menu {
     bool practice_input(WPARAM key, bool repeated, bool shift = false) {
         if(help_screen_input(key,repeated))return true;
         if(controls_open)return controls_input(key,repeated);
+        // Only P1 owns lesson prompts. Decode them before either combat
+        // keyboard bank can turn a physical key into Start or Select.
+        if(lesson_active&&!network_mode&&lesson_modal())return lesson_input(key,repeated);
+        if(local_versus&&!network_mode&&practice_presentation.phase==PracticePresentation::Phase::results) {
+            // Resolve either local keyboard bank before applying combat Start/Select
+            // aliases. CPU Quick Match has just one human menu owner.
+            if(repeated)return false;
+            auto action=controls_menu_key(key,0);
+            if(!action&&!cpu_quick_match)action=controls_menu_key(key,1);
+            if(!action&&key=='R')action=key;
+            return action&&versus_results_input(action);
+        }
+        if(story_fight()&&practice_presentation.phase==PracticePresentation::Phase::results) {
+            // P1 owns Story results. Decode the menu binding before either
+            // keyboard bank can reinterpret it as a combat Start or Select.
+            return story_combat_input(controls_menu_key(key,0),repeated);
+        }
+        if(arcade_loss()) {
+            // The loss menu belongs to P1. Consume configured menu keys
+            // before the fight's Start/Select aliases can leak into it.
+            const auto action=controls_menu_key(key,0);
+            if(!action&&key!='R')return false;
+            return arcade_input(action?action:key,repeated);
+        }
         const auto command=controls_gameplay_command(key);
         if(command!=key) {
             controls_key_event(key,true);
@@ -11138,6 +11624,7 @@ struct Menu {
             if (repeated) return false;
             if (key == VK_RETURN) {
                 practice_paused = true;
+                consume_menu_transition();
                 practice_attack_edges = {};
                 pause_cursor = 0;
                 pause_page.reset();
@@ -11160,9 +11647,7 @@ struct Menu {
                             [](const auto& recording) { return !recording.input.empty(); });
                     if (shift && slot < dummy_recordings.size()) {
                         dummy_recordings[slot] = {};
-                        dummy_recording.reset();
-                        dummy_playing.reset();
-                        dummy_armed = false;
+                        stop_dummy_controls();
                     } else if (dummy_recording || dummy_armed) {
                         toggle_dummy_recording();
                     } else if (available) {
@@ -11182,10 +11667,12 @@ struct Menu {
         if(pause_page==PauseOption::help)return pause_help_input(key,repeated);
         if (pause_page == PauseOption::commands) return command_input(key, accept, back);
         if (pause_page && (back || (accept && *pause_page != PauseOption::options))) {
+            consume_menu_transition();
             pause_page.reset();
             return true;
         }
         if (escape) {
+            consume_menu_transition();
             practice_paused = false;
             practice_keys_previous = practice_keys_held;
             return true;
@@ -11204,9 +11691,18 @@ struct Menu {
             const auto count = setting.choices.size();
             if (!count) return false;
             setting.choice = (setting.choice + (key == VK_RIGHT ? 1 : count - 1)) % count;
+            // A pending Select belongs to the slot on which it was armed.
+            // Changing slots must not erase a different recording on resume.
+            if(setting.keyword=="OPT_STR_PLAYBACKSLOT")stop_dummy_controls();
+            if(setting.keyword=="OPT_STR_PLAYBACKMODE" && dummy_playing) {
+                dummy_waiting_for_reversal = setting.choice==2;
+                dummy_was_stunned = false;
+                if(dummy_waiting_for_reversal)dummy_cursor=0;
+            }
             if(setting.keyword=="OPT_STR_TRAINING_UMBRELLA_HUNGER_MODE" ||
                setting.keyword=="OPT_STR_TRAINING_UMBRELLA_HUNGER_LEVEL")
                 for(auto& fighter:practice_players)training_hunger(fighter,true);
+            if(setting.keyword=="OPT_STR_METERSETTING")update_training_meter();
             if (setting.keyword == "OPT_STR_METERLEVEL")
                 for (auto& fighter : practice_players) fighter.set_meter(float(setting.choice)*100);
             if (setting.keyword == "OPT_STR_LIFEBAR_LEVEL" ||
@@ -11222,16 +11718,19 @@ struct Menu {
         if (!training_page && option != PauseOption::resume && option != PauseOption::exit_training) {
             pause_page = option;
             if(option==PauseOption::help)open_pause_help();
+            else consume_menu_transition();
             pause_training_cursor = 0;
             command_page = CommandPage::menu;
             command_menu_cursor = command_character_cursor = command_move_cursor = 0;
             return true;
         }
         if (training_page && selected == 2) {
+            consume_menu_transition();
             pause_page.reset();
             return true;
         }
         if (training_page && selected >= pause_training_options.size()) return false;
+        consume_menu_transition();
         practice_paused = false;
         practice_keys_previous = practice_keys_held;
         if (training_page && selected == 0) reset_practice();
@@ -11247,7 +11746,7 @@ struct Menu {
             practice_scene.reset();
             if (audio) { audio->stop_combat(); audio->music(training_page ? "select_intro" : "menu_intro", training_page ? "select_loop" : "menu_loop"); }
             if (training_page) enter_stage_select();
-            else training = TrainingView::none;
+            else {training=TrainingView::none;restart_menu_backdrop();}
         }
         pause_page.reset();
         return true;
@@ -11651,6 +12150,15 @@ struct Menu {
             auto& opponent = practice_players[1 - side];
             auto& actor = assist.actor;
             auto& life = team.health[actor.slot].life;
+            if (assist.phase == Phase::authored_exit) {
+                const auto& carrier=team.regular_departures[actor.slot];
+                if(!carrier||!carrier->playback.alive||
+                   carrier->playback.table->names.at(carrier->playback.move).rfind("Offscreen_Idle",0)==0) {
+                    team.assist.reset();
+                    team.assist_cooldown=45;
+                }
+                continue;
+            }
             if (assist.phase == Phase::leaving) {
                 if (actor.travel.advance_exit(practice_team_gate(actor.home_on_left), actor.home_on_left)) {
                     if(auto& carrier=team.regular_departures[actor.slot]) {
@@ -11837,9 +12345,14 @@ struct Menu {
                 return move<table.successors.size() && table.successors[move]<table.names.size() &&
                        table.names[table.successors[move]]=="Crouch";
             }();
-            const bool landing = fighter.blackdahlia && (motion.rfind("JumpFall",0)==0 ||
+            // Floor contact can still display JumpFall. Double Snap's
+            // c.MK repeat connects with the following JumpLand hurtboxes.
+            const bool snap_landing = lesson_active && practice_point_snapped(side) &&
+                team.tag->incoming.slot == actor.slot &&
+                (motion.rfind("JumpFall",0)==0 || motion.rfind("JumpLand",0)==0);
+            const bool landing = snap_landing || (fighter.blackdahlia && (motion.rfind("JumpFall",0)==0 ||
                 motion.rfind("CommandJump_Fall",0)==0 || motion == "JumpLand_F" ||
-                motion == "JumpLand_B" || motion == "JumpLand_N");
+                motion == "JumpLand_B" || motion == "JumpLand_N"));
             // Flight and Taunt have no active attack, but their reserve
             // records continue until the authored return to neutral.
             const bool ongoing = fighter.painwheel &&
@@ -11856,6 +12369,27 @@ struct Menu {
                     team.assist.reset();
                     team.assist_cooldown=45;
                     continue;
+                }
+                if(lesson_active) {
+                    // Team Dynamics waits for AssistTaunt on the called member.
+                    // Run the authored exit through the reserve slot that already
+                    // supplies the renderer and the teaching script.
+                    const auto& table=practice_move_table(fighter);
+                    const auto exit=named_record(table,"NotPoint_ExitScreen");
+                    if(exit<table.animations.size()) {
+                        auto& d=team.regular_departures[actor.slot].emplace();
+                        d.slot=actor.slot;d.instance=fighter.attack_instance;
+                        auto& p=d.playback;
+                        setup_regular_playback(p,table,native_fighter_state(fighter),fighter.practice_x,
+                            fighter.jump_height,!fighter.mirror(practice_facing_right(side)));
+                        p.team_supported=true;
+                        p.state.variables[0x1b]=0.f;
+                        p.state.variables[0x1a]=practice_reserve_number(side,actor.slot);
+                        p.start(exit);
+                        if(team.effect_owners[actor.slot])*team.effect_owners[actor.slot]=p.state;
+                        assist.phase=Phase::authored_exit;
+                        continue;
+                    }
                 }
                 actor.travel = {fighter.practice_x, fighter.jump_height, !actor.home_on_left,
                     PracticeTeamTravel::Motion::assist_out};
@@ -11882,6 +12416,9 @@ struct Menu {
     }
 
     void announce_practice_start() {
+        // The tutor can freeze the match on frame one for as long as the
+        // explanation is open. Don't freeze Showtime's white flash behind it.
+        if(lesson_active){combat_presentation.match_start={};return;}
         start_match_graphics(false);
         if (audio && (!network_mode||online_competitive) && !rollback_replaying)
             audio->announce(competitive_match() && (versus_match.wins[0] || versus_match.wins[1]) ? "RoundAction" : "MatchStart");
@@ -11996,7 +12533,8 @@ struct Menu {
         if (!any) {
             practice_presentation = {};
             announce_practice_start();
-        } else if (audio && (!network_mode||online_competitive) && !rollback_replaying) {
+        } else if (audio && !lesson_active && (!network_mode||online_competitive) && !rollback_replaying) {
+            // Lessons skip the intro on the same tick.
             audio->announce("MatchIntro");
         }
     }
@@ -12112,17 +12650,17 @@ struct Menu {
         return true;
     }
 
-    // The same authored clock owns Dahlia's body and her result props. Its
-    // native 004985C0/00498AE0 link scan includes signal-driven win/lose links;
-    // the combat adapter's attack-only filter cannot run these sequences.
-    void start_dahlia_result(std::size_t side) {
+    // 004985C0/00498AE0 scan signal-driven pose links while the body and its
+    // props keep moving. The combat adapter filters those links out.
+    void start_authored_result(std::size_t side,const skullgirls::FoitMoveTable& table,unsigned entry) {
         auto& fighter=practice_players[side];
+        const auto& body=*fighter.scripted();
         auto& actor=practice_presentation.actors[side];
         auto& playback=actor.intro.emplace();
-        playback.root=&blackdahlia_assets;
-        playback.initialize(blackdahlia_assets);
-        playback.state=fighter.blackdahlia->state;
-        playback.defaults=fighter.blackdahlia->script_defaults();
+        playback.root=&table;
+        playback.initialize(table);
+        playback.state=body.state;
+        playback.defaults=body.script_defaults();
         playback.defaults.variables[0xa4]=playback.defaults.variables[0xa5]=1.f;
         playback.authored_timeline=playback.rescan_immediate_links=true;
         playback.preserve_world_velocity_on_turn=playback.script_facing_positions=true;
@@ -12132,9 +12670,13 @@ struct Menu {
         playback.state.variables[0x1b]=playback.state.variables[5]=1.f;
         playback.state.variables[0x9e]=playback.state.variables[0x9f]=0.f;
         playback.state.variables[0xa4]=playback.state.variables[0xa5]=1.f;
-        playback.random_state=fighter.blackdahlia->random_state;
-        playback.start(practice_presentation.defeated[side]?564:563);
-        playback.advance({},true,false);
+        // Drill's blink delay draws from 0048BE70. Keep the result stream
+        // with the presentation actor, as for seeded entrance playback.
+        playback.random_state=fighter.blackdahlia?fighter.blackdahlia->random_state:training_rng_state;
+        playback.start(entry);
+        if(fighter.fukua)
+            playback.state.variables[0x0d]=practice_horizontal_exit(table,playback.x,playback.facing_right);
+        playback.advance({},true,false,0.f,fighter.fukua?&playback.random_state:nullptr);
         actor.pose=playback.pose;
     }
 
@@ -12197,6 +12739,8 @@ struct Menu {
             if ((!settled || tick < 44) && tick < 119) return;
 
             scene.phase = Phase::results;
+            if (practice_scene && scene.defeated[0]!=scene.defeated[1])
+                trigger_stage_transition(practice_scene->meshes,train_events,practice_stage_tick,TrainCue::win);
             if(audio&&(competitive_match()||story)&&!rollback_replaying)audio->announce(scene.defeated[0]&&scene.defeated[1]?"VictoryDraw":scene.defeated[0]?"VictoryP2Generic":"VictoryP1Generic");
             scene.tick = 0;
             // The host keeps results open for Retry/Main Menu, beyond the
@@ -12214,6 +12758,8 @@ struct Menu {
                 const auto required=rounds_to_win();
                 versus_match.match_over=versus_match.wins[0]>=required||versus_match.wins[1]>=required;
                 if(catalog_challenge()&&versus_match.wins[0]>=required)save_challenge_win();
+                else if(catalog_challenge()&&versus_match.wins[1]>=required)
+                    failed_challenges.insert(arcade->current().challenge);
                 record_single_player_win();
             }
             const auto choice = training_value("PRACTICE_FILIA_WIN");
@@ -12258,10 +12804,8 @@ struct Menu {
                     fighter.squigly->animate(squigly_assets);
                     continue;
                 }
-            if (fighter.fukua) {
-                    fighter.fukua->facing_right = practice_facing_right(side);
-                    fighter.fukua->start(scene.defeated[side] ? 507 : 506);
-                    fighter.fukua->animate(fukua_assets);
+                if (fighter.fukua) {
+                    start_authored_result(side,fukua_assets,scene.defeated[side]?507:506);
                     continue;
                 }
             if (fighter.double_actor) {
@@ -12307,7 +12851,7 @@ struct Menu {
                     continue;
                 }
             if (fighter.blackdahlia) {
-                    start_dahlia_result(side);
+                    start_authored_result(side,blackdahlia_assets,scene.defeated[side]?564:563);
                     continue;
                 }
             if (fighter.valentine) {
@@ -12355,7 +12899,11 @@ struct Menu {
                 timeline->opponent=effect_parent_state(practice_players[1-side]);
                 const auto other=std::trunc(practice_players[1-side].practice_x),self=std::trunc(timeline->x);
                 if(other!=self)timeline->state.variables[0x17]=other>self?1.f:-1.f;
-                timeline->advance({},true,false);
+                // The run-away link and its footstep markers read the same
+                // pre-step edge. A partial exit is still audible.
+                if(timeline->root==&fukua_assets)
+                    timeline->state.variables[0x0d]=practice_horizontal_exit(*timeline->root,timeline->x,timeline->facing_right);
+                timeline->advance({},true,false,0.f,timeline->root==&fukua_assets?&timeline->random_state:nullptr);
                 scene.actors[side].pose=timeline->pose;
                 scene.actors[side].facing_right=timeline->facing_right;
                 continue;
@@ -12364,7 +12912,6 @@ struct Menu {
             if (auto& robo = practice_players[side].robofortune) { robo->animate(robofortune_assets); continue; }
             if (auto& painwheel = practice_players[side].painwheel) { painwheel->animate(painwheel_assets); continue; }
             if (auto& squigly = practice_players[side].squigly) { squigly->animate(squigly_assets); continue; }
-            if (auto& fukua = practice_players[side].fukua) { fukua->animate(fukua_assets); continue; }
             if (auto& double_actor = practice_players[side].double_actor) { double_actor->animate(double_assets); continue; }
             if (auto& bigband = practice_players[side].bigband) { bigband->animate(bigband_assets); continue; }
             if (auto& eliza = practice_players[side].eliza) { eliza->animate(eliza_assets); continue; }
@@ -12373,7 +12920,6 @@ struct Menu {
             if (auto& umbrella = practice_players[side].umbrella) { umbrella->animate(umbrella_assets); continue; }
             if(auto& boss=practice_players[side].bossmarie){boss->animate(bossmarie_assets);continue;}
             if (auto& marie = practice_players[side].marie) { marie->animate(marie_assets); continue; }
-            if (auto& blackdahlia = practice_players[side].blackdahlia) { blackdahlia->animate(blackdahlia_assets); continue; }
             if (auto& valentine = practice_players[side].valentine) { valentine->animate(valentine_assets); continue; }
             if (auto& parasoul = practice_players[side].parasoul) { parasoul->animate(parasoul_assets); continue; }
             if (auto& msfortune = practice_players[side].msfortune) { msfortune->animate(msfortune_assets); continue; }
@@ -13802,7 +14348,12 @@ struct Menu {
         actor.state.variables[0x87]=0.0f;
         if(fighter.hit_stop){--fighter.hit_stop;return;}
         const bool hurt=fighter.hurt_group>=0||fighter.blockstun;
-        actor.state.variables[6]=float(fighter.hurt_hold);
+        // The host selects the hit entry here. Slot 6 signals a fresh
+        // contact, so leaving it set makes HitWeak1 jump back to the same
+        // hit and replay its voice on every immediate record scan. The
+        // authored reaction links read the remaining stun from slot 0x35.
+        actor.state.variables[6]=0.f;
+        actor.state.variables[0x35]=float(fighter.hurt_hold);
         if(hurt&&!actor.reacting){actor.start(53);actor.reacting=true;}
         if(fighter.hurt_hold)--fighter.hurt_hold;
         if(fighter.blockstun)--fighter.blockstun;
@@ -15182,6 +15733,7 @@ struct Menu {
             // The live reaction owns these records. Forward its presentation
             // queues before recovery can release that actor.
             auto& presentation=reaction.visual;
+            actor.visual.stage_shake.take(presentation.stage_shake);
             actor.visual.pending_sounds.insert(actor.visual.pending_sounds.end(),
                 std::make_move_iterator(presentation.pending_sounds.begin()),std::make_move_iterator(presentation.pending_sounds.end()));
             actor.visual.pending.insert(actor.visual.pending.end(),
@@ -15582,6 +16134,10 @@ struct Menu {
         if(!replay_begin_tick())return;
         replay_record_begin_tick();
         try {practice_tick_body();}catch(...){replay_record_abort_tick();throw;}
+        update_training_meter();
+        if (practice_scene)
+            skullgirls::trigger_stage_shake(practice_scene->meshes,train_events,practice_stage_tick);
+        train_events.commit(practice_stage_tick);
         replay_record_end_tick();
         replay_end_tick();
     }
@@ -15589,10 +16145,19 @@ struct Menu {
         if (practice_paused) return;
         if(lesson_active) {
             auto& status=tutor->lesson();
-            if(status.finished||status.explaining||!tutor->error().empty()||!tutor->diagnostic().empty())return;
+            if(status.finished||!tutor->error().empty()||!tutor->diagnostic().empty())return;
             if(status.restore) {
                 const auto found=lesson_states.find(std::exchange(status.restore,0u));
                 if(found!=lesson_states.end()){load_practice_state(*found->second);release_practice_inputs();}
+            }
+            if(status.explaining) {
+                // TutorialLib opens the explanation before its 21-step fade-in.
+                // Resume just the tutor during the transition. Combat stays frozen.
+                if(status.fade.progress>0) {
+                    std::array<PracticeInput,2> neutral{};
+                    lesson_inputs(neutral);
+                } else update_lesson_hud(status);
+                return;
             }
         }
         advance_match_graphics();
@@ -15603,6 +16168,7 @@ struct Menu {
         ++combat_presentation.tick;
         for(std::size_t side=0;side<2;++side) {
             combat_presentation.meters[side].advance(practice_players[side].exact_meter());
+            combat_presentation.drama[side].advance(point_drama(side).full);
             const auto& fighter=practice_players[side];
             const auto hud=fighter.umbrella?skullgirls::hunger_hud(fighter.umbrella->value(0x68),fighter.umbrella->value(0x6a),fighter.umbrella->value(0x64)):skullgirls::HungerHud{};
             combat_presentation.hunger[side].advance(fighter.umbrella?hud.level:0,hud.full);
@@ -15623,12 +16189,19 @@ struct Menu {
         }
         // FUN_0058ad60 eases the super-freeze presentation over fourteen ticks
         // on entry and ten ticks on exit.
+        if (practice_scene && super_frozen && super_flash_amount==0)
+            skullgirls::trigger_stage_transition(practice_scene->meshes,train_events,practice_stage_tick,
+                                                skullgirls::TrainCue::super_freeze);
         super_flash_amount = std::clamp(super_flash_amount + (super_frozen ? 1.0f / 14 : -0.1f), 0.0f, 1.0f);
-        for (auto& team : practice_teams)
-            for (auto& health : team.health) health.advance_life();
         for (std::size_t side=0;side<hud_stats.size();++side) {
             auto& stats=hud_stats[side];
-            stats.advance_life(practice_players[side].hurt_group>=0);
+            auto& team=practice_teams[side];
+            stats.advance_life(practice_players[side].scaling_hits!=0,hud_life_maximum(side,team.active_slot));
+            for(std::size_t slot=0;slot<fighters[side].size();++slot) {
+                if(slot==team.active_slot)continue;
+                const bool in_combo=team.assist && team.assist->actor.slot==slot && team.assist->fighter.scaling_hits!=0;
+                team.health[slot].advance_life(in_combo,hud_life_maximum(side,slot));
+            }
             auto& sparks = stats.sparks;
             if (!super_frozen) for (auto& spark : sparks) ++spark.age;
             sparks.erase(std::remove_if(sparks.begin(), sparks.end(), [&](const CombatSpark& spark) {
@@ -15682,7 +16255,8 @@ struct Menu {
                 if (practice_point_snapped(side)) continue;
                 if (const auto slot = next_practice_reserve(side)) {
                     auto& team = practice_teams[side];
-                    if (team.assist && team.assist->phase != PracticeAssist::Phase::leaving) {
+                    if (team.assist && (team.assist->phase == PracticeAssist::Phase::acting ||
+                                        team.assist->phase == PracticeAssist::Phase::entering)) {
                         auto& assist = *team.assist;
                         const bool acting = assist.phase == PracticeAssist::Phase::acting;
                         interrupt_reserve_grab(side, assist.fighter);
@@ -15717,17 +16291,53 @@ struct Menu {
                 break;
             }
         }
+        // The Drama choices are Normal, then 5 through 240. The supplied
+        // setting stores a fraction of each fighter's own undizzy limit.
+        const auto drama=training_room_input()&&!competitive_match()?training_value("OPT_STR_UNDIZZY",49):49;
         for (std::size_t side = 0; side < hud_stats.size(); ++side) {
             auto& stats = hud_stats[side];
             if (stats.notice_ticks) --stats.notice_ticks;
+            if(lesson_active&&stats.combo) {
+                const auto& point=practice_players[side];
+                if(const auto* actor=point.scripted()) {
+                    const auto& moves=practice_move_table(point).metadata;
+                    if(actor->move<moves.size() && !moves[actor->move].group && !moves[actor->move].group_reference)
+                        stats.lesson_chain.ready=true;
+                }
+            }
             auto& target = practice_players[1 - side];
+            // FUN_00498AE0. The gauge can exceed its limit and counter hits
+            // can take it below zero. Only free recovery enforces the floor.
+            if((lesson_active || drama<=48) && !practice_super_frozen() && !target.hit_stop && !target.blockstun &&
+               target.hurt_group<0 && !target.reaction_playback &&
+               target.throw_phase==PracticeFighter::ThrowPhase::none) {
+                auto& vars=native_fighter_state(target).variables;
+                const float total=vars[0x26].value_or(0.f);
+                const float limit=practice_move_table(target).initial_variables[0x26];
+                const float floor=drama<=48?(float(drama)/48.f)*limit:0.f;
+                if(total>=limit && vars[0x24].value_or(0.f)>0.f)vars[0x24]=*vars[0x24]-1.f;
+                else if(total<floor)vars[0x26]=floor;
+                else if(total>floor) {
+                    const float rate=std::clamp((total-100.f)/140.f,0.f,1.f);
+                    vars[0x26]=std::max(floor,total-(rate*2.f+(1.f-rate)*5.5f));
+                }
+            }
             if (stats.combo && target.hurt_group < 0 && target.throw_phase != PracticeFighter::ThrowPhase::grabbed) {
                 stats.combo = false;
+                if(lesson_active)stats.lesson_chain={};
                 target.scaling_hits=0;
                 native_fighter_state(target).variables[0x5b]=0.f;
                 if(practice_players[side].script_state.bits[65])practice_players[side].script_state.bits[65]=false;
+                // Throne of Isis and Dive of Horus latch on a successful
+                // contact for this combo. Flag 24 belongs to the live
+                // servant and is released by its own exit animation.
+                if(auto& eliza=practice_players[side].eliza) {
+                    eliza->state.bits[64]=false;
+                    eliza->state.bits[65]=false;
+                }
                 native_fighter_state(target).variables[0x53]=1.f;
                 target.burst_available = false;
+                target.training_escape={};
                 training_hunger(target,false,true);
                 training_hunger(practice_players[side],false,true);
                 hud_stats[1 - side].refill_on_landing = training_value("OPT_STR_LIFEBAR_SETTING") == 0;
@@ -15863,6 +16473,15 @@ struct Menu {
             // point sees that value until the next scan, even if this
             // tick's floor step has already changed the support flag.
             if (fighter.scripted() && !fighter.hit_stop) fighter.published_support = supported[side];
+            // 00498AE0 advances the palette timer only outside hitstop.
+            if(!fighter.hit_stop) {
+                auto& time=script.variables[0x4e];
+                if(time && *time!=0.f) {
+                    const float whole=std::trunc(*time);
+                    *time=whole>0 ? whole-1 : whole<0 ? whole+1 : 0.f;
+                    if(!*time)script.variables[0x4d]=0.f;
+                }
+            }
             // 00498ed1 counts this signed timer down through hitstop.
             if(auto& window=script.variables[0x2c];window && *window!=0) {
                 const float whole=std::trunc(*window);
@@ -16149,8 +16768,16 @@ struct Menu {
                 // team and move category before the actual rising strike.
                 if (player.blackdahlia && !descriptor_eligible(*actor.hit,opponent,player)) continue;
                 if (!descriptor_has_response(*actor.hit,opponent)) continue;
+                // Take the A Train catches an airborne hitstun victim with
+                // a strike descriptor. Ordinary throws still require recovery.
+                // Wulf Shoot follows Lone Boot's grounded stagger. A normal
+                // hit reaction still blocks the grab, as do guard and tech.
+                const bool stagger_shoot=player.beowulf && actor.move==229 &&
+                    opponent.heavy_reaction==skullgirls::HeavyReaction::stagger && opponent.reaction_code==11;
+                const bool air_train_strike=player.bigband && actor.move==194 && !(actor.hit->height&4u);
                 if (player.scripted_grab_successor() && (!player.marie||actor.move==138||actor.move==147||actor.move==185) && (!player.umbrella||actor.move==186||actor.move==196) && (!player.beowulf||actor.move!=238) && (!player.eliza||actor.move!=243) && !(player.robofortune && (actor.move==189 || actor.move==190)) && (!player.painwheel || actor.move == 146 || actor.move == 159) && (!player.valentine || actor.move==152 || actor.move==161 || actor.move==188 || actor.move==238) && ((actor.move == (player.blackdahlia ? 149u : player.marie ? 147u : player.umbrella ? 196u : player.annie ? 165u : player.beowulf ? 176u : player.eliza ? 162u : player.bigband ? ((actor.move==194)?194u:(actor.move==152)?152u:151u) : player.double_actor ? 144u : player.fukua ? (actor.move==134?134u:133u) : player.squigly ? 152u : player.valentine ? 161u : player.robofortune ? 153u : player.painwheel ? 159u : player.msfortune ? 148u : player.parasoul ? 174u : 157u)) != (opponent.ground_clearance() > 0 || opponent.jump_velocity > 0) ||
-                    opponent.hurt_group >= 0 || opponent.blockstun || opponent.throw_phase == PracticeFighter::ThrowPhase::tech)) continue;
+                    (opponent.hurt_group >= 0 && !air_train_strike && !stagger_shoot) || opponent.blockstun ||
+                    opponent.throw_phase == PracticeFighter::ThrowPhase::tech)) continue;
                 std::optional<Gdiplus::PointF> surgical_impact;
                 if(surgical_recapture)for(const auto& effect:practice_effects) {
                     if(effect.side!=side || effect.root!=&valentine_assets || effect.table!=&valentine_assets.children[24] ||
@@ -16179,8 +16806,14 @@ struct Menu {
                     const bool aerial_grab = bella.move == 147 || bella.move == 157 || bella.move == 158 || bella.move == 178;
                     const bool ground_grab = (bella.move >= 134 && bella.move <= 137) ||
                         bella.move == 166 || bella.move == 173 || bella.move == 218;
+                    // Merry Go-Rilla can catch the grounded stagger from s.MP
+                    // while the target is still in hitstun (Putting It Together 4).
+                    const bool stagger_catch = bella.move == 166 && !airborne_target &&
+                        opponent.heavy_reaction == skullgirls::HeavyReaction::stagger &&
+                        opponent.reaction_code == 11;
                     if ((aerial_grab && !airborne_target) || (ground_grab && airborne_target) ||
-                        ((bella.hit->height & 4u) && (opponent.hurt_group >= 0 || opponent.blockstun))) continue;
+                        ((bella.hit->height & 4u) && ((opponent.hurt_group >= 0 && !stagger_catch) ||
+                            opponent.blockstun))) continue;
                 }
                 if (const auto impact = practice_attack_overlap(bella.pose, player.practice_x, player.jump_height,
                     bella.facing_right, opponent, !opponent.mirror(practice_facing_right(1 - side)), &player)) {
@@ -16207,7 +16840,11 @@ struct Menu {
         // Both contacts belong to the same collision pass. Bind their
         // sources once, while both fighters still have the attacking pose.
         std::array<std::shared_ptr<const skullgirls::FoitScriptState>,2> trade_sources{};
-        std::array<std::optional<unsigned>, 2> trade_impacts{};
+        struct TradeImpact {
+            unsigned height;
+            bool prior_air_reaction = false;
+        };
+        std::array<std::optional<TradeImpact>, 2> trade_impacts{};
         // take_hit can end a super before its outgoing contact resolves.
         // The hit record belongs to the move table and survives that reset.
         std::array<const skullgirls::FoitHit*,2> super_hits{};
@@ -16289,7 +16926,12 @@ struct Menu {
                         blockbuster_hit_reaction(side,*super_hit,hurt_facing,trade_source);
                     opponent.take_hit(*hit, hurt_facing, player.striking_normal, practice_hit_reaction(side, reaction));
                     record_practice_damage(side,super_hit->damage,-1,0,super_hit,trade_source);
-                    if(player.regular_tag_entry)enter_point_impact(opponent,player,super_hit->height,prior_air_reaction);
+                    if (player.regular_tag_entry) {
+                        // Starting the hurt animation clears the outgoing strike.
+                        // Resolve both sides of a tag-in trade before doing that.
+                        if (trade_source) trade_impacts[side] = TradeImpact{super_hit->height, prior_air_reaction};
+                        else enter_point_impact(opponent, player, super_hit->height, prior_air_reaction);
+                    }
                     if (player.striking_normal >= skullgirls::gregor_start &&
                         player.striking_normal <= skullgirls::fenrir_land)
                         enter_filia_impact(opponent, player, super_hit->height, prior_air_reaction);
@@ -16306,8 +16948,20 @@ struct Menu {
                 report_scripted_contact(player, actor, guarded);
                 if (guarded) spawn_combat_spark(side, CombatEffect::block, impacts[side]);
                 else {
-                    if (const auto success = player.scripted_grab_successor()) {
-                        if ((!player.marie||actor.move==138||actor.move==147) &&
+                    // Empower and the chairless heavy punches use response 3
+                    // for an unguarded capture, but response 2 on block.
+                    unsigned hit_capture=0;
+                    if(actor.hit && actor.hit->responses==std::array<std::uint8_t,4>{3,2,3,2}) {
+                        if(player.blackdahlia && actor.move==205)hit_capture=207;
+                        if(player.beowulf && actor.move==122)hit_capture=123;
+                        if(player.beowulf && (actor.move==159 || actor.move==160))hit_capture=161;
+                    }
+                    // Only the Hype-gated 2+PP landing override can regrab.
+                    // The ordinary Moonsault landing is a damaging strike.
+                    if(player.beowulf && actor.move==251 && actor.hit &&
+                       actor.hit->responses==std::array<std::uint8_t,4>{3,0,3,0})hit_capture=252;
+                    if (const auto success = hit_capture ? hit_capture : player.scripted_grab_successor()) {
+                        if (!hit_capture && (!player.marie||actor.move==138||actor.move==147) &&
                             (!player.umbrella||actor.move==186||actor.move==196) &&
                             (!player.painwheel || actor.move == 146 || actor.move == 159) &&
                             (!player.valentine || actor.move==152 || actor.move==161) &&
@@ -16320,6 +16974,11 @@ struct Menu {
                             continue;
                         }
                         if (begin_standard_throw(side, player, actor, success, impacts[side])) continue;
+                        // The successful grab enters a new record on this contact tick.
+                        // Preserve the hit report for the next lesson sample without
+                        // copying the old counters into the follow-up move's script.
+                        if(lesson_active)player.pending_grab_contacts=std::array<float,3>{
+                            actor.value(1),actor.value(2),actor.value(3)};
                         // 004A0F82 binds the new capture to the actor's one
                         // current clock. A released authored throw can accept
                         // another command before passing through Stand (e.g.
@@ -16413,10 +17072,32 @@ struct Menu {
                         opponent.take_hit(*hit, keep_facing ? opponent.hurt_facing_right : hit_facing,
                             -1, practice_hit_reaction(side, response));
                     }
+                    auto burst = LessonBurst::none;
+                    if(lesson_active) {
+                        auto& stats=hud_stats[side];
+                        if(!stats.combo)stats.lesson_chain={};
+                        const auto& moves=practice_move_table(player).metadata;
+                        // The contact counter belongs to this move. Crossing the
+                        // floor during a multi-hit attack (e.g. Parasoul j.HK)
+                        // cannot start a fresh chain on a later hit.
+                        if(actor.move<moves.size() && (!stats.combo || actor.value(1)==1.f)) {
+                            const auto& meta=moves[actor.move];
+                            // 0049E470 tests the pre-hit total at a new chain.
+                            const auto limit=practice_move_table(opponent).initial_variables[0x26];
+                            const bool full=limit>0 &&
+                                native_fighter_state(opponent).variables[0x26].value_or(0.f)>=limit &&
+                                lesson_strike_stun(practice_move_table(player),actor.move,*actor.hit)>0;
+                            if(!meta.group_reference && meta.group &&
+                               stats.lesson_chain.hit(meta.group,player.ground_clearance()>0,full)) {
+                                opponent.burst_available=true;
+                                burst=full?LessonBurst::drama:LessonBurst::ips;
+                            }
+                        }
+                    }
                     record_practice_damage(side, actor.hit->damage);
                     queue_native_hit_spawn(side,*actor.hit,practice_move_table(player),actor.state,impacts[side]);
                     const auto tier = actor.hit->strength;
-                    if (trade_source) trade_impacts[side] = hit->height_mask;
+                    if (trade_source) trade_impacts[side] = TradeImpact{hit->height_mask};
                     else enter_point_impact(opponent, player, hit->height_mask, landing_reaction, ground_reaction);
                     if (pending_x) {
                         if (opponent.reaction_playback && opponent.hit_stop)
@@ -16428,8 +17109,12 @@ struct Menu {
                             opponent.reaction_playback->offset_y = pending_y;
                         else opponent.jump_height += pending_y;
                     }
-                    spawn_combat_spark(side, tier <= 1 ? CombatEffect::light : tier == 2 ? CombatEffect::medium :
-                        CombatEffect::heavy, impacts[side]);
+                    if (spawn_lesson_burst_spark(side, burst, impacts[side], actor.facing_right)) {
+                        hud_stats[side].lesson_chain.burst_cue=true;
+                    } else {
+                        spawn_combat_spark(side, tier <= 1 ? CombatEffect::light : tier == 2 ? CombatEffect::medium :
+                            CombatEffect::heavy, impacts[side]);
+                    }
                 }
                 continue;
             }
@@ -16447,6 +17132,10 @@ struct Menu {
                         }
                         if (begin_standard_throw(side, practice_players[side], bella, success, impacts[side])) continue;
                         bella.target_state=capture_state_for(opponent);
+                        // Pummel Horse and Excellebella capture with a strike.
+                        // Keep the authored stun on the victim's live bank.
+                        if (bella.hit && !(bella.hit->height&4u))
+                            bella.target_state.variables[0x35]=float(bella.hit->stun);
                         bella.captured_target = true;bella.capture_attached=false;
                         bella.release_target = false;bella.release_pose=0;
                         bella.target_state.variables[0xb0]=0.0f;
@@ -16467,7 +17156,7 @@ struct Menu {
                     record_practice_damage(side, bella.hit->damage);
                     queue_native_hit_spawn(side,*bella.hit,practice_move_table(player),bella.state,impacts[side]);
                     const auto tier = bella.hit->strength;
-                    if (trade_source) trade_impacts[side] = hit->height_mask;
+                    if (trade_source) trade_impacts[side] = TradeImpact{hit->height_mask};
                     else enter_point_impact(opponent, player, hit->height_mask);
                     spawn_combat_spark(side, tier <= 1 ? CombatEffect::light : tier == 2 ? CombatEffect::medium :
                         CombatEffect::heavy, impacts[side]);
@@ -16521,7 +17210,7 @@ struct Menu {
                 // A normal installs the defender's first hurt record on
                 // impact, including when the defender uses scripted moves.
                 if (move < skullgirls::updo_light) {
-                    if (trade_source) trade_impacts[side] = live_hit.height_mask;
+                    if (trade_source) trade_impacts[side] = TradeImpact{live_hit.height_mask};
                     else enter_point_impact(opponent, player, live_hit.height_mask);
                 } else if (special) enter_filia_impact(opponent, player, live_hit.height_mask);
             }
@@ -16539,7 +17228,8 @@ struct Menu {
                 victim.publish_contacts(actor->state);
                 victim.last_contact = nullptr;
             }
-            enter_point_impact(victim, practice_players[side], *trade_impacts[side]);
+            const auto& impact = *trade_impacts[side];
+            enter_point_impact(victim, practice_players[side], impact.height, impact.prior_air_reaction);
         }
         const bool resolve_shots=!practice_super_frozen();
         if (resolve_shots) {
@@ -16591,6 +17281,10 @@ struct Menu {
             if(!bella.captured_target)continue;
             refresh_capture_controls(attacker,defender);
             synchronize_capture_meter(defender,bella.target_state);
+            if (attacker.cerebella && !defender.hit_stop && !bella.release_target) {
+                auto& stun=bella.target_state.variables[0x35];
+                if (stun.value_or(0.f)>0.f)stun=std::max(0.f,*stun-1.f);
+            }
             const bool buer = attacker.painwheel && (bella.move == 186 || bella.move == 188 ||
                 bella.move == 190 || bella.move == 193 || bella.move == 196 || bella.move == 199);
             // Buer's zero-damage catch leads to a separate damaging hitbox.
@@ -16753,6 +17447,15 @@ struct Menu {
             fighter.peacock?peacock_assets:fighter.cerebella?cerebella_assets:filia_move_table;
     }
 
+    // A reaction scans its own links, including commands on the first
+    // actionable frame. Use the point's current restrictions, even if
+    // they changed during hitstun or while another actor held the victim.
+    static void refresh_reaction_locks(PracticeFighter& victim) {
+        auto& reaction=*victim.reaction_playback;
+        reaction.state.locked=native_fighter_state(victim).locked;
+        reaction.check_command_locks=!reaction.state.locked.tags.empty();
+    }
+
     skullgirls::FoitEffectPlayback& start_victim_reaction(PracticeFighter& victim,
             skullgirls::FoitScriptState source,unsigned entry) {
         const auto& table=practice_move_table(victim);
@@ -16760,6 +17463,7 @@ struct Menu {
         reaction.root=&table;
         reaction.initialize(table);
         reaction.state=std::move(source);
+        refresh_reaction_locks(victim);
         for(unsigned i=0;i<reaction.state.variables.size();++i)
             if(!reaction.state.variables[i])reaction.state.variables[i]=table.initial_variables[i];
         for(auto& bit:reaction.state.bits)if(!bit)bit=false;
@@ -16964,7 +17668,7 @@ struct Menu {
         auto& reaction=start_victim_reaction(victim,captured,unsigned(found-table.names.begin()));
         if(launch.type==skullgirls::HeavyReaction::ground_bounce)
             reaction.rescan_immediate_links=reaction.consume_immediate_ticks=true;
-        reaction.state.bits[20]=true;
+        if(!victim.squigly)reaction.state.bits[20]=true;
         victim.reaction_voice_pending=false;
     }
 
@@ -17085,7 +17789,9 @@ struct Menu {
             if(!state.variables[i])state.variables[i]=table.initial_variables[i];
         }
         for(auto& bit:state.bits)if(!bit)bit=false;
-        state.bits[20]=true;
+        // Squigly child 66 owns bit 20 from StartState through SingMidEnd.
+        // A throw must preserve it or every Battle Opera link stays locked.
+        if(!victim.squigly)state.bits[20]=true;
         const auto found=std::find(table.names.begin(),table.names.end(),"Throw_Stun");
         if(found!=table.names.end()) {
             const auto move=std::size_t(found-table.names.begin());
@@ -17178,16 +17884,29 @@ struct Menu {
             reaction.state.variables[0x17] = other == origin ? reaction.value(0x38) :
                 other > origin ? 1.f : -1.f;
         }
-        if (ordinary) {
-            // Reversal commands after a roll test the current support
-            // state, including contact while the sprite has a floor offset.
-            if (!victim.scripted())
+        // Slides and bounces keep their authored flight clocks, but
+        // their wake-up links can go straight to a player command.
+        const bool recovery_input=ordinary || (authored && victim.waking_up && victim.scripted());
+        if (recovery_input) {
+            // Once stun expires, reversal commands after a hit or a roll
+            // need current support even when the sprite has a floor offset.
+            if (!victim.scripted() || victim.waking_up || !victim.hurt_hold)
                 reaction.state.variables[0x3e] = reaction.y <= -reaction.value(0x8e) ||
                     (reaction.contact_height && *reaction.contact_height == reaction.y) ? 2.f : 1.f;
         }
         reaction.state.variables[0x40]=float(hud_stats[side].life);
         reaction.state.variables[0x0d]=practice_horizontal_exit(*reaction.table,reaction.x,reaction.facing_right);
-        const unsigned edges=std::exchange(victim.pressed_punches,0u) | (std::exchange(victim.pressed_kicks,0u)<<3);
+        unsigned edges=std::exchange(victim.pressed_punches,0u) | (std::exchange(victim.pressed_kicks,0u)<<3);
+        if(lesson_active && side==0 && victim.burst_available && ordinary)
+            edges|=lesson_burst_edges;
+        // Ground recovery uses an attack button during knockdown. Feed it
+        // only to the reaction scanner, leaving normal attacks locked.
+        if(lesson_active && side==0 && lesson_roll_edges && !victim.waking_up &&
+           victim.practice_left!=victim.practice_right) {
+            const auto tags=reaction.state.categories(reaction.move);
+            if(tags && std::find(tags->begin(),tags->end(),skullgirls::category_hash("Knockdown"))!=tags->end())
+                edges|=lesson_roll_edges;
+        }
         // The reaction consumes this input through its own link scanner.
         // Do not leave the button used for a roll pending until wake-up.
         if (ordinary && !victim.scripted()) {
@@ -17197,13 +17916,22 @@ struct Menu {
         victim.update_script_inputs(skullgirls::filia_input_direction(
             int(victim.practice_right)-int(victim.practice_left),int(victim.practice_up)-int(victim.practice_down)),edges);
         reaction.inputs=victim.script_inputs;
+        if(reaction.pending_burst) {
+            const auto target=*reaction.pending_burst;
+            reaction.pending_burst.reset();
+            if(lesson_active && victim.burst_available && ordinary) {
+                reaction.start(target);
+                reaction.initialize_before_links=true;
+            }
+        }
         const float stun=reaction.value(0x35);
         if(!authored && stun>0)reaction.state.variables[0x35]=std::max(0.0f,stun-1);
         const auto& flight = reaction.table->names[reaction.move];
         const bool floor_flight = flight == "Tripped_Fall" || flight == "Sliding_Fly" ||
                                   flight == "Sliding_Loop" || flight == "Sliding_Loop_NoTech" ||
                                   flight == "OnFloor_Front_Bounce_Loop" ||
-                                  (flight == "Wallbounce_Fly" && reaction.y > -reaction.value(0x8e) &&
+                                  ((flight == "Wallbounce_Fly" || flight.rfind("j.Hit",0)==0) &&
+                                   reaction.y > -reaction.value(0x8e) &&
                                    reaction.y + reaction.value(0x9f) <= -reaction.value(0x8e));
         if(pending_release) {
             // 00499980's immediate dispatcher scans before the stop path.
@@ -17249,6 +17977,7 @@ struct Menu {
         auto& visual=victim.scripted()?victim.scripted()->visual:victim.visual;
         for(auto& request:reaction.visual.pending)visual.pending.push_back(std::move(request));
         for(auto& sound:reaction.visual.pending_sounds)visual.pending_sounds.push_back(std::move(sound));
+        visual.stage_shake.take(reaction.visual.stage_shake);
         reaction.visual.pending.clear();reaction.visual.pending_sounds.clear();
         const auto& name=reaction.table->names[reaction.move];
         if (ordinary) {
@@ -17309,17 +18038,37 @@ struct Menu {
                 actor->inputs=victim.script_inputs;actor->held=victim.script_held_buttons;
             }
         } else victim.script_state=reaction.state;
-        if(finished) {
+        // A hit or roll can link straight to locomotion or an attack.
+        // Resume that consumed record without another Stand tick.
+        bool movement=false, attack=false;
+        if(recovery_input && victim.hurt_group>=0 &&
+           !victim.hurt_hold && victim.scripted() && reaction.move<reaction.table->categories.size()) {
+            const auto& tags=reaction.table->categories[reaction.move];
+            const auto tagged=[&](std::string_view key) {
+                return std::find(tags.begin(),tags.end(),skullgirls::category_hash(key))!=tags.end();
+            };
+            movement=tagged("Movement") || tagged("Dash") || tagged("Jump");
+            attack=victim.scripted_attacking() && (tagged("Normal") || tagged("Special") || tagged("Throw"));
+        }
+        if(finished || movement || attack) {
             if(auto* actor=victim.scripted()) {
                 actor->reacting=false;
+                // The recovery link already consumed its first record. Like
+                // start(), discard any cancel from the interrupted move.
+                actor->frozen_command.reset();
+                if(attack) {
+                    victim.active_normal=int(actor->move);
+                    victim.normal_facing_right=actor->facing_right;
+                    ++victim.attack_instance;
+                }
                 // An authored sweep can finish by dispatching Stand on
                 // the recovery tick. start() would erase the record and
                 // its remaining time, replaying the entry a tick later.
                 const bool landed = authored && victim.heavy_reaction == R::sweep &&
                     reaction.record && (name == "Stand" || name == "s.Stand");
-                if(ordinary || (falling && authored) || released_bounce || landed) {
+                if(ordinary || movement || attack || (falling && authored) || released_bounce || landed) {
                     actor->record_duration=reaction.record_duration;
-                    actor->age=0;
+                    actor->age=attack?1:0;
                 } else actor->start(reaction.move);
             } else if (resumed >= 0) {
                 const bool air = resumed >= 12 && resumed < 18;
@@ -17385,7 +18134,7 @@ struct Menu {
                 victim.wall_bounce_tick=victim.hurt_hold=0;
                 victim.ground_tech_direction=0;
                 victim.recoil_landed=victim.waking_up=false;
-                victim.crouching = name == "Crouch" || (resumed >= 6 && resumed < 12) ||
+                victim.crouching = name == "Crouch" || (attack && name.rfind("c.",0)==0) || (resumed >= 6 && resumed < 12) ||
                                     resumed == skullgirls::rapid_crouch_lp;
             }
             victim.hurt_group=-1;victim.heavy_reaction=skullgirls::HeavyReaction::none;
@@ -17452,6 +18201,20 @@ struct Menu {
         state.variables[0x56]=blocked ? float(std::int16_t(hit.chip)) : 0.0f;
         state.variables[0x54]=damage;state.variables[0x59]=state.variables[0x5c]=hit.meter;
         if(blocked || !reaction_source)state.variables[0x46]=0.f;
+        // The authored Hit records apply the counter-hit deduction and then
+        // add StunDamage. Supply one increment per grouped point attack.
+        const auto* striker=attacker.scripted();
+        const bool lesson_strike=lesson_active && !blocked && reaction_source && !reserve &&
+            striker && striker->hit==&hit && striker->move<practice_move_table(attacker).metadata.size();
+        if(lesson_strike) {
+            const auto& moves=practice_move_table(attacker);
+            const auto& meta=moves.metadata.at(striker->move);
+            const float base=lesson_strike_stun(moves,striker->move,hit);
+            const auto& stats=hud_stats[side];
+            state.variables[0x58]=base;
+            state.variables[0x57]=!meta.group_reference && meta.group && stats.lesson_chain.stage>=3 &&
+                (!stats.combo || striker->value(1)==1.f)?base:0.f;
+        }
         // 004991dc only forces a counter on an unmarked body outside
         // hitstun. A negative throw marker must stay negative.
         if(!reserve && reaction_source && side==0 && !victim.scaling_hits &&
@@ -17595,6 +18358,11 @@ struct Menu {
         // Commit the reaction and any descriptor-specific cap after
         // both teams' meter expressions have read the adjusted scale.
         if(reaction_source || blocked)native_fighter_state(victim).variables[0x53]=state.variables[0x53];
+        if(reaction_source && !blocked && !reserve) {
+            victim.pending_contact_damage=damage;
+            native_fighter_state(victim).variables[0x54]=state.variables[0x54];
+        }
+        if(lesson_strike)native_fighter_state(victim).variables[0x26]=state.variables[0x26];
         if(blocked)native_fighter_state(victim).variables[0x2c]=state.variables[0x2c];
         point.set_meter(state.team_variables[0x42].value_or(point.exact_meter()));
         attacker.set_meter((*state.opponent_variables)[0x42].value_or(attacker.exact_meter()));
@@ -17689,7 +18457,8 @@ struct Menu {
                                 const skullgirls::FoitHit* source=nullptr,
                                 const skullgirls::FoitScriptState* source_state=nullptr,
                                 const skullgirls::FoitScriptState* captured_state=nullptr,
-                                std::optional<std::size_t> owner_slot={}) {
+                                std::optional<std::size_t> owner_slot={},
+                                const skullgirls::FoitEffectPlayback* projectile=nullptr) {
         // FUN_00589EB0 resolves the attack owner before testing point role.
         if(owner_slot && *owner_slot!=practice_teams[side].active_slot)
             practice_teams[side].assist_combo_lock=true;
@@ -17705,7 +18474,7 @@ struct Menu {
             reaction_source=scaling.attacker_categories;
             victim.recoil_source_slot=owner_slot.value_or(practice_teams[side].active_slot);
         }
-        record_practice_damage_result(side,damage,move,instance,source,true,source_state,reaction_source);
+        record_practice_damage_result(side,damage,move,instance,source,true,source_state,reaction_source,projectile);
     }
 
     // Commit damage already processed by the native arithmetic. Secondary
@@ -17713,9 +18482,10 @@ struct Menu {
     void record_practice_damage_result(std::size_t side,unsigned damage,int move= -1,
             std::uint64_t instance=0,const skullgirls::FoitHit* source=nullptr,bool count_hit=true,
             const skullgirls::FoitScriptState* source_state=nullptr,
-            std::optional<std::uint32_t> reaction_source={}) {
+            std::optional<std::uint32_t> reaction_source={},
+            const skullgirls::FoitEffectPlayback* projectile=nullptr) {
         // FUN_005a9900 can suppress damage without dropping the contact from the combo.
-        const bool filtered=challenge_match()&&damage&&!challenge_damage_allowed(side,source_state,count_hit,move);
+        const bool filtered=challenge_match()&&damage&&!challenge_damage_allowed(side,source_state,count_hit,move,projectile);
         if(filtered)damage=0;
         auto& victim=practice_players[1-side];
         std::optional<float> armor_recovery;
@@ -17838,7 +18608,8 @@ struct Menu {
     bool practice_throw_tech_requested(std::size_t attacker_side) {
         const auto tech = training_value("OPT_STR_THROWTECH");
         const auto& defender = practice_players[1 - attacker_side];
-        return defender.throw_input || defender.throw_phase == PracticeFighter::ThrowPhase::start ||
+        return (lesson_active && attacker_side == 1 && lesson_throw_break && !defender.crouching) ||
+            defender.throw_input || defender.throw_phase == PracticeFighter::ThrowPhase::start ||
             (attacker_side == 0 && !dummy_input_override() &&
                 (tech == 1 || (tech == 2 && recent_dummy_contact != 0) ||
                     (tech == 3 && training_roll(10.0f) <= 5.0f)));
@@ -17955,7 +18726,10 @@ struct Menu {
                 (command == "s.GorillaThrow" && caught == "Gorilla_Pull"))) ||
             (player.fukua && ((command == "s.SuperThrow" && caught == "SuperThrowSuccess") ||
                 ((command == "s.CmdThrow" || command == "s.ArmoredCmdThrow_ForReal") && caught == "CmdThrowSuccess"))) ||
-            (player.beowulf && ((command == "HeavenlyBuster_Loop" && caught == "HeavenlyBuster_ToGrabMode") ||
+            (player.beowulf && ((command == "s.HP_NoChair" && caught == "s.HP_NoChair_ToGrabMode") ||
+                ((command == "j.HP_NoChair" || command == "j.HP_NoChair_Loop") && caught == "j.HP_NoChair_ToGrabMode") ||
+                (command == "Moonsault_Hit_Land" && caught == "Moonsault_OTG_Grab") ||
+                (command == "HeavenlyBuster_Loop" && caught == "HeavenlyBuster_ToGrabMode") ||
                 (command == "s.Lv3_Grab" && caught == "s.Lv3_ToGrabMode"))) ||
             (player.squigly && command == "s.RagingDragon_Loop" && caught == "s.RagingDragon_Grab") ||
             (player.eliza && (command == "s.Sekhmet_Vampire_Grab" || command == "s.Sekhmet_Vampire_Grab_From_Eliza") &&
@@ -18247,6 +19021,7 @@ struct Menu {
         }
         for (auto& sound : p.visual.pending_sounds) visual.pending_sounds.push_back(std::move(sound));
         p.visual.pending.clear();
+        visual.stage_shake.take(p.visual.stage_shake);
         p.visual.pending_sounds.clear();
 
         if (p.captured_target && !transferring) {
@@ -18516,6 +19291,26 @@ struct Menu {
         return static_cast<int>(std::round(width * std::clamp(life / maximum, 0.0f, 1.0f)));
     }
 
+    float hud_life_maximum(std::size_t side,std::size_t slot) const {
+        return (arcade||story_fight())?float(match_maximum_life(unsigned(side),unsigned(slot))):15500.0f;
+    }
+
+    std::array<std::size_t, 2> hud_reserve_slots(std::size_t side) const {
+        const auto& team = practice_teams[side];
+        // 0063DDE0 and the caller of 0063D990 use team order for the
+        // middle and upper rows. A KO in the middle promotes the other
+        // reserve for display only, even when both reserves are defeated.
+        const auto order = team.regular_order.front() == team.active_slot ?
+            team.regular_order : std::array<std::size_t, 3>{0, 1, 2};
+        std::array<std::size_t, 2> slots{std::size_t(-1), std::size_t(-1)};
+        std::size_t count = 0;
+        for (const auto slot : order)
+            if (slot != team.active_slot && slot < fighters[side].size() && count < slots.size())
+                slots[count++] = slot;
+        if (count == 2 && !team.health[slots[0]].life) std::swap(slots[0], slots[1]);
+        return slots;
+    }
+
     HudOverlayState practice_hud_state() const {
         const auto attack_data = practice_presentation.phase == PracticePresentation::Phase::none ?
             training_value("OPT_STR_ATTACK_DATA", 1) : 0;
@@ -18526,6 +19321,7 @@ struct Menu {
             const auto& point = practice_players[side];
             auto& state = result.second[side];
             state.active_slot = team.active_slot;
+            state.reserve_slots = hud_reserve_slots(side);
             state.meter = point.tension;
             state.exact_meter=point.exact_meter();
             if(state.exact_meter==500)state.meter_frame=combat_presentation.meters[side].frame;
@@ -18535,7 +19331,7 @@ struct Menu {
                 const bool active = slot == team.active_slot;
                 const PracticeLife& life = active ? static_cast<const PracticeLife&>(stats) : team.health[slot];
                 const float width = active ? 375.0f : 286.0f;
-                const float maximum=(arcade||story_fight())?float(match_maximum_life(unsigned(side),unsigned(slot))):15500.0f;
+                const float maximum=hud_life_maximum(side,slot);
                 state.life_bars[slot] = {hud_life_width(float(life.life), width,maximum), hud_life_width(life.damage_trail, width,maximum)};
             }
             if (attack_data) state.attack_stats = {stats.life, stats.last_hit, stats.damage, stats.maximum, stats.hits};
@@ -18608,6 +19404,37 @@ struct Menu {
         paint_practice_inputs(dc);
     }
 
+    skullgirls::DramaHud point_drama(std::size_t side) const {
+        const auto& point=practice_players[side];
+        return skullgirls::drama_hud(related_fighter_state(point).variables[0x26].value_or(0.f),
+                                     practice_move_table(point).initial_variables[0x26]);
+    }
+
+    std::optional<skullgirls::CombatScene::Node> drama_gauge_art(std::size_t side) const {
+        const auto prefix="P"+std::to_string(side+1);
+        const auto* source=combat_scene.find(prefix+"_Stun_GRP");
+        if(!source)return std::nullopt;
+        auto node=*source;
+        const auto hud=point_drama(side);
+        skullgirls::apply_hud_animation(node,combat_scene,"OnActivate",0);
+        skullgirls::apply_hud_animation(node,combat_scene,prefix+(hud.full?"_Stun_Glow_On":"_Stun_Glow_Off"),
+                                       float(combat_presentation.drama[side].frame));
+        // Both glow clips also key the cover. Seek it last, including P2's
+        // moving pivot so the two gauges fill in opposite directions.
+        skullgirls::apply_hud_animation(node,combat_scene,prefix+"_Stun_Anim_On",float(hud.frame));
+        if(hud.negative) {
+            const auto replace=[&](auto&& self,auto& part)->void {
+                const char* name=part.name==prefix+"_Gauge"?"Textures/HUD/stun_gauge03.png":
+                    part.name==prefix+"_Main_Gauge_Flow"?"Textures/HUD/stun_flow02.png":nullptr;
+                if(name)if(auto it=combat_scene.texture_names.find(name);it!=combat_scene.texture_names.end())
+                    part.texture=it->second;
+                for(auto& child:part.children)self(self,child);
+            };
+            replace(replace,node);
+        }
+        return node;
+    }
+
     std::optional<skullgirls::CombatScene::Node> character_resource_art(std::size_t side) const {
         const auto& fighter=practice_players[side];
         const auto prefix="P"+std::to_string(side+1);
@@ -18678,10 +19505,7 @@ struct Menu {
         static constexpr const char* types[]={"Empty","Standard","Shotgun","Rail","Fire","Ice","Lightning"};
         for(std::size_t side=0;side<2;++side) {
             const auto& team=practice_teams[side];
-            std::array<std::size_t,2> reserves{std::size_t(-1),std::size_t(-1)};
-            unsigned count=0;
-            for(std::size_t slot=0;slot<fighters[side].size()&&count<reserves.size();++slot)
-                if(slot!=team.active_slot)reserves[count++]=slot;
+            const auto reserves=hud_reserve_slots(side);
             for(unsigned row=0;row<reserves.size();++row) {
                 const auto slot=reserves[row];
                 const bool present=slot<fighters[side].size();
@@ -18708,8 +19532,10 @@ struct Menu {
 
     void paint_character_resources(Gdiplus::Graphics& dc) const {
         static const skullgirls::CombatScene::Animation still;
-        for(std::size_t side=0;side<2;++side)
+        for(std::size_t side=0;side<2;++side) {
+            if(const auto node=drama_gauge_art(side))draw_combat_node(dc,*node,still,0,side);
             if(const auto node=character_resource_art(side))draw_combat_node(dc,*node,still,0,side);
+        }
         if(const auto node=reserve_ammunition_art())draw_combat_node(dc,*node,still,0,0);
     }
 
@@ -18831,10 +19657,10 @@ struct Menu {
                 {"annie", 1, 553, 1016}, {"umbrella", 1, 205, 1200},
                 {"blackdahlia", 1, 205, 1218}, {"bossmarie", 1, 659, 1357},
             };
-            unsigned reserve_row = 0;
-            for (std::size_t slot = 0; slot < count; ++slot) {
-                if (slot == team.active_slot) continue;
-                const bool middle = reserve_row++ == 0;
+            for (std::size_t row = 0; row < hud.reserve_slots.size(); ++row) {
+                const auto slot = hud.reserve_slots[row];
+                if (slot >= count) continue;
+                const bool middle = row == 0;
                 draw_life(hud.life_bars[slot], {middle ? 250.0f : 234.0f, middle ? 69.0f : 55.0f, 286, 14},
                     middle ? 1 : 2);
                 tile(0, 651, 447, 693, 485, {middle ? 233.0f : 220.0f, middle ? 62.0f : 47.0f, 28, 25});
@@ -18954,6 +19780,10 @@ struct Menu {
         const auto players = training_value("OPT_STR_INPUT_DISPLAY", 1);
         if (!players) return;
         const auto display = training_value("OPT_STR_INPUT_DISPLAY_TYPE");
+        if(lesson_active&&!display) {
+            paint_lesson_input_history(dc,hud_inputs[0]);
+            return;
+        }
         const auto state = dc.Save();
         if(replay_playing)dc.TranslateTransform(0,-44);
         Gdiplus::SolidBrush backing(Gdiplus::Color(115, 15, 16, 19));
@@ -19349,6 +20179,12 @@ struct Menu {
         dc.FillRectangle(&brush,bounds);
     }
 
+    void paint_menu_hint(Gdiplus::Graphics& dc,const wchar_t* hint,float y,const std::string& warning={}) const {
+        draw_ui_fill(dc,{40,y-7,1200,warning.empty()?36.f:63.f},{12/255.f,12/255.f,17/255.f,180/255.f});
+        draw_text(dc,hint,{40,y,1200,26},18,Gdiplus::StringAlignmentCenter);
+        if(!warning.empty())draw_text(dc,story_wide(warning).c_str(),{40,y+30,1200,25},17,Gdiplus::StringAlignmentCenter);
+    }
+
     void draw_match_start_tile(Gdiplus::Graphics& dc,unsigned id,Gdiplus::RectF bounds,
                                float opacity,std::array<float,3> tint) const {
         const std::array<float,4> color{tint[0],tint[1],tint[2],std::clamp(opacity,0.0f,1.0f)};
@@ -19421,6 +20257,21 @@ struct Menu {
             const auto animation=combat_scene.animations.find(std::string(prefix)+(combo.running?"Combo_ShowAnim":"Combo_HideAnim"));
             if (!panel || animation==combat_scene.animations.end()) continue;
             const float tick=combo.running?4.0f:float(combo.age);
+            const auto placement=lesson_active?dc.Save():0;
+            if(lesson_active) {
+                // At half size the frame and caption fit between the details
+                // panel (bottom 473) and the input history (top 605).
+                float right=1280.f;
+                if(side && tutor && lesson_visible_rows(tutor->lesson())>7) {
+                    // Long lists extend into this band. Let P2 slide out at
+                    // the list's left edge without moving any objectives.
+                    right=lesson_hud?704.f:692.f;
+                    dc.SetClip(Gdiplus::RectF(0,0,right,720),Gdiplus::CombineModeIntersect);
+                }
+                dc.TranslateTransform(side?right-640.f:0.f,411.f);
+                dc.ScaleTransform(.5f,.5f);
+                dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
+            }
             draw_combat_node(dc,*panel,animation->second,tick,side);
             const auto transform=animation->second.sample(*panel,tick);
             const float center=transform.x+(side?129.5f:201.5f);
@@ -19443,6 +20294,7 @@ struct Menu {
                     draw_text(dc,saying->second.c_str(),{center-140,transform.y+201,280,36},23,Gdiplus::StringAlignmentCenter);
                 }
             }
+            if(lesson_active)dc.Restore(placement);
         }
     }
 
@@ -19571,6 +20423,25 @@ struct Menu {
         return story_wide(ui_localization.text(item.key,item.fallback));
     }
 
+    std::wstring versus_round_legend() const {
+        std::wstring characters;
+        for(unsigned side=0;side<(cpu_quick_match?1u:2u);++side) {
+            const auto name=menu_key_name(side,9);
+            if(name.empty()||name==characters)continue;
+            const auto bank=controls_profile.keyboard_slots[side];
+            const auto code=controls_profile.tables.keyboard[bank][9].code;
+            // Shared keys are resolved in P1 order at the results screen.
+            if(controls_menu_key(code,side)!='S'||(side&&controls_menu_key(code,0)))continue;
+            if(!characters.empty())characters+=L" / ";
+            characters+=name;
+        }
+        if(controller_mappers[0].connected||(!cpu_quick_match&&controller_mappers[1].connected))
+            characters+=characters.empty()?L"Pad Y":L" / Pad Y";
+        std::wstring text=L"Enter   Next Round";
+        if(!characters.empty())text+=L"       "+characters+L"   "+result_label(1);
+        return text+L"       Esc   "+result_label(3);
+    }
+
     void paint_results_controls(Gdiplus::Graphics& dc) const {
         const auto hint=[&](const wchar_t* text) {
             draw_text(dc,text,{250,219,780,35},22,Gdiplus::StringAlignmentCenter);
@@ -19598,15 +20469,15 @@ struct Menu {
             }
         } else if(catalog_challenge()) {
             hint(L"Enter   Rematch       S   Challenges       Esc   Main Menu");
-            if(challenge_save_failed)draw_text(dc,L"Could not save progress",{300,259,680,32},21,Gdiplus::StringAlignmentCenter);
+            if(challenge_save_failed)draw_text(dc,L"Save unavailable. Leaving this screen will retry.",{175,259,930,32},21,Gdiplus::StringAlignmentCenter);
         } else if(challenge_match())hint(L"Enter: Rematch    Esc: Main Menu");
         else if(arcade) {
             if(!versus_match.match_over)hint(L"Enter: Next Round    Esc: Main Menu");
             else if(versus_match.wins[0]>versus_match.wins[1])hint(L"Enter: Next Fight    Esc: Main Menu");
             else if(arcade->mode==skullgirls::ArcadeRun::Mode::endless)hint(L"Run over. Enter: Restart    Esc: Main Menu");
-            else hint(L"Enter: Retry    Esc: Main Menu");
+            else paint_arcade_continue(dc);
         } else if(online_competitive)hint(versus_match.match_over?L"Confirming result...":L"Next round starts shortly");
-        else if(local_versus)hint(L"Enter: Next Round    S: Character Select    Esc: Main Menu");
+        else if(local_versus)hint(versus_round_legend().c_str());
         else hint(L"R to reset");
     }
 
@@ -19616,7 +20487,7 @@ struct Menu {
         const float camera=view.left, focus=view.focus;
         if (practice_scene)
             practice_scene->draw(dc, camera + view_width * 0.5f, view_width, view_height,
-                                 camera_bottom, practice_stage_tick, sprite_renderer.get());
+                                 camera_bottom, practice_stage_tick, sprite_renderer.get(),{},train_events);
         const auto world = dc.Save();
         dc.ScaleTransform(1280.0f / view_width, 720.0f / view_height);
         if (practice_background)
@@ -19686,7 +20557,7 @@ struct Menu {
                         draw_practice_frame(dc, side, fighter.sprite(), fighter.practice_x - camera,
                             shadow ? floor : floor - fighter.jump_height,
                             fighter.mirror(practice_facing_right(side)), shadow, assist->actor.slot);
-                    } else {
+                    } else if(assist->phase!=PracticeAssist::Phase::authored_exit) {
                         draw_travel(assist->actor);
                     }
                 }
@@ -19800,7 +20671,9 @@ struct Menu {
         paint_combo_counters(dc);
         for (std::size_t side = 0; side < hud_stats.size(); ++side) {
             const auto& stats = hud_stats[side];
-            if (practice_players[side].burst_available && practice_players[side].hurt_group >= 0)
+            // Keep the fallback only when the matching lesson cue did not play.
+            if (practice_players[side].burst_available && practice_players[side].hurt_group >= 0 &&
+                !(lesson_active && hud_stats[1-side].lesson_chain.burst_cue))
                 draw_text(dc, L"Burst ready", {side * 640.0f, 239, 640, 36}, 24, Gdiplus::StringAlignmentCenter);
             else if (stats.notice_ticks && stats.notice)
                 draw_text(dc, stats.notice, {side * 640.0f, 239, 640, 36}, 24, Gdiplus::StringAlignmentCenter);
@@ -20058,11 +20931,12 @@ struct Menu {
                 {390, 541, 500, 31}, 19, Gdiplus::StringAlignmentCenter);
             return;
         }
-        const auto* details = *pause_page == PauseOption::help ?
-            L"Player 1   Arrows, A S D, Z X C\nPlayer 2   I J K L, V B N, F G H\nR   Reset both fighters\nF6 / F7   Save / load state\nF8 / F9   Record / play dummy input" :
-            L"Unavailable in this preview.";
+        const auto* details = *pause_page == PauseOption::commands ?
+            L"No command lists were found in the installed data." :
+            L"This feature requires Steam services.";
         draw_text(dc, details, {394, 266, 492, 180}, 25, Gdiplus::StringAlignmentNear);
-        draw_text(dc, L"Esc  Back", {394, 520, 492, 38}, 22, Gdiplus::StringAlignmentNear);
+        const auto back=L"Esc  "+story_wide(ui_localization.text("Back","Back"));
+        draw_text(dc, back.c_str(), {394, 520, 492, 38}, 22, Gdiplus::StringAlignmentNear);
     }
 
     bool showing_stage_select() const {
@@ -20252,8 +21126,10 @@ struct Menu {
                                                           const skullgirls::SpritePaletteLookup& lookup) const {
         if (!frame.width || !frame.height) return {};
         const auto make_bitmap = [&](const skullgirls::SelectFrame& image) {
+            skullgirls::SpriteBytes scratch;
+            const auto& pixels = image.pixel_data(scratch);
             return make_fighter_bitmap(image, [&](std::size_t pixel) {
-                const auto* texel = image.pixels.data() + pixel * 3;
+                const auto* texel = pixels.data() + pixel * 3;
                 return texel[1] || texel[2] ? lookup.argb(texel[2], texel[1]) : 0u;
             });
         };
@@ -20461,6 +21337,7 @@ struct Menu {
     }
 
     #include "arcade_menu.inc"
+    #include "lesson_hud.inc"
     #include "lesson_menu.inc"
 
     void begin_local_versus(bool cpu=false,bool tournament=false){
@@ -20480,7 +21357,9 @@ struct Menu {
         practice_effects.clear();practice_presentation={};
         practice_background.reset();practice_scene.reset();
         if(select){start_character_select();return;}
+        if(local_versus)retry_pending_progress();
         local_versus=false;cpu_quick_match=false;original_cpu.reset();training=TrainingView::none;
+        if(!replay_menu_open)restart_menu_backdrop();
         if(audio){audio->stop_combat();audio->music("menu_intro","menu_loop");}
         // 00653420 re-enters Tournament controller choice whenever the main
         // menu returns. Generic Exit Game in 0067F020 preserves +178; only
@@ -20507,9 +21386,8 @@ struct Menu {
     }
     bool versus_results_input(WPARAM key) {
         if(practice_presentation.tick<30)return false;
-        const bool p2=!cpu_quick_match;
-        const bool up=key==VK_UP||(p2&&key=='I');
-        const bool down=key==VK_DOWN||(p2&&key=='K');
+        const bool up=key==VK_UP;
+        const bool down=key==VK_DOWN;
         if(versus_match.match_over&&(up||down)) {
             const auto count=result_options.size();
             result_cursor=(result_cursor+(up?count-1:1))%count;
@@ -20520,7 +21398,7 @@ struct Menu {
         if(key=='S')action=ResultAction::characters;
         else if(key==VK_ESCAPE)action=ResultAction::main_menu;
         else if(key=='R')action=ResultAction::again;
-        else if(key==VK_RETURN||(versus_match.match_over&&(key=='A'||key=='Z'||(p2&&(key=='V'||key=='F')))))
+        else if(key==VK_RETURN||(versus_match.match_over&&(key=='A'||key=='Z')))
             action=versus_match.match_over?result_options[result_cursor].action:ResultAction::again;
         else return false;
         switch(action) {
@@ -20542,7 +21420,7 @@ struct Menu {
         if(!practice_paused){
             if(key==VK_RETURN||key==VK_ESCAPE){
                 if(tournament_match())return true; // Start hold is sampled at 60 Hz.
-                practice_paused=true;pause_cursor=0;pause_page.reset();
+                practice_paused=true;pause_cursor=0;pause_page.reset();consume_menu_transition();
                 practice_keys_held={};practice_keys_previous={};practice_attack_edges={};return true;
             }
             practice_key(key,true);return false;
@@ -20559,29 +21437,40 @@ struct Menu {
         if(pause_cursor==4){open_pause_help();return true;}
         leave_local_versus(pause_cursor==2);return true;
     }
-    void start_character_select() {
-        if (audio) { audio->stop_combat(); audio->music("select_intro", "select_loop"); }
+    void reset_team_selection() {
+        if (audio) audio->stop_combat();
         for (auto& team : fighters) team.clear();
         for (auto& colors : locked_colors) colors.clear();
         nameplate_states = {};
         choosing_palette = false;
         player = 0;
+    }
+    void start_character_select() {
+        reset_team_selection();
+        if (audio) audio->music("select_intro", "select_loop");
         training = TrainingView::team_size;
         if(skullgirls::original_tournament_button_check(0,tournament_match(),true,1,1))
             open_controls(skullgirls::original_controls_context(2,0,-1,17));
     }
 
+    unsigned selection_owner() const {
+        return local_versus&&!cpu_quick_match&&player==1?1u:0u;
+    }
+    WPARAM selection_key(WPARAM key) const {
+        const auto side=selection_owner();
+        return controls_menu_key(key,side,side==1);
+    }
+    bool selection_direction(WPARAM key) const {
+        // P2's configured arrows have already been translated to the second
+        // set of logical direction codes when the host filters key repeats.
+        if(selection_owner()==1)return key=='I'||key=='K'||key=='J'||key=='L';
+        return key==VK_UP||key==VK_DOWN||key==VK_LEFT||key==VK_RIGHT;
+    }
     // Apply navigation to the current setup screen and start loading after stage confirmation.
     void training_input(WPARAM key, bool accept, bool cancel) {
-        if(training==TrainingView::challenges){
-            if(cancel){training=TrainingView::none;return;}
-            if(accept||key==VK_RETURN){begin_challenge(challenge_list.at(challenge_cursor));return;}
-            const auto n=challenge_list.size();
-            challenge_cursor=(challenge_cursor+n+(key==VK_DOWN)-(key==VK_UP))%n;
-            return;
-        }
+        if(training==TrainingView::challenges){challenge_input(key,accept,cancel);return;}
         if(training==TrainingView::lessons){lesson_select(key,accept,cancel);return;}
-        if(local_versus&&!cpu_quick_match&&player==1){
+        if(selection_owner()==1){
             switch(key){
             case 'J':key=VK_LEFT;break;case 'L':key=VK_RIGHT;break;case 'K':key=VK_DOWN;break;case 'I':key=VK_UP;break;
             case 'V':key='A';break;case 'B':key='S';break;case 'N':key='D';break;
@@ -20591,11 +21480,21 @@ struct Menu {
             }
             accept=key=='A'||key=='Z';cancel=key==VK_ESCAPE||key=='X'||key=='S';
         }
-        if (audio && training != TrainingView::practice) {
+        constexpr std::array<WPARAM, 6> attack_keys{'A', 'S', 'D', 'Z', 'X', 'C'};
+        const auto attack = std::find(attack_keys.begin(), attack_keys.end(), key);
+        const bool shortcut = attack != attack_keys.end();
+        // On the fighter grid even MP and MK confirm a color. The selected
+        // fighter owns this sound. In the palette pane they still mean Back.
+        const bool color_pick=training==TrainingView::fighters&&!choosing_palette&&shortcut;
+        if (audio && training != TrainingView::practice && !color_pick) {
             if (cancel) audio->ui("ui.nope.wav");
-            else if (accept) audio->ui(training == TrainingView::stage_select ? "stageselect.whoosh.wav" : "submenu.select.wav");
-            else if (key == VK_RIGHT || key == VK_LEFT || key == VK_UP || key == VK_DOWN)
-                audio->ui(player ? "smallswitch.c.p2.wav" : "smallswitch.c.p1.wav");
+            else if (training != TrainingView::stage_confirmed) {
+                if (training == TrainingView::stage_select && (accept || key == VK_RETURN))
+                    audio->ui("stageselect.whoosh.wav");
+                else if (accept) audio->ui("submenu.select.wav");
+                else if (key == VK_RIGHT || key == VK_LEFT || key == VK_UP || key == VK_DOWN)
+                    audio->ui(player ? "smallswitch.c.p2.wav" : "smallswitch.c.p1.wav");
+            }
         }
         const int horizontal = (key == VK_RIGHT) - (key == VK_LEFT);
         const int vertical = (key == VK_DOWN) - (key == VK_UP);
@@ -20616,7 +21515,7 @@ struct Menu {
             }
         } else if (training == TrainingView::team_size) {
             if (cancel) {
-                if(online_selecting){online_selecting=false;online_open=true;training=TrainingView::none;return;}
+                if(online_selecting){close_online_selection();return;}
                 if (player == 1 && !fighters[0].empty()) {
                     player = 0;
                     fighter_cursor = fighters[0].back();
@@ -20630,6 +21529,7 @@ struct Menu {
                     else if (local_versus) leave_local_versus(false);
                     else {
                         training = TrainingView::options;
+                        restart_menu_backdrop();
                         if (audio) audio->music("menu_intro", "menu_loop");
                     }
                 }
@@ -20643,9 +21543,6 @@ struct Menu {
                 team_size[player] = std::clamp(team_size[player] + horizontal, 1, 3);
             }
         } else if (training == TrainingView::fighters) {
-            constexpr std::array<WPARAM, 6> attack_keys{'A', 'S', 'D', 'Z', 'X', 'C'};
-            const auto attack = std::find(attack_keys.begin(), attack_keys.end(), key);
-            const bool shortcut = attack != attack_keys.end();
             if (choosing_palette && key != VK_RETURN && !accept) {
                 if (cancel) {
                     choosing_palette = false;
@@ -20756,7 +21653,7 @@ struct Menu {
                 training=TrainingView::practice;
                 return;
             }
-            if(online_selecting){online_selecting=false;online_open=true;training=TrainingView::none;return;}
+            if(online_selecting){close_online_selection();return;}
             if (training == TrainingView::stage_confirmed) {
                 stage_selection.resolved.reset();
                 training = TrainingView::stage_select;
@@ -20776,13 +21673,91 @@ struct Menu {
         std::unique_ptr<Gdiplus::Bitmap> pixels;
         skullgirls::SpriteGpu::Texture texture;
         std::vector<std::wstring> rows;
-        std::wstring description;
+        std::wstring description,footer;
         int highlight = -1;
         bool submenu = false;
     };
     mutable MenuTextLayer menu_text;
     Texture city, frame, spot, film, vertical_film, fade, checker, wings, glow, submenu_row, submenu_selected;
+    #include "menu_backdrop.inc"
     std::array<Texture, headers.size()> labels;
+    // Main.gbs uses Otter text for the scroll column. Only MenuItemActive
+    // uses a header texture (00656fc0). Cache each localized row once.
+    struct MenuColumn {
+        std::array<Texture,headers.size()> rows;
+        float left=727;
+        std::array<float,headers.size()> top{90,129,168,207,285.5f,364,403,443,483};
+        static constexpr int pad=8; // accents and descenders extend beyond the 32px line
+
+        float y(float delta) const {
+            const auto slot=delta+4;
+            const int i=std::clamp(int(slot),0,int(top.size())-2);
+            return top[i]+(top[i+1]-top[i])*(slot-i);
+        }
+    } menu_column;
+
+    void load_menu_column(skullgirls::SpriteArchive& archive,const skullgirls::SpriteBytes& bytes) {
+        constexpr std::array keys{"Download","Achievements","Leaderboards","Extras","Single Player",
+                                  "Versus","Training","Options","Exit"};
+        static_assert(keys.size()==headers.size());
+        for(auto& row:menu_column.rows){row.image.reset();row.gpu_texture={};}
+        try {
+            const auto scene=skullgirls::read_combat_scene(bytes,"MainMenu_New");
+            const auto* outer=scene.find("MainMenuGRP");
+            const auto* group=scene.find("MenuGRP");
+            const auto* item=scene.find("MenuItem0");
+            if(!outer||!group||!item)return;
+            if(!(item->transform.width>=1 && item->transform.width<=1280 &&
+                 item->transform.height>=1 && item->transform.height<=720))return;
+            const auto& a=outer->transform;
+            const auto& b=group->transform;
+            menu_column.left=a.x-a.pivot_x+b.x-b.pivot_x+item->transform.x-item->pivot_x;
+            for(unsigned i=0;i<keys.size();++i) {
+                const auto* node=scene.find("MenuItem"+std::to_string(i));
+                if(!node)return;
+                menu_column.top[i]=a.y-a.pivot_y+b.y-b.pivot_y+node->transform.y-node->pivot_y;
+            }
+            // The hidden center row only contributes during a scroll.
+            menu_column.top[4]=(menu_column.top[3]+menu_column.top[5])*.5f;
+            auto face=scene.fonts.find(item->font);
+            if(face==scene.fonts.end())return;
+            if(active_language=="jp") {
+                const auto jp=face->second.name+"_JP";
+                face=std::find_if(scene.fonts.begin(),scene.fonts.end(),[&](const auto& f){return f.second.name==jp;});
+                if(face==scene.fonts.end())return;
+            }
+            const auto& font=face->second;
+            std::vector<std::unique_ptr<Texture>> pages(font.pages);
+            for(unsigned i=0;i<keys.size();++i) {
+                const auto text=ui_localization.text(keys[i],i==5?ui_localization.text("VERSUS",keys[i]):keys[i]);
+                const auto quads=skullgirls::original_credits_glyphs(*item,font,skullgirls::original_credits_text(text));
+                if(quads.empty())continue;
+                auto& row=menu_column.rows[i];
+                row.width=int(item->transform.width);
+                row.height=int(item->transform.height)+2*MenuColumn::pad;
+                auto image=std::make_unique<Gdiplus::Bitmap>(row.width,row.height,PixelFormat32bppPARGB);
+                if(image->GetLastStatus()!=Gdiplus::Ok)continue;
+                Gdiplus::Graphics dc(image.get());dc.Clear(Gdiplus::Color::Transparent);
+                dc.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+                dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
+                for(const auto& q:quads) {
+                    const auto& glyph=*q.glyph;
+                    auto& page=pages[glyph.page];
+                    if(!page) {
+                        page=std::make_unique<Texture>();
+                        page->load(archive.read("ui/Win/Fonts/"+font.name+"_"+std::to_string(glyph.page)+".dds"));
+                    }
+                    const float sx=float(page->width)/font.width,sy=float(page->height)/font.height;
+                    dc.DrawImage(page->pixels(),Gdiplus::RectF(q.x,q.y+MenuColumn::pad,q.width,q.height),
+                        glyph.x*sx,glyph.y*sy,glyph.width*sx,glyph.height*sy,Gdiplus::UnitPixel);
+                }
+                row.image=std::move(image);
+            }
+        } catch(const std::runtime_error&) {
+            // Missing optional font data leaves unbuilt rows on the scaled header fallback.
+        }
+    }
+
     static constexpr int option_count = static_cast<int>(headers.size());
     skullgirls::MenuTimings timings{};
     skullgirls::TitleScene title;
@@ -20871,7 +21846,7 @@ struct Menu {
     bool story_select=false;
     bool story_selection_unavailable=false;
     std::unique_ptr<skullgirls::StoryPlayback> story;
-    std::array<std::unique_ptr<Texture>,2> story_symbol_atlases;
+    #include "story_dialogue_menu.inc"
     std::map<std::string,std::unique_ptr<Texture>> story_art;
     std::size_t story_loaded_node=std::size_t(-1);
     unsigned story_loaded_revision=unsigned(-1);
@@ -20929,9 +21904,10 @@ struct Menu {
         auto next=std::make_unique<skullgirls::StoryPlayback>();
         auto core=std::make_shared<skullgirls::SpriteArchive>(game_data/"core.gfs");
         skullgirls::SpriteArchive ui(game_data/"ui.gfs"), win(game_data/"ui-win.gfs");
-        next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},win.read("ui/Win/CutsceneCommon.gbs"),character,active_language,source,cutscene_file);
-        if(credits_only){next->route={{"Credits",""}};next->route_index=0;next->enter();}
-        for(unsigned page=0;page<2;++page)if(!story_symbol_atlases[page]){auto t=std::make_unique<Texture>();t->load(win.read("ui/Win/Fonts/Dialogue Text_"+std::to_string(page)+".dds"));story_symbol_atlases[page]=std::move(t);}
+        if(credits_only)source=skullgirls::StoryPlayback::Source::arcade;
+        const auto gbs=win.read("ui/Win/CutsceneCommon.gbs");
+        next->load([core](const auto& path){return core->read(path);},[&](const auto& path){return ui.read(path);},gbs,character,active_language,source,cutscene_file);
+        if(!credits_only)load_story_dialogue(gbs,win);
         local_versus=network_mode=false;training=TrainingView::none;
         practice_paused=false;dummy_recording.reset();dummy_playing.reset();dummy_armed=false;
         practice_keys_held={};practice_keys_previous={};practice_attack_edges={};
@@ -20952,11 +21928,23 @@ struct Menu {
         story_release_combat_assets();
         story.reset();story_art.clear();story_error.clear();story_fight_started=false;
         versus_match={};
-        if(audio){audio->stop_combat();audio->stop_story();audio->music("menu_intro","menu_loop");}
-        gallery_resume_movie();
+        if(audio){audio->stop_combat();audio->stop_story();}
+        // Only the destination owns the next track. Starting menu music first
+        // can play its attack while the Gallery track is being loaded.
+        if(gallery_open&&gallery_phase==GalleryPhase::movie)gallery_resume_movie();
+        else {
+            restart_menu_backdrop();
+            if(audio)audio->music("menu_intro","menu_loop");
+        }
     }
     void story_update_assets() {
-        if(!story||story_loaded_revision==story->revision)return;
+        if(!story)return;
+        if(story_dialogue && !story->text.empty() && story_dialogue->serial!=story->line_serial) {
+            story_dialogue->supplement(story_dialogue->layout.body_font,story->text);
+            story_dialogue->supplement(story_dialogue->layout.header_font,story->speaker);
+            story_dialogue->serial=story->line_serial;
+        }
+        if(story_loaded_revision==story->revision)return;
         if(story_loaded_node!=story->route_index){story_art.clear();story_loaded_node=story->route_index;}
         if(story->phase==skullgirls::StoryPlayback::Phase::credits) {
             if(!credits_open())open_credits(false,true);
@@ -21004,22 +21992,27 @@ struct Menu {
         practice_keys_held={};practice_paused=false;pause_page.reset();
         reset_practice();
         start_practice_intro();
+        consume_menu_transition();
+    }
+    void exit_story_input() {
+        leave_story();
+        consume_menu_transition();
     }
     bool story_combat_input(WPARAM key,bool repeated) {
         if(repeated)return false;
         const bool accept=key==VK_RETURN||key=='A'||key=='Z';
         if(practice_presentation.phase==PracticePresentation::Phase::results) {
-            if(key==VK_ESCAPE){leave_story();return true;}
+            if(key==VK_ESCAPE){exit_story_input();return true;}
             if(practice_presentation.tick>=30&&accept) {
-                if(story_won())story_continue();
+                if(story_won()) {story_continue();consume_menu_transition();}
                 else restart_story_round();
             }
             return true;
         }
-        if(!practice_paused&&key==VK_ESCAPE){leave_story();return true;}
+        if(!practice_paused&&key==VK_ESCAPE){exit_story_input();return true;}
         if(practice_paused&&!pause_page&&accept) {
             if(pause_cursor==2){versus_match={};restart_story_round();return true;}
-            if(pause_cursor==3){leave_story();return true;}
+            if(pause_cursor==3){exit_story_input();return true;}
         }
         return versus_input(key,false);
     }
@@ -21065,20 +22058,78 @@ struct Menu {
         }
         if (story) {
             fail_story(error);
-            SetWindowTextW(window, L"Skullgirls - Story Mode");
+            update_window_caption(window);
             return;
         }
         if(arcade){leave_arcade();MessageBoxA(window,error.what(),"Arcade / Survival",MB_OK|MB_ICONERROR);return;}
         training = TrainingView::stage_select;
-        SetWindowTextW(window, L"Skullgirls - Select Stage");
+        update_window_caption(window);
         MessageBoxA(window, error.what(), "Training Room", MB_OK | MB_ICONERROR);
+    }
+    std::wstring window_caption() const {
+        if(practice_load.valid())return L"Skullgirls - Loading";
+        if(credits_open())return L"Skullgirls - Credits";
+        if(replay_menu_open||replay_ui_active)return L"Skullgirls - Replay Theater";
+        if(story||story_select||!story_error.empty())return L"Skullgirls - Story Mode";
+        if(gallery_open)return L"Skullgirls - Gallery";
+        if(network_mode||online_open)return L"Skullgirls - Online Multiplayer";
+        if(showing_stage_select()){
+            const auto* title=training==TrainingView::stage_select?
+                L"Skullgirls - Select Stage — ":L"Skullgirls - Stage Selected — ";
+            return title+stage_selection_name();
+        }
+        switch(training){
+        case TrainingView::challenges:return L"Skullgirls - Challenges";
+        case TrainingView::lessons:return L"Skullgirls - Lessons";
+        case TrainingView::options:return L"Skullgirls - Training Options";
+        case TrainingView::team_size:return L"Skullgirls - Select Team Size";
+        case TrainingView::fighters:return choosing_palette?L"Skullgirls - Select Palette":L"Skullgirls - Select Fighter";
+        case TrainingView::practice:
+            if(practice_paused)return L"Skullgirls - Paused";
+            if(challenge_match())return L"Skullgirls - Challenge";
+            if(arcade)return arcade->mode==skullgirls::ArcadeRun::Mode::endless?
+                L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode";
+            if(cpu_quick_match)return L"Skullgirls - CPU Quick Match";
+            if(lesson_active)return L"Skullgirls - Lessons";
+            if(local_versus)return L"Skullgirls - Local Versus";
+            return L"Skullgirls - Training Room";
+        default:return L"Skullgirls: Rough Cut";
+        }
+    }
+    std::wstring last_window_caption;
+    void update_window_caption(HWND window) {
+        const auto next=window_caption();
+        if(next==last_window_caption)return;
+        last_window_caption=next;
+        SetWindowTextW(window,next.c_str());
+    }
+    // Keep the two desktop hosts on the same menu and credits clock.
+    void tick_frontend() {
+        menu_handoff = settings_confirmed = false;
+        tick_audio();
+        story_tick();
+        credits_tick();
+        if(story&&story_error.empty()&&story->phase==skullgirls::StoryPlayback::Phase::complete)
+            leave_story();
+        online_tick();
+    }
+    // Both hosts poll the lobby before consuming a ready worker. A stop
+    // queued on this frame still cancels the stage, intro and loaded packet.
+    bool tick_host_frontend(HWND window) {
+        tick_frontend();
+        if(!practice_load.valid() ||
+           practice_load.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return false;
+        try {finish_practice(window);}
+        catch(const std::exception& error){report_practice_load_error(window,error);}
+        return true;
     }
     void story_tick() {
         if(!story||!story_error.empty())return;
         try {
             story->tick();
-            if(story->phase==skullgirls::StoryPlayback::Phase::complete&&
-               story->source!=skullgirls::StoryPlayback::Source::character){leave_story();return;}
+            // Complete is the route terminator. A post-credits scene, if
+            // present, has already been selected by close_credits().
+            if(story->phase==skullgirls::StoryPlayback::Phase::complete){leave_story();return;}
             if(story_autoplay()&&story->phase==skullgirls::StoryPlayback::Phase::scene&&!story->text.empty()){
                 if(story_autoplay_serial!=story->line_serial){story_autoplay_serial=story->line_serial;story_autoplay_ticks=0;}
                 const auto voice=audio?audio->story_voice_status():skullgirls::StoryVoiceStatus{};
@@ -21098,13 +22149,18 @@ struct Menu {
     }
     bool story_input(WPARAM key,bool repeated) try {
         if (!story_error.empty()) {
-            if (!repeated && key == VK_ESCAPE) leave_story();
+            if (!repeated && key == VK_ESCAPE) exit_story_input();
             return true;
         }
         if(story_select) {
             if(repeated)return true;
-            if(key==VK_ESCAPE||key=='X'){story_select=false;training=TrainingView::none;if(audio)audio->music("menu_intro","menu_loop");return true;}
+            if(key==VK_ESCAPE||key=='X'||key=='S'){
+                story_select=false;training=TrainingView::none;restart_menu_backdrop();menu_handoff=true;
+                if(audio)audio->music("menu_intro","menu_loop");
+                return true;
+            }
             if(key==VK_RETURN||key=='Z'||key=='A') {
+                menu_handoff=true;
                 if(fighter_cursor==10) {
                     static std::mt19937 random(std::random_device{}());
                     const auto& selected=skullgirls::story_characters[std::uniform_int_distribution<std::size_t>(0,skullgirls::story_characters.size()-1)(random)];
@@ -21121,17 +22177,23 @@ struct Menu {
             // A scene can enter the next fight before the loader starts. Do not
             // let a second dialogue key consume that fight.
             if(training!=TrainingView::practice) {
-                if(key==VK_ESCAPE&&!practice_load.valid())leave_story();
+                if(key==VK_ESCAPE&&!practice_load.valid())exit_story_input();
                 return true;
             }
             return false;
         }
-        if(key==VK_ESCAPE){leave_story();return true;}
+        if(key==VK_ESCAPE){exit_story_input();return true;}
         if(key==VK_RETURN&&story->phase==skullgirls::FiliaStory::Phase::scene) {
             if(audio)audio->stop_story();story_voice_serial=0;
-            story->skip_scene();story_fight_started=false;story_update_assets();story_audio_update();return true;
+            story->skip_scene();story_fight_started=false;story_update_assets();story_audio_update();
+            consume_menu_transition();
+        }else if(key==VK_RETURN||key==' '||key=='Z'||key=='A') {
+            // One advance can synchronously start the next voice. A second
+            // device in this poll must not replace it before the first frame.
+            const bool advance=!story->text.empty()||story->phase!=skullgirls::StoryPlayback::Phase::scene;
+            story_continue();
+            if(advance)consume_menu_transition();
         }
-        if(key==VK_RETURN||key==' '||key=='Z'||key=='A'){story_continue();return true;}
         return true;
     } catch (const std::exception& error) {
         fail_story(error);
@@ -21197,39 +22259,23 @@ struct Menu {
                 if(!side){dc.TranslateTransform(w,0);dc.ScaleTransform(-1,1);}
                 t.draw(dc,side&&!story->portrait_xl[side]?640.f:0.f,0,w,720);dc.Restore(state);
             }
-            if(!story->text.empty()) {
-                Gdiplus::SolidBrush panel(Gdiplus::Color(232,13,12,22));dc.FillRectangle(&panel,38.f,500.f,1204.f,192.f);
-                auto speaker=story_wide(story->speaker);auto text=story_wide(story->text);
-                draw_text(dc,speaker.c_str(),{66,510,1148,34},25,Gdiplus::StringAlignmentNear);
-                Gdiplus::Font font(L"Arial",25,Gdiplus::FontStyleRegular,Gdiplus::UnitPixel);
-                Gdiplus::SolidBrush ink(Gdiplus::Color(255,255,255,255));Gdiplus::StringFormat format;
-                if(story->text.rfind("{hn",0)==0) {
-                    float x=66;const float scale=2.2f;
-                    for(std::size_t at=0;at<story->text.size();) {
-                        const auto close=story->text.find('}',at);if(close==std::string::npos)break;
-                        const auto found=story->scene.symbols.find(story->text.substr(at+1,close-at-1));
-                        if(found==story->scene.symbols.end())throw std::runtime_error("Missing Hungern dialogue glyph");
-                        const auto& g=found->second;const auto& atlas=story_symbol_atlases.at(g.page);
-                        if(atlas)dc.DrawImage(atlas->pixels(),Gdiplus::RectF(x,552,g.width*scale,g.height*scale),float(g.x),float(g.y),float(g.width),float(g.height),Gdiplus::UnitPixel);
-                        x+=(g.width+4)*scale;at=close+1;
-                    }
-                }else dc.DrawString(text.c_str(),int(text.size()),&font,Gdiplus::RectF(66,550,1148,125),&format,&ink);
-            }
+            if(!story->text.empty()&&story_dialogue)paint_story_dialogue(dc);
         }else if(story->phase==Phase::fight) {
             draw_text(dc,L"Loading…",{80,325,1120,45},25,Gdiplus::StringAlignmentCenter);
-        }else if(story->phase==Phase::credits) {
-            draw_text(dc,L"SKULLGIRLS — CREDITS",{80,25,1120,40},30,Gdiplus::StringAlignmentCenter);
-            if(story->credit_page<story->credits.size()) {
-                const auto& page=story->credits[story->credit_page];
-                const auto image=story_art.find(story->credit_images[story->credit_page]);
-                const bool has_image=image!=story_art.end(),top=story->credit_layouts[story->credit_page]=="TopImage";
-                const float area=has_image?335.f:560.f,base=has_image&&top?330.f:85.f;
-                const float step=std::min(29.f,area/std::max(1.f,float(page.size())));
-                if(has_image){const auto& t=*image->second;const float h=230,w=h*t.width/t.height;t.draw(dc,(1280-w)/2,top?85.f:445.f,w,h);}
-                for(std::size_t i=0;i<page.size();++i)draw_text(dc,story_wide(page[i]).c_str(),{80,base+float(i)*step,1120,step},std::min(24.f,step-2),Gdiplus::StringAlignmentCenter);
-            }
-        }else draw_text(dc,story_wide(story->character_name+"’s story complete").c_str(),{80,280,1120,70},42,Gdiplus::StringAlignmentCenter);
-        draw_text(dc,story->phase==Phase::scene?L"Space / Z: next line     Enter / Start: skip cutscene     Esc: menu":L"Enter / Space / Z: continue     Esc: return to menu",{80,695,1120,23},16,Gdiplus::StringAlignmentCenter);
+        }
+        // Show bindings through the first line. Cinematic captions use
+        // the bottom edge, including the former hint position.
+        if(story->phase==Phase::scene && story->line_serial<=1 && story->line_ticks<300) {
+            const auto hint=story_footer();
+            const float y=story->cinematic?6.f:695.f;
+            draw_ui_fill(dc,{310,y-3,660,25},{.045f,.04f,.065f,.82f});
+            const auto state=dc.Save();
+#ifdef _WIN32
+            dc.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+#endif
+            draw_text(dc,hint.c_str(),{310,y,660,23},16,Gdiplus::StringAlignmentCenter);
+            dc.Restore(state);
+        }
     }
     void configure_video_resolutions(std::vector<std::array<unsigned,2>> modes,unsigned desktop_width=16384) {
         modes.push_back({1280,720});
@@ -21266,7 +22312,9 @@ struct Menu {
         if(!video_settings_open)return false;
         if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
         const bool accept=key==VK_RETURN||key=='A'||key=='Z';const auto count=original_video_rows.size()+1;
-        if(key==VK_ESCAPE||key=='X'||(accept&&video_cursor+1==count)){video_settings_open=false;video_draft.clear();return true;}
+        if(key==VK_ESCAPE||key=='S'||key=='X'||(accept&&video_cursor+1==count)){
+            video_settings_open=false;video_draft.clear();consume_menu_transition();return true;
+        }
         if(key==VK_UP)video_cursor=(video_cursor+count-1)%count;
         else if(key==VK_DOWN)video_cursor=(video_cursor+1)%count;
         else if(video_cursor<original_video_rows.size()&&(accept||key==VK_LEFT||key==VK_RIGHT)){
@@ -21285,15 +22333,52 @@ struct Menu {
         }
         return true;
     }
+    // Let a translated label use the space left by a short value, or vice
+    // versa. The two strings keep the original left and right anchors.
+    static constexpr float settings_row_width=483;
+    static float settings_text_width(Gdiplus::Graphics& dc,const wchar_t* text,float size) {
+        if(!*text)return 0;
+#ifdef _WIN32
+        const Gdiplus::Font font(L"Arial",size,Gdiplus::FontStyleRegular,Gdiplus::UnitPixel);
+        Gdiplus::RectF bounds;
+        dc.MeasureString(text,-1,&font,Gdiplus::PointF{},&bounds);
+        return bounds.Width;
+#else
+        return dc.text_width(text,size);
+#endif
+    }
+    static float settings_label_size(Gdiplus::Graphics& dc,const wchar_t* label,const wchar_t* value,
+                                     float size,float value_size) {
+        const auto room=settings_row_width-(*value?settings_text_width(dc,value,value_size)+8.f:0.f);
+        // Font advances differ across hosts. Keep the value anchored even
+        // when the selected font is wider than the stock Windows face.
+        while(size>12&&settings_text_width(dc,label,size)>room)--size;
+        return size;
+    }
+    static void draw_settings_row(Gdiplus::Graphics& dc,const std::wstring& label,const std::wstring& value,
+                                  float y,float height,float label_size,float value_size) {
+        const Gdiplus::RectF row{397,y,settings_row_width,height};
+        const auto fitted=settings_label_size(dc,translated_ui_text(label.c_str()),translated_ui_text(value.c_str()),label_size,value_size);
+        auto left=row;
+        left.Offset(0,(label_size-fitted)*.5f);
+        draw_text(dc,label.c_str(),left,fitted,Gdiplus::StringAlignmentNear);
+        if(!value.empty())draw_text(dc,value.c_str(),row,value_size,Gdiplus::StringAlignmentFar);
+    }
+    static void shade_settings_footer(Gdiplus::Graphics& dc) {
+        // Keep the center spotlight from washing out the controls and notices.
+        Gdiplus::SolidBrush shade(Gdiplus::Color(176,8,5,4));
+        dc.FillRectangle(&shade,0,650,1280,70);
+    }
     void paint_video_settings(Gdiplus::Graphics& dc) const {
         if(background)dc.DrawImage(background.get(),0,0,1280,720);training_frame.draw(dc,352,70,576,580);
         draw_text(dc,L"Video Settings",{352,100,576,40},30,Gdiplus::StringAlignmentCenter);
         for(std::size_t i=0;i<=original_video_rows.size();++i){const float y=175+float(i)*53;
             if(i==video_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,44.f);}
             const auto label=i==original_video_rows.size()?L"Back":skullgirls::original_setting_label(original_video_rows[i].text);
-            draw_text(dc,label.c_str(),{397,y+6,280,34},21,Gdiplus::StringAlignmentNear);
-            if(i<original_video_rows.size())draw_text(dc,skullgirls::original_setting_label(video_setting_value(original_video_rows[i].keyword,true)).c_str(),{685,y+6,195,34},19,Gdiplus::StringAlignmentFar);
+            const auto value=i==original_video_rows.size()?L"":skullgirls::original_setting_label(video_setting_value(original_video_rows[i].keyword,true));
+            draw_settings_row(dc,label,value,y+6,34,21,19);
         }
+        shade_settings_footer(dc);
         draw_text(dc,video_error.empty()?(audio_save_failed?L"Video settings could not be saved. Changes apply until you quit.":L"Select Apply Settings to apply and save your changes."):story_wide(video_error).c_str(),{80,663,1120,45},19,Gdiplus::StringAlignmentCenter);
     }
     unsigned original_setting_int(const std::string& key,unsigned fallback) const {
@@ -21305,7 +22390,7 @@ struct Menu {
     bool tournament_hud() const {return original_setting_value("OPT_STR_TOURNEY_HUD")=="On";}
     bool story_autoplay() const {return original_setting_value("OPT_STR_STORY_AUTOPLAY")=="On";}
     void set_audio_focus(bool focused) {audio_focused=focused;if(audio)audio->focus(focused);}
-    void load_settings_localization(skullgirls::SpriteArchive& core) {
+    std::string requested_language() const {
         std::string system="en";
 #ifdef _WIN32
         wchar_t locale[LOCALE_NAME_MAX_LENGTH]{};
@@ -21313,7 +22398,10 @@ struct Menu {
 #else
         for(const auto* name:{"LC_ALL","LC_MESSAGES","LANG"})if(const char* value=std::getenv(name);value&&*value){system=value;break;}
 #endif
-        active_language=skullgirls::settings_language_code(original_setting_value("OPT_STR_GAME_LANGUAGE"),system);
+        return skullgirls::settings_language_code(original_setting_value("OPT_STR_GAME_LANGUAGE"),system);
+    }
+    void load_settings_localization(skullgirls::SpriteArchive& core) {
+        active_language=requested_language();
         const auto selected=core.read("core/localization/"+active_language+"_loc.json");
         const auto english=core.read("core/localization/en_loc.json");
         ui_localization.code=active_language;
@@ -21334,7 +22422,35 @@ struct Menu {
             const auto found=ui_localization.by_key.find(choice);if(found!=ui_localization.by_key.end())ui_translations[skullgirls::original_setting_label(choice)]=story_wide(found->second);
         }
         ui_translations[L"GAME SETTINGS"]=story_wide(ui_localization.text("GameOptions","GAME SETTINGS"));
-        ui_translations[L"VOICE SETTINGS"]=story_wide(ui_localization.text("voiceSettings","VOICE SETTINGS"));
+        // exitgame.ini supplies Confirmation, Yes and No. The front menu
+        // consumes OPT_STR_EXITGAME_NO_SAVE in 0064F280.
+        const auto warning=ui_localization.text("Confirmation","");
+        if(!warning.empty())
+            ui_translations[L"Exit Skullgirls?"]=story_wide(active_language=="en"?warning:ui_localization.text("Exit","Exit Game")+"\n"+warning);
+        auto voice_title=ui_localization.text("voiceSettings","");
+        if(active_language!="en"){
+            // Main.gbs menu entries, in the order set up at 006500C0.
+            constexpr std::array caption_keys{"DownloadDesc","AchievementsDesc","LeaderboardsDesc",
+                "ExtrasDesc","SPDesc","VersusDesc","TrainingDesc","OptionsDesc","ExitDesc"};
+            static_assert(caption_keys.size()==descriptions.size());
+            for(std::size_t i=0;i<caption_keys.size();++i){
+                const auto caption=ui_localization.text(caption_keys[i],i==7?ui_localization.text("Optionsdesc",""):"");
+                if(!caption.empty())ui_translations[descriptions[i]]=story_wide(caption);
+            }
+            // voiceSettings.ini names a lower-case TopText. The shipped
+            // tables instead provide the parent VoiceSettings action.
+            if(voice_title.empty()){
+                voice_title=ui_localization.text("VoiceSettings","");
+                if(voice_title.size()>=3&&voice_title.compare(voice_title.size()-3,3,"...")==0)
+                    voice_title.resize(voice_title.size()-3);
+            }
+            // The Japanese-enabled parser omits DefaultChoice_ENVoice,
+            // but the display still offers the first English announcer.
+            const auto male=ui_localization.by_key.find("AnnouncerMale");
+            if(male!=ui_localization.by_key.end())
+                ui_translations[skullgirls::original_setting_label(male->first)]=story_wide(male->second);
+        }
+        ui_translations[L"VOICE SETTINGS"]=voice_title.empty()?L"VOICE SETTINGS":story_wide(voice_title);
     }
     // Called when the original transport has negotiated the peer's voice preferences.
     void set_opponent_voice_preferences(const skullgirls::AudioPreferences& preferences,unsigned side) {
@@ -21383,9 +22499,20 @@ struct Menu {
     bool original_setting_supported(const skullgirls::OriginalSetting& row) const {
         return !row.choices.empty()||row.keyword=="voiceSettings.ini"||row.keyword=="ACT_RESTORE_DEFAULTS";
     }
+    void load_original_settings() {
+        audio_preferences=skullgirls::read_audio_preferences(audio_preferences_file,&audio_load_failed);
+        audio_save_failed=audio_load_failed;
+    }
     void save_original_settings() {
         if(audio){audio->configure(audio_preferences);audio->focus(audio_focused);}
-        try {skullgirls::write_audio_preferences(audio_preferences_file,audio_preferences);audio_save_failed=false;}
+        try {
+            // A temporary startup read failure must not turn a later option
+            // change into a full replacement with fallback defaults.
+            if(audio_load_failed&&std::filesystem::exists(audio_preferences_file))
+                throw std::runtime_error("Reload existing settings before saving");
+            skullgirls::write_audio_preferences(audio_preferences_file,audio_preferences);
+            audio_load_failed=audio_save_failed=false;
+        }
         catch(const std::exception& error){audio_save_failed=true;std::fprintf(stderr,"Cannot save settings: %s\n",error.what());}
     }
     bool original_settings_input(WPARAM key,bool repeated) {
@@ -21396,12 +22523,16 @@ struct Menu {
         const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
         const auto count=rows.size()+1;
         // 004587A0 combines both MP and MK into the native menu cancel packet.
-        if(key==VK_ESCAPE||key=='S'||key=='X'||(accept&&original_settings_cursor+1==count)){if(original_settings_ingame)close_pause_panel();else original_settings_open=false;return true;}
+        if(key==VK_ESCAPE||key=='S'||key=='X'||(accept&&original_settings_cursor+1==count)){
+            if(original_settings_ingame)close_pause_panel();
+            else {original_settings_open=false;consume_menu_transition();}
+            return true;
+        }
         if(key==VK_UP)original_settings_cursor=(original_settings_cursor+count-1)%count;
         else if(key==VK_DOWN)original_settings_cursor=(original_settings_cursor+1)%count;
         else if(original_settings_cursor<rows.size()&&(accept||key==VK_LEFT||key==VK_RIGHT)){
             const auto& row=rows[original_settings_cursor];if(!original_setting_supported(row))return true;
-            if(row.keyword=="voiceSettings.ini"){if(accept){audio_settings=true;audio_cursor=0;}return true;}
+            if(row.keyword=="voiceSettings.ini"){if(accept){audio_settings=true;audio_cursor=0;consume_menu_transition();}return true;}
             if(row.keyword=="ACT_RESTORE_DEFAULTS"){
                 if(!accept)return true;
                 if(original_settings_ingame){
@@ -21411,7 +22542,9 @@ struct Menu {
                 }
                 std::map<std::string,std::string> video_values;
                 for(const auto& setting:original_video_rows){const auto saved=audio_preferences.original_settings.find(setting.keyword);if(saved!=audio_preferences.original_settings.end())video_values.emplace(*saved);}
+                const bool preview_controls=audio_preferences.preview_controls;
                 audio_preferences=skullgirls::AudioPreferences{};audio_preferences.original_settings=std::move(video_values);
+                audio_preferences.preview_controls=preview_controls;
                 audio_preferences.effects=audio_preferences.music=audio_preferences.voices=1;
                 for(const auto& setting:original_voice_rows)if(!setting.choices.empty()){
                     const auto& value=setting.choices[setting.default_choice];
@@ -21453,12 +22586,13 @@ struct Menu {
             if(i==original_settings_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,35.f);}
             const bool back=i==rows.size();
             const auto label=back?L"Back":skullgirls::original_setting_label(rows[i].text);
-            draw_text(dc,label.c_str(),{397,y+3,315,31},21,Gdiplus::StringAlignmentNear);
-            if(!back){const auto& row=rows[i];const auto value=original_setting_supported(row)?skullgirls::original_setting_label(original_setting_value(row.keyword)):L"Unavailable";
-                draw_text(dc,value.c_str(),{705,y+3,175,31},20,Gdiplus::StringAlignmentFar);}
+            const auto value=back?L"":original_setting_supported(rows[i])?skullgirls::original_setting_label(original_setting_value(rows[i].keyword)):L"Unavailable";
+            draw_settings_row(dc,label,value,y+3,31,21,20);
         }
-        draw_text(dc,L"↑ / ↓: select    ← / →: change    A / Z / Enter: select    Esc: back",{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
-        draw_text(dc,audio_save_failed?L"Settings could not be saved. Changes apply until you quit.":L"Language changes take effect after restarting the game.",{80,695,1120,22},16,Gdiplus::StringAlignmentCenter);
+        shade_settings_footer(dc);
+        draw_text(dc,settings_footer().c_str(),{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
+        const auto notice=settings_notice();
+        if(!notice.empty())draw_text(dc,notice.c_str(),{80,695,1120,22},16,Gdiplus::StringAlignmentCenter);
     }
     struct AudioRow {std::wstring label;std::vector<std::wstring> choices;std::string character;};
     std::vector<AudioRow> audio_rows() const {
@@ -21501,7 +22635,9 @@ struct Menu {
         if(!audio_settings)return false;
         if(repeated&&key!=VK_UP&&key!=VK_DOWN&&key!=VK_LEFT&&key!=VK_RIGHT)return true;
         const auto rows=audio_rows();const bool accept=key=='A'||key=='Z'||key==VK_RETURN;
-        if(key==VK_ESCAPE||key=='X'||(accept&&audio_cursor+1==rows.size())){audio_settings=false;return true;}
+        if(key==VK_ESCAPE||key=='S'||key=='X'||(accept&&audio_cursor+1==rows.size())){
+            audio_settings=false;consume_menu_transition();return true;
+        }
         if(key==VK_UP)audio_cursor=(audio_cursor+rows.size()-1)%rows.size();
         else if(key==VK_DOWN)audio_cursor=(audio_cursor+1)%rows.size();
         else if(key==VK_LEFT||key==VK_RIGHT||accept) {
@@ -21529,16 +22665,17 @@ struct Menu {
         const auto first=audio_cursor>=visible?audio_cursor-visible+1:0;
         for(std::size_t i=first;i<std::min(first+visible,rows.size());++i){const float y=155+float(i-first)*36;
             if(i==audio_cursor){Gdiplus::Pen focus(Gdiplus::Color(255,133,30,26),2);dc.DrawRectangle(&focus,385.f,y,510.f,35.f);}
-            draw_text(dc,rows[i].label.c_str(),{397,y+3,285,31},19,Gdiplus::StringAlignmentNear);
             const auto value=rows[i].choices.empty()?L"":rows[i].choices[std::min(audio_choice(rows[i]),rows[i].choices.size()-1)];
-            draw_text(dc,value.c_str(),{685,y+3,195,31},18,Gdiplus::StringAlignmentFar);
+            draw_settings_row(dc,rows[i].label,value,y+3,31,19,18);
         }
-        draw_text(dc,L"↑ / ↓: select    ← / →: change    A / Z / Enter: select    Esc: back",{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
+        shade_settings_footer(dc);
+        draw_text(dc,settings_footer().c_str(),{80,663,1120,26},19,Gdiplus::StringAlignmentCenter);
         draw_text(dc,audio_save_failed?L"Settings could not be saved. Changes apply until you quit.":L"Voice choices depend on the installed recordings.",{80,695,1120,22},16,Gdiplus::StringAlignmentCenter);
     }
     void activate_menu_option(){
         const auto& entries=options[selected];
         if(cursor>=entries.size())return;
+        retry_pending_progress();
         const auto& option=entries[cursor];
         if(cursor+1==entries.size())set_submenu(false);
         else if(selected==3&&(option.keyword=="Credits"||option.keyword=="Contributors"))open_credits(option.keyword=="Contributors");
@@ -21568,13 +22705,206 @@ struct Menu {
     bool exit_prompt = false;
     bool unavailable = false;
 
+    // Both hosts drain keyboard events and poll the pads before tick_frontend.
+    // Consume edges from that update without applying them to the next owner
+    // or answering an exit prompt the player has yet to see.
+    bool menu_handoff = false, settings_confirmed = false;
+    void consume_menu_transition() {
+        menu_handoff=true;
+        // Credits and Controls sample pads directly after the keyboard pass.
+        if(!dispatching_controller && (credits_open()||controls_open))
+            for(auto& mapper:controller_mappers)mapper.inhibit();
+    }
+    bool accept_key_down(WPARAM key,bool repeated) {
+        // Replay and Controls also read the raw keyboard bank. Discard an
+        // overlapping press before it can appear there, but keep key releases.
+        if(menu_handoff && (training==TrainingView::none||story_select||story_fight()||arcade||
+                            practice_paused||training_room_input()))return false;
+        controls_key_event(key,true,repeated);
+        // The raw bank drops held keys and orphan repeats after focus or a
+        // device change. Do not turn those same messages into menu commands.
+        if(!dispatching_controller&&key<controls_keyboard.state.current.size()&&!controls_keyboard.state.current[key])
+            return false;
+        if((original_settings_open||video_settings_open||audio_settings)&&!repeated) {
+            // Keyboard and pad can both confirm the same visible row before
+            // the next tick. Preserve navigation and independent direction repeats.
+            const auto action=training==TrainingView::practice?controls_menu_key(key,pause_owner):selection_key(key);
+            if(action==VK_UP||action==VK_DOWN)settings_confirmed=false;
+            if((action=='A'||action=='Z'||action==VK_RETURN)&&std::exchange(settings_confirmed,true))return false;
+        }
+        return true;
+    }
+    bool dispatch_menu_input(WPARAM key) {
+        if (menu_handoff) return false;
+        if (training != TrainingView::none) {
+            const auto owner = selection_owner();
+            const bool lesson_list = training == TrainingView::lessons;
+            training_input(key, key == 'Z' || key == 'A', key == VK_ESCAPE || key == 'X' || key == 'S');
+            menu_handoff = owner != selection_owner() || (lesson_list && training != TrainingView::lessons);
+            return false;
+        }
+        const auto prompt = exit_prompt;
+        const bool quit = front_menu_input(key);
+        if(prompt!=exit_prompt||credits_open()||controls_open||replay_menu_open||online_open||
+           story_select||story||original_settings_open||video_settings_open||training==TrainingView::lessons)consume_menu_transition();
+        return quit;
+    }
+
+    // Logical key after configured keyboard or controller translation.
+    // Only an explicit confirmation of a visible exit prompt requests quit.
+    bool front_menu_input(WPARAM key) {
+        const bool accept = key == 'Z' || key == 'A';
+        const bool cancel = key == VK_ESCAPE || key == 'X' || key == 'S';
+        if (exit_prompt) {
+            if (accept) return true;
+            if (cancel) exit_prompt = false;
+        } else if (cancel) {
+            if (unavailable) unavailable = false;
+            else if (submenu) set_submenu(false);
+            else exit_prompt = true;
+        } else if (submenu) {
+            auto& entries = options[selected];
+            if (key == VK_UP || key == VK_DOWN) {
+                cursor = (cursor + (key == VK_UP ? entries.size() - 1 : 1)) % entries.size();
+                unavailable = false;
+            } else {
+                auto& option = entries[cursor];
+                if (!option.choices.empty() && (key == VK_LEFT || key == VK_RIGHT || accept)) {
+                    const auto count = option.choices.size();
+                    option.choice = (option.choice + (key == VK_LEFT ? count - 1 : 1)) % count;
+                    if(selected==4)sync_difficulty(option,true);
+                } else if (accept) {
+                    activate_menu_option();
+                }
+            }
+        } else if (key == VK_UP || key == VK_DOWN) {
+            scroll(key == VK_UP ? -1 : 1);
+            unavailable = false;
+        } else if (accept) {
+            if (selected == 8) exit_prompt = true;
+            else if (!options[selected].empty()) {
+                set_submenu(true);
+                cursor = default_cursor[selected];
+            } else unavailable = true;
+        }
+        return false;
+    }
+
+    std::wstring front_menu_row(const MenuOption& option,std::size_t choice) const {
+        // Display aliases such as "Controller Remap" are not localization
+        // keys. Resolve the INI action and its choice before adding arrows.
+        const auto localized=[&](const std::string& key,const std::wstring& fallback){
+            if(active_language=="en")return fallback;
+            const auto found=ui_localization.by_key.find(key);
+            return found==ui_localization.by_key.end()||found->second.empty()?fallback:story_wide(found->second);
+        };
+        auto label=localized(option.keyword.empty()?"Back":option.keyword,option.label);
+        if(!option.choices.empty()){
+            const auto& value=option.choices.at(choice);
+            label+=L"   ‹ "+localized(std::string(value.begin(),value.end()),value)+L" ›";
+        }
+        return label;
+    }
+    float front_menu_row_size(Gdiplus::Graphics& dc,const MenuOption& option,const std::wstring& current) const {
+        // Keep the type size stable when switching difficulty values.
+        float size=28;
+        const auto fit=[&](const std::wstring& label){
+            while(size>12&&settings_text_width(dc,label.c_str(),size)>350)--size;
+        };
+        fit(current);
+        for(std::size_t j=0;j<option.choices.size();++j)
+            if(j!=option.choice)fit(front_menu_row(option,j));
+        return size;
+    }
+    const wchar_t* front_menu_caption() const {
+        if(exit_prompt)return L"Exit Skullgirls?";
+        if(unavailable)return L"This action is unavailable.";
+        if(progression_save_failed||(challenge_save_failed&&!challenge_progress.pending.empty())||
+           (lesson_save_failed&&!lesson_progress.pending.empty()))
+            return L"Progress could not be saved. Check your save folder.";
+        return submenu?L"":descriptions[selected];
+    }
+
+    std::wstring menu_key_name(unsigned side,unsigned action) const {
+        const auto bank=controls_profile.keyboard_slots[side];
+        if(bank<0||bank>=2)return {};
+        const auto& binding=controls_profile.tables.keyboard[bank][action];
+        if(binding.gamepad||binding.code<=0)return {};
+        switch(binding.code){
+            case VK_UP:return L"↑";
+            case VK_DOWN:return L"↓";
+            case VK_LEFT:return L"←";
+            case VK_RIGHT:return L"→";
+        }
+        auto label=skullgirls::original_controls_keyboard_label(unsigned(binding.code));
+        if(label.size()<=4||label=="UNMAPPED Key")return {};
+        label.resize(label.size()-4); // Remove the common " Key" suffix.
+        return {label.begin(),label.end()};
+    }
+    std::wstring story_footer() const {
+        std::wstring advance;
+        for(const unsigned action:{11u,8u}){
+            const auto name=menu_key_name(0,action);
+            if(name.empty()||name==advance)continue;
+            if(!advance.empty())advance+=L" / ";
+            advance+=name;
+        }
+        if(controls_menu_key(' ')==' '){
+            if(!advance.empty())advance+=L" / ";
+            advance+=L"Space";
+        }
+        if(advance.empty())advance=L"LK / LP";
+        const auto skip=active_language=="jp"?L"シーンをスキップ":active_language=="fr"?L"Passer la scène":
+                        active_language=="de"?L"Szene überspringen":active_language=="es"?L"Saltar escena":
+                        active_language=="it"?L"Salta scena":active_language=="pt"?L"Pular cena":L"Skip cutscene";
+        return advance+L"  "+story_wide(ui_localization.text("Next","Next"))+
+               L"     Enter / Start  "+skip+L"     Esc  "+story_wide(ui_localization.text("Back","Back"));
+    }
+    std::wstring front_menu_footer(unsigned side=0) const {
+        const auto keys=[&](unsigned first,unsigned second,const wchar_t* fallback) {
+            auto names=menu_key_name(side,first);
+            const auto other=menu_key_name(side,second);
+            if(!other.empty()&&other!=names){
+                if(!names.empty())names+=L" / ";
+                names+=other;
+            }
+            return names.empty()?std::wstring(fallback):names;
+        };
+        const auto accept=exit_prompt?"Yes":"Accept",cancel=exit_prompt?"No":"Cancel";
+        return keys(11,8,L"LK / LP")+L"  "+story_wide(ui_localization.text(accept,accept))+
+            L"    |    "+keys(12,9,L"MK / MP")+L"  "+story_wide(ui_localization.text(cancel,cancel));
+    }
+    std::wstring settings_footer(unsigned side=0) const {
+        std::wstring directions;
+        for(unsigned i=0;i<4;++i){
+            auto name=menu_key_name(side,i);
+            if(name.empty())name=menu_key_name(side,i+4);
+            if(name.empty())continue;
+            if(!directions.empty())directions+=L" ";
+            directions+=name;
+        }
+        if(!directions.empty())directions+=L"  "+story_wide(ui_localization.text("Navigate","Navigate"))+L"    |    ";
+        return directions+front_menu_footer(side);
+    }
+    std::wstring settings_notice() const {
+        if(audio_load_failed)return L"Settings could not be loaded. Restart to reload your saved choices.";
+        if(audio_save_failed)return L"Settings could not be saved. Changes apply until you quit.";
+        if(requested_language()==active_language)return {};
+        auto notice=story_wide(ui_localization.text("RestartRequired","Restart the game to use the new language."));
+        // The installed Japanese dialog breaks the sentence before 必要です。
+        // The settings footer has room for the whole sentence on one line.
+        if(active_language=="jp")
+            notice.erase(std::remove(notice.begin(),notice.end(),L'\n'),notice.end());
+        return notice;
+    }
+
     // Load the front-end assets and configuration. Training loads its fighters and stage separately.
     void load(const std::filesystem::path& directory, const std::filesystem::path& preferences = {}) {
         skullgirls::SpriteArchive core(directory / "core.gfs");
         skullgirls::SpriteArchive ui(directory / "ui.gfs");
         game_data = directory;
         audio_preferences_file=preferences.empty()?directory.parent_path()/"rough-cut-audio.ini":preferences;
-        audio_preferences=skullgirls::read_audio_preferences(audio_preferences_file);
+        load_original_settings();
         load_controls_profile();
         {const auto bytes=ui.read("ui/config/Options/options.ini");
         original_settings_rows=skullgirls::read_original_settings(std::string(bytes.begin(),bytes.end()));
@@ -21624,6 +22954,7 @@ struct Menu {
         const auto scene = ui_win.read("ui/Win/Main.gbs");
         timings = skullgirls::read_menu_timings(scene);
         title = skullgirls::read_title_scene(scene);
+        load_menu_column(ui_win,scene);
         for (std::size_t i = 0; i < title_logo.size(); ++i)
             title_logo[i].load(ui_win.read(title.logo[i].texture));
         for (const auto& frame : title.shield) {
@@ -21663,6 +22994,7 @@ struct Menu {
         }
         load_texture(film, "MainMenu/filmstrip_piece01");
         load_texture(fade, "MainMenu/bg_fading01");
+        load_menu_backdrop(ui_win,scene);
         load_texture(checker, "MainMenu/mainmenu_checker01");
         load_texture(wings, "MainMenu/mainmenu_wings01");
         load_texture(glow, "MainMenu/overglow01");
@@ -21767,11 +23099,12 @@ struct Menu {
         constexpr std::array supported_training_options{
             "ACT_PRACTICE", "OPT_STR_SLOWMOTION", "OPT_STR_ATTACK_DATA", "OPT_STR_HITBOXES",
             "OPT_STR_HITSTUNBAR", "OPT_STR_TRAININGGRID", "OPT_STR_INPUT_DISPLAY", "OPT_STR_INPUT_DISPLAY_TYPE",
-            "OPT_STR_LIFEBAR_LEVEL", "OPT_STR_LIFEBAR_SETTING", "OPT_STR_METERLEVEL",
+            "OPT_STR_LIFEBAR_LEVEL", "OPT_STR_LIFEBAR_SETTING", "OPT_STR_METERLEVEL", "OPT_STR_METERSETTING", "OPT_STR_UNDIZZY",
             "OPT_STR_TRAININGSHOWCROSSUPS", "OPT_STR_DEATHALLOWED", "OPT_STR_SELECTBUTTON",
             "OPT_STR_PLAYBACKMODE", "OPT_STR_PLAYBACKSLOT", "OPT_STR_PLAYBACKSIDECORRECTION",
             "OPT_STR_DUMMYACTION", "OPT_STR_TRAINING_CPU_DIFFICULTY", "OPT_STR_BLOCKING", "OPT_STR_BLOCKTYPE",
             "OPT_STR_PUSHBLOCKAFTERNHITS", "OPT_STR_PUSHBLOCKHOWOFTEN", "OPT_STR_THROWTECH", "OPT_STR_PARRYING",
+            "OPT_STR_SKIPSUPERFLASHES", "OPT_STR_GROUNDTECH", "OPT_STR_STAGGERRECOVERY", "OPT_STR_ESCAPEINFCOMBOS", "OPT_INT_BURSTDELAY",
             "OPT_STR_TRAINING_UMBRELLA_HUNGER_MODE","OPT_STR_TRAINING_UMBRELLA_HUNGER_LEVEL",
             "OPT_STR_FORCECOUNTERHIT"};
         training_options.erase(std::remove_if(training_options.begin(), training_options.end(), [&](const auto& option) {
@@ -21875,6 +23208,58 @@ struct Menu {
             draw_text(dc, L"⌄", {610, 576, 60, 35}, 26, Gdiplus::StringAlignmentCenter);
     }
 
+    std::wstring selection_legend() const {
+        const unsigned side=selection_owner();
+        const bool fighter=training==TrainingView::fighters&&!choosing_palette&&!story_select;
+        const bool stage=training==TrainingView::stage_select;
+        std::wstring legend;
+        if(cpu_quick_match&&!stage)legend=player?L"CPU Quick Match   /   Choose your opponent":L"CPU Quick Match   /   Choose your team";
+        else if(!story_select)legend=L"P"+std::to_wstring(side+1);
+        const auto add=[&](std::wstring item) {
+            if(!legend.empty())legend+=L"    |    ";
+            legend+=item;
+        };
+        const auto tr=[&](const char* key){return story_wide(ui_localization.text(key,key));};
+        const auto accept=tr("Accept"),back=tr("Back");
+        if(controller_mappers[side].connected) {
+            add(L"Stick / Pad  "+tr("Navigate"));
+            add(L"A / Start  "+accept);
+            if(fighter)add(L"Y  Palette");
+            add(L"B / Back  "+back);
+            return legend;
+        }
+        const auto keys=[&](std::initializer_list<unsigned> actions) {
+            std::wstring names;
+            for(const auto action:actions) {
+                auto name=menu_key_name(side,action);
+                if(action<4&&name.empty())name=menu_key_name(side,action+4);
+                if(name.empty())continue;
+                if(!names.empty())names+=L" ";
+                names+=name;
+            }
+            return names;
+        };
+        const auto directions=fighter||story_select||stage?keys({0,1,2,3}):keys({2,3});
+        add(directions.empty()?L"Set movement in Controls":directions+L"  "+tr("Navigate"));
+        if(fighter) {
+            // All six attacks select a color directly. MP and MK only cancel
+            // after the palette panel opens.
+            const auto colors=keys({8,9,10,11,12,13});
+            if(!colors.empty())add(colors+L"  Select color");
+        } else {
+            auto confirm=keys({11,8});
+            if(training!=TrainingView::team_size)confirm+=confirm.empty()?L"Enter":L" / Enter";
+            add(confirm.empty()?L"Set buttons in Controls":confirm+L"  "+accept);
+        }
+        if(fighter) {
+            auto start=menu_key_name(side,14);
+            if(start.empty()||start==L"Return")start=L"Enter";
+            else start+=L" / Enter";
+            add(start+L"  Palette");
+        }
+        add(L"Esc  "+back);
+        return legend;
+    }
     void paint_character_select(Gdiplus::Graphics& dc,Clock::time_point now) const {
         // Filmstrip and header transforms from CharSelectFighters. Roster order and
         // additional row placement follow the character-select frame in the recording.
@@ -22034,25 +23419,17 @@ struct Menu {
             if (training == TrainingView::stage_confirmed)
                 draw_select_label(dc, L"Stage selected", {420, 690, 440, 28}, 21, Gdiplus::StringAlignmentCenter);
         }
-        if(cpu_quick_match&&!showing_stage_select()&&!controls_open){
-            draw_select_label(dc,player?L"CPU Quick Match   /   Choose your opponent":L"CPU Quick Match   /   Choose your team",
-                {160,680,960,30},20,Gdiplus::StringAlignmentCenter);
-        }else if(local_versus&&!showing_stage_select()&&!controls_open){
-            if(!controller_names[player].empty()){
-                const auto& name=controller_names[player];
-                const auto hint=L"PLAYER "+std::to_wstring(player+1)+L": "+std::wstring(name.begin(),name.end())+L"   Stick/Pad: Move   A/Start: Confirm   B/Back: Back   Y: Palette";
-                draw_select_label(dc,hint.c_str(),{120,680,1040,30},18,Gdiplus::StringAlignmentCenter);
-            }else draw_select_label(dc,
-                player?L"PLAYER 2: I J K L move   V B N / F G H select   Enter: Palette   Esc: Back":L"PLAYER 1: Arrow keys move   A S D / Z X C select   Enter: Palette   Esc: Back",
-                {160,680,960,30},18,Gdiplus::StringAlignmentCenter);
-        }
-        if(story_select) {
-            constexpr std::array<float,4> panel{12/255.f,12/255.f,22/255.f,235/255.f};
-            draw_ui_fill(dc,{180,8,920,48},panel);
-            draw_select_label(dc,L"STORY MODE — SELECT CHARACTER",{180,12,920,40},27,Gdiplus::StringAlignmentCenter);
-            const auto hint=L"Arrows: choose    A / Z / Enter: begin story    Esc: back";
-            draw_ui_fill(dc,{100,665,1080,46},panel);
-            draw_select_label(dc,hint,{110,674,1060,32},21,Gdiplus::StringAlignmentCenter);
+        if(!controls_open&&training!=TrainingView::stage_confirmed) {
+            constexpr std::array<float,4> panel{12/255.f,12/255.f,22/255.f,215/255.f};
+            if(story_select) {
+                draw_ui_fill(dc,{180,8,920,48},panel);
+                draw_select_label(dc,L"STORY MODE — SELECT CHARACTER",{180,12,920,40},27,Gdiplus::StringAlignmentCenter);
+            }
+            // Stage name and variant arrows occupy the bottom of this view.
+            const float y=showing_stage_select()?12.f:670.f;
+            const auto hint=selection_legend();
+            draw_ui_fill(dc,{40,y,1200,40},panel);
+            draw_select_label(dc,hint.c_str(),{48,y+8,1184,30},hint.size()>105?16.f:19.f,Gdiplus::StringAlignmentCenter);
         }
         if (training == TrainingView::fighters) {
             draw_select_art(dc,player ? select_cursor_p2 : select_cursor,
@@ -22114,14 +23491,23 @@ struct Menu {
         if (training == TrainingView::practice) {
             dc.SetInterpolationMode(Gdiplus::InterpolationModeBilinear);
             paint_practice(dc);
-            if(lesson_active)paint_lessons(dc);
+            if(lesson_active) {
+                paint_lesson_fade(dc,tutor->lesson().fade);
+                paint_lessons(dc);
+            }
             return;
         }
         auto* gpu=sprite_renderer && sprite_renderer->presenting() ? sprite_renderer.get() : nullptr;
-        if (gpu) {
-            gpu->begin();
-            gpu->queue(dc,*background,{0,0,1280,720},{1,1,1,1},background_gpu);
-        } else dc.DrawImage(background.get(),0,0,1280,720);
+        if (gpu) gpu->begin();
+        if(menu_backdrop && training==TrainingView::none) {
+            using Ticks=std::chrono::duration<std::int64_t,std::ratio<1,60>>;
+            const auto start=menu_backdrop->reactivated.value_or(animation_start);
+            const auto tick=std::chrono::duration_cast<Ticks>(now-start).count();
+            sprite_renderer_active=gpu!=nullptr;
+            paint_menu_backdrop(dc,tick>0?std::uint64_t(tick):0);
+            sprite_renderer_active=false;
+        } else if(gpu)gpu->queue(dc,*background,{0,0,1280,720},{1,1,1,1},background_gpu);
+        else dc.DrawImage(background.get(),0,0,1280,720);
         if (training == TrainingView::team_size || training == TrainingView::fighters ||
             showing_stage_select()) {
             // Keep the background, fighters, text and selector in one batch.
@@ -22199,7 +23585,8 @@ struct Menu {
             draw(film, x, 250 - rise, 384, 100);
         for (float y = phase(title.intro_vertical, -travel) - 384; y < 720; y += 384)
             draw(vertical_film, 1043, y, 100, 384);
-        draw(fade, 0, 0, 1280, 720, 160);
+        // MainMenu_BG already draws Overall Dimming below the menu strips.
+        if(!menu_backdrop||training!=TrainingView::none)draw(fade, 0, 0, 1280, 720, 160);
         const auto intro_alpha = entering_menu ? title.menu_opacity.sample(menu_seconds, false) : 255;
         if (intro_alpha == 0) return;
         if (panel < 1) draw(glow, 1045, 250, 100, 100, static_cast<BYTE>(intro_alpha * (1 - panel)));
@@ -22213,7 +23600,7 @@ struct Menu {
         const float progress = std::clamp(std::chrono::duration<float>(now - scroll_started).count()
                                           / timings.heading, 0.0f, 1.0f);
         if (submenu || exit_prompt || progress >= 1.0f) {
-            draw(labels[selected], 145, 228 - rise, 587, 144, static_cast<BYTE>(intro_alpha));
+            draw(labels[exit_prompt?8:selected], 145, 228 - rise, 587, 144, static_cast<BYTE>(intro_alpha));
         } else {
             const int previous = (selected - scroll_direction + option_count) % option_count;
             draw(labels[previous], 145 - 600 * progress, 228 - rise, 587, 144,
@@ -22229,8 +23616,11 @@ struct Menu {
                 const float opacity = std::min(std::min(distance, 1.0f),
                                                 std::clamp(9.0f - 2 * distance, 0.0f, 1.0f));
                 if (opacity <= 0) continue;
-                const float y = 299 + delta * 39 + std::clamp(delta, -1.0f, 1.0f) * 39;
-                draw(labels[i], 713, y - 27, 335, 82, static_cast<BYTE>(intro_alpha * opacity * (1 - panel)));
+                const auto alpha=static_cast<BYTE>(intro_alpha * opacity * (1 - panel));
+                const auto& row=menu_column.rows[i];
+                const float y=menu_column.y(delta);
+                if(row.image)draw(row,menu_column.left,y-MenuColumn::pad,float(row.width),float(row.height),alpha);
+                else draw(labels[i],menu_column.left+58,y-12,232,57,alpha);
             }
         }
         std::vector<std::wstring> rows;
@@ -22241,49 +23631,54 @@ struct Menu {
                 const int y = 242 + static_cast<int>(i) * 64;
                 const float x = -470 * (1 - panel) + (i == cursor ? 40 : 0);
                 draw(i == cursor ? submenu_selected : submenu_row, x, float(y), 427, 60);
-                auto label = entries[i].label;
-                if (!entries[i].choices.empty()) label += L"   ‹ " + entries[i].choices[entries[i].choice] + L" ›";
-                rows.push_back(std::move(label));
+                rows.push_back(front_menu_row(entries[i],entries[i].choice));
             }
         }
-        const auto* description = exit_prompt ? L"Exit Skullgirls?  Z / A to confirm.  X / S to cancel."
-            : unavailable ? L"This action is unavailable in the reconstruction."
-            : descriptions[selected];
-        const auto* caption = progression_save_failed?L"Progress could not be saved. Check your save folder.":
-            !submenu || unavailable ? description : L"";
+        const auto* caption=front_menu_caption();
+        const auto footer=training==TrainingView::options?settings_footer():front_menu_footer();
         const int highlight = rows.empty() ? -1 : int(cursor);
         // Render the stable text once per selection. Bound the cache to a
         // single layer even when settings and translated choices change.
         if (gpu && intro_alpha==255 && (panel==0 || panel==1)) {
-            if (!menu_text.pixels || menu_text.rows!=rows || menu_text.description!=caption ||
+            if (!menu_text.pixels || menu_text.rows!=rows || menu_text.description!=caption || menu_text.footer!=footer ||
                 menu_text.highlight!=highlight || menu_text.submenu!=submenu) {
                 auto pixels=std::make_unique<Gdiplus::Bitmap>(1280,720,PixelFormat32bppPARGB);
                 Gdiplus::Graphics text(pixels.get());
                 text.Clear(Gdiplus::Color::Transparent);
                 text.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
-                paint_menu_text(text,rows,panel,caption,true);
-                menu_text={std::move(pixels),{},std::move(rows),caption,highlight,submenu};
+                paint_menu_text(text,rows,panel,caption,footer,true);
+                menu_text={std::move(pixels),{},std::move(rows),caption,footer,highlight,submenu};
             }
             gpu->queue(dc,*menu_text.pixels,{0,0,1280,720},{1,1,1,1},menu_text.texture);
-        } else paint_menu_text(dc,rows,panel,caption,intro_alpha==255);
+        } else paint_menu_text(dc,rows,panel,caption,footer,intro_alpha==255);
         if (intro_alpha < 255) return;
         if (training == TrainingView::options) paint_training_options(dc);
     }
 
     void paint_menu_text(Gdiplus::Graphics& dc,const std::vector<std::wstring>& rows,float panel,
-                         const wchar_t* description,bool footer_visible) const {
+                         const wchar_t* description,const std::wstring& legend,bool footer_visible) const {
         for (std::size_t i=0;i<rows.size();++i) {
             const float x=-470*(1-panel)+(i==cursor?40:0);
-            draw_text(dc,rows[i].c_str(),{x+40,float(254+i*64),350,40},28,Gdiplus::StringAlignmentCenter);
+            const auto size=front_menu_row_size(dc,options[selected][i],rows[i]);
+            const Gdiplus::Font font(L"Arial",size,Gdiplus::FontStyleRegular,Gdiplus::UnitPixel);
+            // Portuguese Replay Theater resolves to "Replays", itself an
+            // unrelated English lookup. Draw the selected translation once.
+            draw_resolved_text(dc,rows[i].c_str(),{x+40,float(254+i*64)+(28-size)*.5f,350,40},font,Gdiplus::StringAlignmentCenter);
         }
         if (!footer_visible) return;
-        if (*description)
+        if (exit_prompt) {
+            Gdiplus::SolidBrush shade(Gdiplus::Color(176,8,5,4));
+            dc.FillRectangle(&shade,145,398,570,116);
+            // The original header already says Exit Game in English.
+            const auto bounds=active_language=="en"?Gdiplus::RectF{210,425,440,72}:Gdiplus::RectF{165,411,530,100};
+            draw_text(dc,description,bounds,24,Gdiplus::StringAlignmentCenter);
+        } else if (*description)
             draw_text(dc, description, {165, submenu ? 595.0f : 411.0f, 530, submenu ? 46.0f : 100.0f},
                       28, Gdiplus::StringAlignmentCenter);
         Gdiplus::SolidBrush footer(Gdiplus::Color(155, 8, 5, 4));
         dc.FillRectangle(&footer, 0, 641, 1280, 44);
-        if (!submenu) draw_text(dc, L"Choose a Menu Option", {55, 649, 420, 38}, 24, Gdiplus::StringAlignmentNear);
-        draw_text(dc, submenu ? L"Z A  Accept  |  X S  Cancel" : L"← → Enter  News  |  ↑ ↓  Menu Select  |  Z A  Accept  |  X S  Cancel",
+        if (!submenu && !exit_prompt) draw_text(dc, L"Choose a Menu Option", {55, 649, 420, 38}, 24, Gdiplus::StringAlignmentNear);
+        draw_text(dc,legend.c_str(),
                   {500, 651, 747, 36}, 20, Gdiplus::StringAlignmentFar);
     }
 };
@@ -22369,7 +23764,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if(wparam==VK_SHIFT)wparam=MapVirtualKeyW((unsigned(lparam)>>16)&255,MAPVK_VSC_TO_VK_EX);
         else if(wparam==VK_CONTROL)wparam=(lparam&(1L<<24))?VK_RCONTROL:VK_LCONTROL;
 #endif
-        menu.controls_key_event(wparam,true,(lparam & (1L<<30))!=0);
+        if(!menu.accept_key_down(wparam,(lparam & (1L<<30))!=0))return 0;
         if(menu.replay_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.controller_remap_input(wparam,true)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.gallery_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
@@ -22377,14 +23772,15 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if(menu.help_screen_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.credits_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if (menu.practice_load.valid()) {
-            if (!(lparam & (1L << 30))) menu.intro_loading_key(wparam, true);
+            if (wparam == VK_ESCAPE && menu.online_rules && !menu.online_loaded)
+                menu.online_input(wparam, (lparam & (1L << 30)) != 0);
+            else if (!(lparam & (1L << 30))) menu.intro_loading_key(wparam, true);
             return 0;
         }
         if(menu.online_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.training!=Menu::TrainingView::practice||menu.original_settings_open||menu.video_settings_open||menu.audio_settings) {
-            const bool second=menu.local_versus&&!menu.cpu_quick_match&&menu.player==1;
-            const bool in_game=menu.training==Menu::TrainingView::practice;
-            wparam=menu.controls_menu_key(wparam,in_game?menu.pause_owner:second?1u:0u,!in_game&&second);
+            wparam=menu.training==Menu::TrainingView::practice?
+                menu.controls_menu_key(wparam,menu.pause_owner):menu.selection_key(wparam);
         }
         if(menu.video_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
         if(menu.original_settings_input(wparam,(lparam & (1L<<30))!=0)){InvalidateRect(window,nullptr,FALSE);return 0;}
@@ -22394,19 +23790,14 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         if (menu.training == Menu::TrainingView::practice) {
             const bool repeated = (lparam & (1L << 30)) != 0;
             if (menu.practice_input(wparam, repeated, GetKeyState(VK_SHIFT) < 0)) {
-                const wchar_t* caption = L"Skullgirls Main Menu Reconstruction";
-                if (menu.training == Menu::TrainingView::stage_select)
-                    caption = L"Skullgirls - Select Stage";
-                else if (menu.training == Menu::TrainingView::practice)
-                    caption = menu.practice_paused ? L"Skullgirls - Paused" : menu.challenge_match()?L"Skullgirls - Challenge":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.cpu_quick_match?L"Skullgirls - CPU Quick Match":menu.lesson_active?L"Skullgirls - Lessons":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room";
-                SetWindowTextW(window, caption);
+                menu.update_window_caption(window);
                 InvalidateRect(window, nullptr, FALSE);
             }
             return 0;
         }
         const bool repeated = (lparam & (1L << 30)) != 0;
-        if (repeated && wparam != VK_UP && wparam != VK_DOWN &&
-            wparam != VK_LEFT && wparam != VK_RIGHT) return 0;
+        if (repeated && menu.training==Menu::TrainingView::challenges)return 0;
+        if (repeated && !menu.selection_direction(wparam)) return 0;
         if (menu.title_visible) {
             menu.leave_title();
             InvalidateRect(window, nullptr, FALSE);
@@ -22417,70 +23808,20 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
             if (elapsed * 60 < menu.title.menu_opacity.frames - 1) return 0;
             menu.entering_menu = false;
         }
-        const bool accept = wparam == 'Z' || wparam == 'A';
-        const bool cancel = wparam == VK_ESCAPE || wparam == 'X' || wparam == 'S';
-        if (menu.training != Menu::TrainingView::none) {
-            try {
-                menu.training_input(wparam, accept, cancel);
-            } catch (const std::exception& error) {
-                MessageBoxA(window, error.what(), "Training Room", MB_OK | MB_ICONERROR);
+        try {
+            if (menu.dispatch_menu_input(wparam)) {
+                DestroyWindow(window);
+                return 0;
             }
-        } else if (menu.exit_prompt) {
-            if (accept) DestroyWindow(window);
-            if (cancel) menu.exit_prompt = false;
-        } else if (cancel) {
-            if (menu.unavailable) menu.unavailable = false;
-            else if (menu.submenu) menu.set_submenu(false);
-            else menu.exit_prompt = true;
-        } else if (menu.submenu) {
-            auto& entries = menu.options[menu.selected];
-            if (wparam == VK_UP || wparam == VK_DOWN) {
-                menu.cursor = (menu.cursor + (wparam == VK_UP ? entries.size() - 1 : 1)) % entries.size();
-                menu.unavailable = false;
-            } else {
-                auto& option = entries[menu.cursor];
-                if (!option.choices.empty() && (wparam == VK_LEFT || wparam == VK_RIGHT || accept)) {
-                    const auto count = option.choices.size();
-                    option.choice = (option.choice + (wparam == VK_LEFT ? count - 1 : 1)) % count;
-                    if(menu.selected==4)menu.sync_difficulty(option,true);
-                } else if (accept) {
-                    menu.activate_menu_option();
-                }
-            }
-        } else if (wparam == VK_UP || wparam == VK_DOWN) {
-            menu.scroll(wparam == VK_UP ? -1 : 1);
-
-            menu.unavailable = false;
-        } else if (accept) {
-            if (menu.selected == 8) menu.exit_prompt = true;
-            else if (!menu.options[menu.selected].empty()) {
-                menu.set_submenu(true);
-                menu.cursor = menu.default_cursor[menu.selected];
-            } else menu.unavailable = true;
+        } catch (const std::exception& error) {
+            MessageBoxA(window, error.what(), "Menu", MB_OK | MB_ICONERROR);
         }
         if (menu.practice_load.valid()) {
-            SetWindowTextW(window, L"Skullgirls - Loading");
+            menu.update_window_caption(window);
             RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
             return 0;
         }
-        const wchar_t* caption = L"Skullgirls Main Menu Reconstruction";
-        switch (menu.training) {
-        case Menu::TrainingView::challenges: caption=L"Skullgirls - Challenges";break;
-        case Menu::TrainingView::lessons: caption=L"Skullgirls - Lessons";break;
-        case Menu::TrainingView::options: caption = L"Skullgirls - Training Options"; break;
-        case Menu::TrainingView::team_size: caption = L"Skullgirls - Select Team Size"; break;
-        case Menu::TrainingView::fighters: caption = menu.choosing_palette ? L"Skullgirls - Select Palette" : L"Skullgirls - Select Fighter"; break;
-        case Menu::TrainingView::practice: caption = menu.challenge_match()?L"Skullgirls - Challenge":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.cpu_quick_match?L"Skullgirls - CPU Quick Match":menu.lesson_active?L"Skullgirls - Lessons":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"; break;
-        case Menu::TrainingView::stage_select: caption = L"Skullgirls - Select Stage"; break;
-        case Menu::TrainingView::stage_confirmed: caption = L"Skullgirls - Stage Selected"; break;
-        default: break;
-        }
-        if (menu.showing_stage_select()) {
-            const auto title = std::wstring(caption) + L" — " + menu.stage_selection_name();
-            SetWindowTextW(window, title.c_str());
-        } else {
-            SetWindowTextW(window, caption);
-        }
+        menu.update_window_caption(window);
         InvalidateRect(window, nullptr, FALSE);
         return 0;
     }
@@ -22558,6 +23899,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lp
         return DefWindowProcW(window, message, wparam, lparam);
     #endif
     case WM_DESTROY:
+        menu.retry_pending_progress();
         PostQuitMessage(0);
         return 0;
     }
@@ -22649,7 +23991,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     try {
         std::wstring executable(32768, L'\0');
         const auto length = GetModuleFileNameW(nullptr, executable.data(), DWORD(executable.size()));
-        if (!length || length >= executable.size()) throw std::runtime_error("Cannot locate the preview executable.");
+        if (!length || length >= executable.size()) throw std::runtime_error("Cannot locate the game executable.");
         executable.resize(length);
         const auto path = skullgirls::resolve_runtime_data(executable, requested);
         if(validate_data)return 0;
@@ -22657,7 +23999,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         const auto installed_directory=std::filesystem::path(executable).parent_path();
         menu.load(path,std::filesystem::is_regular_file(installed_directory/"game-data.ini")?
             installed_directory/"rough-cut-audio.ini":std::filesystem::path{});
-        menu.replay_record_enabled=true;
+        menu.enable_replay_recording();
         if (!no_audio) menu.initialize_audio();
     } catch (const std::exception& error) {
         if(validate_data)return 1;
@@ -22672,7 +24014,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     if (!RegisterClassW(&window_class)) return 1;
     RECT size{0, 0, 1280, 720};
     AdjustWindowRect(&size, WS_OVERLAPPEDWINDOW, FALSE);
-    const auto window = CreateWindowExW(0, window_class.lpszClassName, L"Skullgirls Main Menu Reconstruction",
+    const auto window = CreateWindowExW(0, window_class.lpszClassName, L"Skullgirls: Rough Cut",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, size.right - size.left,
         size.bottom - size.top, nullptr, nullptr, instance, nullptr);
     if (!window) return 1;
@@ -22712,11 +24054,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
                 window_proc(window,WM_KEYUP,key,0);
             });
             if(was_paused!=menu.practice_paused)InvalidateRect(window,nullptr,FALSE);
-            menu.tick_audio();
-            menu.story_tick();
-            menu.credits_tick();
-            menu.online_tick();
-            if (menu.training == Menu::TrainingView::practice && (!menu.practice_paused || menu.network_mode)) {
+            const bool completed_load = menu.tick_host_frontend(window);
+            menu.update_window_caption(window);
+            if (!completed_load && menu.training == Menu::TrainingView::practice && (!menu.practice_paused || menu.network_mode)) {
                 // Bound catch-up after suspension or a long stall. Keep the simulation
                 // on its own 60 Hz clock between presentations.
                 if (now - deadline > 4 * frame_period) deadline = now;
@@ -22729,19 +24069,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
             }
             skipped_practice_frames = 0;
             practice_cadence = {};
-            deadline += frame_period * (1 + (now - deadline) / frame_period);
-            if (menu.practice_load.valid() &&
-                menu.practice_load.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-                try {
-                    menu.finish_practice(window);
-                    if(menu.online_aborted_loading){menu.online_aborted_loading=false;menu.stop_online_match();}
-                    else if(menu.online_rules)menu.finish_online_loading();
-                    SetWindowTextW(window, menu.network_mode?L"Skullgirls - Online Multiplayer":menu.challenge_match()?L"Skullgirls - Challenge":menu.arcade?(menu.arcade->mode==skullgirls::ArcadeRun::Mode::endless?L"Skullgirls - Endless / Survival":L"Skullgirls - Arcade Mode"):menu.cpu_quick_match?L"Skullgirls - CPU Quick Match":menu.lesson_active?L"Skullgirls - Lessons":menu.local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room");
-                } catch (const std::exception& error) {
-                    menu.report_practice_load_error(window, error);
-                }
-                deadline = Clock::now() + frame_period;
-            }
+            if (completed_load) deadline = Clock::now() + frame_period;
+            else deadline += frame_period * (1 + (now - deadline) / frame_period);
             if (!menu.practice_paused && !IsIconic(window))
                 RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
             continue;

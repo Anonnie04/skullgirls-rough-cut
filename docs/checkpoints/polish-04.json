@@ -1,0 +1,128 @@
+{
+  "additional_data01_checks": [
+    "gallery",
+    "lesson",
+    "replay_ui",
+    "netplay"
+  ],
+  "application_sha256": "d33afa86fda167b7ffee354e638abb956916b4593ff60adfd818885c148d9f57",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "Twelve input paths reached saved completion. Other lessons had startup checks only.",
+    "Blocking ended at frames 775 and 770. Investigate the five-frame offset separately.",
+    "Actor comparisons cover starting slots. Render previews and text measurements use project code.",
+    "Transition tests observe audio requests and simulated lobby sessions. No public servers or listening test.",
+    "Linux launcher routing was exercised using mocks. Native Linux and physical controllers remain open."
+  ],
+  "changed_from_local_check_03": [
+    "scripts/check-mode-routes.py",
+    "scripts/test-linux-assets.sh",
+    "src/gallery_menu.inc",
+    "src/lesson_hud.inc",
+    "src/lesson_menu.inc",
+    "src/linux_main.hpp",
+    "src/main_menu.cpp",
+    "src/netplay_menu.inc",
+    "src/original_ai.cpp",
+    "src/original_ai.hpp",
+    "tests/gallery_moves_test.cpp",
+    "tests/lesson_moves_test.cpp",
+    "tests/lesson_objectives.inc",
+    "tests/lesson_resources.inc",
+    "tests/loading_audio_probe.hpp",
+    "tests/netplay_moves_test.cpp",
+    "tests/original_ai_test.cpp",
+    "tests/replay_ui_moves_test.cpp"
+  ],
+  "completed_lesson_frames": {
+    "data01": {
+      "core/training/beginner/advancedattacks.lua": 1224,
+      "core/training/beginner/advancedmovement.lua": 669,
+      "core/training/beginner/basicattacks.lua": 473,
+      "core/training/beginner/basicmovement.lua": 1848,
+      "core/training/beginner/blocking.lua": 775,
+      "core/training/beginner/teamdynamics.lua": 2173,
+      "core/training/intermediate/mixupdefense.lua": 2790,
+      "core/training/intermediate/punishing.lua": 3268,
+      "core/training/trials/cere/cere_01.lua": 668,
+      "core/training/trials/filia/filia_01.lua": 581,
+      "core/training/trials/pea/pea_01.lua": 545,
+      "core/training/trials/squig/squig_01.lua": 369
+    },
+    "data02": {
+      "core/training/beginner/advancedattacks.lua": 1224,
+      "core/training/beginner/advancedmovement.lua": 669,
+      "core/training/beginner/basicattacks.lua": 473,
+      "core/training/beginner/basicmovement.lua": 1848,
+      "core/training/beginner/blocking.lua": 770,
+      "core/training/beginner/teamdynamics.lua": 2173,
+      "core/training/intermediate/mixupdefense.lua": 2790,
+      "core/training/intermediate/punishing.lua": 3268,
+      "core/training/trials/cere/cere_01.lua": 668,
+      "core/training/trials/filia/filia_01.lua": 581,
+      "core/training/trials/pea/pea_01.lua": 545,
+      "core/training/trials/squig/squig_01.lua": 369
+    }
+  },
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "isolated_layout_checks": {
+    "explanation_image_pairs": 63,
+    "explanation_keys": 542,
+    "languages": 7,
+    "layouts": 2,
+    "objective_image_pairs": 84
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-04",
+  "per_data_layout": {
+    "challenge_fighter_slots": 83,
+    "challenge_starts": 26,
+    "lesson_starts": 116,
+    "lesson_ticks_per_start": 120,
+    "named_objectives": 53,
+    "reference_slot_mismatches": 0,
+    "story_fighter_slots": 283,
+    "story_starts": 129
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "515cb2fe69bc63b7b34b3ba4911fa12a6025546a978b5162285eb97c63ffe37f",
+  "sha256": {
+    "app-before-suite.txt": "c87717e1e391e996e8736f91ff8b7a6c2c67a5b41529f11e806be0ae74f55cb8",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/netplay/data01/result.log": "a7a7515b943da31b475ab1af69fb9f2e19505d9b5e2ba80306aeac6bfde18308",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "linux-launcher/explicit.log": "606917286b09f4c7664f093902cb5668a1a0adc62c67b085a12d21fbe6a40cea",
+    "linux-launcher/whole.log": "61527a3762d654b393bb5eb4d02691968b0aee16e2caa8a9cfef0205e8929200",
+    "menu-audio/failure.log": "4faecfabe3595add1cad0eb5cdb3756d836e7ec0b4d0ac76bfe68f278b82c41c",
+    "menu-audio/probe.log": "0fd2774113439ad48fce7e0ca1a68e486dfa83b51f93aaa17abeb48a41791fe3",
+    "punish/summary.json": "75bed2dd906914960ce9e766671b21a9d7ba24b37cd756c8266407ef7cef981c",
+    "reference/explanation/check.json": "818daffc61f3ee2e7955227a39967622dd1823369a25f04fcdc6f38888cbaf6f",
+    "reference/explanation/results.txt": "65885a59e3442096e10b0bf757fb4cc5934cf9484934f9fc1f8c0db9fcbb4228",
+    "reference/hud-results.json": "582b5d037fadaa53db7325cf3fe83bbcaa1f0ad1ea63c59b84358082e6ddcc1c",
+    "review/manifest.json": "c7da25881dff58053528e15252020df54752ca5b1463ceeb3bfccafd8fa958a3",
+    "routes/data01/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data01/lessons/objectives.log": "23a80610c011b477cb7b6259d8105b024747c63e7849a41cbb2e6e839f287541",
+    "routes/data01/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data01/result.json": "941e02a5edcdfd3464f3077946218b0cf4f0308fd328a93a89175aa0dc47aade",
+    "routes/data01/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "routes/data02/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data02/lessons/objectives.log": "2f52b970b809f49eb47d981d01d7179aaa5833c60e75f01e4322fddfb4d95e9e",
+    "routes/data02/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data02/result.json": "740d3296cd83c63e55e571c9ac4a83684aa8b52029e41f1424e3f7df53dae7be",
+    "routes/data02/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "source.json": "d2f245b144dd4c1bbbb2da8f8e6e1f53ad5745a3a96b7711b5825e5533cf671f",
+    "tests-all-4.xml": "8cbf465f437c7004504508769e99799c5c0b28becfa80db884bbea8994c606ff"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 181,
+    "skipped": 0
+  }
+}

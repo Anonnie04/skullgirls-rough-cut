@@ -1,0 +1,280 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "menu_render",
+    "controller",
+    "settings",
+    "audio",
+    "netplay",
+    "cerebella",
+    "filia"
+  ],
+  "application_sha256": "22684e7c171b941d4bc98e4e9f280c45e7afe90e2bb3976ff2afbdc0ec663e94",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "Challenge 23 shows a repeatable split in fresh-profile KO timing. See open_challenge_23.",
+    "Handler and clip checks used isolated x86 calls. Image pairs compare the project renderer at fixed times.",
+    "Option controls used synthetic controller samples. Preview counts measure requests. Muted playback measured source progression.",
+    "New scripted repeat detection and Double Snap interaction cover lessons. No general multiplayer or roster acceptance.",
+    "The separate natural Challenge check covers loss outcomes. Story victory routes, Challenge clears, Linux, physical devices and live networks remain open."
+  ],
+  "changed_from_local_check_07": [
+    "CMakeLists.txt",
+    "scripts/check-mode-routes.py",
+    "src/audio.cpp",
+    "src/audio.hpp",
+    "src/credits_menu.inc",
+    "src/gallery_menu.inc",
+    "src/lesson_menu.inc",
+    "src/main_menu.cpp",
+    "src/menu_backdrop.inc",
+    "src/replay_menu.inc",
+    "tests/audio_output_test.cpp",
+    "tests/lesson_objectives.inc",
+    "tests/menu_render_moves_test.cpp",
+    "tests/settings_moves_test.cpp"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "isolated_checks": {
+    "menu_restart_or_retain_paths": 13,
+    "menu_return_capture_pairs": 6,
+    "native_clip_starts": [
+      "initial activation",
+      "return after mode 22",
+      "return after Challenge launch",
+      "reenter main handler"
+    ],
+    "remapped_cancel_preview_requests_after": 0,
+    "remapped_cancel_preview_requests_before": 1,
+    "remapped_confirm_preview_requests_after": 1,
+    "remapped_confirm_preview_requests_before": 2
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-08",
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 2.7337,
+      "p95_ms": 9.0133
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 3.5281,
+      "p95_ms": 5.1061
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 2.1379,
+      "p95_ms": 6.9845
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 2.2684,
+      "p95_ms": 3.7384
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 3.4495,
+      "p95_ms": 4.6077
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 3.0333,
+      "p95_ms": 7.5456
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 5.8426,
+      "p95_ms": 8.6684
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 3.3876,
+      "p95_ms": 4.9999
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 2.6214,
+      "p95_ms": 6.7747
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 3.1877,
+      "p95_ms": 8.4119
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 2.1861,
+      "p95_ms": 3.3033
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 2.326,
+      "p95_ms": 3.6294
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 2.6617,
+      "p95_ms": 5.463
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 2.0333,
+      "p95_ms": 2.5966
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 3.5145,
+      "p95_ms": 11.0939
+    }
+  },
+  "open_challenge_23": {
+    "sequential_active_normal_counts": {
+      "23": {
+        "attacking1": [
+          "641",
+          "642"
+        ],
+        "attacking2": [
+          "3726",
+          "3722"
+        ]
+      }
+    },
+    "standalone_seed_1_total_ticks": {
+      "data01": [
+        4737,
+        4691,
+        4737,
+        4691
+      ],
+      "data02": [
+        4691,
+        4737,
+        4737,
+        4737
+      ]
+    }
+  },
+  "per_data_layout": {
+    "challenge_fighter_slots": 83,
+    "challenge_starts": 26,
+    "keyboard_completions": 28,
+    "lesson_starts": 116,
+    "match_pause_cues": 77,
+    "matching_step_and_frame_counts": true,
+    "muted_en_jp_character_banks": 34,
+    "named_objectives": 174,
+    "natural_challenge_results": {
+      "key_transitions": 30366,
+      "ko": 18,
+      "losses": 26,
+      "simulation_frames": 143934,
+      "timeout": 8,
+      "wins": 0
+    },
+    "private_window_launch": "1280x720, three responses and clean exit",
+    "saved_trials": 7,
+    "saved_tutorials": 21,
+    "selection_audio_checks": 252,
+    "story_fighter_slots": 283,
+    "story_starts": 129
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "d8fe0d4c3e8b781649b6118dcdd228d01563c86a950710586ddb0cd143758875",
+  "sha256": {
+    "app-before-suite.txt": "cf8e65d56ae72e4229942ff3dbc636c219c33402db6e57af9497ff147decca8e",
+    "benchmark/measurements.log": "cb7d654d0fb4185d8ae45e6451c1fa2d47a62f43e818a93c4f30d2ac1ec0cb42",
+    "benchmark/renderer.sha256": "5012f2e5ed3abfa3ab214ea647d46d087268582774ce9cd3fed7a769abf8583b",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "encounters/C23-1-01.log": "6e0b6dbbac9b7982455c6b015e8b3e511bdfa56be91a33cf293ba464262a2b7e",
+    "encounters/C23-1-01/fights.tsv": "31b880beb4e844dc11b79ee7c3def16a408432b88191404e9236a26cf1bd11dd",
+    "encounters/C23-1-02.log": "847d2d21642b6937cbfde45571ebf1e2c773db91aec1b7e2bb7af451776ce950",
+    "encounters/C23-1-02/fights.tsv": "8c668159ae5e59c7f837b703d893d320e97fd3e573c8bf69b12429fcad9fd1a5",
+    "encounters/C23-2-01.log": "ff33ca0aa400909e8e377b4bde312c7b15fa49cb77493431c56fa47cef293d57",
+    "encounters/C23-2-01/fights.tsv": "773a42169918ada59f253528ca63e930b364b08148dda32d171b842a8c3819e5",
+    "encounters/C23-2-02.log": "f0abd42f724be34c6c29d98b84e2f6ac3aa21b9b11c2cdac72616186fe581591",
+    "encounters/C23-2-02/fights.tsv": "49e7d994ba13e02adb40bc5a31750de0148ba507e485278458ba67a211a5c4c1",
+    "encounters/C23-3-01.log": "a02a69fee31ec47d1599fbf3053aabc91495942f9bdd3955d3f72676cf1a4cd3",
+    "encounters/C23-3-01/fights.tsv": "d9d50a4b94aa7ee2c11080b10cb588bccebfaf710d65c29f835a4228855c8b92",
+    "encounters/C23-3-02.log": "21127f4d655079f46e96eae5b1ea2c42d508abb4e344730c9db4fa37fd32726e",
+    "encounters/C23-3-02/fights.tsv": "30e4e7db8307e43e9b1dd98fe98732d167a445c5cc456f72742ea0adb1e5ae56",
+    "encounters/C23-4-01.log": "eb93c87dd87f44dc7db0ca5dc6da81944dbe9766d6f2235da58390842fef8a2d",
+    "encounters/C23-4-01/fights.tsv": "41217c803276490c3d910579e35c18ca528baec95e3c7b13e89dafb83048aa99",
+    "encounters/C23-4-02.log": "f8e18909d144fe9c2dfb80a7397f17f892f773383a61d3daafbf53e5319b9f39",
+    "encounters/C23-4-02/fights.tsv": "fafe7e53085a38645adbf7a25541a11ff00fb7bc837d1863a62d29817f301303",
+    "encounters/first.log": "8430015ca63aa1e36cb1ad3279f95d326cd4d2d2ba0a297190d70a905ab2e2d6",
+    "encounters/first/fights.tsv": "1b38a836371a379a6f5789b11a201171d92f9b811694d5eed4ef267d094d2e0d",
+    "encounters/first/proof.json": "612e44ba5b157214277ce27283ff7c29f32b98b9159c391d75d94347240bfb7a",
+    "encounters/proof01.py": "9b172dcff1ee1cb62803c5106b549c28772ba8bcde1a65b196f5b9eb9768caa4",
+    "encounters/runner.cpp": "efdc4b72ddd1a909f9d5d6a7bba0e67a229b2aba82c690b85ccab2ce9889583a",
+    "encounters/second.log": "fdbf26803e794f2e40448c3a62004b4fde20fda46ef82ff093fb08986f6ab438",
+    "encounters/second/fights.tsv": "6018bb3536769a1bb2a883a33056a6f6a1b82bc9998078a06619b019560fd94d",
+    "encounters/second/proof.json": "96f849b609ef6fc61ee801c94561898d0614520148a08b5d45282f2ad83c7a31",
+    "extra/audio/data01/result.log": "6c95a388518b081c18634462c1593e95895efdd33921ed4ec4ca58198ef436c3",
+    "extra/cerebella/data01/result.log": "7987d2d2aa1f3946e7cfa4858c88dfa2a9347bdc3716d18821d36d3d5fe17942",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/filia/data01/result.log": "cf9ab2d11b483bfe28372bd69fef95f724208d79c21dde3b17939abfec8a1996",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/menu_render/data01/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "extra/netplay/data01/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "extra/settings/data01/result.log": "bd4a4b319a23886a9bd4bf9b333697de1e38afd9635bc1270204da702eb0d10f",
+    "keyboard-recheck.log": "00d5c862eb9dce83c2e41eeec8a2adfb243d0a804eb3667e04191eb051c82525",
+    "keyboard-recheck.sha": "ea9ca8df74864160cc2abfe3c540bf6995e926b8598374b8cdd3fbf1a2d1e7b8",
+    "keyboard-recheck.xml": "c3f6edb580fbf80b210ef249a1e9fab6ab5741a721487c57151886caa1ad5102",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "lesson-map.json": "75eb7d48da9a81efa313578e1e280b66b1140fc26310633bab6728b46e03ffad",
+    "menu/menu.patch": "e13a8b5e8323b256ff60872aa2b10dd2bec55a373ed55d9798289949de47428b",
+    "menu/native.json": "6cbac3d550ca4c9f0fd1a8cfa443620f8843f0b9ab1160a897b5b31a9127a513",
+    "menu/probe01.log": "b14fef17dc2ee8e946b0793be11664fc505e20f2862c47f8838c985b4117b527",
+    "menu/probe02.log": "b14fef17dc2ee8e946b0793be11664fc505e20f2862c47f8838c985b4117b527",
+    "menu/summary.json": "54bafe9d23a96aa2dd30e26fbec38404d4abac4d0b82deb220a2fca5caa9e74a",
+    "overlay/extra01.log": "142bf6ff18b67b22fb45e1619bc5556d959d86ff3b4462270c11f52575893343",
+    "overlay/extra02.log": "8e97dd43b76570525a3123cbffd19c06d7f02e332b4ffaa7e90d3fb63128c515",
+    "overlay/fixed01.log": "12f9fa7042aa22cdcc603b0668077da4c4e6385ae689b4e6b06914b4901eaafe",
+    "overlay/fixed02.log": "07c82e4d7d96b7f938faff91f08f8eb4343d1fc7b23650ec6799cce829b3038e",
+    "overlay/overlay.patch": "903dc5cbe6d64fef2efb460f0fe2c7a5e1d70a8e22d959f00f37e47668304595",
+    "overlay/probe01.log": "e67d72bb34ba3efa125391ad0a0822ef864504a0c06071f0b974a17a568845a1",
+    "overlay/probe02.log": "7a0fe208ed7e08aaaa96b2816ce21b36fb7951dd65f88d6aacb2e7529ddeefaa",
+    "overlay/settings01.log": "e71d5c871998c098fa8efdb65dc9c7b4cf44022bae35b92cb62e04d04a8b9e4e",
+    "overlay/settings02.log": "8f55c31cb301104c23bbeb0c850b478a51598d9430c7fbeb6179dd6bf7885068",
+    "overlay/summary.json": "a0460e7442bb5624b9322d015ccafe9fb6696d74633f97e34f45226c9b8f724d",
+    "review/challenges.html": "ef3eaade4f92984f38d9be9c1f913c41cd96f092564cfd597e517e22dfe90020",
+    "review/index.html": "5cdf956dfb98e405fa068ecf29209a04634b6d7b7ec0a14166448a6b86ff9d56",
+    "routes/data01/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data01/lessons/objectives.log": "23cef8dec99afa9fc7e66b6b346b7d7846ee280526c42adb9aa275ba3822eb74",
+    "routes/data01/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data01/result.json": "c7d9b80addee3a5923fd285c9eb98e7ec07c0690ddd78bfc397ed9cda1c127e0",
+    "routes/data01/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "routes/data02/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data02/lessons/objectives.log": "23cef8dec99afa9fc7e66b6b346b7d7846ee280526c42adb9aa275ba3822eb74",
+    "routes/data02/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data02/result.json": "6f392b7031e6458a7f3fa140a9c194192d7ba9fef2133905dc806eab4664979b",
+    "routes/data02/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "snap/data01.log": "25bed8d217da570963162f52ec4ded9b3bb98b777320d7b90898bc04c940cf81",
+    "snap/data02.log": "25bed8d217da570963162f52ec4ded9b3bb98b777320d7b90898bc04c940cf81",
+    "snap/double-snap.patch": "de1d4c91acee75e7d0794ed200118ed8d861ad0bd03e84adf9186444bae89b20",
+    "source.json": "3651dcdfb288915e7104e64360eca305556ec1b118a34459c8c69693ae9d9536",
+    "stunt/stunt.patch": "e15239b6b89b9a99c76389d112533d47b8fd3203f96cb359bf104f817e29673e",
+    "stunt/verify01.log": "28f4b72d8015d057f179dc39743bbd01291f1e7e15709953c504b8ce634e5cad",
+    "stunt/verify02.log": "28f4b72d8015d057f179dc39743bbd01291f1e7e15709953c504b8ce634e5cad",
+    "tests-all-8.xml": "cce7aaf5ea45725c9745bb7d6685d1ebe0fdc045e85a30bb68f5002340fdfac4"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 183,
+    "skipped": 0
+  }
+}

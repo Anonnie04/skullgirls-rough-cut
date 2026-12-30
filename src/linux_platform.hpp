@@ -123,9 +123,9 @@ struct PointF {
 };
 struct ColorMatrix { float m[5][5]{}; };
 struct ImageAttributes {
-    ColorMatrix matrix{}; bool colored=false;
+    ColorMatrix matrix{}; bool colored=false, reflect=false;
     void SetColorMatrix(const ColorMatrix* value) { matrix=*value; colored=true; }
-    void SetWrapMode(int) {}
+    void SetWrapMode(int mode) { reflect=mode==WrapModeTileFlipXY; }
 };
 struct BitmapData { void* Scan0=nullptr; int Stride=0; };
 class Bitmap {
@@ -263,6 +263,7 @@ public:
         cairo_save(context); rectangle(bounds); cairo_clip(context);
         cairo_translate(context,bounds.X,bounds.Y); cairo_scale(context,bounds.Width/sw,bounds.Height/sh);
         cairo_set_source_surface(context,surface,-sx,-sy);
+        if(attr && attr->reflect)cairo_pattern_set_extend(cairo_get_source(context),CAIRO_EXTEND_REFLECT);
         cairo_pattern_set_filter(cairo_get_source(context),interpolation==InterpolationModeNearestNeighbor?CAIRO_FILTER_NEAREST:CAIRO_FILTER_BILINEAR);
         cairo_paint_with_alpha(context,opacity); cairo_restore(context); return Ok;
     }
@@ -282,9 +283,20 @@ public:
         cairo_scale(context,r.Width/2,r.Height/2); cairo_set_line_width(context,p->width/(r.Width/2));
         cairo_arc(context,0,0,1,start*3.14159265/180,(start+sweep)*3.14159265/180); cairo_stroke(context); cairo_restore(context);
     }
+    void select_text_font(float size) {
+        cairo_select_font_face(context,"sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL);
+        cairo_set_font_size(context,size);
+    }
+    float text_width(const wchar_t* text,float size) {
+        cairo_save(context); select_text_font(size);
+        cairo_text_extents_t ext{};
+        cairo_text_extents(context,utf8(text).c_str(),&ext);
+        cairo_restore(context);
+        return float(ext.x_advance);
+    }
     void DrawString(const wchar_t* text,int,const Font* font,RectF bounds,StringFormat* format,SolidBrush* brush) {
         cairo_save(context); rectangle(bounds); cairo_clip(context); source(brush->color);
-        cairo_select_font_face(context,"sans",CAIRO_FONT_SLANT_NORMAL,CAIRO_FONT_WEIGHT_NORMAL); cairo_set_font_size(context,font->size);
+        select_text_font(font->size);
         // Wrap at word boundaries while retaining explicit line breaks.
         std::string input=utf8(text),line;
         float y=bounds.Y+font->size;

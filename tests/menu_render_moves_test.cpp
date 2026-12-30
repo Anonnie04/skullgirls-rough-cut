@@ -107,6 +107,96 @@ void visit_roster(Menu& menu,Draw draw) {
     draw();
 }
 
+void verify_backdrop(Menu& menu) {
+    if(!menu.menu_backdrop)throw std::runtime_error("MainMenu_BG did not load");
+    const auto& bg=*menu.menu_backdrop;
+    if(bg.city.frames!=5000||bg.city.loop_end!=4998||bg.lights.frames!=2160||bg.lights.loop_end!=2159)
+        throw std::runtime_error("Unexpected MainMenu_BG animation boundaries");
+    const auto& layers=bg.root.children;
+    const auto& city=layers.at(0).children;
+    const auto& lamps=layers.at(2).children;
+    if(city.at(2).name!="City Piece 1"||city.at(3).name!="City Piece 2"||
+       layers.at(1).name!="Window"||lamps.size()!=14||layers.at(3).name!="Source Light Top"||
+       layers.at(4).name!="Overall Dimming")
+        throw std::runtime_error("MainMenu_BG draw order changed");
+    if(bg.sample(city.at(4),0).opacity!=1||bg.sample(city.at(4),81).opacity!=0||
+       bg.sample(city.at(4),4998).opacity!=1||bg.sample(city.at(2),4998).x>=-832||
+       bg.sample(city.at(2),4999).x!=bg.sample(city.at(2),0).x||
+       bg.sample(lamps.at(0),1499).rotation!=-60||bg.sample(lamps.at(0),2160).rotation!=39||
+       bg.sample(city.at(2),2160).x==bg.sample(city.at(2),0).x)
+        throw std::runtime_error("MainMenu_BG motion, fade or independent loop wrap changed");
+    Gdiplus::Bitmap a(1280,720,PixelFormat32bppPARGB),b(1280,720,PixelFormat32bppPARGB);
+    {Gdiplus::Graphics dc(&a);menu.paint_menu_backdrop(dc,120);}
+    {Gdiplus::Graphics dc(&b);menu.paint_menu_backdrop(dc,1200);}
+    if(error(a,b)<1)throw std::runtime_error("City and lights did not move");
+    menu.title_visible=false;
+    {Gdiplus::Graphics dc(&b);menu.paint(dc,menu.animation_start+std::chrono::seconds(2));}
+    if(error(a,b)<1)throw std::runtime_error("Menu foreground missing over the animated background");
+
+    // An optional texture can be absent on a partial install. Alter only
+    // a private scene copy and leave the loaded assets and archive alone.
+    skullgirls::SpriteArchive win(menu.game_data/"ui-win.gfs");
+    auto bytes=win.read("ui/Win/Main.gbs");
+    const std::string path="Textures/new_meridian_bg03.png";
+    auto at=std::search(bytes.begin(),bytes.end(),path.begin(),path.end());
+    if(at==bytes.end())throw std::runtime_error("City texture reference missing");
+    *at='X';
+    auto loaded=std::move(menu.menu_backdrop);
+    menu.load_menu_backdrop(win,bytes);
+    if(menu.menu_backdrop||!menu.background)throw std::runtime_error("Missing static backdrop fallback");
+    {Gdiplus::Graphics dc(&a);menu.paint(dc,menu.animation_start+std::chrono::seconds(2));}
+    if(error(a,b)<1)throw std::runtime_error("Animated background was not used by the main menu");
+    menu.menu_backdrop=std::move(loaded);
+}
+
+void verify_backdrop_returns(Menu& menu) {
+    auto& restart=menu.menu_backdrop->reactivated;
+    const auto launch=menu.animation_start=Clock::now()-std::chrono::seconds(20);
+    menu.title_visible=true;
+    menu.leave_title();
+    menu.entering_menu=false;
+    menu.training=Menu::TrainingView::options;
+    menu.training_input(VK_ESCAPE,false,true);
+    const auto choice=[&](int mode) {
+        menu.controller_choice_purpose=Menu::ControllerChoicePurpose::local;
+        menu.controller_remap.mode=mode;
+        menu.finish_controller_remap();
+    };
+    choice(21);
+    if(restart||menu.training!=Menu::TrainingView::none)
+        throw std::runtime_error("Title, options or canceled Controller Choice restarted the backdrop");
+    choice(22);
+    if(restart||menu.training!=Menu::TrainingView::team_size)
+        throw std::runtime_error("Controller Choice failed to enter local selection");
+    menu.training_input(VK_ESCAPE,false,true);
+    if(!restart||menu.training!=Menu::TrainingView::none||menu.animation_start!=launch)
+        throw std::runtime_error("Leaving local selection did not restart just MainMenu_BG");
+    const auto returned=*restart;
+    Gdiplus::Bitmap a(1280,720,PixelFormat32bppPARGB),b(1280,720,PixelFormat32bppPARGB);
+    {Gdiplus::Graphics dc(&a);menu.paint(dc,returned);}
+    restart.reset();
+    {Gdiplus::Graphics dc(&b);menu.paint(dc,returned);}
+    if(error(a,b)<1)throw std::runtime_error("Returning menu missed the new city fade");
+
+    menu.open_replays();
+    menu.replay_return_to_browser();
+    if(restart||!menu.replay_menu_open)throw std::runtime_error("Replay browser restarted the main menu early");
+    menu.replay_input(VK_ESCAPE,false);
+    menu.replay_control_frame(0);
+    if(!restart||menu.replay_menu_open)throw std::runtime_error("Leaving Replay Theater missed the city restart");
+    restart.reset();
+    menu.begin_local_versus(true);
+    menu.training=Menu::TrainingView::practice;
+    menu.versus_input(VK_ESCAPE,false);
+    menu.versus_input(VK_ESCAPE,false);
+    if(restart||menu.practice_paused)throw std::runtime_error("Resuming a fight restarted the main menu");
+    menu.versus_input(VK_ESCAPE,false);
+    menu.pause_cursor=3;
+    menu.versus_input(VK_RETURN,false);
+    if(!restart||menu.training!=Menu::TrainingView::none)throw std::runtime_error("Pause exit missed the city restart");
+    restart.reset();
+}
+
 void render(Menu& menu,bool benchmark) {
     auto& gpu=*menu.sprite_renderer;
     auto* context=gpu.native_context();
@@ -135,6 +225,8 @@ void render(Menu& menu,bool benchmark) {
             menu.selected=menu.scroll_target=(!benchmark&&i&&scene==1)?5:4;
             menu.scroll_from=3;
             menu.animation_start=now-std::chrono::milliseconds(1100+16*frame);
+            if(!benchmark&&scene==1&&i)menu.menu_backdrop->reactivated=now-std::chrono::milliseconds(400);
+            else menu.menu_backdrop->reactivated.reset();
             menu.scroll_started=now-std::chrono::milliseconds(scene==2?frame%12*14:1500);
             menu.submenu_started=now-std::chrono::milliseconds(1500);
             if(selection)prepare_select(menu,scene-8,frame,now);
@@ -179,6 +271,10 @@ void render(Menu& menu,bool benchmark) {
                      <<" ms p95 "<<timing[(timing.size()-1)*95/100]<<" ms\n";
         }
     }
+    if(!menu.menu_backdrop||menu.menu_backdrop->textures.size()!=7||
+       std::any_of(menu.menu_backdrop->textures.begin(),menu.menu_backdrop->textures.end(),
+            [](const auto& pair){return !pair.second->gpu_texture.view;}))
+        throw std::runtime_error("Main background textures were not retained on the device");
     if(!menu.background_gpu.view || !menu.menu_text.texture.view || !menu.labels[4].gpu_texture.view)
         throw std::runtime_error("Front menu did not retain its D3D11 textures");
     if(!menu.select_film.gpu_texture.view || !menu.select_cursor.gpu_texture.view ||
@@ -217,7 +313,9 @@ int wmain(int argc,wchar_t** argv) {
     int status=0;
     try {
         auto menu=std::make_unique<Menu>();
-        menu->load(argv[1]);
+        menu->load(argv[1],std::filesystem::absolute("menu-render-test")/"preferences.ini");
+        verify_backdrop(*menu);
+        verify_backdrop_returns(*menu);
         menu->sprite_renderer=std::make_unique<skullgirls::SpriteGpu>();
         render(*menu,argc>2 && std::wstring_view(argv[2])==L"--benchmark");
     } catch(const skullgirls::SpriteGpu::Unavailable& e) {

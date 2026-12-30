@@ -1,4 +1,6 @@
 #include "linux_platform.hpp"
+#include "controller_linux.hpp"
+#include "controls_device.hpp"
 #include <iostream>
 
 namespace {
@@ -11,6 +13,18 @@ Gdiplus::Color pixel(Gdiplus::Bitmap& image, int x, int y) {
 int main() {
     using namespace Gdiplus;
     try {
+        // Exercise the same SDL2 ordinal loop as a connected pad, without hardware.
+        skullgirls::ControllerSample sample;
+        sample.connected=true;
+        sample.buttons=skullgirls::linux_controller_buttons([](SDL_GameControllerButton b) {
+            check(unsigned(b)<unsigned(SDL_CONTROLLER_BUTTON_MAX),"Read outside SDL2 button range");
+            return b==SDL_CONTROLLER_BUTTON_A || unsigned(b)>=15;
+        });
+        const auto slots=skullgirls::controls_native_slots(sample);
+        check(slots[12]==1 && slots[13]==0,"Standard controller buttons keep their mappings");
+        for(unsigned b=15;b<25;++b)
+            check(slots[b+15]==(b<unsigned(SDL_CONTROLLER_BUTTON_MAX)?1.f:0.f),
+                  "SDL2 extra buttons reach the generic controller slots");
         Bitmap image(8,4,PixelFormat32bppPARGB);
         Graphics draw(&image);
         draw.Clear(Color(0xff001122));
@@ -56,6 +70,16 @@ int main() {
         resize.DrawImage(&source,RectF(0,0,4,1));
         check(pixel(scaled,1,0).GetR()>0 && pixel(scaled,1,0).GetB()>0,
               "Bilinear scaling remains available for source sprite rendering");
+        ImageAttributes panel;
+        panel.SetWrapMode(WrapModeTileFlipXY);
+        resize.Clear(Color::Transparent);
+        resize.DrawImage(&source,RectF(0,0,4,1),0,0,2,1,UnitPixel,&panel);
+        check(pixel(scaled,0,0).value==colors[0] && pixel(scaled,3,0).value==colors[1],
+              "Reflected panel edges stay opaque during bilinear scaling");
+        resize.Clear(Color::Transparent);
+        resize.DrawImage(&source,RectF(0,0,4,1));
+        check(pixel(scaled,0,0).GetAlpha()<255 && pixel(scaled,3,0).GetAlpha()<255,
+              "Panel wrapping does not affect the next unwrapped draw");
         Bitmap polygon(8,8,PixelFormat32bppPARGB);Graphics polygon_draw(&polygon);polygon_draw.Clear(Color::Transparent);
         const SolidBrush green(Color(0xff00ff00));const PointF vertices[]={{1,1},{6,1},{6,6},{1,6}};
         polygon_draw.FillPolygon(&green,vertices,4);

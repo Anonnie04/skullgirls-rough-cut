@@ -8,23 +8,29 @@ with the runtime folder as the working directory, using the adjacent original da
 
 ## Which build is this?
 
-The staged human-testing build uses **Preview 13 source**, with the locally
-validated Windows executable. It passed **181/181 full Windows tests**.
-Dahlia's result animation completes, the chair draws behind her, and leftover
-bomb sonar ends on results; the separate focused pass covered 24 bot matches
-and 56 outro comparisons across both data sets.
+**Rough Cut · Local check 20 · 30 December 2026** passed all **185 Windows tests**.
+This build includes fixes to repeated sounds, reserve health rows, Arcade
+continues, replay controls and version warnings, menu navigation, settings
+and Boardwalk scenery. The second pass also covers selection sounds,
+Gallery and Story returns, Challenges, keyboard remapping and animated stages.
+Local check 03 includes the Linux panel-edge correction and an expanded
+Linux test runner. Windows uses the corresponding new build identifier.
+Local check 20 restores seven Training options, New Meridian's street
+reflections, background motion and impact reactions. It also repairs
+controller assignment and lesson menus. Keyboard tests finished 39
+tutorials and 18 trials across 814 steps. The most recent full Story
+and Challenge playthroughs used [check 19](docs/polish-19.md).
+See the [receipt](docs/checkpoints/polish-20.json),
+[test notes](docs/polish-20.md) and [lesson checklist](docs/lesson-coverage.md)
+for coverage and remaining work.
 
-[Preview 13 downloads](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.13)
-are built by CI from the tagged source. Their executable/package hashes differ
-from this local build; the [release receipt](docs/checkpoints/preview13.json)
-keeps both identities and checks separate.
+[Preview 14 downloads](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14)
+are built separately by GitHub Actions from the tagged source. Verify
+those files with the release's `SHA256SUMS.txt`. The hash below identifies
+the local executable used for the game data checks.
 
-The online recorder is included with focused online/offline regressions passing.
-Broader replay acceptance, per-build/data identification, the original Arcade
-continue menu and Peacock's close-range barrage contact ordering remain open.
-
-Application SHA-256:
-`974a1bfd2348d163c6c05d20ed0664ede6c76618494aff780df7c38d5d06d18b`
+Application SHA-256
+`3f1d86561b9fec5da9392b3ab2776799b89f0fcdd0db7d0f40ab28c0c7f4fe98`
 
 [Patch validation](docs/dahlia-user-report-2026-12-29.md) · [Earlier checkpoint](docs/replay-ui.md) · [Known Peacock follow-up](docs/peacock-user-report-2026-12-29.md)
 

@@ -25,6 +25,19 @@ inline unsigned dahlia_reserve_hud_ammo(float packed,bool alive,bool dahlia) {
     return alive && dahlia ? dahlia_hud_ammo(packed).front() : 7u;
 }
 
+struct DramaHud {
+    unsigned frame=0;
+    bool negative=false,full=false;
+};
+
+// FUN_0063bae0 samples the magnitude of live TotalStun against the
+// character definition. Native cover seeks are one-based, from 1 to 1000.
+inline DramaHud drama_hud(float total,float limit) {
+    if(!std::isfinite(total)||!std::isfinite(limit)||limit<=0)return {};
+    const float ratio=std::min(std::abs(total)/limit,1.f);
+    return {std::max(1u,unsigned(ratio*1000.f))-1,total<0,total>=limit};
+}
+
 struct HungerHud {
     unsigned level=1, teeth=0;
     int solid=1, transparent=1;

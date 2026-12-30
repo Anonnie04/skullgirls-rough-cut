@@ -436,6 +436,10 @@ if(WIN32)
     endif()
 endif()
 
+if(TARGET lesson-moves-test)
+    add_test(NAME lesson-keyboard COMMAND lesson-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --objectives)
+endif()
+
 if(TARGET umbrella-moves-test)
     add_test(NAME umbrella-bubbles COMMAND umbrella-moves-test "${SKULLGIRLS_TEST_DATA_DIR}" --bubbles)
 endif()
@@ -469,6 +473,13 @@ if(TARGET cpu-moves-test)
         target_link_options(cpu-roster-test PRIVATE /LARGEADDRESSAWARE)
     endif()
     add_test(NAME cpu-roster COMMAND cpu-roster-test "${SKULLGIRLS_TEST_DATA_DIR}")
+    # The 600-tick smoke test misses the late three-on-three contact.
+    add_test(NAME cpu-roster-filia-contact COMMAND cpu-roster-test
+        "${SKULLGIRLS_TEST_DATA_DIR}" --full --case filia 5 0)
+    # A reserve Umbrella can cancel a released throw into Bite Grab. The
+    # mirrored unit case and this full fight cover the interrupted handoff.
+    add_test(NAME cpu-roster-umbrella-bite COMMAND cpu-roster-test
+        "${SKULLGIRLS_TEST_DATA_DIR}" --full --case fukua 4 0)
 endif()
 
 if(TARGET damage-moves-test)
@@ -495,6 +506,8 @@ if(TARGET movement-moves-test)
     add_executable(filia-intro-trace EXCLUDE_FROM_ALL tests/filia_intro_trace.cpp)
     target_link_libraries(filia-intro-trace PRIVATE skullgirls_sprite_assets)
     if(MSVC)
+        target_compile_options(filia-trace PRIVATE /bigobj)
+        target_compile_options(regular-tag-trace PRIVATE /bigobj)
         target_link_options(filia-trace PRIVATE /LARGEADDRESSAWARE)
     endif()
     if(Python3_Interpreter_FOUND AND Python3_VERSION VERSION_GREATER_EQUAL 3.10)
@@ -605,7 +618,9 @@ if(BUILD_TESTING AND TARGET skullgirls_audio
     add_executable(audio-settings-test tests/audio_settings_test.cpp)
     target_link_libraries(audio-settings-test PRIVATE skullgirls_audio)
     add_test(NAME audio-settings COMMAND audio-settings-test "${SKULLGIRLS_TEST_DATA_DIR}")
-    if(NOT WIN32)
+    if(WIN32)
+        add_test(NAME audio-output COMMAND audio-output-test "${SKULLGIRLS_TEST_DATA_DIR}")
+    else()
         set_tests_properties(audio-settings PROPERTIES ENVIRONMENT "SDL_AUDIODRIVER=dummy")
     endif()
 endif()

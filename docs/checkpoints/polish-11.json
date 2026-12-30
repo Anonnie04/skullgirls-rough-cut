@@ -1,0 +1,291 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "menu_render",
+    "controller",
+    "settings",
+    "audio",
+    "netplay",
+    "cerebella",
+    "hud",
+    "filia"
+  ],
+  "application_sha256": "fb7a0f8aa3d74bbcd3efe69bb6d3159db76e71b4ecbde2ffb0c53549354f06e8",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "Lesson point strikes use the new counter, pending Burst and hit-effect paths. Full-roster competitive parity remains open.",
+    "Isolated HUD captures injected gauge totals. The separate scripted paths earned their totals.",
+    "A queued effect is distinct from physical speaker output. Muted processing and synthetic controller inputs were tested on Windows.",
+    "The route checks establish starting states. Full playthroughs, hardware, native Linux and live networking still need verification."
+  ],
+  "changed_from_local_check_10": [
+    "src/combat_scene.hpp",
+    "src/main_menu.cpp",
+    "src/original_ai.cpp",
+    "src/original_ai.hpp",
+    "src/resource_hud.hpp",
+    "tests/hud_moves_test.cpp",
+    "tests/lesson_objectives.inc"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "isolated_checks": {
+    "earned_lesson_ticks": 7191,
+    "earned_render_frames": 16,
+    "green_and_pink_effects": {
+      "T21": [],
+      "T22": [
+        {
+          "child_ticks": 18,
+          "facing_right": false,
+          "parent_ticks": 33,
+          "pose": "1",
+          "side": 0,
+          "start": 250,
+          "texture": "b1a122a1"
+        },
+        {
+          "child_ticks": 18,
+          "facing_right": false,
+          "parent_ticks": 33,
+          "pose": "1",
+          "side": 0,
+          "start": 1146,
+          "texture": "b1a122a1"
+        }
+      ],
+      "T23": [
+        {
+          "child_ticks": 18,
+          "facing_right": true,
+          "parent_ticks": 33,
+          "pose": "1",
+          "side": 0,
+          "start": 2101,
+          "texture": "b1a122a3"
+        }
+      ],
+      "T24": [
+        {
+          "child_ticks": 18,
+          "facing_right": false,
+          "parent_ticks": 33,
+          "pose": "1",
+          "side": 1,
+          "start": 701,
+          "texture": "b1a122a1"
+        }
+      ]
+    },
+    "lesson_22_bursts": [
+      {
+        "attacker_hitstun": 269,
+        "thaw": 259,
+        "wp": [
+          252,
+          255
+        ]
+      },
+      {
+        "attacker_hitstun": null,
+        "thaw": 1155,
+        "wp": [
+          1148,
+          1151
+        ]
+      }
+    ],
+    "lesson_23_bursts": [
+      {
+        "attacker_hitstun": 2120,
+        "thaw": 2110,
+        "wp": [
+          2103,
+          2106
+        ]
+      }
+    ],
+    "live_stun_samples": 3474,
+    "matched_gauge_regions": 16,
+    "matching_drama_predictions": 34,
+    "signed_gauge_captures": 19
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-11",
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 0.8226,
+      "p95_ms": 0.9436
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 0.7838,
+      "p95_ms": 1.4208
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 0.5287,
+      "p95_ms": 2.3174
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 0.528,
+      "p95_ms": 0.9133
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 0.8155,
+      "p95_ms": 0.9252
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 0.5571,
+      "p95_ms": 0.6166
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 1.5453,
+      "p95_ms": 2.2356
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 0.8379,
+      "p95_ms": 0.9226
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 0.5629,
+      "p95_ms": 0.6431
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 0.8181,
+      "p95_ms": 1.3989
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 0.5357,
+      "p95_ms": 0.9404
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 0.5048,
+      "p95_ms": 0.9151
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 0.5726,
+      "p95_ms": 0.6269
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 0.5194,
+      "p95_ms": 0.5853
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 0.5779,
+      "p95_ms": 1.36
+    }
+  },
+  "per_data_layout": {
+    "challenge_fighter_slots": 83,
+    "challenge_starts": 26,
+    "cpu": {
+      "byte_identical_traces_between_layouts": 216,
+      "byte_identical_traces_vs_check_10": 216,
+      "cases": 216,
+      "filia_case": "CPU_CASE filia 5 0 PASS 12662 timeout 535 598 16 1 3 3 90",
+      "frames": 1655478,
+      "outcomes": {
+        "knockout": 184,
+        "timeout": 32
+      },
+      "restored_ticks_per_case": 90
+    },
+    "keyboard_completions": 31,
+    "lesson_starts": 116,
+    "match_pause_cues": 77,
+    "matching_step_and_frame_counts": true,
+    "muted_en_jp_character_banks": 34,
+    "named_objectives": 259,
+    "private_window_launch": "1280x720, three responses and clean exit",
+    "saved_trials": 7,
+    "saved_tutorials": 24,
+    "selection_audio_checks": 252,
+    "story_fighter_slots": 283,
+    "story_starts": 129
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "b3b4c84111810faffb8ce2c90c692a2239afed0e59bf4ed2064def780ba27406",
+  "sha256": {
+    "../polish-10/burst-visuals/summary.json": "880343ee90be3b2315727755832d381ae3c5caec3ca8cba4cda42229d11579a1",
+    "../polish-10/tutorial23/frozen/evidence.json": "a2c0d6677a9ced4fa96ab8b514fd4cfe2583cbb0733d44c524f241f9fd8974d0",
+    "../polish-10/undizzy-notes/observed.json": "fef230aab019abd3510a1e17dba17ed407c18be2242025974c3220cf1a50a56b",
+    "app-before-suite.txt": "0e70e66e550eebac9668f0e8c76c26d30b66f6b2d0ae68483f1c323fcd982d62",
+    "benchmark/measurements.log": "8410631bf0002d5c65cc99b205317ae18b8ede55919a20b70bf4d41e2ef0f74a",
+    "benchmark/renderer.sha256": "5eb21caf02afc5505aa020bb7d146bb6ba8bf10d311d75abf1d4dbeaad6e53d4",
+    "cpu/comparison.json": "82435f6b70d2c4be5f50876d34c5ac0500361238ccc4377c0c0e6d2d57c13512",
+    "cpu/data01/matrix.log": "9da51323f7fc724150514b777f860f1e80a84e45d35f437d52d75caf1c85beec",
+    "cpu/data01/matrix.manifest.json": "2afed78bf02972569969bd3f28f13ca75762174ee123e3f6faf3a42309a0da68",
+    "cpu/data01/progress.log": "ce8eaa05bfc45b7e085ef14541f527ad2c127fdd30fd4f5649cd5767a62f0f0e",
+    "cpu/data02/matrix.log": "9da51323f7fc724150514b777f860f1e80a84e45d35f437d52d75caf1c85beec",
+    "cpu/data02/matrix.manifest.json": "f20c543b4b6568e252d5ebaf1e59a6832b39a60c10874ace7d7a3081d1c6ff3b",
+    "cpu/data02/progress.log": "de08440f178210715a7ba20703f27b25e345196bf62b6a0ed2e6577f0d4d35d4",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "effects/proof.json": "b3a09d2b3d8fea2bb590d99bb98316ee31a1d689c9d1ad1f405a075625a66bd8",
+    "extra/audio/data01/result.log": "0403277aaa64f0f8712f5eb7f06a1edd4085b13241f0fc836a863ab7d79d3cbf",
+    "extra/cerebella/data01/result.log": "7987d2d2aa1f3946e7cfa4858c88dfa2a9347bdc3716d18821d36d3d5fe17942",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/filia/data01/result.log": "cf9ab2d11b483bfe28372bd69fef95f724208d79c21dde3b17939abfec8a1996",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/hud/data01/result.log": "e3a7f0df0897c7c4d97d7127b49224f0f62ca07a2888e1e509ead87acf5529f7",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/menu_render/data01/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "extra/netplay/data01/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "extra/settings/data01/result.log": "175a4674d596004790cae687b74cacef1bf726c43310db7485c0a6c089ea5a5b",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "lesson-map.json": "75eb7d48da9a81efa313578e1e280b66b1140fc26310633bab6728b46e03ffad",
+    "live-effects/archive-comparison.json": "39a3a871041529402cd71f2d7b76b03fc456554ffbdf47ac5df7fa205905a5cf",
+    "live-effects/capture-comparison.json": "724e5a3780499e02367899151bbf2512912eaf6f32fa9af9452a9afefa688469",
+    "live-effects/combo-localization.json": "6ad39b001ac2d3c6546e2c8f20ebedba146c71bf323d9178ec88b707c76c277f",
+    "live-effects/findings.md": "218956229b0dba62a899abe9a7b079af2ec1678a8d8fd1f74324c90497e26f0c",
+    "live-effects/gauge-proof.json": "e721539d1e2326bc450dee50ce99110391be0c65347d1c5d8b03496278e30a04",
+    "live-effects/portrait-comparison.json": "5915dd6310d1ccc9a5ce7d431b5723cefce8316875c6eaa4fc9afac531305442",
+    "live-effects/proof.json": "cf14414c2ccc3fa598e0ecfcdb4295cdc4025f26c8bf111aa337a591e8d4bfde",
+    "live-effects/source-pin.json": "703ce4fdf38fa1f5eff9f621be73765981509d904762373daee40845aeb39055",
+    "objective-proof.json": "224bc424443d19a7b2f43dc7f8176a82d816ea60b8dd704167896cad51c92552",
+    "review/captures.json": "b1813bedad3ce7145c49eb341729bed2f0fa7b6f125ecf0bf8e0229ea0ef32d1",
+    "review/index.html": "61a86607bd956ce6938f79ce1230691f3ef163a4e10523da8a347181cf11e4a8",
+    "routes/data01/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data01/lessons/objectives.log": "dacb5c8c060837d65602adf0031731220d9a634fc38c1166d29350daf6fd9a4d",
+    "routes/data01/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data01/result.json": "f1cedb5367a00ee21e81b2ef453ed37ed0f48309980431c43e50ed0bb4010609",
+    "routes/data01/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "routes/data02/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data02/lessons/objectives.log": "dacb5c8c060837d65602adf0031731220d9a634fc38c1166d29350daf6fd9a4d",
+    "routes/data02/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data02/result.json": "f4c1f666eefb511ac0d9c50761a4d567dc7697cdd0bcda2be0ffc3608ce29d97",
+    "routes/data02/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "source.json": "0b749937c34faf07d6598d4fae5c247fc10dadcb6642c9a0dc8047dc24c3ca53",
+    "strike-review/evidence.json": "ed9753a84e75311c86c0f563655d853289efec368889858b12cbe1a3cbc37101",
+    "tests-all-11.xml": "129626a2dcae29d58ba3b7964964dae505e40979d879c21e56357fc2f00aa0e3",
+    "visuals/summary.json": "90ce21a6f560060d855c0a0c8c7668d03d3acaf418fdb0bcd1fb4ae5d8c4bfa3"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 184,
+    "skipped": 0
+  }
+}

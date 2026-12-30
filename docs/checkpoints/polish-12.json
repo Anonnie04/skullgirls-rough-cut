@@ -1,0 +1,221 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "menu_render",
+    "controller",
+    "settings",
+    "audio",
+    "netplay",
+    "cerebella",
+    "hud",
+    "filia"
+  ],
+  "application_sha256": "1ecfbf8053bedaada9526db7657ecc11f43c92b29babe890a513abc5fd7efe84",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "Mixed keyboard and pad samples exercise the shared menu dispatcher. Physical controller behavior remains open.",
+    "A queued sound request is distinct from speaker output. Spectator transition tests use a simulated transport.",
+    "Capture comparison used isolated render probes to identify differences. Runtime artwork remains layout-specific.",
+    "Encounter comparisons establish startup state. Full playthroughs, hardware, native Linux and live networking remain open."
+  ],
+  "changed_from_local_check_11": [
+    "src/main_menu.cpp",
+    "src/netplay_menu.inc",
+    "tests/netplay_moves_test.cpp",
+    "tests/story_moves_test.cpp"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "focused_checks": {
+    "aligned_animation_clocks": true,
+    "authored_image_pairs": 31,
+    "combined_input_cases_per_layout": 6,
+    "direct_spectator_replacement": true,
+    "identified_parasoul_pixels": 2041,
+    "immediate_rematch": true,
+    "windows_runs": 16
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-12",
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 1.768,
+      "p95_ms": 3.3872
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 1.3824,
+      "p95_ms": 3.111
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 1.3166,
+      "p95_ms": 4.5204
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 1.1757,
+      "p95_ms": 2.0794
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 0.9004,
+      "p95_ms": 1.2128
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 0.8574,
+      "p95_ms": 1.415
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 3.211,
+      "p95_ms": 4.3338
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 1.6315,
+      "p95_ms": 2.8353
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 0.8046,
+      "p95_ms": 1.4094
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 0.97,
+      "p95_ms": 3.3745
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 1.2118,
+      "p95_ms": 2.0471
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 0.5905,
+      "p95_ms": 1.311
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 0.6239,
+      "p95_ms": 0.6974
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 0.6228,
+      "p95_ms": 1.0816
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 0.8694,
+      "p95_ms": 1.8611
+    }
+  },
+  "per_data_layout": {
+    "challenge_fighter_slots": 83,
+    "challenge_starts": 26,
+    "cpu": {
+      "byte_identical_traces_between_layouts": 216,
+      "byte_identical_traces_vs_check_11": 216,
+      "cases": 216,
+      "filia_case": "CPU_CASE filia 5 0 PASS 12662 timeout 535 598 16 1 3 3 90",
+      "frames": 1655478,
+      "outcomes": {
+        "knockout": 184,
+        "timeout": 32
+      },
+      "restored_ticks_per_case": 90
+    },
+    "keyboard_completions": 31,
+    "lesson_starts": 116,
+    "match_pause_cues": 77,
+    "matching_step_and_frame_counts": true,
+    "muted_en_jp_character_banks": 34,
+    "named_objectives": 259,
+    "private_window_launch": "1280x720, three responses and clean exit",
+    "saved_trials": 7,
+    "saved_tutorials": 24,
+    "selection_audio_checks": 252,
+    "story_fighter_slots": 283,
+    "story_starts": 129
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "fb7a0f8aa3d74bbcd3efe69bb6d3159db76e71b4ecbde2ffb0c53549354f06e8",
+  "sha256": {
+    "../polish-11/menu-handoff/proof.json": "764986c1c47713212d20a8cfe167eceb834c585853dddff1f21ce1e2592e9f31",
+    "../polish-11/spectator-followup/summary.json": "f7397228df4f3a4e8228510d8019f927eda00f0704b93f0e536af9234adff730",
+    "app-before-suite.txt": "6af8e7d5632cc48082296ea081751b8d0f0b707a56d5e1ece14c91a39f9d2136",
+    "benchmark/measurements.log": "c43d56a07c6e10bb695e2db5e35e3a4049973c2903724a608766bb38d00ec131",
+    "benchmark/renderer.sha256": "2f17d95222f271498b06707b638e7caf445fb48cad137b7f46b85081dcaa1a69",
+    "cpu/comparison.json": "3e33d7f891a8d603f60ad573ac5cbedba96bdaef2697ef5c962a479dc9372421",
+    "cpu/data01/matrix.log": "9da51323f7fc724150514b777f860f1e80a84e45d35f437d52d75caf1c85beec",
+    "cpu/data01/matrix.manifest.json": "9551e1ad6fc3410e03c6c1b93c7d70601a64e68dec9fcf7f6e217bd2435d0c18",
+    "cpu/data01/progress.log": "2790c8d5449145207ead0bf3b94f4981495e3a465505537fcfabb68cf1cfdbfe",
+    "cpu/data02/matrix.log": "9da51323f7fc724150514b777f860f1e80a84e45d35f437d52d75caf1c85beec",
+    "cpu/data02/matrix.manifest.json": "4f40bef6b9bbe0f83fe0151525af5d9489c5719d1656994dfd78ff0867e9e4f2",
+    "cpu/data02/progress.log": "43e3da965d9dafa12971a410f0b381cc64ef8a8497ddd51417f8f3d2ee31f21e",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "extra/audio/data01/result.log": "fd49fd4254736624372a44d97c6430d134d762194e61c8e232bee195cf2127df",
+    "extra/cerebella/data01/result.log": "7987d2d2aa1f3946e7cfa4858c88dfa2a9347bdc3716d18821d36d3d5fe17942",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/filia/data01/result.log": "cf9ab2d11b483bfe28372bd69fef95f724208d79c21dde3b17939abfec8a1996",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/hud/data01/result.log": "e3a7f0df0897c7c4d97d7127b49224f0f62ca07a2888e1e509ead87acf5529f7",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/menu_render/data01/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "extra/netplay/data01/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "extra/settings/data01/result.log": "a8130daf14b716091854617f417f6fc2a81b119db43b708801fd279537917427",
+    "focused-evidence.json": "19e44b85d39a9d929acb07bc9bb2be2aa69bc15f63591e0cf707f730b98fa8de",
+    "focused-source.json": "7fd2d351c6f39a8b0ddc6b7ed29a93551eae1f4f351f37d78c9159ae74b61030",
+    "focused.json": "276d4eb461fdfe74b172de753feb70b13dbc313c891401b52fdf85576e38e996",
+    "focused/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "focused/controller/data02/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "focused/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "focused/gallery/data02/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "focused/menu_render/data01/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "focused/menu_render/data02/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "focused/netplay/data01/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "focused/netplay/data02/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "focused/replay_online/data01/result.log": "cbf3bc65eb441c70f86272cf7315d8e0fd89812d3c87b8424767e2fc5aeac9b5",
+    "focused/replay_online/data02/result.log": "cbf3bc65eb441c70f86272cf7315d8e0fd89812d3c87b8424767e2fc5aeac9b5",
+    "focused/settings/data01/result.log": "95e42381c8d66d26a7309954262dfb14742f32e484d46a06e883651284cc2313",
+    "focused/settings/data02/result.log": "98fed347cf2ce3a51db192a5f3678b86315ee3ad1f62cc7d11ca00c2ac2c6d94",
+    "focused/story/data01/result.log": "7c3daaf31d2da75030612534609755b4a0d01de19d2419e9827bae6a055bc981",
+    "focused/story/data02/result.log": "6533262e2220ef30e848e84cdc3ae64b07270669a7ffb6c733a41d830c073558",
+    "focused/versus/data01/result.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "focused/versus/data02/result.log": "275c79015f3e040fb35614074bcdbab3c7e450bec8055b2cbc1212dd808abd95",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "lesson-map.json": "75eb7d48da9a81efa313578e1e280b66b1140fc26310633bab6728b46e03ffad",
+    "routes/data01/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data01/lessons/objectives.log": "dacb5c8c060837d65602adf0031731220d9a634fc38c1166d29350daf6fd9a4d",
+    "routes/data01/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data01/result.json": "2469d2bd9f8e72241797d6f243163b117c64d455578ea6ebabc062aa7dcea4fc",
+    "routes/data01/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "routes/data02/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data02/lessons/objectives.log": "dacb5c8c060837d65602adf0031731220d9a634fc38c1166d29350daf6fd9a4d",
+    "routes/data02/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data02/result.json": "50f4e8bb2b5b44c0cad53871633fbc239acc5c56874f91a296ce8cd95f6affab",
+    "routes/data02/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "screens.json": "34b54777d1ce383f0d29da716ba862374e21cda5b4510a72dab8bf22dad994b2",
+    "source.json": "2e60d6ee74a139860d75914db4cb17d07aa8246503f1b30d6302af5344f02784",
+    "tests-all-12.xml": "e9186aead790ab8dd6866987672d80caac092a304e23aaff093e320bca34ecbc"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 184,
+    "skipped": 0
+  }
+}

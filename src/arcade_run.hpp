@@ -31,6 +31,8 @@ struct ChallengeSide {
     std::vector<unsigned> colors;
     ResourceRule health=ResourceRule::normal, meter=ResourceRule::normal;
     MoveCategories locked, damage;
+    // Preserve authored order (including ComboOver relative to move tags).
+    std::vector<std::string> locked_labels,damage_labels;
     unsigned minimum_hits=0;
 
     bool allows_damage(unsigned hit,const std::vector<std::uint32_t>& tags,bool super=false) const {
@@ -121,9 +123,12 @@ public:
             } else if(key=="PlayerColor"||key=="EnemyColor") {
                 for(unsigned number;in>>number;)side.colors.push_back(number);
             } else if(key=="PlayerLocked"||key=="EnemyLocked") {
-                for(std::string name;in>>name;)if(name!="None")side.locked.add(name);
+                for(std::string name;in>>name;)if(name!="None") {
+                    side.locked.add(name);side.locked_labels.push_back(name);
+                }
             } else if(key=="PlayerAllowDamage"||key=="EnemyAllowDamage") {
                 for(std::string name;in>>name;) {
+                    if(name!="All")side.damage_labels.push_back(name);
                     if(name.rfind("ComboOver",0)==0)side.minimum_hits=std::stoul(name.substr(9));
                     else if(name!="All")side.damage.add(name);
                 }

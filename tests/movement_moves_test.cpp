@@ -1922,6 +1922,27 @@ void pushblock(Menu& m,const std::string& name) {
             check(v.blockstun==std::min(remaining_push,t>=3?remaining_push-std::min(remaining_push,t-3):remaining_push) && src.practice_x==stopped,label+" follow-up clock");
         }
     }
+    if(name=="squigly") {
+        // Challenge 8 can interrupt Squigly's regular entry with a block
+        // before Stand. The incoming animation must release the point.
+        m.practice_keys_previous={};m.practice_keys_held={};m.practice_attack_edges={};
+        m.reset_practice();m.practice_presentation={};
+        for(int t=0;t<6;++t)m.practice_tick();
+        auto& v=m.practice_players[1];const auto& moves=m.practice_move_table(v);
+        auto& entry=v.sequel_entry.emplace();
+        m.setup_regular_playback(entry,moves,m.native_fighter_state(v),v.practice_x,0,false);
+        entry.start(m.named_record(moves,"s.PreBlock"));
+        v.regular_tag_entry=true;v.practice_right=true;
+        check(m.practice_guard(0,{0,15,2,3},false),"Block before tag recovery");
+        m.show_defense_contact(v);
+        for(unsigned tick=0;tick<27;++tick) {
+            m.practice_keys_held[1]=tick==0?48u:0u;
+            m.practice_tick();
+            check(!v.sequel_entry&&!v.regular_tag_entry,"Guard takes over the incoming tag");
+            check(v.blockstun==(tick<2?15:26-tick),"Pushblock after a regular tag counts down once per unfrozen tick");
+        }
+        check(!v.guard_locked(),"Pushblock after a tag releases the defender");
+    }
 }
 
 // A Ringlet can disappear before its guard freeze has elapsed. Verify

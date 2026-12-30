@@ -40,7 +40,7 @@ int main(int argc,char** argv) {
         auto menu=std::make_unique<Menu>();
         menu_instance=menu.get();
         menu->load(data,preferences);
-        menu->replay_record_enabled=true;
+        menu->enable_replay_recording();
         std::vector<std::array<unsigned,2>> modes;
         const auto display=SDL_GetWindowDisplayIndex(window.get());
         for(int i=0;i<SDL_GetNumDisplayModes(display);++i){SDL_DisplayMode mode{};if(SDL_GetDisplayMode(display,i,&mode)==0)modes.push_back({unsigned(mode.w),unsigned(mode.h)});}
@@ -120,6 +120,9 @@ int main(int argc,char** argv) {
             case SDLK_RETURN:return VK_RETURN;case SDLK_ESCAPE:return VK_ESCAPE;case SDLK_BACKSPACE:return VK_BACK;
             case SDLK_F1:return 0x70;case SDLK_F2:return 0x71;case SDLK_F3:return 0x72;
             case SDLK_PERIOD:return 0xbe;case SDLK_MINUS:return 0xbd;
+            // A raw grave accent aliases NumPad 0. Raw '=' passes the
+            // original keyboard capture scan with an unlabelled code.
+            case SDLK_BACKQUOTE:return 0xc0;case SDLK_EQUALS:return 0xbb;
             case SDLK_LSHIFT:return 160;case SDLK_RSHIFT:return 161;case SDLK_LCTRL:return 162;case SDLK_RCTRL:return 163;
             case SDLK_CAPSLOCK:return 20;case SDLK_PAGEUP:return 33;case SDLK_PAGEDOWN:return 34;
             case SDLK_END:return 35;case SDLK_HOME:return 36;case SDLK_INSERT:return 45;case SDLK_DELETE:return 46;
@@ -130,13 +133,27 @@ int main(int argc,char** argv) {
             case SDLK_KP_8:return 104;case SDLK_KP_9:return 105;case SDLK_KP_MULTIPLY:return 106;
             case SDLK_KP_PLUS:return 107;case SDLK_KP_MINUS:return 109;case SDLK_KP_DIVIDE:return 111;case SDLK_KP_ENTER:return VK_RETURN;
             case SDLK_F6:return VK_F6;case SDLK_F7:return VK_F7;case SDLK_F8:return VK_F8;case SDLK_F9:return VK_F9;
-            default:return code>0 && code<128 ? unsigned(code) : 0;
+            // SDL symbols are not virtual keys. '&' would move Up, and
+            // ':' would be accepted by Controls as an unnamed binding.
+            case SDLK_TAB:case SDLK_SPACE:case SDLK_UNDERSCORE:return unsigned(code);
+            default:return code>=SDLK_0 && code<=SDLK_9 ? unsigned(code) : 0;
             }
         };
         using Clock=std::chrono::steady_clock;
         constexpr auto period=std::chrono::nanoseconds(16666667);
         menu->animation_start=Clock::now(); auto deadline=Clock::now();
         PracticeCadence cadence; unsigned skipped=0;
+        const auto advance_host=[&] {
+            const bool completed_load=menu->tick_host_frontend(window.get());
+            if(completed_load)deadline=Clock::now()+period;
+            menu->update_window_caption(window.get());
+            // As on Windows, paint the newly installed stage at tick zero.
+            const bool practicing=!completed_load && menu->training==Menu::TrainingView::practice &&
+                (!menu->practice_paused || menu->network_mode);
+            if(practicing && !menu->network_mode && cadence.update_due(menu->practice_speed())) menu->replay_presentation_tick();
+            if(!practicing) { cadence={}; skipped=0; }
+            return practicing;
+        };
         skullgirls::LinuxControllers controllers;
         if(smoke) {
             present();
@@ -147,6 +164,20 @@ int main(int argc,char** argv) {
                     throw std::runtime_error("Cannot write smoke-test screenshot");
             };
             capture("linux-title.png");
+            for(auto symbol:{SDLK_EXCLAIM,SDLK_QUOTEDBL,SDLK_HASH,SDLK_DOLLAR,SDLK_PERCENT,SDLK_AMPERSAND,
+                             SDLK_LEFTPAREN,SDLK_COLON,SDLK_LESS,SDLK_GREATER,SDLK_QUESTION,SDLK_AT})
+                if(key(symbol))throw std::runtime_error("Punctuation became a navigation key or an unnamed binding");
+            if(key(SDLK_UP)!=VK_UP || key(SDLK_SPACE)!=' ' || key(SDLK_TAB)!=9 || key(SDLK_UNDERSCORE)!='_' ||
+               key(SDLK_0)!='0' || key(SDLK_9)!='9')
+                throw std::runtime_error("Expected menu and lobby key mappings");
+            skullgirls::OriginalControlsKeyboard punctuation;
+            punctuation.current.at(key(SDLK_BACKQUOTE))=1;
+            punctuation.current.at(key(SDLK_EQUALS))=1;
+            if(skullgirls::original_controls_keyboard_capture(punctuation))
+                throw std::runtime_error("Unexpected keyboard binding for punctuation");
+            punctuation.current.at(key(SDLK_KP_0))=1;
+            if(skullgirls::original_controls_keyboard_code(punctuation)!=96)
+                throw std::runtime_error("Unexpected NumPad 0 binding");
             window_proc(window.get(),WM_KEYDOWN,key(SDLK_SPACE),0);
             if(menu->title_visible) throw std::runtime_error("Title screen keyboard input failed");
             menu->menu_started=Clock::now()-std::chrono::seconds(3); present();
@@ -196,8 +227,13 @@ int main(int argc,char** argv) {
             menu->training_input(VK_RETURN,false,false);
             menu->random_stages=eligible;
             if(!menu->practice_load.valid()) throw std::runtime_error("Confirming Random did not start the match");
-            menu->finish_practice(window.get());
-            for(int i=0;i<120;++i) menu->practice_tick();
+            menu->practice_load.wait();
+            if(advance_host() || menu->training!=Menu::TrainingView::practice || menu->practice_stage_tick!=0)
+                throw std::runtime_error("Loading advanced the first stage frame before presentation");
+            present();
+            if(!advance_host() || menu->practice_stage_tick!=1)
+                throw std::runtime_error("The first scheduled fight update did not advance the stage once");
+            for(int i=1;i<120;++i) menu->practice_tick();
             present(); capture("linux-training.png");
             unsigned portrait_pixels=0;
             for(unsigned y=30;y<100;++y) for(unsigned x=80;x<125;++x) {
@@ -239,14 +275,16 @@ int main(int argc,char** argv) {
         }
         while(linux_running) {
             SDL_Event event;
-            while(SDL_PollEvent(&event)) {
+            while(linux_running && SDL_PollEvent(&event)) {
                 if(event.type==SDL_QUIT) linux_running=false;
                 else if(event.type==SDL_KEYDOWN || event.type==SDL_KEYUP) {
                     if(auto mapped=key(event.key.keysym.sym)) window_proc(window.get(),event.type==SDL_KEYDOWN?WM_KEYDOWN:WM_KEYUP,mapped,event.key.repeat?(1L<<30):0);
-                } else if(event.type==SDL_MOUSEBUTTONDOWN) window_proc(window.get(),WM_LBUTTONDOWN,0,0);
+                } else if(event.type==SDL_MOUSEBUTTONDOWN && event.button.button==SDL_BUTTON_LEFT)
+                    window_proc(window.get(),WM_LBUTTONDOWN,0,0);
                 else if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_GAINED) window_proc(window.get(),WM_SETFOCUS,0,0);
                 else if(event.type==SDL_WINDOWEVENT && event.window.event==SDL_WINDOWEVENT_FOCUS_LOST) window_proc(window.get(),WM_KILLFOCUS,0,0);
             }
+            if(!linux_running)break;
             const auto now=Clock::now();
             if(now<deadline) { SDL_Delay(1); continue; }
             if(now-deadline>4*period) deadline=now;
@@ -254,20 +292,11 @@ int main(int argc,char** argv) {
             menu->controller_frame(controllers.poll(),(SDL_GetWindowFlags(window.get())&SDL_WINDOW_INPUT_FOCUS)!=0,[&](WPARAM value){
                 window_proc(window.get(),WM_KEYDOWN,value,0);window_proc(window.get(),WM_KEYUP,value,0);
             });
-            if(menu->practice_load.valid() && menu->practice_load.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
-                try { menu->finish_practice(window.get()); if(menu->online_aborted_loading){menu->online_aborted_loading=false;menu->stop_online_match();}else if(menu->online_rules)menu->finish_online_loading(); SetWindowTextW(window.get(),menu->cpu_quick_match?L"Skullgirls - CPU Quick Match":menu->lesson_active?L"Skullgirls - Lessons":menu->local_versus?L"Skullgirls - Local Versus":L"Skullgirls - Training Room"); }
-                catch(const std::exception& error) { menu->report_practice_load_error(window.get(), error); }
-                deadline=Clock::now()+period;
-            }
-            menu->tick_audio();
-            menu->story_tick();
-            menu->online_tick();
-            const bool practicing=menu->training==Menu::TrainingView::practice && !menu->practice_paused;
-            if(practicing && !menu->network_mode && cadence.update_due(menu->practice_speed())) menu->replay_presentation_tick();
-            if(!practicing) { cadence={}; skipped=0; }
+            const bool practicing=advance_host();
             if(!(SDL_GetWindowFlags(window.get())&SDL_WINDOW_MINIMIZED) &&
                 (!practicing || render_practice_frame(Clock::now(),deadline,skipped))) present();
         }
+        menu->retry_pending_progress();
         return 0;
     } catch(const std::exception& error) {
         std::fprintf(stderr,"Skullgirls: Rough Cut: %s\n",error.what()); return 1;

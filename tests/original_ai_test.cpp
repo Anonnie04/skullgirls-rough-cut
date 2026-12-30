@@ -23,6 +23,51 @@ int main(int argc,char** argv) {try {
     auto empty=[](const std::string&)->SpriteBytes{return {};};
     auto f=frame_for();
     {
+        const std::string code=R"lua(
+            setUpdate(function()
+                setCharHitpause(-1,30)
+                setCharHitpause(6,30)
+                setCharHitpause(1,30)
+                setCharHitpause(0,14)
+                setCharHitpause(3,6)
+                assert(getChar(0).hitpause==14 and getChar(3).hitpause==6)
+            end)
+        )lua";
+        OriginalAi tutor([&](const std::string&){return SpriteBytes(code.begin(),code.end());});
+        tutor.load_lesson("hitpause");
+        auto actors=f;
+        actors.characters[0]->id=3;
+        tutor.tick(actors);
+        const auto& writes=tutor.writes();
+        check(tutor.error().empty() && tutor.diagnostic().empty() && writes.size()==2 &&
+              writes[0].id==3 && writes[0].slot==0x34 && writes[0].value==14 &&
+              writes[1].id==4 && writes[1].slot==0x34 && writes[1].value==6,
+              "Hitpause follows the current team order and skips absent actors");
+    }
+    {
+        const std::string code=R"lua(
+            local n=0
+            setUpdate(function()
+                n=n+1
+                if n==1 then
+                    addInput(8,0)
+                    addInput(8,1)
+                elseif n==2 then
+                    assert(not sequenceComplete())
+                    doMotion("N+Short")
+                elseif n==3 then
+                    assert(sequenceComplete())
+                end
+            end)
+        )lua";
+        OriginalAi tutor([&](const std::string&){return SpriteBytes(code.begin(),code.end());});
+        tutor.load_lesson("queued lesson inputs");
+        check(tutor.tick(f).held==0,"The first lesson command waits for the next controller scan");
+        check(tutor.tick(f).pressed==16,"Replacing a motion preserves the already sampled button");
+        check(tutor.tick(f).pressed==128,"The new motion replaces only unsampled input");
+        check(tutor.tick(f).held==0&&tutor.error().empty(),"No stale lesson commands after replacement");
+    }
+    {
         const std::string code="local first,second,n=nil,nil,0; setUpdate(function() n=n+1; "
             "if n==1 then first=saveState() elseif n==2 then second=saveState() "
             "elseif n==3 then first() else second() end end)";
@@ -31,6 +76,64 @@ int main(int argc,char** argv) {try {
         tutor.tick(f);tutor.tick(f);tutor.tick(f);
         check(tutor.lesson().restore==1&&tutor.lesson_checkpoint_live(2),"First restore closure");
         tutor.tick(f);check(tutor.lesson().restore==2,"Second restore closure");
+    }
+    {
+        const std::string code=R"lua(
+            local n=0
+            setUpdate(function()
+                n=n+1
+                if n==1 then
+                    ui.setmax(2)
+                    ui.add("one") ui.add("two",0,3) ui.add("[1] ({2} Hit)","Filia_jMK_Button",2)
+                    ui.scrollto(90) ui.complete(2,true) ui.update(2,"two",3,3)
+                    ui.displayplayerinputs(true,false) ui.screenfade(0.5,1,0.7)
+                elseif n==2 then
+                    ui.scrollto(-2) ui.displayplayerinputs(false,true) ui.screenfade(0.5,0)
+                else
+                    ui.setmax(12) ui.clearall() ui.displayplayerinputs(false,false) ui.screenfade(-1,0,4)
+                end
+            end)
+        )lua";
+        OriginalAi tutor([&](const std::string&){return SpriteBytes(code.begin(),code.end());});
+        tutor.load_lesson("lesson presentation");
+        tutor.tick(f);
+        const auto& ui=tutor.lesson();
+        check(tutor.error().empty()&&ui.rows.size()==3&&ui.max_rows==2&&ui.first==1,"Clamp end of objective list");
+        check(ui.rows[1].done&&ui.rows[1].count==3&&ui.rows[2].argument=="Filia_jMK_Button"&&
+              ui.rows[2].goal==2,"Objective updates and nested localized labels");
+        check(ui.input_display==1&&ui.fade.alpha==178&&ui.fade.scale(20)==1&&ui.fade.scale(0)==0,
+              "Only P1 inputs and bottom-up fade");
+        const auto saved=tutor.save();
+        tutor.tick(f);
+        check(ui.first==0&&ui.input_display==2&&ui.fade.alpha==255&&ui.fade.scale(0)==1&&ui.fade.scale(20)==0,
+              "Negative scroll and numeric zero fade direction");
+        tutor.tick(f);
+        check(ui.max_rows==10&&ui.rows.empty()&&!ui.input_display&&!ui.fade.progress&&ui.fade.alpha==255,
+              "Lesson display clears and clamps");
+        tutor.restore(saved);
+        const auto& restored=tutor.lesson();
+        check(restored.first==1&&restored.input_display==1&&restored.fade.reverse&&restored.rows.size()==3,
+              "Restored tutor retains its own display state");
+    }
+    {
+        auto team=f;
+        team.characters[1]=team.characters[0];team.characters[1]->id=2;
+        const std::string code=R"(
+            setUpdate(function()
+                getChar(0):addForbiddenTag("Movement","Attack","Attack")
+                getChar(1):clearForbiddenTags()
+                getChar(3):addForbiddenTag("Super")
+            end)
+        )";
+        OriginalAi tutor([&](const std::string&){return SpriteBytes(code.begin(),code.end());});
+        tutor.load_lesson("per-character action locks");
+        tutor.tick(team);tutor.tick(team);
+        check(tutor.lesson().locks(1).tags.size()==2&&tutor.lesson().locks(1).contains("Attack")&&
+              tutor.lesson().locks(2).tags.empty()&&tutor.lesson().locks(4).contains("Super"),
+              "Repeated restrictions stay with their owner when a reserve clears its actions");
+        std::swap(team.characters[0],team.characters[1]);tutor.tick(team);
+        check(tutor.lesson().locks(1).tags.empty()&&tutor.lesson().locks(2).contains("Movement"),
+              "Rotating getChar order targets the correct teammate");
     }
     OriginalAi probe(empty,17);
     probe.load("setUpdate(function() assert(getChar(3):hasTag('Idle')); assert(not getChar(3):hasTag('Idle','Attack')); assert(getChar(3)==getChar(3)); assert(getChar(3).defaultlifebar==15500); assert(getChar(6)==nil); doMotion('D,DF,F+Jab,N+~Jab,N+^Jab') end)");
@@ -44,6 +147,17 @@ int main(int argc,char** argv) {try {
     check(probe.tick(f).held==1,"First appended sample runs this frame");
     check(probe.tick(f).held==18,"Second appended sample stays queued for next frame");
     OriginalAi queued(empty);
+    // IPS requests X+WP, and many trial scripts use X+HP. Direction
+    // 9 must survive inspection while contributing no directional bits.
+    OriginalAi wildcard(empty,17);
+    wildcard.load("local n=0; setUpdate(function() n=n+1; if n==1 then doMotion('X+WP,x+HP') end; "
+                  "local i=getNextInput(); assert(i:direction()=='x'); "
+                  "assert(i:button(n==1 and 'WP' or 'HP')=='pressed') end)");
+    input=wildcard.tick(f);
+    check(wildcard.error().empty()&&input.held==16&&input.pressed==16,"X+WP emits only light punch");
+    auto mirrored=f;mirrored.characters[3]->state.variables[0x38]=-1;
+    input=wildcard.tick(mirrored);
+    check(wildcard.error().empty()&&input.held==64&&input.pressed==64,"X+HP emits only heavy punch on the other side");
     auto queue_frame=f;queue_frame.characters[3]->state.variables[0x38]=-1;
     queued.load("local n=0; setUpdate(function() n=n+1; if n==1 then assert(getNextInput()==nil); doMotion('D,DF,F+Jab,N'); local i=getNextInput(); assert(i:direction()=='d'); i:direction('UB'); elseif n==2 then local i=getNextInput(); assert(i:button('HP')=='up'); i:button('HP','pressed'); assert(i:button('Fierce')=='pressed'); elseif n==3 then local i=getNextInput(); assert(i:button('LP')=='pressed'); i:button('LP','down'); assert(i:button('Jab')=='down'); elseif n==4 then local i=getNextInput(); i:button('Jab','released'); assert(i:button('WP')=='released'); else assert(sequenceComplete() and getNextInput()==nil) end end)");
     check(queued.tick(queue_frame).held==9,"Mutable next-input direction uses original relative codes");
@@ -144,6 +258,48 @@ end)
         projectile_search.load("setUpdate(function() local p,x,y,v=getClosestProjectile('Attack'); assert(p==getChar(1):getChildren()[1] and x==-100 and v==2) end)");
         projectile_search.tick(search_frame);
         check(projectile_search.error().empty(),"Projectile search keeps the authored facing/velocity convention: "+projectile_search.error());
+        // As in Boss Marie, a frame-one timer must run before the state update.
+        OriginalAi boss_order([&](const std::string& file){return core.read(file);});
+        boss_order.load(R"lua(
+require('LuaLib')
+local value = 0
+setTimer(function() value = 1 end, 1)
+setUpdate(function() value = value*10+2 end)
+setUpdate(function() getChar(3).Slot0 = value end)
+)lua");
+        for(int expected:{12,122}) {
+            boss_order.tick(f);
+            check(boss_order.error().empty()&&boss_order.diagnostic().empty()&&boss_order.writes().size()==1&&
+                  boss_order.writes()[0].value==expected,"Arcade AI runs a first-frame timer before state updates");
+        }
+        // Cancellation must skip a later callback even on the current tick.
+        // Registration from an active callback must take effect on the next.
+        OriginalAi ordered([&](const std::string& file)->SpriteBytes {
+            if(file!="order.lua")return core.read(file);
+            const std::string source=R"lua(
+require('LuaLib')
+local first, skip
+local value = 0
+first = setUpdate(function()
+  value = 1
+  first.cancel()
+  skip.cancel()
+  setUpdate(function() value = value*10+4 end)
+end)
+skip = setUpdate(function() value = value*10+2 end)
+setUpdate(function()
+  value = value*10+3
+  getChar(3).Slot0 = value
+end)
+)lua";
+            return SpriteBytes(source.begin(),source.end());
+        });
+        ordered.load_lesson("order.lua");
+        for(int expected:{13,133,13343}) {
+            ordered.tick(f);
+            check(ordered.error().empty()&&ordered.diagnostic().empty()&&ordered.writes().size()==1&&
+                  ordered.writes()[0].value==expected,"Ordered lesson registration and cancellation");
+        }
         std::set<std::string> applied;
         for(bool trials:{false,true}) {
             auto entries=Lesson::catalog(core,trials);
@@ -218,7 +374,7 @@ end)
                       "Unmapped next-bullet debug label must not abort Dahlia's decisions: "+no_ammunition.error()+no_ammunition.diagnostic());
             }
         }
-        for(const auto* patch:{"options-omit-absent-actions","options-callable-recovery-and-arguments","callable-pool-selection",
+        for(const auto* patch:{"ai-update-order","options-omit-absent-actions","options-callable-recovery-and-arguments","callable-pool-selection",
             "sleepwalk-walk-probability","pushblock-requires-direction","peacock-wait-function-case",
             "beowulf-optional-hop-settings","beowulf-back-direction-enum","eliza-cmk-distance","cerebella-meter-owner",
             "squigly-otg-movement-arguments","valentine-single-selection-result","valentine-module-context",

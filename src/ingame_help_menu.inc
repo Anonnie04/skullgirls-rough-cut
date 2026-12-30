@@ -40,6 +40,7 @@
     void open_pause_help() {
         load_pause_options();pause_page=PauseOption::help;pause_help_cursor=0;
         pause_panel_tick=pause_panel_close_tick=0;pause_panel_closing=false;pause_help_error.clear();
+        consume_menu_transition();
     }
     void open_original_settings(bool in_game=false) {
         if(in_game)load_pause_options();
@@ -123,6 +124,7 @@
         if(action=="ACT_BUTTONCONFIG"){pause_panel_tick=30;open_pause_controls();}
         else if(action=="optionsInGame.ini")open_original_settings(true);
         else if(action=="ACT_HELPSCREENINGAME")open_help_screen();
+        consume_menu_transition();
         return true;
     }
     void paint_pause_options(Gdiplus::Graphics& dc,const std::vector<skullgirls::OriginalSetting>& rows,unsigned cursor,const char* title) const {

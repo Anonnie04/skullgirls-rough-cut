@@ -76,10 +76,9 @@ struct ControlsMenuState {
             int(side), 0, true, false, restart, dirty, p.dirty, profile.settings, alternate);
         p.touched = true;
     }
-    void capture_frame(unsigned side, const OriginalControlsPad& pad,
-            const OriginalControlsKeyboard& keyboard, ControlsProfile& profile) {
+    bool update_release_gate(unsigned side, const OriginalControlsPad& pad,
+            const OriginalControlsKeyboard& keyboard, const ControlsProfile& profile) {
         auto& p = panes.at(side);
-        if (p.closed || rows.empty()) return;
         const auto input = profile.input(side, pad, keyboard);
         const auto key = original_controls_sequence_key(keyboard);
         const auto code = original_controls_pad_code(pad, true);
@@ -87,8 +86,13 @@ struct ControlsMenuState {
             !(input.held & (16u|128u)), !(input.held & (32u|256u))};
         const int horizontal = int(bool(input.held&2))-int(bool(input.held&1));
         const int vertical = int(bool(input.held&4))-int(bool(input.held&8));
-        if (!original_controls_release_gate(p.capture.waiting, released, code, key, horizontal, vertical)) return;
-        if (!capturing(side)) return;
+        return original_controls_release_gate(p.capture.waiting, released, code, key, horizontal, vertical);
+    }
+    void capture_frame(unsigned side, const OriginalControlsPad& pad,
+            const OriginalControlsKeyboard& keyboard, ControlsProfile& profile) {
+        auto& p = panes.at(side);
+        if (p.closed || rows.empty()) return;
+        if (!update_release_gate(side, pad, keyboard, profile) || !capturing(side)) return;
         const auto result = original_controls_active_capture(side, p.capture, profile.keyboard_slots,
             pad, keyboard, p.used, profile.tables, profile.settings, rows[p.cursor].keyword);
         if (!result.title.empty()) p.prompt = result.title;

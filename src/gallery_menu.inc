@@ -106,7 +106,7 @@
             gallery_info=true;gallery_mark_viewed(canonical);
             gallery_change_phase(gallery_phase==GalleryPhase::viewer?GalleryPhase::viewer:GalleryPhase::to_viewer);
         }else if(entry.type==2) {
-            gallery_mark_viewed(canonical);gallery_change_phase(GalleryPhase::to_movie);
+            gallery_change_phase(GalleryPhase::to_movie);
         }
     }
     void gallery_cycle_image(bool forward) {
@@ -123,14 +123,15 @@
             gallery_open_selected();return;
         }
     }
-    void gallery_resume_movie() {
+    void gallery_resume_movie() try {
         if(!gallery_open||gallery_phase!=GalleryPhase::movie)return;
         gallery_change_phase(GalleryPhase::entering);gallery_clear_input();gallery_refresh_thumbnails();
         if(audio)audio->music(gallery_bgm.intro,gallery_bgm.loop);
-    }
+    }catch(const std::exception& e){gallery_error=e.what();}
     void close_gallery() {
         persist_progression();gallery_open=false;gallery_bgm.dialog_open=false;gallery_clear_input();
         gallery_browser={};gallery_background={};gallery_viewer={};gallery_options={};
+        restart_menu_backdrop();
         if(audio)audio->music("menu_intro","menu_loop");
     }
     bool gallery_input(WPARAM key,bool repeated,bool down=true) {
@@ -148,9 +149,13 @@
         else if(gallery_phase==GalleryPhase::to_browser&&gallery_phase_tick>=15) {
             gallery_viewer.textures.erase(gallery_dynamic_texture);gallery_refresh_thumbnails();gallery_change_phase(GalleryPhase::entering);
         }else if(gallery_phase==GalleryPhase::to_movie&&gallery_phase_tick>=11) {
-            const auto path=gallery_entries.at(gallery_filtered.at(gallery_index())).path;
-            gallery_change_phase(GalleryPhase::movie);gallery_clear_input();
-            begin_story("filia",false,skullgirls::StoryPlayback::Source::gallery,path);return;
+            const auto canonical=gallery_filtered.at(gallery_index());
+            const auto path=gallery_entries.at(canonical).path;
+            gallery_clear_input();
+            // Only switch off Gallery input and drawing once the movie is ready.
+            begin_story("filia",false,skullgirls::StoryPlayback::Source::gallery,path);
+            gallery_mark_viewed(canonical);
+            gallery_change_phase(GalleryPhase::movie);return;
         }else if(gallery_phase==GalleryPhase::leaving&&gallery_phase_tick>=21){close_gallery();return;}
         else if(gallery_phase==GalleryPhase::category_out&&gallery_phase_tick>=22){gallery_set_category(gallery_pending_category);gallery_change_phase(GalleryPhase::category_in);}
         else if(gallery_phase==GalleryPhase::category_in&&gallery_phase_tick>=22)gallery_change_phase(GalleryPhase::browser);
@@ -160,26 +165,44 @@
                 skullgirls::original_gallery_bgm(gallery_bgm,5,"exit");gallery_bgm_closing=false;gallery_clear_input();
             }
         }
+        // Browser, viewer and music selection share one cursor. Consume one
+        // command per poll so a second device cannot confirm an unseen row
+        // or mark an image viewed before it has been drawn.
+        bool command_taken=false;
+        skullgirls::OriginalControlsKeyboard released;
+        const bool has_taps=controls_keyboard.released_taps(released);
+        const auto keyboard_mask=[](const auto& input){
+            unsigned mask=input.held&15;
+            if(input.held&(16|128))mask|=16;                   // LP or LK
+            if((input.held&(32|256))||input.select)mask|=32;   // MP, MK or Select
+            if(input.held&64)mask|=64;                         // HP
+            if(input.held&512)mask|=128;                       // HK
+            if(input.start)mask|=256;
+            return mask;
+        };
         for(unsigned side=0;side<2;++side) {
             auto& mapper=controller_mappers[side];mapper.update(samples[side],focused,controls_profile,side);
-            skullgirls::OriginalControlsPad no_pad;const auto keyboard=controls_profile.input(side,no_pad,controls_keyboard.state,{},false,false);
+            skullgirls::OriginalControlsPad no_pad;
             const auto held=[&](unsigned slot){return mapper.armed&&mapper.pad.current[slot]>.5f;};
-            const auto key_held=[&](unsigned action){return (keyboard.held&(1u<<(action-4)))!=0;};
             // 004587A0: fixed A/X accept, B/Y/Back cancel, LT/HP previous,
             // RB/HK next; configured Start supplies packet +10 (BGM/info).
-            unsigned mask=keyboard.held&15;
+            unsigned mask=keyboard_mask(controls_profile.input(side,no_pad,controls_keyboard.state,{},false,false));
             const auto pad_input=controls_profile.input(side,mapper.armed?mapper.pad:no_pad,{}, {},false,false);mask|=pad_input.held&15;
-            if(key_held(8)||key_held(11)||held(12)||held(14))mask|=16;
-            if(key_held(9)||key_held(12)||held(13)||held(15)||held(5)||keyboard.select||gallery_escape)mask|=32;
-            if(key_held(10)||held(16))mask|=64;
-            if(key_held(13)||held(9))mask|=128;
-            if(keyboard.start||pad_input.start)mask|=256;
+            if(held(12)||held(14))mask|=16;
+            if(held(13)||held(15)||held(5))mask|=32;
+            if(held(16))mask|=64;
+            if(held(9))mask|=128;
+            if(pad_input.start)mask|=256;
+            const auto continuous=mask;
+            if(has_taps)mask|=keyboard_mask(controls_profile.input(side,no_pad,released,{},false,false));
+            if(gallery_escape)mask|=32;
             const auto edges=mask&~gallery_previous[side];const bool was_direction=(gallery_previous[side]&15)!=0;
             const bool direction=(mask&15)!=0;
             if(!direction||!was_direction)gallery_repeat[side]=0;
             else if(++gallery_repeat[side]>225)gallery_repeat[side]=31;
             const bool repeat=direction&&(!was_direction||(gallery_repeat[side]>30&&gallery_repeat[side]%5==0));
-            gallery_previous[side]=mask;
+            gallery_previous[side]=continuous;
+            if(command_taken)continue; // Still sample both players, including held input.
             const int axis=(mask&2)?((mask&8)?7:(mask&4)?1:0):(mask&1)?((mask&8)?5:(mask&4)?3:4):(mask&8)?6:(mask&4)?2:8;
             if(gallery_bgm.dialog_open) {
                 if(gallery_bgm_closing)continue;
@@ -191,6 +214,8 @@
                         audio->stop_music();audio->music(gallery_bgm.intro,gallery_bgm.loop);
                     }
                 }else if(repeat&&(axis==2||axis==6))gallery_bgm_cursor=(gallery_bgm_cursor+(axis==2?1:count-1))%count;
+                else continue;
+                command_taken=true;
             }else if(gallery_phase==GalleryPhase::browser) {
                 if(edges&16)gallery_open_selected();
                 else if(edges&32)gallery_change_phase(GalleryPhase::leaving);
@@ -202,8 +227,10 @@
                     const auto old=gallery_selection;
                     gallery_selection=skullgirls::gallery_navigation(old,int(gallery_filtered.size()),axis==0?'r':axis==2?'d':axis==4?'l':'u');
                     if(old.scroll!=gallery_selection.scroll)gallery_refresh_thumbnails();
-                }
+                }else continue;
+                command_taken=true;
             }else if(gallery_phase==GalleryPhase::viewer) {
+                command_taken=(edges&(16|32|256))!=0;
                 if(edges&32)gallery_change_phase(GalleryPhase::to_browser);
                 else if(edges&16)gallery_cycle_image(!(mask&256));
                 else if(edges&256)gallery_info=!gallery_info;
@@ -212,10 +239,24 @@
             }
         }
         gallery_escape=false;controls_keyboard.next_frame();
-    }catch(const std::exception& e){gallery_error=e.what();}
+    }catch(const std::exception& e){
+        if(gallery_phase==GalleryPhase::to_movie) {
+            // Loading the first shot can still fail after the script was created.
+            if(story) {
+                story.reset();story_art.clear();story_error.clear();
+                if(audio)audio->stop_story();
+            }
+            gallery_change_phase(GalleryPhase::browser);gallery_clear_input();
+        }
+        gallery_error=e.what();
+    }
 
     void paint_gallery(Gdiplus::Graphics& dc) const {
         dc.Clear(Gdiplus::Color(255,0,0,0));
+        if(!gallery_error.empty()) {
+            draw_text(dc,story_wide(gallery_error+"\nEsc: return").c_str(),{60,280,1160,180},24,Gdiplus::StringAlignmentCenter);
+            return;
+        }
         const auto paint=[&](const GallerySurface& surface,const auto& transform) {
             if(!surface.ui)return;
             for(auto node:surface.ui->scene.nodes){transform(node);paint_authored_controls_node(dc,std::move(node),surface.ui->scene,surface.textures,surface.fonts);}
@@ -297,6 +338,5 @@
                 if(skullgirls::OriginalCreditsScene::position(pane,"P1Slot"+std::to_string(slot+1),0,0,position)){item.transform.x=position[0];item.transform.y=position[1];draw(item);}
             }
         }
-        if(!gallery_error.empty())draw_text(dc,story_wide(gallery_error+"\nEsc: return").c_str(),{60,280,1160,180},24,Gdiplus::StringAlignmentCenter);
         if(progression_save_failed)draw_text(dc,L"Progress could not be saved. Return to retry.",{40,680,1200,30},18,Gdiplus::StringAlignmentCenter);
     }

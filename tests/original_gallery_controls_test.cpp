@@ -57,6 +57,33 @@ int main(int argc,char**) try {
     const auto loaded=read_progress_records(file);entries[1024].unviewed=entries[1110].unviewed=true;gallery_extended_viewed(entries,loaded);
     check(!entries[1024].unviewed&&!entries[1110].unviewed&&loaded.at("UnknownFutureRecord")=="kept","Extended viewed state survives actual save/reload");
     check(gallery_viewed_writes(entries,loaded).empty(),"Viewed save is idempotent");
+    // A failed first read creates an empty catalog. Restoring the previous
+    // save before retry must preserve its original and extended page bits.
+    const auto backup=dir/"backup.ini";
+    std::filesystem::rename(file,backup);std::filesystem::create_directory(file);
+    std::vector<OriginalGalleryEntry> stale(1111);
+    stale[1000].unviewed=stale[1040].unviewed=false;
+    const auto pending=gallery_viewed_writes(stale,{});
+    bool failed=false;try{merge_progress_records(file,pending);}catch(const std::exception&){failed=true;}
+    check(failed,"Unavailable profile keeps the Gallery save pending");
+    std::filesystem::remove(file);std::filesystem::rename(backup,file);
+    auto overlay=read_progress_records(file);apply_progress_updates(overlay,pending);
+    const auto restored=merge_progress_records(file,pending);
+    check(overlay==restored&&read_progress_records(file)==restored,"Pending overlay agrees with the retried save");
+    check(restored.at("GalleryViewed_8")[127]=='1'&&restored.at("GalleryViewed_8")[104]=='1'&&
+          restored.at("GalleryViewed_9")[0]=='1'&&restored.at("GalleryViewed_9")[16]=='1'&&
+          restored.at("GalleryViewed_9")[86]=='1'&&restored.at("UnknownFutureRecord")=="kept",
+          "Retry merges both old and newly viewed entries across the native limit");
+    check(!apply_progress_updates(overlay,pending),"Repeating a stale write is idempotent");
+    // A second catalog can update the same page after this one was loaded.
+    std::string newer(128,'0');newer[22]='1';
+    merge_progress_records(file,{{"GalleryViewed_9",newer},{"StoryFilia","C"},{"GalleryViewed_note","old"}});
+    stale[1044].unviewed=false;
+    auto next=gallery_viewed_writes(stale,restored);next["GalleryViewed_note"]=std::string(128,'0');
+    const auto combined=merge_progress_records(file,next);
+    check(combined.at("GalleryViewed_9")[22]=='1'&&combined.at("GalleryViewed_9")[20]=='1'&&
+          combined.at("StoryFilia")=="C"&&combined.at("GalleryViewed_note")==std::string(128,'0'),
+          "Fresh bits on disk survive a stale update and unrelated keys retain normal replacement");
     std::filesystem::remove(file);std::filesystem::remove(dir);
     std::cout<<"Gallery navigation correction and extended viewed storage passed\n";
 }catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}

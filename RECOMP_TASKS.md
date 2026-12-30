@@ -7,7 +7,93 @@ only the situations it exercises.
 
 ## Current work
 
-**Paused after Preview 13 publication at the user's request.** The Windows and
+**Paused after [local check 20](docs/polish-20.md).** The desktop shortcut
+launches that verified build. [The checklist](COMPLETION_CHECKLIST.md#current-verification-pass)
+separates it from the next batch.
+
+### Resume from the check 20 desktop build
+
+Nine local patches passed a combined dry run against check 20. The combined
+code has **not** been built or installed. The local folder `build/polish-21`
+holds `handoff.json` with patch order and hashes, plus `preflight.patch`
+with all 13 affected files. Keep this folder through the next build.
+
+- Recheck the manifest against `build/polish-20/source.json` and the working
+  files before applying the combined patch once. Leave the experimental
+  Dahlia patch out. Check how older unnamed offline replays select IPS
+  rules when their version matches the current build.
+- Run the controller, voice, mixer, lobby, replay and lesson tests together.
+  Finish Story, Arcade and roster regressions for the Gallery changes.
+  The four-second notice duration is provisional. Then repeat the Windows
+  release suite, the second data layout checks and affected playthroughs
+  before replacing the desktop build.
+- Tutorial 42 passed 65 steps and saved at update 28,521 in both isolated
+  runs. See `build/polish-14/trial-play/next/retina-audit.md`.
+  Tutorial 43 stopped at Counter, Strike! with 55 of 56 objectives credited
+  in the latest attempt. Tutorial 44 and the remaining paths are open.
+
+### Earlier verification
+
+The [current comparison notes](docs/polish-01.md) cover both Windows data
+layouts. The Arcade loss prompt, Peacock contact and landing, result sounds,
+replay identity, Boardwalk animation and local clock checks now have focused
+evidence. [Local check 20](docs/checkpoints/polish-20.json) passed 185/185 Windows
+tests and is staged at the desktop shortcut. Local check 02 passed
+the earlier 181-test suite and 15 additional checks on data01. The wider
+combat bank, reserve rows, settings migration and save warnings have
+bounded checks in the [local receipt](docs/checkpoints/polish-01.json).
+The [second pass](docs/polish-02.md) covers CPU case independence, replay
+pause visibility, lesson controls, Challenge presentation, the end of Story,
+selection sounds, multiplayer reconnects and animated stages. The extended
+route runner now checks both the encounter states and lesson starts.
+
+[Check 05](docs/polish-05.md) covers Challenge music and save recovery,
+Controls profiles, the replay cursor and online loading.
+[Check 06](docs/polish-06.md) verified Arcade credits audio and reviewed
+the combo counter and menu footers. [Check 07](docs/polish-07.md) restored
+the city and spotlights. [Check 08](docs/polish-08.md) restored the city fade
+after mode exits, fixed duplicate Voice Settings actions and saved 21
+tutorials and seven trials. [Candidate 09](docs/polish-09.md) isolated a late
+tag-in crash, a lesson input lock and inconsistent AI timing.
+[Check 10](docs/polish-10.md) covers the repair, both CPU matrices,
+two further tutorial saves and mixed keyboard and controller input
+in Gallery and Credits. [Check 11](docs/polish-11.md) restores the Drama
+gauge, corrects IPS and Drama escapes in the scripted lessons and
+checks 259 named steps across 31 saved paths.
+
+[Check 12](docs/polish-12.md) covers the Versus handoff to Player 2,
+Exit confirmation and spectator audio across replacements. Each data
+layout passed the focused checks and the extended route and CPU runs.
+
+[Check 13](docs/polish-13.md) fixes progression after Marie's first
+Story fight, stuck recovery after hits and rolls, Eliza's enhanced
+health limit, objective scrolling and input overlap across menu
+transitions. Both layouts saved 33 keyboard paths, including
+Tutorials 20 and 25. The 216 CPU traces match across layouts and the
+[review](build/polish-13/cpu/audit.json) accounts for the first
+changed tick in 102 matches relative to check 12.
+
+[Check 14](docs/polish-14.md) covers Story and Arcade input, Gallery
+and settings recovery, the exit from sliding hitstun, repeated pause
+sounds and Challenge 22. Both layouts matched on all 18 Story route
+traces and 216 CPU matches. The keyboard tests saved 34 lesson and
+trial results across 287 steps.
+
+[Check 17](docs/polish-17.md) covers the boss reaction voice,
+Controls, Gallery, Replay, Training and save recovery.
+[Candidate 18](docs/polish-18.md) cleared all 26 Challenges, finished
+all 18 Story routes, passed 184 Windows tests and saved 54 lessons.
+A full CPU fight stranded a victim after Bite Grab, so this build was
+held back. [Check 19](docs/polish-19.md) includes the correction and
+adds that match to CTest. It passed 185 tests, the paired CPU run and
+[all 26 Challenge wins](docs/challenge-coverage.md). Continue the
+[62 open lessons](docs/lesson-coverage.md), layout checks and
+real-network checks. The staged executable is recorded in the receipt.
+Network, Linux and physical device acceptance remain open.
+
+## Preview 13 history
+
+The Windows and
 Linux downloads are verified; the local full suite passes 181/181 tests. See the
 [release receipt](docs/checkpoints/preview13.json) and [resume checkpoint](docs/checkpoints/preview13-break.md).
 No remaining broad requirement is marked complete by this publication.

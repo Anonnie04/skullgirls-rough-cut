@@ -47,10 +47,10 @@ Handshake retry intervals are 500 ms initially and 2,000 ms thereafter, with
 a 30-second handshake timeout. The caller configures interruption and disconnect
 timeouts; defaults are 750 and 5,000 ms. Time differences use uint32 milliseconds.
 
-For development, `TcpNetplayTransport(..., timeout_ms, true)` negotiates relay
+For development, `TcpNetplayTransport(..., timeout_ms)` negotiates relay
 version 2. The relay carries a little-endian uint32 packet length followed by
-the recovered packet bytes, without decoding them. Version 1 clients retain
-their existing frame transport. Different versions cannot enter the same room.
+the recovered packet bytes, without decoding them. The version 1 frame adapter is
+confined to the test peer. Different versions cannot enter the same room.
 
 Construct `OriginalNetplayProtocol` with the packet transport, nonzero local
 magic, agreed delays, a monotonic millisecond clock, random-request generator

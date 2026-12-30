@@ -1,11 +1,15 @@
 # Remake completion task
 
-Status: **paused at the user's request after publishing Preview 13**. Resume
-only when requested, retaining the remaining supported remake requirements.
+**Preview 14** includes the changes through local check 20. Follow the
+[local verification pass](../COMPLETION_CHECKLIST.md#current-verification-pass).
 The goal is observable original behavior on Windows and Linux within
 `COMPLETION_CHECKLIST.md`; its Steam-service exclusions still apply.
 
-Latest bounded checkpoint: **Q18 Replay foundation**, with four new recovered
+[Local check 20](polish-20.md) passed 185/185 Windows tests and is staged for
+desktop testing. [Its receipt](checkpoints/polish-20.json) is separate from
+release and historical milestone evidence.
+
+The last numbered milestone was **Q18 Replay foundation**, with four new recovered
 components, paired-file storage, one passing focused CTest and 9,273 matching
 native comparisons. The [ledger](replay-foundation.md) separates existing
 encounter-reader verification and all remaining runtime integration. There are

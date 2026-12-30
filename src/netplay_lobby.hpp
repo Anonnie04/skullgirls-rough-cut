@@ -101,5 +101,7 @@ private:
 NetInput online_input(unsigned held,unsigned edges,unsigned commands=0);
 struct OnlineInput {unsigned held=0,edges=0,commands=0;};
 OnlineInput online_input(const NetInput&);
+// Shared source digest used by the replay sidecar and online build check.
+std::string game_source_digest();
 std::string online_asset_fingerprint(const std::filesystem::path&);
 }

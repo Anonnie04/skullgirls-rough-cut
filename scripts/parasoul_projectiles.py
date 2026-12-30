@@ -278,6 +278,9 @@ class BrigadeCollision(_RosterCollision):
                 raise UnsupportedTransition("unexpected guard or capture during Brigade")
             self.hits += 1
             bike.connected = True
+            # 0058E29C exits the source scan after the first accepted hit
+            # on this target. Later projectiles stay armed for the next tick.
+            break
         owner = source.snapshot()
         point = dict(move=source.current, record=owner["record"]+1, pose=source.pose,
                      x=source.x, y=source.y, vx=source.slot(0x9E), vy=source.slot(0x9F),

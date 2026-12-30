@@ -7,17 +7,274 @@ namespace {
 struct SettingsAudioProbe final:skullgirls::AudioOutput {
  skullgirls::AudioPreferences preferences;skullgirls::StoryVoiceStatus voice;bool focused=true;unsigned opponent_side=9;
  std::string music_intro,music_loop;
- void ui(const std::string&)override{} void music(const std::string& intro,const std::string& loop)override{music_intro=intro;music_loop=loop;} void stage_music(const std::string&,const std::string&)override{}
+ void ui(const std::string&)override{} void music(const std::string& intro,const std::string& loop)override{++music_requests;music_intro=intro;music_loop=loop;} void stage_music(const std::string&,const std::string&)override{}
  void prepare_character(const std::string&)override{} void volumes(float,float,float)override{} void pause_combat(bool)override{} void stop_combat()override{} void tick()override{}
  skullgirls::AudioEventResult event(const std::string&,std::uint32_t,const skullgirls::FoitScriptState&,float,unsigned,const skullgirls::AudioEventNames&)override{return {};}
- void configure(const skullgirls::AudioPreferences& p)override{preferences=p;}
+ unsigned configurations=0,previews=0,music_requests=0;
+ void configure(const skullgirls::AudioPreferences& p)override{preferences=p;++configurations;}
+ void announce(const std::string& slot)override{if(slot=="MatchStart")++previews;}
  void focus(bool value)override{focused=value;}
  void opponent_voices(const skullgirls::AudioPreferences&,unsigned side)override{opponent_side=side;}
  skullgirls::StoryVoiceStatus story_voice_status()override{return voice;}
 };
 void check(bool ok,const char* text){if(!ok)throw std::runtime_error(text);}
+void check_overlay_handoffs(Menu& m) {
+ const auto audio=std::make_shared<SettingsAudioProbe>();m.audio=audio;
+ std::array<skullgirls::ControllerSample,2> pads{};pads[0].connected=pads[1].connected=true;
+ // Both hosts handle key messages, then poll the pads, then advance the UI.
+ const auto send=[&](WPARAM key) {
+  if(m.accept_key_down(key,false)&&!m.replay_input(key,false)&&!m.controls_input(key,false)&&
+     !m.credits_input(key,false)&&!m.online_input(key,false))
+   check(!m.dispatch_menu_input(m.selection_key(key)),"Unexpected quit");
+  m.controls_key_event(key,false);
+  m.replay_input(key,false,false);m.controls_input(key,false,false);m.credits_input(key,false,false);
+ };
+ const auto poll=[&](unsigned first=0,unsigned second=0) {
+  pads[0].buttons=first;pads[1].buttons=second;m.controller_frame(pads,true,send);m.tick_frontend();
+ };
+ const auto choose_action=[&](int section,const char* name) {
+  m.selected=section;m.submenu=true;
+  const auto& rows=m.options[section];
+  const auto it=std::find_if(rows.begin(),rows.end(),[&](const auto& row){return row.keyword==name;});
+  check(it!=rows.end(),"Missing menu action");m.cursor=it-rows.begin();poll();
+ };
+ for(const auto* action:{"Credits","Contributors"}) {
+  choose_action(3,action);const auto calls=audio->music_requests;
+  send('A');poll(2,64);poll(2,64);
+  check(m.credits_playback&&!m.credits_playback->paused&&!m.credits_playback->accelerated&&
+        audio->music_requests==calls+1,"Entry cannot also cancel or pause new credits");
+  poll();send(VK_ESCAPE);poll(1);poll(1);
+  check(!m.credits_open()&&m.submenu&&audio->music_requests==calls+2&&audio->music_intro=="menu_intro",
+        "Cancel and simultaneous confirm restore menu music once without restarting credits");
+  poll();poll(1);check(m.credits_open()&&audio->music_requests==calls+3,"Fresh confirm reopens credits");
+  poll();send(VK_ESCAPE);send('A');poll();
+  check(!m.credits_open()&&audio->music_requests==calls+4,"A second keyboard event cannot restart credits");
+ }
+ // The empty port fails local validation before any connection worker.
+ m.online_fields[1].clear();
+ for(const auto* action:{"LobbyPlay","QuickMatch_STEAM"}) {
+  choose_action(5,action);send('A');poll(1);poll(1);
+  check(m.online_open&&m.online_error.empty()&&!m.online_connection.valid(),"Show the form before submitting");
+  poll();poll(1);
+  check(!m.online_error.empty()&&!m.online_connection.valid(),"Fresh confirm validates the empty port");
+  poll();send(VK_ESCAPE);poll(1);
+  check(!m.online_open&&m.submenu,"Back cannot reopen the connection form");
+ }
+ choose_action(3,"Replay Theater");send('A');send(VK_ESCAPE);poll();
+ check(m.replay_menu_open,"An overlapping Escape cannot dismiss Replay Theater");
+ send(VK_ESCAPE);poll();check(!m.replay_menu_open,"A new Escape closes Replay Theater");
+ m.controls_file=m.audio_preferences_file.parent_path()/"overlap-controls.ini";
+ choose_action(7,"Controls");send('A');poll(64);poll(64);
+ check(m.controls_open&&!m.controls_menu.panes[0].closed&&!std::filesystem::exists(m.controls_file),
+       "Holding Start across entry cannot save and close Controls");
+ poll();poll(2);check(m.controls_menu.panes[0].closed,"Fresh Back closes the Controls pane");
+}
+void check_settings_edges(Menu& m) {
+ const auto audio=std::make_shared<SettingsAudioProbe>();m.audio=audio;
+ const auto voices=m.audio_rows();
+ const auto announcer=std::find_if(voices.begin(),voices.end(),[](const auto& r){return r.character=="announcer";});
+ check(announcer!=voices.end(),"Announcer selector exists");
+ m.open_original_settings();m.audio_settings=true;m.audio_cursor=announcer-voices.begin();
+ m.audio_preferences.announcer=0;
+ std::array<skullgirls::ControllerSample,2> pads{};pads[0].connected=true;
+ std::vector<WPARAM> keys;
+ const auto tick=[&](unsigned buttons){
+  keys.clear();pads[0].buttons=buttons;
+  m.controller_frame(pads,true,[&](WPARAM key){
+   keys.push_back(key);
+   if(m.audio_settings)m.audio_input(key,false);
+  });
+ };
+ const auto bind_right=[&](unsigned slot){
+  m.controls_profile={};
+  skullgirls::OriginalControlsPad pad;pad.connected=pad.assigned=true;pad.current[slot]=1;
+  std::vector<skullgirls::OriginalControlsUsedInput> used;
+  check(skullgirls::original_controls_capture_update(0,m.controls_profile.keyboard_slots,pad,{},false,"Right",
+        used,m.controls_profile.tables,m.controls_profile.settings).assignment.accepted,"Bind Right to a menu button");
+  tick(0);
+ };
+ bind_right(12); // A is also fixed menu confirm.
+ const auto file=m.audio_preferences_file;
+ m.audio_preferences_file=file.parent_path(); // An existing directory cannot be replaced by a save.
+ tick(1);
+ check(m.audio_save_failed&&audio->configurations==1&&audio->previews==1&&m.audio_preferences.announcer==1,
+       "One confirm changes, attempts to save and previews once even when saving fails");
+ m.audio_preferences_file=file;
+ for(unsigned i=1;i<18;++i)tick(1);
+ check(audio->previews==1,"Held confirm has no delayed second edge");
+ tick(1);check(audio->previews==2&&!m.audio_save_failed,"The first real direction repeat still works");
+ tick(0);tick(1);check(audio->previews==3,"A second physical press still previews");
+ bind_right(13); // B is also fixed menu cancel.
+ tick(2);
+ check(!m.audio_settings&&audio->previews==3&&audio->configurations==3,"Cancel cannot change the value before leaving");
+ m.controls_profile={};tick(0);
+ constexpr unsigned right=1u<<14;
+ for(unsigned i=0;i<18;++i)tick(right);
+ tick(right|1);
+ check(keys==std::vector<WPARAM>{VK_RIGHT,'Z'},"An independent D-pad repeat survives a confirm tap");
+ tick(right);check(keys.empty(),"Releasing confirm does not retrigger the held direction");
+ m.controls_profile.tables.keyboard[0][9]={false,'Q'};
+ const auto cancel=m.controls_menu_key('Q');
+ m.audio_settings=true;m.audio_input(cancel,false);
+ check(!m.audio_settings&&m.original_settings_open,"Configured MP backs out of Voice Settings");
+ m.original_settings_open=false;m.open_video_settings();m.video_input(cancel,false);
+ check(!m.video_settings_open&&m.video_draft.empty(),"Configured MP discards staged Video Settings");
+}
+
+void check_settings_text(Menu& m) {
+ skullgirls::SpriteArchive core(m.game_data/"core.gfs"),ui(m.game_data/"ui.gfs");
+ const auto bytes=ui.read("ui/config/Options/exitgame.ini");
+ const auto dialog=skullgirls::read_original_settings(std::string(bytes.begin(),bytes.end()));
+ check(dialog.size()==1&&dialog[0].keyword=="OPT_STR_EXITGAME_NO_SAVE"&&dialog[0].choices.size()==2,"Installed exit confirmation");
+ const auto saved=m.audio_preferences.original_settings;
+ Gdiplus::Bitmap surface(1280,720,PixelFormat32bppPARGB);
+ Gdiplus::Graphics dc(&surface);
+ const auto localized=[&](const std::wstring& s){
+  const auto it=m.ui_translations.find(s);
+  return it==m.ui_translations.end()?s:it->second;
+ };
+ const auto pair=[&](const std::wstring& name,const std::wstring& choice,float size,float value_size){
+  const auto label=localized(name),value=localized(choice);
+  const auto fitted=Menu::settings_label_size(dc,label.c_str(),value.c_str(),size,value_size);
+  const auto width=Menu::settings_text_width(dc,label.c_str(),fitted)+Menu::settings_text_width(dc,value.c_str(),value_size);
+  check(fitted>=14&&width+(value.empty()?0:8)<=Menu::settings_row_width,"Localized settings row fits one line with a visible gap");
+ };
+ for(const auto* language:{"English","French","German","Italian","Spanish","Japanese","Portuguese"}) {
+  m.audio_preferences.original_settings["OPT_STR_GAME_LANGUAGE"]=language;
+  m.load_settings_localization(core);
+  const auto exact=[&](const std::string& key){return Menu::story_wide(m.ui_localization.by_key.at(key));};
+  m.front_menu_input(VK_ESCAPE);
+  const auto actions=m.front_menu_footer();
+  check(m.exit_prompt&&localized(m.front_menu_caption())==(m.active_language=="en"?L"":exact("Exit")+L"\n")+exact(dialog[0].text),
+        "Root exit prompt includes the installed unsaved-progress warning");
+  check(actions.find(exact(dialog[0].choices[0]))!=std::wstring::npos&&actions.find(exact(dialog[0].choices[1]))!=std::wstring::npos,
+        "Exit legend uses both installed choices");
+  m.front_menu_input(VK_ESCAPE);
+  check(!m.exit_prompt&&m.front_menu_footer().find(exact("Accept"))!=std::wstring::npos,"Cancel restores the menu legend");
+  m.audio_preferences.original_settings["OPT_STR_GAME_LANGUAGE"]=m.active_language=="en"?"French":"English";
+  auto restart=exact("RestartRequired");
+  restart.erase(std::remove(restart.begin(),restart.end(),L'\n'),restart.end());
+  check(m.settings_notice()==restart,"Complete restart notice fits a single footer line");
+  m.audio_preferences.original_settings["OPT_STR_GAME_LANGUAGE"]=language;
+  for(const auto& section:m.options)for(auto option:section) {
+   const auto title=m.active_language=="en"?option.label:exact(option.keyword.empty()?"Back":option.keyword);
+   float prior=0;
+   for(std::size_t i=0;i<std::max<std::size_t>(1,option.choices.size());++i) {
+    option.choice=i;
+    const auto row=m.front_menu_row(option,i);
+    auto expected=title;
+    if(!option.choices.empty()) {
+     const auto& value=option.choices[i];
+     expected+=L"   ‹ "+(m.active_language=="en"?value:exact(std::string(value.begin(),value.end())))+L" ›";
+    }
+    check(row==expected,"Menu rows use the installed action and choice keys, preserving English labels");
+    const auto size=m.front_menu_row_size(dc,option,row);
+    check(size>=14&&(!prior||prior==size)&&Menu::settings_text_width(dc,row.c_str(),size)<=350,
+          "All difficulty values share a readable size inside the submenu");
+    prior=size;
+   }
+  }
+  if(m.active_language=="fr") {
+   check(localized(descriptions[3])==exact("ExtrasDesc")&&localized(descriptions[7])==exact("Optionsdesc"),
+         "Root descriptions use the supplied Extras and Help keys");
+   check(localized(L"VOICE SETTINGS")==L"Réglages des voix"&&localized(L"Male (English)")==exact("AnnouncerMale"),
+         "Voice Settings uses the translated title and first English announcer");
+  }
+  for(const auto* rows:{&m.original_settings_rows,&m.original_video_rows})for(const auto& row:*rows) {
+   const auto label=skullgirls::original_setting_label(row.text);
+   if(row.choices.empty())pair(label,L"",21,20);
+   for(const auto& choice:row.choices)
+    pair(label,skullgirls::original_setting_label(choice),21,rows==&m.original_video_rows?19:20);
+  }
+  for(const auto& row:m.audio_rows()){
+   if(row.choices.empty())pair(row.label,L"",19,18);
+   for(const auto& choice:row.choices)pair(row.label,choice,19,18);
+  }
+ }
+ m.audio_preferences.original_settings=saved;
+ m.load_settings_localization(core);
+}
+void check_menu_column(const Menu& m) {
+ const auto& rows=m.menu_column.rows;
+ std::array<int,9> first{},last{};
+ for(unsigned i=0;i<rows.size();++i){
+  const auto& row=rows[i];
+  check(row.image&&row.width==290&&row.height==32+2*Menu::MenuColumn::pad,"Shipped right column uses text bounds");
+#ifdef _WIN32
+  first[i]=row.height;last[i]=-1;
+  for(int y=0;y<row.height;++y)for(int x=0;x<row.width;++x){
+   Gdiplus::Color color;
+   check(row.image->GetPixel(x,y,&color)==Gdiplus::Ok,"Read menu glyph");
+   if(color.GetA()>=12){first[i]=std::min(first[i],y);last[i]=y;break;}
+  }
+  check(last[i]>=first[i],"Every localized heading contains visible text");
+#endif
+ }
+#ifdef _WIN32
+ // Cycling the selection can place any adjacent headings together.
+ for(unsigned i=0;i<rows.size();++i)
+  check(last[i]<39+first[(i+1)%rows.size()],"Neighboring menu headings fit the narrowest spacing");
+#endif
+}
 std::size_t row(Menu& menu,const char* key){const auto& rows=menu.active_original_settings_rows();const auto found=std::find_if(rows.begin(),rows.end(),[&](const auto& r){return r.keyword==key;});check(found!=rows.end(),"Native row exists");return found-rows.begin();}
 void choose(Menu& menu,const char* key,WPARAM keypress){menu.original_settings_cursor=row(menu,key);menu.original_settings_input(keypress,false);}
+void check_settings_devices(const std::filesystem::path& data,const std::filesystem::path& file) {
+ auto owner=std::make_unique<Menu>();auto& m=*owner;m.load(data,file);m.title_visible=m.entering_menu=false;
+ auto audio=std::make_shared<SettingsAudioProbe>();m.audio=audio;
+ std::array<skullgirls::ControllerSample,2> pads{};pads[0].connected=true;
+ // Use the hosts' key-message / controller-poll / frontend order, including
+ // repeated messages and their real releases. Never open a device or a window.
+ const auto down=[&](WPARAM key,bool repeated=false){
+  if(!m.accept_key_down(key,repeated))return;
+  const auto logical=m.selection_key(key);
+  if(!m.video_input(logical,repeated)&&!m.original_settings_input(logical,repeated)&&!m.audio_input(logical,repeated))
+   check(!m.dispatch_menu_input(logical),"Unexpected quit during settings");
+ };
+ const auto tap=[&](WPARAM key){down(key);m.controls_key_event(key,false);};
+ const auto poll=[&](unsigned buttons=0,bool focused=true){
+  pads[0].buttons=buttons;m.controller_frame(pads,focused,tap);m.tick_frontend();
+ };
+ const auto select=[&](const char* keyword){
+  m.selected=7;m.submenu=true;const auto& rows=m.options[7];
+  const auto it=std::find_if(rows.begin(),rows.end(),[&](const auto& item){return item.keyword==keyword;});
+  check(it!=rows.end(),"Missing settings action");m.cursor=it-rows.begin();poll();
+ };
+ select("Settings");tap('A');poll(1);poll(1);
+ check(m.original_settings_open&&m.original_setting_value("OPT_INT_MASTER_VOL")=="100"&&
+       !std::filesystem::exists(file)&&!audio->configurations,"Opening Settings must not save a muted profile");
+ poll();m.original_settings_cursor=row(m,"voiceSettings.ini");tap('A');poll(1);poll(1);
+ check(m.audio_settings&&!audio->configurations&&!std::filesystem::exists(file),
+       "Entering Voice Settings must not change opponent voices");
+ poll();
+ const auto voices=m.audio_rows();
+ const auto ann=std::find_if(voices.begin(),voices.end(),[](const auto& r){return r.character=="announcer";});
+ check(ann!=voices.end(),"Missing announcer");m.audio_cursor=ann-voices.begin();
+ m.controls_profile.tables.keyboard[0][8]={false,'Q'};m.controls_profile.save(m.controls_file);m.load_controls_profile();
+ check(m.selection_key('Q')=='A'&&m.selection_key('A')==0,"Reload remapped accept");
+ tap('Q');poll(1);poll(1);
+ check(audio->previews==1&&audio->configurations==1&&skullgirls::read_audio_preferences(file).announcer==1,
+       "Two confirms on one visible announcer row save and preview once");
+ poll();down(VK_RIGHT);poll();down(VK_RIGHT,true);poll();
+ check(audio->previews==3,"A held keyboard direction repeats normally");
+ m.set_audio_focus(false);m.release_practice_inputs();poll(0,false);m.set_audio_focus(true);poll();
+ down(VK_RIGHT,true);poll();
+ check(audio->previews==3&&skullgirls::read_audio_preferences(file).announcer==3,
+       "An orphan keyboard repeat after focus loss must not change the saved announcer");
+ m.controls_key_event(VK_RIGHT,false);tap(VK_RIGHT);poll();
+ check(audio->previews==4,"Fresh keyboard direction works after focus returns");
+ tap(VK_ESCAPE);poll(1);poll(1);
+ check(!m.audio_settings&&m.original_settings_open,"Back cannot reopen the voice panel");
+ poll();tap(VK_ESCAPE);poll(1);poll(1);
+ check(!m.original_settings_open&&m.submenu,"Back cannot reopen Settings");
+ select("VideoSettings");tap('Q');poll(1);poll(1);
+ check(m.video_settings_open&&m.video_draft==m.audio_preferences.original_settings,"Opening Video leaves its draft unchanged");
+ poll();tap(VK_ESCAPE);poll(1);poll(1);
+ check(!m.video_settings_open&&m.video_draft.empty(),"Back cannot reopen Video");
+ select("Settings");tap('Q');tap('Z');poll();
+ check(m.original_settings_open&&audio->configurations==4,"Two keyboard confirms cannot edit a newly opened row");
+ tap(VK_ESCAPE);tap('Q');poll();check(!m.original_settings_open,"Fresh Back reaches Help");
+ std::filesystem::remove(file);std::filesystem::remove(m.controls_file);
+}
 }
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv)
@@ -29,11 +286,47 @@ int main(int argc,char** argv)
  Gdiplus::GdiplusStartupInput startup;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&startup,nullptr);
  int result=0;
  const auto out=std::filesystem::path("build/settings-check");std::filesystem::create_directories(out);
- const auto prefs=out/("preferences-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".ini");
+ const auto profile=out/("profile-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+ if(!std::filesystem::create_directory(profile))return 1;
+ const auto prefs=profile/"preferences.ini";
  try{
+  check_settings_devices(argv[1],prefs);
   auto m=std::make_unique<Menu>();m->load(argv[1],prefs);m->title_visible=false;m->entering_menu=false;
+  check(!std::filesystem::exists(prefs)&&!std::filesystem::exists(m->controls_file),"Startup leaves a fresh profile untouched");
+  check_menu_column(*m);
+  check_settings_text(*m);
   check(m->original_settings_rows.size()==16,"Native options.ini row count, commented entries excluded");
   check(m->original_voice_rows.size()==19,"Native voice page loaded");
+  const auto front=[&](WPARAM key){return m->front_menu_input(m->controls_menu_key(key));};
+  m->selected=0;
+  front(VK_UP);check(m->selected==8,"Root up wraps to Exit");
+  front(VK_DOWN);check(m->selected==0,"Root down wraps to the first header");
+  for(int index=0;index<9;++index) {
+   check(m->selected==index&&!m->submenu&&!m->unavailable&&!m->exit_prompt,"Fresh root selection");
+   check(!front('A'),"Choosing a root item cannot close the window immediately");
+   if(index<3) {
+    check(m->unavailable,"Service-only header reports unavailable");
+    front(VK_ESCAPE);check(!m->unavailable&&!m->exit_prompt,"Back dismisses unavailable");
+    front('Z');
+   } else if(index<8) {
+    check(m->submenu&&m->cursor==m->default_cursor[index],"Submenu opens with its authored selection");
+    const auto count=m->options[index].size();
+    for(std::size_t i=0;i<count;++i)front(VK_DOWN);
+    check(m->cursor==m->default_cursor[index],"Submenu selection wraps");
+    front(VK_ESCAPE);check(!m->submenu&&m->selected==index,"Back returns to the same header");
+   } else {
+    check(m->exit_prompt&&front('Z'),"Only a second accept confirms exit");
+    front('S');check(!m->exit_prompt,"Cancel returns to the root");
+   }
+   front(VK_DOWN);
+  }
+  auto& lp=m->controls_profile.tables.keyboard[0][8];
+  const auto previous_lp=lp;lp={false,'Q'};
+  check(m->front_menu_footer().find(L"Q")!=std::wstring::npos,"Menu legend follows the configured keyboard");
+  check(m->settings_footer().find(L"Q")!=std::wstring::npos,"Settings and Voice follow remapped accept keys");
+  front('A');check(!m->unavailable,"Unbound accept cannot activate an item");
+  front('Q');check(m->unavailable,"The key from the legend activates the item");
+  front(VK_ESCAPE);lp=previous_lp;
   // Help's original movelists.ini route is available without starting a match.
   m->selected=7;m->submenu=true;
   const auto movelist=std::find_if(m->options[7].begin(),m->options[7].end(),[](const auto& r){return r.keyword=="Movelist";});
@@ -161,14 +454,46 @@ int main(int argc,char** argv)
   // Restart applies the selected installed localization to labels, stages and story dialogue.
   m->original_settings_open=true;choose(*m,"OPT_STR_GAME_LANGUAGE",VK_RIGHT);choose(*m,"OPT_STR_GAME_LANGUAGE",VK_RIGHT);choose(*m,"OPT_STR_GAME_LANGUAGE",VK_RIGHT);
   check(m->active_language=="en","Language waits for restart as declared by the native config");
+  check(!m->settings_notice().empty(),"Language change prompts for restart");
   auto restarted=std::make_unique<Menu>();restarted->load(argv[1],prefs);
+  check(!std::filesystem::exists(restarted->controls_file)&&restarted->controls_key_binding(0,16,'V')&&
+        restarted->controls_profile.tables.pad[0][13].code==17&&restarted->controls_profile.value("OPT_STR_RIGHTSTICKASSIST",0)=="On",
+        "Saving Settings and restarting preserves fresh keyboard, trigger and assist defaults without writing Controls");
   check(restarted->active_language=="es","Saved Spanish choice selects the original Spanish asset");
   check(restarted->ui_localization.text("MasterVolume","")!="Master Volume","Stock UI strings are translated");
+  check_menu_column(*restarted);
+  const auto footer=restarted->settings_footer();
+  check(footer.find(L"Navegar")!=std::wstring::npos&&footer.find(L"Aceptar")!=std::wstring::npos&&
+        footer.find(L"Cancelar")!=std::wstring::npos,"Menu actions use installed Spanish labels");
+  check(restarted->settings_notice().empty(),"Restart clears the language reminder");
   check(restarted->ui_translations.at(L"Yes")==L"Sí","UI keys override identical dialogue strings");
 #ifdef _WIN32
   restarted->title_visible=false;restarted->original_settings_open=true;
   {Gdiplus::Bitmap image(1280,720,PixelFormat32bppPARGB);Gdiplus::Graphics dc(&image);dc.Clear(Gdiplus::Color(255,0,0,0));restarted->paint(dc);check(image.Save((out/L"settings-spanish.png").c_str(),&png)==Gdiplus::Ok,"Localized settings render");}
 #endif
+  // Older releases saved the three gains before Controls had its own file.
+  const auto reload=[&]{restarted->load_original_settings();restarted->load_controls_profile();};
+  {std::ofstream legacy(prefs);legacy<<"effects 0.8\nmusic 0.65\nvoices 0.85\nstory_japanese 0\nannouncer 0\n";}
+  // A temporarily unreadable startup must not replace existing preferences
+  // with the fallback defaults when a later option change first reaches disk.
+  const auto held=profile/"held-settings.ini";
+  std::filesystem::rename(prefs,held);std::filesystem::create_directory(prefs);
+  reload();check(restarted->audio_load_failed&&!restarted->settings_notice().empty(),"Unreadable settings are reported");
+  std::filesystem::remove(prefs);std::filesystem::rename(held,prefs);
+  restarted->audio_preferences.announcer=2;restarted->save_original_settings();
+  check(restarted->audio_save_failed&&restarted->audio_preferences.announcer==2&&
+        skullgirls::read_audio_preferences(prefs).announcer==0,
+        "A fallback option edit stays live without overwriting the original settings");
+  reload();
+  check(!restarted->audio_save_failed&&restarted->controls_key_binding(1,8,'V')&&restarted->controls_profile.tables.pad[0][10].code==17,
+        "Legacy settings retain the preview P2 keyboard and trigger bindings");
+  restarted->original_settings_open=true;choose(*restarted,"ACT_RESTORE_DEFAULTS",VK_RETURN);reload();
+  check(restarted->controls_key_binding(1,8,'V')&&!std::filesystem::exists(restarted->controls_file),
+        "Restoring game settings preserves the preview layout on reload");
+  skullgirls::ControlsProfile custom;custom.tables.keyboard[0][8]={false,'Q'};custom.save(restarted->controls_file);
+  reload();
+  check(restarted->controls_key_binding(0,8,'Q')&&restarted->controls_key_binding(0,16,'V'),
+        "An explicit Controls save takes precedence over the preview fallback");
   restarted.reset();
   // Autoplay is gated by live speech completion, with the native language-specific pause.
   m->original_settings_open=false;m->audio_preferences.original_settings["OPT_STR_STORY_AUTOPLAY"]="Off";m->audio_preferences.story_japanese=false;
@@ -206,7 +531,9 @@ int main(int argc,char** argv)
    check(m->credits_playback&&!m->story&&!m->practice_load.valid(),"Credits opens its own original handler without a story or fight");
    check(m->credits_playback->pages.size()==(std::string(action)=="Credits"?64:358),"Correct original catalog selected");
    check(probe->music_intro=="skull_end_InJustAMomentsTime"&&probe->music_loop=="sg_s3_extracredit","Original credits music route starts");
-   for(unsigned tick=0;tick<30;++tick)m->credits_tick();
+   const auto initial_frame=m->credits_playback->frame;
+   for(unsigned tick=0;tick<30;++tick)m->tick_frontend();
+   check(m->credits_playback->frame>initial_frame,"The shared Windows and Linux loop advances credits");
 #ifdef _WIN32
    render(std::string(action)=="Credits"?L"credits-intro.png":L"contributors-intro.png");
 #endif
@@ -218,8 +545,9 @@ int main(int argc,char** argv)
    m->controls_profile.tables.keyboard[1][14]={false,'R'};
    m->credits_input('R',false);
    check(m->credits_playback->paused,"Rebound second keyboard Start pauses credits");
-   m->credits_input('R',false,false);m->credits_input('R',false);
+   m->credits_input('R',false,false);m->credits_tick();m->credits_input('R',false);
    check(!m->credits_playback->paused,"Rebound second keyboard Start resumes credits");
+   m->credits_input('R',false,false);m->credits_tick();
    m->controls_profile=before_controls;
    m->credits_input(VK_RETURN,false);const auto frame=m->credits_playback->frame;
    m->credits_tick();check(m->credits_playback->paused&&m->credits_playback->frame==frame,"Start pauses scrolling");
@@ -243,6 +571,20 @@ int main(int argc,char** argv)
    pads[0].buttons=pads[1].buttons=2;m->controller_frame(pads,true,command_key);m->credits_tick();
    check(m->credits_open()&&!m->credits_playback->paused,"Simultaneous cancel resumes once without also exiting");
    pads[0].buttons=pads[1].buttons=0;m->controller_frame(pads,true,command_key);m->credits_tick();
+   // Both hosts drain keyboard messages, poll the pads and then tick credits.
+   m->credits_input(VK_RETURN,false);pads[1].buttons=1u<<6;
+   m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_playback->paused,"Keyboard and P2 pad Start pause once in the same tick");
+   m->credits_input(VK_RETURN,false,false);m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_playback->paused,"Held P2 Start cannot resume a tick later");
+   pads[1].buttons=0;m->controller_frame(pads,true,command_key);m->credits_tick();
+   m->credits_input(VK_ESCAPE,false);pads[1].buttons=2;
+   m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_playback&&!m->credits_playback->paused&&probe->music_intro=="skull_end_InJustAMomentsTime",
+         "Keyboard and P2 pad cancel resume once without leaving credits or restoring menu music");
+   m->credits_input(VK_ESCAPE,false,false);m->controller_frame(pads,true,command_key);m->credits_tick();
+   check(m->credits_open(),"Held P2 cancel cannot exit a tick later");
+   pads[1].buttons=0;m->controller_frame(pads,true,command_key);m->credits_tick();
    bool captured_bulk=false;
    // Visit every prepared page and image, including the full contributor list.
    while(m->credits_playback->upcoming!=skullgirls::OriginalCreditsPlayback::absent) {
@@ -270,8 +612,12 @@ int main(int argc,char** argv)
   check(m->story&&m->story->route_index==1&&m->credits_open(),"Credits return resumes the enclosing route exactly once");
   m->credits_input(VK_ESCAPE,false);
   check(m->story&&m->story->phase==skullgirls::StoryPlayback::Phase::complete&&!m->credits_open(),"Final story credits complete the route");
-  m->leave_story();
+  m->tick_frontend();
+  check(!m->story&&!m->credits_open(),"The last credits page returns without a confirmation key");
+  check_settings_edges(*m);
+  check_overlay_handoffs(*m);
   std::cout<<"Original settings tests passed; "<<m->command_lists.size()<<" main-menu command lists checked\n";
  }catch(const std::exception& error){std::cerr<<error.what()<<'\n';result=1;}
- std::filesystem::remove(prefs);Gdiplus::GdiplusShutdown(token);return result;
+ std::filesystem::remove(prefs);std::filesystem::remove(profile/"rough-cut-controls.ini");std::filesystem::remove(profile);
+ Gdiplus::GdiplusShutdown(token);return result;
 }

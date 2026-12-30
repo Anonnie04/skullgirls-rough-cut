@@ -167,9 +167,17 @@ struct OriginalAi::Impl {
         if(self(l).lesson && (key=="addforbiddentag"||key=="clearforbiddentags")) {
             lua_pushboolean(l,key=="clearforbiddentags");
             lua_pushcclosure(l,[](lua_State* l)->int {
-                auto& tags=self(l).lesson->forbidden;
-                if(lua_toboolean(l,lua_upvalueindex(1)))tags.clear();
-                else for(int i=2;i<=lua_gettop(l);++i)tags.emplace_back(luaL_checkstring(l,i));
+                const auto* actor=sprite(l);
+                if(!actor)return 0;
+                auto& locks=self(l).lesson->forbidden;
+                if(lua_toboolean(l,lua_upvalueindex(1)))locks.erase(actor->id);
+                else {
+                    auto& tags=locks[actor->id];
+                    for(int i=2;i<=lua_gettop(l);++i) {
+                        const auto* name=luaL_checkstring(l,i);
+                        if(*name&&!tags.contains(name))tags.add(name);
+                    }
+                }
                 return 0;
             },1);
             return 1;
@@ -215,6 +223,18 @@ struct OriginalAi::Impl {
     static int get_char(lua_State* l) {
         auto& p=self(l);const int i=luaL_checkint(l,1);
         push(l,i>=0&&i<6&&p.frame.characters[i]?&*p.frame.characters[i]:nullptr);return 1;
+    }
+    // 005330C0 follows the logical team order, as getChar does.
+    static int set_char_hitpause(lua_State* l) {
+        auto& p=self(l);
+        const auto i=luaL_checkint(l,1);
+        const auto value=float(luaL_checkint(l,2));
+        if(i>=0 && i<6 && p.frame.characters[i]) {
+            auto& target=*p.frame.characters[i];
+            target.state.variables[0x34]=value;
+            p.writes.push_back({target.id,0x34,value,false});
+        }
+        return 0;
     }
     static int new_index(lua_State* l) {
         auto& p=self(l);const auto* source=sprite(l);if(!source)return 0;
@@ -311,7 +331,7 @@ struct OriginalAi::Impl {
     }
     static std::deque<Step> parse_motion(const std::string& text) {
         std::deque<Step> result;std::size_t start=0;
-        const std::map<std::string,int> dirs={{"f",0},{"df",1},{"d",2},{"db",3},{"b",4},{"ub",5},{"u",6},{"uf",7},{"n",8}};
+        const std::map<std::string,int> dirs={{"f",0},{"df",1},{"d",2},{"db",3},{"b",4},{"ub",5},{"u",6},{"uf",7},{"n",8},{"x",9}};
         const std::map<std::string,int> buttons={{"jab",0},{"wp",0},{"lp",0},{"strong",1},{"mp",1},{"fierce",2},{"hp",2},{"short",3},{"wk",3},{"lk",3},{"fwd",4},{"forward",4},{"mk",4},{"rh",5},{"roundhouse",5},{"hk",5}};
         do {
             const auto end=text.find(',',start);auto part=lower(text.substr(start,end-start));
@@ -357,7 +377,7 @@ struct OriginalAi::Impl {
         SpriteBytes bytes;
         try{bytes=p.reader(p.lesson && name=="TutorialLib" ? "core/training/TutorialLib.lua" : "core/AI/"+name+".lua");}catch(const std::exception& e){p.failure=e.what();}
         if(bytes.empty())return luaL_error(l,"AI module missing: %s",name.c_str());
-        const auto source=patch_original_ai_module(name,std::string(bytes.begin(),bytes.end()),p.applied_patches);
+        const auto source=patch_original_ai_module(name,std::string(bytes.begin(),bytes.end()),p.applied_patches,p.lesson.has_value());
         const int status=luaL_loadbuffer(l,source.data(),source.size(),name.c_str());
         if(status)return lua_error(l);
         p.loaded.push_back(name);return 1;
@@ -406,12 +426,37 @@ struct OriginalAi::Impl {
         const std::string_view method=lua_tostring(l,lua_upvalueindex(1));
         const auto text=[&](int i){const auto* value=lua_tostring(l,i);return std::string(value?value:"");};
         const auto index=[&](){return std::size_t(lua_tointeger(l,1))-1;};
-        if(method=="clearall"){ui.rows.clear();ui.first=0;}
-        else if(method=="add")ui.rows.push_back({text(1),int(lua_tointeger(l,2)),int(lua_tointeger(l,3))});
-        else if(method=="update" && index()<ui.rows.size())
-            ui.rows[index()]={text(2),int(lua_tointeger(l,3)),int(lua_tointeger(l,4))};
+        const auto row=[&](int i){
+            LessonProgress::Row result;
+            result.text=text(i);
+            // TutorialLib supplies numeric counters or a localized move name
+            // and a hit count (Air Dash Cancelling 2).
+            if(lua_type(l,i+1)==LUA_TSTRING)result.argument=text(i+1);
+            else result.count=int(lua_tointeger(l,i+1));
+            result.goal=int(lua_tointeger(l,i+2));
+            return result;
+        };
+        const auto unit=[&](int i){return std::clamp(float(lua_tonumber(l,i)),0.f,1.f);};
+        const auto scroll=[&](lua_Integer first){
+            const auto last=ui.rows.size()>ui.max_rows?ui.rows.size()-ui.max_rows:0;
+            ui.first=unsigned(std::clamp<lua_Integer>(first,0,lua_Integer(last)));
+        };
+        if(method=="clearall"){++ui.list_generation;ui.rows.clear();ui.first=0;}
+        else if(method=="add")ui.rows.push_back(row(1));
+        else if(method=="update" && index()<ui.rows.size()) {
+            auto& current=ui.rows[index()];
+            auto next=row(2);next.done=current.done;current=std::move(next);
+        }
         else if(method=="complete" && index()<ui.rows.size())ui.rows[index()].done=lua_toboolean(l,2)!=0;
-        else if(method=="scrollto")ui.first=unsigned(std::max(1,int(lua_tointeger(l,1)))-1);
+        else if(method=="setmax") {
+            ui.max_rows=unsigned(std::clamp<lua_Integer>(lua_tointeger(l,1),0,10));
+            scroll(ui.first);
+        } else if(method=="scrollto")scroll(std::max<lua_Integer>(1,lua_tointeger(l,1))-1);
+        else if(method=="displayplayerinputs")ui.input_display=(lua_toboolean(l,1)?1u:0u)|(lua_toboolean(l,2)?2u:0u);
+        else if(method=="screenfade") {
+            // 00535210 uses an integer direction, including numeric zero.
+            ui.fade={unit(1),lua_tointeger(l,2)!=0,lua_isnoneornil(l,3)?255u:unsigned(unit(3)*255.f)};
+        }
         else if(method=="setexplanation")ui.explanation=text(1);
         else if(method=="showexplanation")ui.explaining=lua_toboolean(l,1)!=0;
         else if(method=="getexplanationstatus"){lua_pushboolean(l,ui.explaining);return 1;}
@@ -468,6 +513,7 @@ struct OriginalAi::Impl {
         lua_pushvalue(lua,-1);lua_setfield(lua,-2,"__index");
         lua_pushcfunction(lua,input_button);lua_setfield(lua,-2,"button");
         lua_pushcfunction(lua,input_direction);lua_setfield(lua,-2,"direction");lua_pop(lua,1);
+        bind("setCharHitpause",set_char_hitpause);
         bind("getChar",get_char);bind("hash",hash_text);bind("random",random);bind("print",print);bind("stprint",print);
         bind("levelDimensions",dimensions);bind("floorHeight",floor_height);bind("getDifficulty",difficulty);
         bind("addInput",add_input);bind("doMotion",do_motion);bind("sequenceComplete",complete);
@@ -492,13 +538,21 @@ struct OriginalAi::Impl {
     }
     AiInput tick(const AiFrame& next) {
         frame=next;direct.reset();instructions=0;writes.clear();
+        if(lesson) {
+            auto& locks=lesson->forbidden;
+            for(auto it=locks.upper_bound(6);it!=locks.end();)
+                if(!find(it->first))it=locks.erase(it);else ++it;
+        }
         if(!failure.empty())return {};
         if(!started){started=true;if(update==LUA_NOREF)load("require('ArcadeMode/Random')","Arcade AI");if(failure.empty())call(init);}
+        // 0050FEEE consumes the pending controller sample before 00532160
+        // resumes Lua. Motions queued by the lesson start on the next scan.
+        Step s;
+        if(lesson&&!motion.empty()){s=motion.front();motion.pop_front();}
         if(failure.empty())call(update);
         if(!failure.empty()){previous=0;motion.clear();return {};}
-        Step s;
         if(direct)s=*direct;
-        else if(!motion.empty()){s=motion.front();motion.pop_front();}
+        else if(!lesson&&!motion.empty()){s=motion.front();motion.pop_front();}
         const bool right=!frame.characters[3]||frame.characters[3]->state.variables[0x38].value_or(-1)<0;
         const unsigned held=direction_mask(s.direction,right)|s.buttons;
         const unsigned pressed=((held&~previous)|s.pressed)&0x3f0u;previous=held;

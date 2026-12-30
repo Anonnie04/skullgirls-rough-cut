@@ -74,6 +74,33 @@ void combat(Menu& m,bool facing){
 
  }
 }
+void servant_recovery(Menu& m,bool facing){
+ const unsigned forward=facing?2u:1u;
+ for(unsigned kick:{0u,1u}){
+  m.practice_starts={facing?650.f:1050.f,facing?1050.f:650.f};
+  m.reset_practice();m.practice_presentation={};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  auto& actor=*m.practice_players[0].eliza;actor.facing_right=facing;
+  auto used=[&](){return actor.state.bits[64+kick].value_or(false);};
+  auto active=[&](){return actor.state.bits[24].value_or(false);};
+  const auto step=[&](unsigned mask=0){m.practice_keys_held[0]=mask;m.practice_tick();};
+  const auto summon=[&](){step(4);step(4|forward);step(forward|(128u<<kick));};
+  for(int i=0;i<20;++i)step();
+  summon();
+  check(actor.move==173+kick,"Eliza first servant command enters");
+  for(int i=0;i<170&&(!used()||active());++i)step();
+  check(used()&&!active()&&m.hud_stats[0].combo,"The contact lock survives the servant during a combo");
+  summon();
+  check(used()&&actor.move!=173+kick,"Eliza cannot summon that servant again in the same combo");
+  for(int i=0;i<220&&(m.hud_stats[0].combo||actor.attacking());++i)step();
+  check(!used()&&!m.hud_stats[0].combo,"Eliza can reuse a connected servant after the opponent recovers");
+  for(int i=0;i<36;++i)step();
+  summon();
+  check(actor.move==173+kick,"Eliza next servant command enters after recovery");
+  step();
+ }
+ m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+}
 void grabs(Menu& m){
  for(unsigned move:{154u,162u}){
   m.practice_starts={700.f,800.f};
@@ -116,7 +143,51 @@ void healing(Menu& m){
   std::cout<<"Pool distance="<<distance<<" life="<<m.hud_stats[0].life<<std::endl;
   check(m.hud_stats[0].life==(distance<150?8200u:8000u),"Ground blood collection distance and ten healing ticks");
  }
- m.local_versus=false;m.reset_practice();
+ m.local_versus=false;
+ // Blood_Ground_Collected reads the owner's default Health on every
+ // healing tick. An enhanced challenge raises it for this slot only.
+ auto& run=m.arcade.emplace();run.mode=skullgirls::ArcadeRun::Mode::challenge;
+ auto& encounter=run.route.emplace_back();encounter.seconds=99;
+ const auto base=unsigned(m.eliza_assets.initial_variables[0x40]);
+ struct Pickup {float ratio;unsigned life,expected;};
+ for(auto sample:{Pickup{1.5f,19400,19600},Pickup{1.5f,21400,21450},
+                  Pickup{1.f,14250,14300},Pickup{.5f,7150,7350},Pickup{.5f,14250,14300}}) {
+  encounter.player_health=sample.ratio;
+  m.reset_practice();m.hud_stats[0].reset_life(sample.life);
+  auto& f=m.practice_players[0];f.practice_x=700;f.eliza->start(21);m.tick_eliza(f,1000,0,1700,true);
+  skullgirls::FoitSpawn blood{};blood.child=65;blood.x=80;
+  skullgirls::FoitVisualState visual;
+  visual.pending.push_back({0,&blood,0,0,1,false,m.effect_parent_state(f)});
+  m.spawn_practice_visuals(visual,m.eliza_assets,0,0,700,0,true,0);
+  check(!m.practice_effects.empty(),"Blood helper spawned");
+  auto& pool=m.practice_effects.back();
+  pool.state.variables[0x63]=300;pool.start(3);
+  for(int i=0;i<30;++i)m.advance_practice_effects(false);
+  std::cout<<"Challenge pool ratio="<<sample.ratio<<" before="<<sample.life<<" after="<<m.hud_stats[0].life
+           <<" expected="<<sample.expected<<std::endl;
+  check(m.hud_stats[0].life==sample.expected&&m.eliza_assets.initial_variables[0x40]==base,
+        "Blood collection uses the encounter maximum without editing shared fighter data");
+ }
+ // Challenge 22 gives Eliza 300% health. A successful Sekhmet
+ // strike must heal her without clamping her to an ordinary life bar.
+ const auto kopesh=m.named_record(m.eliza_assets,"s.Sek_Kopesh_ForReal");
+ const auto& hit=m.eliza_assets.animations.at(kopesh).at(9).hit.value();
+ struct Strike { float ratio; unsigned life,expected; bool heal; };
+ for(auto sample:{Strike{3.f,40768,40768,false},Strike{3.f,40768,40868,true},Strike{3.f,42850,42900,true},
+                  Strike{1.5f,19400,19500,true},Strike{1.f,14250,14300,true},Strike{.5f,7150,7250,true}}) {
+  encounter.player_health=sample.ratio;
+  m.reset_practice();m.hud_stats[0].reset_life(sample.life);
+  // Kopesh checks the owner's bit 29 before restoring 25% of hit damage.
+  m.practice_players[0].eliza->state.bits[29]=sample.heal;
+  auto& target=m.native_fighter_state(m.practice_players[1]);
+  m.bind_native_contact(target,m.effect_parent_state(m.practice_players[0],true),m.eliza_assets,m.point_entity_id(0));
+  m.apply_contact_meter(0,hit,false,400);
+  std::cout<<"Sekhmet contact ratio="<<sample.ratio<<" before="<<sample.life<<" after="<<m.hud_stats[0].life
+           <<" expected="<<sample.expected<<std::endl;
+  check(m.hud_stats[0].life==sample.expected && m.eliza_assets.initial_variables[0x40]==base,
+        "Sekhmet must heal up to the individual encounter maximum");
+ }
+ m.arcade.reset();m.reset_practice();
 }
 void sekhmet(Menu& m){
  for(unsigned entry:{204u,205u,206u,208u,209u,210u,202u,203u}){
@@ -300,5 +371,5 @@ else{setup(*m);if(argc>2){
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{healing(*m);takeoff(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);sekhmet(*m);sekhmet_combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Eliza movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}}
+}else{healing(*m);takeoff(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);servant_recovery(*m,true);servant_recovery(*m,false);grabs(*m);sekhmet(*m);sekhmet_combat(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Eliza movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

@@ -34,8 +34,6 @@ struct StoryScene {
     struct Event { unsigned frame, message; bool sound=false; float gain=1; };
     struct Clip { Animation animation; unsigned loop_start=~0u,loop_end=~0u; std::vector<Event> events; std::map<unsigned,std::vector<std::pair<unsigned,unsigned>>> colors; std::map<unsigned,std::vector<std::pair<unsigned,std::array<float,2>>>> pivots; };
     struct View { std::vector<Node> nodes; std::map<std::string,Clip> clips; };
-    struct Symbol {unsigned page,x,y,width,height;};
-    std::map<std::string,Symbol> symbols;
     std::map<std::string,View> views;
     std::map<unsigned,std::string> textures,sounds,messages;
     std::map<std::string,std::map<unsigned,unsigned>> colors;
@@ -53,17 +51,6 @@ inline StoryScene read_story_scene(const SpriteBytes& data) {
         auto n=word(at+4);if(n<minimum||n>limit-at)throw std::runtime_error("Invalid story record");return at+n; };
     if(b.size()<56||b.substr(0,4)!="CSGG")throw std::runtime_error("Invalid CutsceneCommon.gbs");
     StoryScene result;
-    auto font=std::size_t(56);
-    for(unsigned i=0;i<word(16);++i) {
-        const auto fe=end(font,100,b.size());
-        if(name(font+12,64)=="Dialogue Text") {
-            if(word(font+96)>(fe-font-100)/40)throw std::runtime_error("Truncated story font");
-            for(unsigned j=0;j<word(font+96);++j){const auto g=font+100+j*40;const auto code=word(g);
-                if((code>>16)==0x686e){std::string token;for(int shift=24;shift>=0;shift-=8)token+=char(code>>shift);
-                    result.symbols[token]={word(g+4),word(g+8),word(g+12),word(g+16),word(g+20)};}
-            }
-        }font=fe;
-    }
     auto texture=56ull+word(40);
     if(texture>b.size()||word(20)>(b.size()-texture)/284)throw std::runtime_error("Invalid story textures");
     for(unsigned i=0;i<word(20);++i,texture+=284) {
@@ -151,13 +138,20 @@ inline std::optional<SpriteBytes> read_story_art(SpriteArchive& archive,const st
     if(auto data=archive.read_if_present(path))return data;
     const auto lower=story_fold(path);
     for(const auto& e:archive.entries())if(story_fold(e.name)==lower)return archive.read(e.name);
-    // These references are absent from the shipped archive: Dahlia's disabled
-    // Shot_02 placeholder and one Marie expression typo. Preserve a blank slot
-    // instead of inventing replacement artwork. All other missing art is fatal.
-    if(lower=="story_art/cinematics/blackdahlia/blackdahlia_03a.dds"||lower=="story_art/ths/shadow/peacock_neutral.dds")return {};
+    // MarieFight3_Intro switches from peacock_shadow back to the neutral
+    // portrait used at the start of the same scene, but keeps the shadow
+    // directory. Only correct this exact path when the requested file is absent.
+    if(lower=="story_art/ths/shadow/peacock_neutral.dds")
+        return archive.read("story_art/THs/peacock/peacock_neutral.dds");
+    // Dahlia's Shot_02 is disabled and has no corresponding artwork.
+    if(lower=="story_art/cinematics/blackdahlia/blackdahlia_03a.dds")return {};
     throw std::runtime_error("Missing story art: "+path);
 }
-struct StoryRouteNode { std::string type,file,progression_unlock; unsigned timeline=0; };
+struct StoryRouteNode {
+    std::string type,file,progression_unlock;
+    unsigned timeline=0;
+    std::vector<std::string> stage_characters;
+};
 // Follow each native route without touching original saves or unlocks.
 class StoryPlayback {
 public:
@@ -165,7 +159,7 @@ public:
     StoryScene scene;
     std::string character_id="filia", character_name="Filia";
     std::string route_name;
-    enum class Source { character, extras, gallery };
+    enum class Source { character, extras, gallery, arcade };
     Source source=Source::character;
     FightDefinition encounter;
     std::vector<StoryRouteNode> route;
@@ -190,6 +184,8 @@ public:
     float frame=0, persistent_frame=0, speed=1, dialogue_loop=-1;
     bool legacy=false, paused=false, waiting=false, dialogue=false, cinematic=false;
     unsigned revision=0,line_serial=0;
+    unsigned panel_ticks=0,speaker_ticks=0,line_ticks=0;
+    bool speaker_right=false,german=false;
     unsigned local_script_patches=0;
     struct AudioCue {std::string name;float gain=1;bool music=false;};
     std::vector<AudioCue> audio_cues;
@@ -201,7 +197,7 @@ public:
     void load(Read core,Read ui, const SpriteBytes& gbs,const std::string& character="filia",const std::string& language="en",
             Source input=Source::character,const std::string& cutscene_file={}) {
         const auto& selected=story_character(character);character_id=selected.id;character_name=selected.name;
-        source=input;
+        source=input;german=language=="de";
         core_read=std::move(core);scene=read_story_scene(gbs);
         localization=story_text(core_read("core/localization/"+language+"_loc.json"));
         route.clear();
@@ -221,7 +217,12 @@ public:
             }
             if(route_file.empty())throw std::runtime_error("Missing Extras route for "+std::string(selected.route));
         }
-        if(source==Source::gallery) {
+        if(source==Source::arcade) {
+            // Arcade enters CreditsNormal directly. Entering a Story opening
+            // even for one tick queues its music before the credits song.
+            route_name=selected.route;
+            route.push_back({"Credits",""});
+        }else if(source==Source::gallery) {
             // 00627150 copies the selected catalog entry into
             // CutsceneGeneral2013. Only this scene plays; no route award.
             if(cutscene_file.empty())throw std::runtime_error("Missing Gallery cutscene");
@@ -233,6 +234,8 @@ public:
             else if(c.type=="FileName")route.back().file="core/"+c.value;
             else if(c.type=="ProgessionUnlock")route.back().progression_unlock=c.value;
             else if(c.type=="TimelinePos")route.back().timeline=unsigned(std::stoul(c.value));
+            // FUN_005c5830 keeps each FakeCharacterPresent on its own timeline node.
+            else if(c.type=="FakeCharacterPresent"&&!route.empty())route.back().stage_characters.push_back(c.value);
         }
         if(source!=Source::gallery&&route_name.empty())throw std::runtime_error("Story route has no character name");
         // Use the same recovered FUN_0060c590/0060d8a0 catalog as CreditsNormal.
@@ -267,11 +270,19 @@ public:
         auto value=stage_localized_name(localization,key);
         if(!value){std::istringstream row(key);std::string word,normalized;while(row>>word){if(!normalized.empty())normalized+=' ';normalized+=word;}value=stage_localized_name(localization,normalized);}
         if(!value)throw std::runtime_error("Missing story text: "+key);
+        // The German dictionary leaves both short door captions empty.
+        // Empty text lets pump skip the line and its voice serial entirely.
+        // Follow the wording of the longer knock on the very next line.
+        if(german && value->empty()) {
+            if(key=="Marie_Flashback4_0")return "[Klopf, klopf]";
+            if(key=="Marie_Flashback4_10")return "[Klopf, klopf, klopf]";
+        }
         return *value;
     }
     void enter() {
         ++revision;text.clear();text_key.clear();speaker.clear();
         local_script_patches=0;
+        speaker_right=false;panel_ticks=speaker_ticks=line_ticks=0;
         animation.clear();persistent.clear();layers.clear();next_speed=1;animation_order=next_order=0;pose.clear();pose_pivots.clear();portraits={};portrait_xl={};shots.clear();commands.clear();
         paused=waiting=dialogue=cinematic=legacy=false;speed=1;frame=0;dialogue_loop=-1;command_index=0;
         if(route_index>=route.size()){phase=Phase::complete;return;}
@@ -373,11 +384,16 @@ public:
                 else {row>>file;portraits[id]="story_art/THs/"+dir+"/"+file+".dds";}
                 ++revision;
             }else if(c.type=="Text") {
-                ++line_serial;text_key=c.value;text=localized(text_key);speaker.clear();
+                ++line_serial;text_key=c.value;text=localized(text_key);
+                const bool previous_side=speaker_right;
+                const bool had_header=!speaker.empty();
+                speaker.clear();speaker_right=false;line_ticks=0;
                 if(command_index<commands.size()&&commands[command_index].type=="Header") {
                     auto header=commands[command_index++].value;auto split=header.find(' ');speaker=header.substr(split+1);
+                    speaker_right=header.substr(0,split)=="Right";
                     if(auto label=stage_localized_name(localization,speaker))speaker=*label;
                 }
+                if(!had_header || previous_side!=speaker_right)speaker_ticks=0;
             }else if(c.type=="AnimSpeed") {
                 // Native scripts also contain suffixes such as .25f. One shipped
                 // Umbrella command has an animation name here; ignore that typo.
@@ -402,7 +418,11 @@ public:
                     waiting=!animation.empty()&&frame<clip(animation).animation.frames;
                     paused=!waiting;
                 }
-                else if(c.value=="DIALOGUE_ON"||c.value=="DIALOGUE_CINE_ON"){dialogue=true;cinematic=c.value=="DIALOGUE_CINE_ON";}
+                else if(c.value=="DIALOGUE_ON"||c.value=="DIALOGUE_CINE_ON"){
+                    const bool cine=c.value=="DIALOGUE_CINE_ON";
+                    if(!dialogue||cinematic!=cine)panel_ticks=speaker_ticks=0;
+                    dialogue=true;cinematic=cine;
+                }
                 else if(c.value=="DIALOGUE_CLEAR"||c.value=="DIALOGUE_FADE_ALL"||c.value=="DIALOGUE_CINE_OFF"||c.value=="DIALOGUE_OFF")dialogue=false;
                 else if(c.value.substr(0,5)=="P_END") {
                     const auto slot=std::stoul(c.value.substr(5));layers.erase(slot);
@@ -414,6 +434,7 @@ public:
     }
     void tick() {
         if(phase!=Phase::scene)return;
+        if(!text.empty()){++panel_ticks;++speaker_ticks;++line_ticks;}
         struct Update {unsigned order;std::string clip;float frame;};
         std::vector<Update> updates;
         if(!animation.empty()&&!paused) {

@@ -23,14 +23,40 @@ struct AiFrame {
 struct AiInput { unsigned held=0,pressed=0; };
 struct AiWrite {std::uint64_t id=0;unsigned slot=0;float value=0;bool bit=false;};
 struct LessonProgress {
-    struct Row { std::string text; int count=0, goal=0; bool done=false; };
+    struct Row {
+        std::string text;
+        int count=0,goal=0;
+        bool done=false;
+        std::string argument;
+    };
+    struct Fade {
+        float progress=0;
+        bool reverse=false;
+        unsigned alpha=255;
+        // 0056CDB0 staggers 21 rows of diamonds along the wipe.
+        float scale(unsigned row) const {
+            const float offset=float(reverse?20-row:row)*0.0325f;
+            const float value=(progress-offset)/0.35000002f;
+            return value<0?0:value>1?1:value;
+        }
+    } fade;
     std::vector<Row> rows;
+    // Two sections can have identical instructions. Only ClearAll
+    // replaces the list. A retry resets checks on the existing rows.
+    unsigned list_generation=0;
     std::string explanation,details;
     bool explaining=false,disabled=false,finished=false;
     unsigned checkpoint=0,restore=0;
-    unsigned first=0;
+    unsigned first=0,max_rows=10,input_display=0;
     std::array<bool,2> blocking{true,true};
-    std::vector<std::string> forbidden;
+    // getChar indices rotate when a reserve tags in. Keep restrictions
+    // with the stable entity ID, including independently controlled children.
+    std::map<std::uint64_t,MoveCategories> forbidden;
+    const MoveCategories& locks(std::uint64_t id) const {
+        static const MoveCategories empty;
+        const auto it=forbidden.find(id);
+        return it==forbidden.end()?empty:it->second;
+    }
 };
 class OriginalAi {
 public:

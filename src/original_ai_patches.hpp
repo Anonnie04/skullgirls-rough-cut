@@ -7,7 +7,7 @@ namespace skullgirls {
 // User-authorized fixes to bugs in the installed Lua scripts. Apply only
 // exact snippets at load time; retain the original archives and algorithms.
 inline std::string patch_original_ai_module(const std::string& name,std::string text,
-                                            std::vector<std::string>& applied) {
+                                            std::vector<std::string>& applied,bool lesson=false) {
     text.erase(std::remove(text.begin(),text.end(),'\r'),text.end());
     const auto replace=[&](const std::string& from,const std::string& to,const char* id) {
         std::size_t at=0;bool changed=false;
@@ -15,6 +15,37 @@ inline std::string patch_original_ai_module(const std::string& name,std::string 
         if(changed&&std::find(applied.begin(),applied.end(),id)==applied.end())applied.push_back(id);
     };
     if(name=="LuaLib") {
+        // Lua's pairs() on table handles follows address-dependent hash order.
+        // A timer can start the AI on the same frame as a state update
+        // (Boss Marie), or advance a lesson objective. Run live handles in
+        // registration order, cancel immediately and defer new registrations.
+        const auto* order_id=lesson?"lesson-update-order":"ai-update-order";
+        const std::string dispatch="  local curIndex = 0\n  setUpdate(function()\n    for k, v in pairs(updateFunctions) do";
+        const std::string registration="    updateFunctions[uniqueTable] = { fn = fn, debugtext = debugtext }";
+        if(text.find(dispatch)!=std::string::npos&&text.find(registration)!=std::string::npos) {
+            replace(dispatch,R"lua(  local order = {}
+  local function orderedUpdates()
+    local count = 0
+    for i = 1, #order do
+      if updateFunctions[order[i]] then
+        count = count + 1
+        order[count] = order[i]
+      end
+    end
+    for i = #order, count + 1, -1 do order[i] = nil end
+    local index = 0
+    return function()
+      while index < count do
+        index = index + 1
+        local handle = order[index]
+        if updateFunctions[handle] then return handle, updateFunctions[handle] end
+      end
+    end
+  end
+  setUpdate(function()
+    for k, v in orderedUpdates() do)lua",order_id);
+            replace(registration,"    order[#order + 1] = uniqueTable\n"+registration,order_id);
+        }
         // The authored 4000-unit search limit can leave every result nil.
         // Preserve that limit and only compute velocity for a selected child.
         replace(R"lua(      if cXdiff < 0 then

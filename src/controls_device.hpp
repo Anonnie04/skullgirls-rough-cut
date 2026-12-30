@@ -3,6 +3,7 @@
 #include "controller_input.hpp"
 #include "controls_profile.hpp"
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 
 namespace skullgirls {
@@ -67,18 +68,29 @@ struct ControllerChoiceSnapshot {
 struct ConfiguredKeyboard {
     OriginalControlsKeyboard state;
     std::array<bool,225> blocked{};
+    std::bitset<225> presses;
     void event(unsigned key, bool down, bool repeated=false) {
         if (key >= state.current.size()) return;
         if (!down) blocked[key] = false;
         if (down && (blocked[key] || (repeated && !state.current[key]))) return;
+        if (down && !repeated) presses.set(key);
         state.current[key] = down ? 1 : 0;
     }
-    void next_frame() { state.previous = state.current; }
+    // Gallery and Replay sample both players after the host drains key events.
+    // Expose only presses already released so they never become held inputs.
+    bool released_taps(OriginalControlsKeyboard& taps) const {
+        if (presses.none()) return false;
+        bool any = false;
+        for (unsigned key = 0; key < presses.size(); ++key)
+            if (presses[key] && !state.current[key]) { taps.current[key] = 1; any = true; }
+        return any;
+    }
+    void next_frame() { state.previous = state.current; presses.reset(); }
     void inhibit_held() {
         for(unsigned key=0;key<blocked.size();++key)blocked[key]=blocked[key]||state.current[key]!=0;
-        state={};
+        state={};presses.reset();
     }
-    void clear() { state = {}; blocked = {}; }
+    void clear() { state = {}; blocked = {}; presses.reset(); }
 };
 
 // Raw native snapshots also feed the original Controls capture routines.

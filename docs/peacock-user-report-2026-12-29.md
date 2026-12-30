@@ -1,5 +1,11 @@
 # Peacock super report — 29 December 2026
 
+**30 December follow-up.** The local development run now passes 52/52
+cases with 19,952 ticks and 8,560 rollback ticks. See the
+[contact and landing investigation](polish-01.md#peacock) for the two
+independent causes of the close-range differences. The results below
+describe the earlier executables.
+
 The user reported that Peacock's punch super starts its animation but loses the
 large initial laser; the later small-projectile barrage still fires. They also
 reported supers appearing during button mashing and specifically requested tests

@@ -176,9 +176,19 @@ void result_actions(Menu& m){
  m.training_input(VK_RIGHT,false,false);m.training_input(VK_ESCAPE,false,true);
  check(m.training==View::practice&&m.stage_selection.random()&&m.current_stage().id==original&&m.result_cursor==2&&
        m.versus_match.match_over&&m.fighters==teams&&m.locked_colors==colors,"Cancel restores the result and both teams");
- m.practice_input('A',false);m.training_input(VK_UP,false,false);m.training_input(VK_RETURN,true,false);
+ const auto before=m.controls_profile;
+ m.controls_profile.tables.keyboard[0][8]={false,'Q'};
+ m.controls_profile.tables.keyboard[1][8]={false,'W'};
+ m.controls_profile.tables.keyboard[1][1]=m.controls_profile.tables.keyboard[1][5]={false,'M'};
+ m.practice_input('K',false);m.practice_input('V',false);m.practice_input('A',false);
+ check(m.training==View::practice&&m.result_cursor==2,"Old result bindings cannot navigate or accept");
+ m.practice_input('M',false);check(m.result_cursor==3,"Rebound P2 direction navigates results");
+ m.practice_input(VK_UP,false);m.practice_input('W',false);
+ check(m.training==View::stage_select&&m.selection_owner()==0,"P2 can request a stage change with rebound LP");
+ m.training_input(VK_UP,false,false);
+ const auto confirm=m.selection_key('Q');m.training_input(confirm,confirm=='A',false);
  check(m.practice_load.valid()&&m.current_stage().id!=original,"Confirming another stage starts the same matchup");
- m.finish_practice(nullptr);
+ m.finish_practice(nullptr);m.controls_profile=before;
  check(m.training==View::practice&&m.practice_presentation.phase==Phase::intro&&m.fighters==teams&&m.locked_colors==colors&&
        !m.versus_match.match_over&&m.versus_match.wins[0]==0&&!m.result_cursor,"New stage preserves palettes and starts a fresh match");
  result();
@@ -190,6 +200,66 @@ void result_actions(Menu& m){
  check(m.training==View::team_size&&m.local_versus&&m.fighters[0].empty()&&m.fighters[1].empty(),"Controller confirmation reopens character selection");
  prepare(m);result();m.practice_input(VK_UP,false);m.practice_input(VK_RETURN,false);
  check(!m.local_versus&&m.training==View::none,"Last results action returns to the menu");
+}
+void configured_selection(Menu& m){
+ using View=Menu::TrainingView;
+ const auto saved=m.controls_profile;
+ m.controls_profile=skullgirls::ControlsProfile{};
+ const auto mode=m.controller_remap.mode;
+ m.controller_remap.mode=18;
+ const auto setup_hint=[&]{return std::wstring_view(m.controller_remap_hint()).find(L"Controls")!=std::wstring_view::npos;};
+ check(setup_hint(),"Two-player controller choice explains missing keyboard movement");
+ m.physical_controllers[0].connected=true;
+ check(!setup_hint(),"A controller can occupy the second side");
+ m.physical_controllers[0].connected=false;
+ m.begin_local_versus();m.player=1;
+ check(m.selection_legend().find(L"Set movement in Controls")!=std::wstring::npos&&
+       m.selection_legend().find(L"Back Slash")!=std::wstring::npos,"Fresh P2 never advertises preview keys");
+ m.controls_profile.migrate_preview_layout();
+ check(!setup_hint(),"Two configured keyboards can claim both sides");
+ m.controller_remap.mode=mode;
+ m.controls_profile.keyboard_slots={1,0};
+ auto& first=m.controls_profile.tables.keyboard[1];auto& second=m.controls_profile.tables.keyboard[0];
+ first[8]={false,'Q'};first[3]=first[7]={false,'T'};
+ second[8]={false,'W'};second[3]=second[7]={false,'P'};second[14]={false,'Y'};
+ first[9]={false,'E'};second[9]={false,'U'};
+ check(m.versus_round_legend().find(L"E / U")!=std::wstring::npos,"Round shortcut shows both assigned MP keys");
+ m.cpu_quick_match=true;
+ check(m.versus_round_legend().find(L"E / U")==std::wstring::npos,"CPU opponent has no results shortcut");
+ m.cpu_quick_match=false;
+ const auto press=[&](WPARAM physical) {
+  const auto key=m.selection_key(physical);
+  m.training_input(key,key=='A'||key=='Z',key==VK_ESCAPE||key=='S'||key=='X');
+ };
+ m.player=0;m.team_size={1,1};
+ check(m.selection_legend().find(L"Q")!=std::wstring::npos,"Team size uses reassigned P1 bank");
+ check(m.selection_direction(m.selection_key('T'))&&!m.selection_direction(m.selection_key('Q')),
+       "Only directions repeat for P1");
+ press('V');check(m.training==View::team_size,"Old P1 accept stays unbound");
+ press('Q');press('Q');
+ check(m.player==1&&m.training==View::team_size&&m.selection_owner()==1,"P2 owns second team");
+ check(m.selection_direction(m.selection_key('P'))&&!m.selection_direction(m.selection_key('W'))&&
+       !m.selection_direction(m.selection_key('T')),"Only the owning P2 directions repeat");
+ press('Q');press('A');check(m.training==View::team_size,"P1 and unbound P2 keys cannot accept");
+ press('W');check(m.training==View::fighters&&m.selection_legend().find(L"Y / Enter")!=std::wstring::npos,
+                  "P2 sees configured Start palette shortcut");
+ press('Y');press('P');
+ check(m.choosing_palette&&m.palette_cursor==1&&m.selection_legend().find(L"Palette")==std::wstring::npos,
+       "Configured P2 palette movement and panel hint");
+ press('W');check(m.training==View::stage_select&&m.locked_colors[1].front()==1,"Configured P2 locks color");
+ check(m.selection_legend().find(L"P2")==0&&m.selection_legend().find(L"W")!=std::wstring::npos,"Stage legend uses P2 assignments");
+ press('T');check(m.stage_selection.random(),"Other player's movement cannot change stage");
+ press('P');check(!m.stage_selection.random(),"P2 can navigate the stage picker");
+ press(VK_ESCAPE);check(m.player==1&&m.training==View::fighters&&m.fighters[1].empty(),"Stage cancel restores P2 selection");
+ m.leave_local_versus(false);
+ m.training=View::options;
+ const auto assist=std::find_if(m.training_options.begin(),m.training_options.end(),[](const auto& row){return row.keyword=="PRACTICE_ASSIST_2_1";});
+ check(assist!=m.training_options.end(),"Training exposes the second team's first assist");
+ const auto previous=m.training_cursor,choice=assist->choice;
+ m.training_cursor=std::size_t(assist-m.training_options.begin());press('T');
+ check(assist->choice==choice+1,"P1 configured direction edits the selected Training assist");
+ assist->choice=choice;m.training_cursor=previous;m.training=View::none;
+ m.controls_profile=saved;m.player=0;
 }
 void navigation(Menu& m){
  const auto& entries=m.options[5];const auto local=std::find_if(entries.begin(),entries.end(),[](const auto& o){return o.keyword=="Local_Versus";});
@@ -331,9 +401,12 @@ int wmain(int argc,wchar_t** argv)
 int main(int argc,char** argv)
 #endif
 {if(argc<2)return 2;Gdiplus::GdiplusStartupInput gi;ULONG_PTR token;Gdiplus::GdiplusStartup(&token,&gi,nullptr);int result=0;
- try{auto m=std::make_unique<Menu>();m->game_data=argv[1];m->load(argv[1]);
+ try{
+ const auto dir=std::filesystem::path("build/versus-check")/std::to_string(Menu::Clock::now().time_since_epoch().count());
+ std::filesystem::create_directories(dir);
+ auto m=std::make_unique<Menu>();m->load(argv[1],dir/"preferences.ini");
 #ifdef _WIN32
  if(argc>2){preview(*m);}else
 #endif
- {prepare(*m);combat(*m);collision_audit(*m);outcomes(*m);rounds(*m);reserves(*m);result_actions(*m);navigation(*m);tournament(*m);std::cout<<"Local Versus and tournament tests passed\n";}}
+ {configured_selection(*m);prepare(*m);combat(*m);collision_audit(*m);outcomes(*m);rounds(*m);reserves(*m);result_actions(*m);navigation(*m);tournament(*m);std::cout<<"Local Versus and tournament tests passed\n";}}
  catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

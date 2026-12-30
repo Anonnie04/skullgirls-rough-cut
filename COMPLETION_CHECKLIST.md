@@ -3,7 +3,533 @@
 The [work queue](RECOMP_TASKS.md) tracks the active investigation, next
 tasks and verified results.
 
-**Preview 12 · 29 December 2026**
+**Preview 14 · 30 December 2026**
+
+## Current verification pass
+
+Baseline `3768f61` matched the [GitHub checklist](https://github.com/Anonnie04/skullgirls-rough-cut/blob/3768f61/COMPLETION_CHECKLIST.md)
+and the scope of [issue 1](https://github.com/Anonnie04/skullgirls-rough-cut/issues/1).
+All 26 broad requirements remain open. Checkmarks here cover only the named checks.
+
+### Whole-game work in progress
+
+- [x] M03 / M08 — On check 19, the 18 Story routes matched candidate
+  18's input traces on both layouts. The isolated Marie 300% run also
+  reached the win after 14 losses, showed all 64 credits pages, saved 38
+  awards and returned to Extras. It finished on update 122,476.
+
+### Pending work outside Preview 14
+
+The [work queue](RECOMP_TASKS.md#resume-from-the-check-20-desktop-build)
+records the local patches and the remaining verification. Play Latest still
+runs check 20. Each result below came from a separate test build.
+
+- [ ] Keep the first guard voice during six blocked scalpels. Four complete
+  fights matched the prior cue sequences and knockout timing in both
+  player orders across both layouts. The mixer and 18-fighter checks passed.
+- [ ] Combine the Training recording controls, natural IPS and Drama
+  detection in offline play, and Umbrella's Tutorial 42 shield correction.
+  Check compatibility with existing local replays and repeat the lesson run.
+- [ ] Retest the lobby command list after a tag and while spectating.
+  Check for input leaking into the fight while Help is held.
+- [ ] Verify Gallery notices across Story, Arcade and the full roster.
+  The isolated checks covered save failures, retries and profile switching.
+
+### [Local check 20](docs/polish-20.md)
+
+- [x] M02 — All seven previously filtered Training rows are connected.
+  Focused tests cover Meter Setting, Drama, Ground Tech, Stagger Recovery,
+  Skip Superflashes, Escape Infinite Combos and Escape Delay. The burst
+  tests use seeded escape windows. Natural IPS detection remains open.
+- [x] M06 / M09 — Integrated Beowulf, Robo-Fortune and Annie lesson paths,
+  72 localized trial names, instruction fitting, catalog input guards and
+  exit prompt translations. Keyboard tests saved 39 tutorials and
+  18 trials across 814 steps, including the three new paths.
+- [x] M01 / P01 — A pending Local Versus selection now releases the side
+  after unplug or same-slot replacement. Focused checks use simulated pads.
+- [x] M10 — Corrected the New Meridian street and loaded scenery rigs from
+  the supplied stage archives. The [stage checks](tests/stage_scene_test.cpp)
+  cover impact priority, idle recovery, replay seeking and Arena transitions.
+- [x] N02 / N03 — Integrated the local lobby frame-report correction for
+  a wait at frame 120. Internet and Windows–Linux sessions remain open.
+- [x] P03 — [Play Latest](START%20HERE.md) now uses this build. All 185
+  Windows tests and nine focused checks on data01 passed. The [receipt](docs/checkpoints/polish-20.json)
+  lists the exact coverage. Check 19 remains available for rollback.
+
+### [Local check 19](docs/polish-19.md)
+
+- [x] P03 — All 185 Windows tests and 24 additional data01 checks passed.
+  The verified executable was staged and retained for rollback. See the [receipt](docs/checkpoints/polish-19.json).
+- [x] E06 / E08 — The Fukua difficulty-4 case that failed on candidate 18
+  now passes as a permanent regression. Both layouts passed 216 full fights
+  with matching telemetry.
+- [x] M05 — The [keyboard runner](scripts/play-challenges.py) saved all 26
+  clear markers in 54 attempts. See the [coverage table](docs/challenge-coverage.md).
+- [x] M06 — All 54 previously saved paths retained their step and frame
+  counts. This left 62 paths at the end of check 19. The current
+  [lesson table](docs/lesson-coverage.md) lists 59 remaining.
+- [x] M07 / M08 — A single Gallery command advances one image, including
+  when both players press a key. The skipped image stays unseen on restart.
+- [x] N01 / N02 — The old raw-frame client now exists only in the host
+  fixture. Packet and lobby connections remain available in the game.
+
+### [Candidate 18](docs/polish-18.md) held for a capture failure
+
+- [x] M05 — All 26 Challenges cleared by keyboard on each layout. The
+  [independent runs](docs/checkpoints/polish-18.json) include 35 wins in
+  123 attempts. The new [repeatable runner](scripts/play-challenges.py)
+  covered the same 26 clears in 66 attempts. Its private builds matched
+  across all 356,029 updates and reloaded all saved badges.
+- [x] P03 — 184 Windows tests and 24 additional checks passed. The
+  expanded CPU run caught the failure below. Candidate 18 was skipped.
+- [x] M06 — In isolated tests, Tutorial 37 finished all 47 steps and
+  Tutorial 38 finished all 26 steps on each layout. Both saved and reloaded.
+- [x] M09 — The settings review reproduced clipped translated labels and
+  missing captions. The private Windows render tests covered seven languages
+  and five window sizes. The Recording footer still uses English.
+- [x] M10 — Reproduced a burst of 85 hunger cues over 84 updates during
+  capture. Replaying from the same state after the fix produced one cue.
+- [x] N02 — Two local clients verified one lobby action for simultaneous
+  keyboard and pad input. Physical controllers and Internet play remain open.
+- [x] E06 / E08 — The Fukua team match at difficulty 4, position 0
+  failed at update 2,644. The old throw still controlled Umbrella after
+  Bite Grab connected. Both layouts passed the corrected isolated case
+  and mirrored regression. Check 19 verified the complete roster run.
+- [x] M03 — All 18 Story playthroughs reached credits on each layout.
+  Isolating the changes accounted for all five altered traces.
+- [x] M10 — All 392 sampled Story images matched check 17. The two
+  layouts still differ on seven Filia background images.
+
+### Earlier checks
+
+- [x] E01 / P03 — Compared all 34 GFS archives in the two local data directories
+  with Steam build 26588330 by SHA-256. All matched.
+- [x] M09 / M10 — Reproduced the pause latch reset on a volume change. The
+  `audio-settings` test passes after three volume updates, retaining the cast
+  and resuming a queued effect on the Windows audio device.
+- [x] M07 — `replay_ui-moves` passes short takeover taps at quarter speed,
+  loading input and recovery after selecting a damaged replay.
+- [x] M10 — `hud-moves` and `arcade-moves` pass active and assist combo holds,
+  KO decay and a 23,250 HP Survival opponent.
+- [x] M10 — Fukua now exits in RunAway and advances through Drill. Both
+  local depots passed 24 comparisons across 8,640 frames each. RunAway went
+  from 64 extra footsteps on ticks 300–1,199 to zero.
+- [x] M10 — Filia's victim voice and floor contacts use a single playback
+  path on overlapping frames. Ten mirrored attack checks in `voice-moves`
+  cover isolated hits and supers. These probe cues before speaker output.
+- [x] M04 — Both data layouts passed Arcade loss, default No, actual retry,
+  confirmed exit and progress retention checks. Reviewed the rendered panels.
+- [x] E05 / E06 — All 52 Argus comparisons pass, including 20 distance
+  cases. The reference harness dispatched an extra contact at tick 170.
+  The runtime lost fractional horizontal travel at the tick 278 landing.
+- [x] E05 / P03 — On the combat candidate, 622 Filia order checks and
+  1,208 shared cases passed. Of 19,544 wider scenarios, 16 differed from
+  stored expectations. All 16 matched corrected references. No new rollback
+  or coverage changes were found. See [scope](docs/polish-01.md#combat-replay).
+- [x] M07 — Replay sidecars identify the build and five gameplay archives.
+  Offline, chooser and online recording tests pass on both data layouts.
+- [x] M10 — Checked 37 Boardwalk idle rigs and four clock hands. Offscreen
+  D3D11 renders show the wheel in place and the clock hands off the floor.
+  Innsmouth Night retained all 345,050 sampled vertex records per data layout.
+- [x] M10 — Checked all 38 roster-dependent scenery rules on seven stages,
+  including the eight Boardwalk rules and reserve-only appearances.
+- [x] M10 — Data01 passed the integrated stage archive checks. The isolated
+  data01 and data02 renderers exercised Rooftops, Medici and Training.
+- [x] M10 — The integrated data02 archive passed the stage, character
+  visibility and train cue tests. Moving lights and camera motion remain open.
+- [x] E07 — Both sides passed the third-member tag, reserve KO, health row
+  cache and Black Dahlia ammunition tests in `hud-moves`.
+- [x] E07 / N01 — On the combat candidate both data layouts passed 1,152
+  selections with and without state restoration. These exercise tags,
+  assists and Stunt Doubles up to the first accepted command.
+- [x] E07 / N01 — Compared 16 rapid and settled three-member tag sequences
+  of 750 ticks each per data layout. All four normal and restored logs
+  matched byte for byte, including all 16 final checksums in each run.
+- [x] M07 / M08 / M09 — `settings-moves` and `gallery-moves` passed root
+  menu wrap, remapped key hints, the quit prompt during save failure, and
+  bindings after a settings-only save and restart.
+- [x] E08 — 216/216 seeded CPU matches ended in KO or timeout on Windows.
+- [x] E08 — Reset the test harness stage clock between matches. The corrected
+  four-worker fixture passed 216/216 and 20 reordered full telemetry checks.
+- [x] E08 — The integrated three-worker data01 run matched every case and
+  all 216 frame logs of the corrected four-worker data02 run.
+- [x] M05 — Both data layouts matched all 26 Challenge starts and 83 slots
+  against the supplied executable. Full playthroughs remain separate.
+- [x] M06 — All 44 tutorials and 72 trials on each data layout ran for 120
+  ticks each. The checks include list wrapping, restarts and 82 explanations.
+- [x] M06 / M09 — Checked 542 explanation keys across seven languages and
+  both layouts. Removed overlapping Training stats and resolved live counters.
+- [x] M07 / M10 — Simultaneous Gallery music confirmations issue one restart.
+  Releasing and confirming again replays the selection.
+- [x] M06 — The [keyboard test](tests/lesson_objectives.inc) reached a saved
+  result for all eight opening tutorials and four first trials on both
+  layouts. The [notes](docs/polish-04.md) list all 53 credited steps.
+- [x] M06 — Traced the intermittent 770 vs 775 tick Blocking result to
+  callback order. See [check 05](docs/polish-05.md).
+- [x] M06 / M07 / M10 / N02 — Reproduced the duplicate online announcer and
+  late stage music after cancellation. The focused Windows tests verify the
+  host dispatch, a failed lesson save retry, and a replay reload.
+- [ ] M06 — Complete the open [tutorials and trials](docs/lesson-coverage.md)
+  and verify actor restrictions across the remaining scripts.
+- [ ] N02 / P01 — Exercise cancellation arriving just as loading completes,
+  including the Linux event loop and spectator transitions.
+- [x] M03 — All 129 Story starts matched all 283 character slots on both
+  data layouts. Each fight also advanced for 60 ticks.
+- [x] M03 / M07 — Verified all 18 Story routes return without the extra
+  confirmation, preserving the eight routes with post-credits scenes.
+- [x] P01 / P03 — Local check 01 passed 181/181 Windows tests. Reviewed
+  78 captures. Verified the staged application hash, data and desktop link.
+  See the [receipt](docs/checkpoints/polish-01.json).
+- [x] M07 — Pausing on the opening flash freezes it. Pausing again after
+  Showtime retains the scene, frame number and checksum for 60 updates.
+- [x] M07 / M09 — Verified remapped Settings hints, Spanish menu actions
+  and the language restart message in the second development pass.
+- [x] M09 / M10 — Reproduced duplicate playback requests on Gallery movie
+  return and Story exit during credits. Both now request one track.
+- [x] M07 — Gallery checks opened 930 full-size images and 147 thumbnail
+  pages, including the two large images with four-times zoom.
+- [x] N01 / N02 — 18 Windows loopback runs passed. Separate simulations
+  exercised 18 reconnects, delayed and duplicated messages, loss and rollback.
+  [Second-pass evidence](docs/polish-02.md) distinguishes the peer models.
+- [x] M01 / M10 — Tested all six color shortcuts on both sides, Back within
+  the palette selector, stage confirmation and bank loading. Both layouts
+  passed 252 character and 77 match / pause audio checks apiece.
+- [x] M07 / M09 — Restored the main menu heading layout. Seven languages
+  passed isolated row checks. Integrated English and Spanish passed.
+- [x] M01 / M07 / N02 — Tested swapped keyboard banks, P2 directional repeat,
+  results shortcuts and the offline lobby assist editor.
+- [x] M07 / M08 / M09 — 96,161 emulated reference checks across 17 scripts
+  passed for inputs, tournaments, replay, progress, menus, credits and Gallery.
+- [x] P03 — All 17 focused tests passed. The local visual review has 97
+  captures under `build/polish-02/review/index.html`.
+- [x] P01 / P03 — [Local check 02](docs/checkpoints/polish-02.json) passed
+  181/181 Windows tests and 15 additional data01 checks. Staged and verified
+  the application, runtime data, desktop shortcut and rollback copy.
+- [x] P01 — Reproduced a Cairo panel-edge seam and verified reflection
+  using the platform fixture and Cairo 1.18.6 on Windows.
+- [x] P01 / P03 — [Local check 03](docs/checkpoints/polish-03.json) passed
+  all 181 Windows tests with no skips after the Linux source change updated
+  the shared build ID. Verified both data paths, the new executable and the
+  desktop shortcut. The Steam executable and all 34 archive pairs retained
+  their original SHA-256 hashes.
+- [x] P01 / P03 — [Local check 04](docs/checkpoints/polish-04.json) passed
+  181/181 with zero skips and four additional data01 checks. Repeated the
+  129 Story, 26 Challenge and 116 lesson starts on both layouts. Verified
+  the staged executable, archive pairs and desktop shortcut.
+- [x] M06 — Reproduced Blocking finishing in 770 or 775 ticks on data02.
+  The ordered lesson callbacks gave six identical 775-tick traces. The
+  first 18 saved keyboard paths also matched across data01 and data02.
+- [x] N01 / N02 — The Windows online, netplay input, replay UI and lesson
+  tests passed on the first check 05 candidate. These include Escape while
+  loading and a new agreement while the old connection finishes closing.
+- [x] E06 / M06 — Verified actual throw breaks, three distinct pushblocks,
+  six rolls and Big Band's aerial A-Train. The expanded run completed 13
+  tutorials and seven trials with 93 named steps on each layout, with the
+  same frame counts. [Checks and scope](docs/polish-05.md)
+- [x] M05 / M08 / M10 — Reproduced an unsaved Challenge 7 win and an extra
+  character selection track before Challenge 8. After the fixes, the selector
+  retried the write, and each of 26 launches requested the expected music.
+- [x] M07 / M08 / M09 — Isolated Controls profiles survived a failed read,
+  Back, and explicit replacement with a backup. New recordings in an earlier
+  free slot preserved the Replay Theater selection.
+- [x] M03 / M10 — Traced all 18 Story routes across 205 scenes and 3,707
+  dialogue callbacks per layout. Fight outcomes were supplied by the test.
+- [x] P01 / P03 — [Local check 05](docs/checkpoints/polish-05.json) passed
+  all 181 Windows tests and six extra data01 checks. Both layouts passed
+  the Story and Challenge start comparisons, all 116 lesson starts and
+  all 20 full keyboard paths. Verified the staged desktop executable.
+- [x] M03 / M04 / M10 — [Credits checks](docs/polish-06.md) passed on both
+  layouts. All 72 ending probes requested only the credits track on entry
+  and one menu track on return. Verified 90 more ticks after each exit.
+- [x] M06 / M07 / M09 — The Controls and replay hint changes were confined
+  to their footers. In isolated renders the smaller lesson counters passed
+  80 overlap cases. All 64 non-lesson counter samples stayed identical.
+- [x] P01 / P03 — [Local check 06](docs/checkpoints/polish-06.json) passed
+  181/181 Windows tests and six extra data01 checks. Both private launches
+  responded and exited cleanly. The 20 keyboard routes retained their exact
+  timing and credit totals. Verified the staged build and desktop shortcut.
+- [x] M07 / M10 — [Main menu rendering](docs/polish-07.md) now uses the
+  supplied city and spotlight animations. Both layouts agreed on 18 captures
+  per build. Team size and fighter selection matched their prior images.
+- [x] M10 — Both muted XAudio2 runs processed samples from 34 English and
+  Japanese character banks, announcers, Story speech and music transitions.
+- [x] P01 / P03 — [Local check 07](docs/checkpoints/polish-07.json) passed
+  181/181 Windows tests and five extra data01 checks. Verified both launches,
+  20 saved paths per layout, all 34 archive pairs and the desktop shortcut.
+- [x] M06 / E06 — On the check 08 candidate, the keyboard test saved all
+  19 opening tutorials and seven trials on each layout. Corrected the
+  grounded stagger into Merry Go-Rilla and counted repeated rows across
+  different objective lists. The two logs matched on all 167 steps.
+- [x] M07 — Traced the original background guard on controller cancellation,
+  acceptance and menu return. Checked 13 return and cancel paths on each
+  data layout in an isolated build.
+- [x] M06 / E07 — Both Windows data layouts saved Stunt Doubles at
+  992 ticks and Double Snap at 4,358 in the expanded 28-path test.
+  The lesson changes cover scripted point attacks and assist contact.
+- [x] M07 / M09 / M10 — Confirmed a single remapped A press issued two
+  Voice Settings previews on both layouts. The focused fix gives one
+  preview on A, none on B, and preserves deliberate directional repeats.
+- [x] M05 / M07 — On each layout all 26 Challenge fights reached a natural
+  loss and returned to the right row. The CPU won 18 by KO and eight by
+  timeout. Four retained result images matched across layouts.
+- [ ] M05 / E08 — Compare the remaining Challenge 23 intro and active
+  timing differences between direct and sequential entry at the same
+  seed. Check low activity during timeouts and verify win paths.
+- [ ] M06 / E06 — Retest Tutorial 20's air chain. Compare IPS and Drama
+  on other characters, projectiles, throws, assists and team routes.
+- [x] P01 / P03 — [Local check 08](docs/checkpoints/polish-08.json)
+  passed all 183 Windows tests and ten additional data01 checks. The two
+  new suite entries cover muted audio output and saved lesson paths.
+  Both layouts agreed on 116 lesson starts and all 174 steps across
+  28 saved paths. Verified 129 Story starts, 26 Challenge starts,
+  the 34 archive pairs, both application launches and the desktop link.
+  [Scope and limitations](docs/polish-08.md)
+- [x] M06 — On both data layouts the next candidate completed Tutorials
+  21 and 22 through the keyboard. Recorded 23 and 25 credited steps,
+  respectively. A controlled comparison reproduced the dropped kick and
+  showed that tracking the physical key through the lock restored it.
+- [x] E08 / M05 — Isolated the Challenge 23 timing split to Lua update
+  order. The ordered diagnostic matched the 4,737-tick run. All 26 losses
+  and recorded frame counts matched on both layouts with the candidate.
+- [x] P01 / P03 — [Candidate 09](docs/polish-09.md) passed the 183-test
+  suite but failed the extended roster run. Held it back from desktop
+  testing. Individually rerunning the cases skipped by the two failed
+  workers left 215 matching cases per layout and one reproducible crash.
+- [x] E05 / E07 — Reproduced the tag-in collision on tick 11,501. An
+  isolated change deferred the hurt animation until both strikes had
+  resolved. The four mirrored cases kept both hits and 11 ticks of hit
+  stop each. The full fight reached timeout on both layouts.
+- [x] M07 / M10 — Reproduced both double pause and double cancel with
+  keyboard and P2 pad in Credits. In Gallery a second player could play
+  the first song or cancel the dialog on the same tick it opened. All
+  four failures reproduced on both layouts. Both repaired menus passed
+  on each layout in isolated Windows tests.
+- [x] E05 / E07 / E08 — The [integrated repair](docs/polish-10.md)
+  completed the full Filia 5/0 fixture in 12,662 ticks. Both layouts
+  finished 216 CPU matches each, with 184 knockouts and 32 timeouts
+  across 1,655,478 ticks per layout. The frame traces matched across
+  layouts and all 215 completed cases from 09 kept their exact traces.
+- [x] M07 / M10 — Compared 17 menu images on both layouts. Matched
+  all seven of the previous Gallery captures after restoring the same
+  capture times in a separate test.
+- [x] P01 / P03 — [Local check 10](docs/checkpoints/polish-10.json)
+  passed 184/184 Windows tests with zero skips, ten extra data01 checks
+  and both window launches. Each layout passed 129 Story and 26 Challenge
+  start comparisons, 116 lesson starts and 30 saved keyboard paths with
+  222 steps. Verified all 34 archive pairs, the installed executable,
+  desktop shortcut and rollback copy.
+- [x] M06 / E06 — The isolated lesson tests now count 37 credited rows in
+  Tutorial 23, including two lists with the same labels. Both Windows
+  layouts saved 31 keyboard paths and 259 steps.
+- [x] M06 / M10 — Isolated close and distant IPS Bursts started on ticks
+  259 and 1,155. The first connected. The second missed after the jump
+  back. The Drama Burst started at tick 2,110. Its counter-hit control
+  stayed at 190 Drama and produced no Burst.
+- [x] M10 — All 19 private gauge captures matched on both data layouts.
+  Each of four lesson impacts per layout issued one sound request,
+  one parent spark and one lettering effect. The probe covered both
+  sides and the ordinary lesson routes in Tutorials 21–24.
+- [x] M07 / M10 — On both layouts two pads could undo a Versus pick
+  or skip team size and add an unwanted cue. Keyboard and pad together
+  could also answer Exit as it opened. The isolated fix passed all six
+  input cases, including release and re-press, and the Story regression.
+- [x] N02 / M10 — Reproduced a spectator replacement after the previous
+  scene had finished loading. Both layouts left the old fight active
+  during the next load and retained its audio. The earlier test covered
+  a replacement immediately before loading finished.
+- [x] M07 / M10 / N02 — Integrated the menu and spectator changes.
+  A direct replacement stops old audio and clears voices without
+  requesting the lobby track. The new scene starts one stage track and
+  one intro. A plain rematch also leaves the lobby theme silent.
+  [Focused results](docs/polish-12.md) cover 16 Windows test runs and
+  both launches.
+- [x] M03 / M07 / M09 / M10 — Compared 31 pairs of Gallery, settings
+  and Story images. Matching animation times resolved the return screen.
+  Substituting only Parasoul's decoded artwork in an isolated probe
+  accounted for all 2,041 changed encounter pixels.
+- [x] P01 / P03 — Staged [check 12](docs/checkpoints/polish-12.json)
+  after 184/184 Windows tests and eleven extra data01 checks. Each layout
+  passed 129 Story and 26 Challenge start comparisons, 116 lesson starts
+  and 31 keyboard paths with 259 named steps through save and reload.
+  All 216 CPU traces matched check 11. Verified the desktop link and
+  the previous executable's backup.
+- [x] M06 / M10 — The supplied executable changed the outgoing label's
+  alpha independently of the strike. Checked 140 label and outline cases.
+  In controlled renders the candidate preserves the red mark and fades
+  in the extra row. All [30 pairs](build/polish-12/scroll/renders.json)
+  matched across layouts. A long player-driven list still needs review.
+- [x] M03 / M08 — Reproduced the failed BossMarie win in Marie's first
+  Story fight. A separate data02 run after the fix passed all seven
+  fights, a retry, the StoryMarie award at node 26, 64 credit pages and
+  the post-credits return.
+- [x] M03 / E05 — Reproduced a stuck recovery in Peacock's Story after
+  a forward roll into walking. The focused fix passed walk, punch and
+  neutral exit tests in both facings on both layouts.
+- [x] M05 / E05 — Fixed the health cap used by Eliza's blood in enhanced
+  encounters. Tested [Challenge 23](build/polish-12/challenge-timing/notes.md)
+  alone and after 22 fights on each layout. Both paths now have 5,437
+  active ticks. Their two different intros and pickup times remain.
+- [ ] M03 / M05 — Replay the remaining Story routes and win Challenges
+  using player inputs. Record saves, failures, retries and credits.
+- [x] M06 / M10 — Focused keyboard runs saved 33 paths with 268 steps
+  on each layout. Tutorial 20 accepted three defensive taps during hitstop.
+  Tutorial 25 accepted the last guard-cancel frame and rejected the next
+  in separate probes. The two [effect layers](docs/polish-13.md#tutorials-and-trials)
+  now have the same center.
+- [x] M03 / M08 — On the first recovery candidate with ordinary hit
+  exits, 18 separate data02 profiles completed all 129 Story fights,
+  1,152 credit pages and 18 awards. The [trace list](build/polish-13/first-story.json)
+  includes 64 losses and two wins by timeout.
+- [x] M05 / M08 / M10 — Challenge 5 KO and Challenge 7 timeout wins
+  passed through the selector on both layouts. Confirmed one stage
+  track, the ordered announcements and the saved badge after a loss.
+- [x] M07 / M09 / M10 / N02 — The [menu checks](docs/polish-13.md#input-and-sound-between-menus)
+  prevent same-update restarts of Credits and Contributors, skipping
+  Replay Theater, closing Controls or submitting an unseen connection
+  form. Verification uses simulated devices and no network worker.
+- [x] M03 / M08 — The paired [Story logs](docs/polish-13.md#paired-route-evidence)
+  now match across layouts for 129 wins, 60 losses, 18 saved awards,
+  1,152 credit pages and all eight post-credits scenes. The comparison
+  combines two documented recovery revisions.
+- [x] M05 — Verified 32 paired Challenge fights per layout. The test
+  profiles retained clears for 2, 3, 4, 5, 7, 14, 23 and 26.
+- [x] E05 / P03 — Compared 26 roll exits for Peacock with the
+  [original command scan](docs/polish-13.md#command-timing-and-cpu-matches).
+  Target moves, current records and remaining durations matched.
+- [x] E05 / M05 — A slide in Challenge 23 left a pending heavy kick
+  from an interrupted move. A single tap now stays on the first kick.
+  Both layouts passed held and fresh presses in both directions and
+  cleared the stale command on roll exits into walking and attacking.
+- [x] M03 / M04 / M10 — The [input probes](build/polish-13/narrative-audio/findings.md)
+  reproduced and repaired 17 skipped lines, eight premature credits
+  exits and eight lost epilogues per layout. Tested overlapping Start
+  and Back at the last Story and Arcade result screens separately.
+- [x] M03 / M08 — The [keyboard runner](scripts/play-story.py)
+  reached 129 victories, 57 retries, 18 awards, 1,152 credit pages
+  and eight epilogues per layout in check 14. The runner uses
+  Start to skip dialogue.
+- [x] M08 / M09 — The [profile probes](build/polish-14/profiles/audit.md)
+  retained eight Gallery views during retry and preserved settings
+  after a startup read lock. Two oversized updates failed without
+  replacing readable files. Lesson, Challenge and Replay retries
+  passed three cycles of obstructed storage in isolated tests.
+- [x] M04 / M05 / M10 — Seven extra pause requests per layout fell
+  to zero after returning to Character Select or reloading fixed teams.
+  Fourteen natural-loss pairs checked retry input and announcements.
+  See the [audio results](docs/polish-14.md#pause-and-retry-audio).
+- [x] E05 / M05 — In [Challenge 22](docs/polish-14.md#challenge-22),
+  Eliza's strike no longer reduces her own enhanced health to 14,300.
+  The earlier apparent win now ends in a loss with the same inputs.
+- [x] M06 — Filia's Specials path credited 19 objectives and saved at
+  tick 4,645 on each layout.
+- [x] M03 / M10 — A [separate renderer](docs/polish-14.md#separate-visual-candidate)
+  corrected Hungern's font page and coordinates. Compared 18 rendered
+  lines with 28 symbols per layout. All image pairs matched.
+- [x] M04 / M05 / M08 / M10 — Both layouts [completed Arcade and
+  Survival](docs/polish-15.md#arcade-and-survival) on Sleepwalk with
+  three Filias. Checked all 36 health transfers, both loop restarts,
+  220 announcer requests, four awards and two credit sequences.
+- [x] M04 / M05 / M10 — [Give Up](docs/polish-15.md#leaving-a-run)
+  waits for a fresh press. Overlapping input no longer restarts Arcade
+  or Survival and requests the selection track after leaving the mode.
+- [x] M05 — The [reserve and projectile probes](docs/polish-15.md#challenge-damage)
+  protected forbidden contacts and retained permitted hits. Covered
+  both data layouts and positive and negative controls.
+- [x] M06 — All 18 first trials and the first 27 tutorials saved in
+  a combined data02 run. The 11 [added trials](docs/polish-15.md#first-trials)
+  reloaded after 53 steps and 7,132 ticks on each layout separately.
+- [x] M03 / M09 / M10 — [Dialogue](docs/polish-15.md#story-frames)
+  passed 25,949 caption checks per layout, including 844 cinematic
+  lines per language. Reviewed 196 image pairs. A single differing
+  supplied texture accounts for all seven unequal frames. The two
+  German captions and the missing neutral portrait have local repairs.
+- [x] M07 / M09 / M10 — A [Settings transition](docs/polish-15.md#settings-from-the-main-menu)
+  no longer saves a zero master volume on entry. An overlapping confirm
+  on the announcer row previews once and an orphan repeat is ignored.
+- [x] M07 / M09 / M10 — [Pause and Help](docs/polish-16.md#pause-and-help)
+  passed 120 isolated device states per layout in Training and local
+  Versus. No accidental master mutes, Controls saves or early exits.
+- [x] P03 — [Local check 15](docs/checkpoints/polish-15.json)
+  passed 184 Windows tests and 18 additional data01 checks. Verified
+  both window launches, the 15-scene benchmark, Play Latest and rollback.
+- [x] E08 / M03 / M06 — Both layouts agreed on the 18 Story routes,
+  45 saved paths, 340 steps and 216 CPU traces. Switching off the
+  two capture fixes [reproduced the 13 changed matches and one
+  changed route](docs/polish-15.md#paired-playthroughs).
+- [x] M03 / M07 / M10 — The isolated [Story retry](docs/polish-16.md#story-retry)
+  test passed 17 cases per layout. A [recorded match](docs/polish-16.md#replay-theater)
+  with two Filias on one team played all 3,961 frames. Five short
+  keyboard actions work. The [Gallery tests](docs/polish-16.md#gallery-failures)
+  recovered from three missing-asset failures per layout.
+- [x] N02 / P01 — [Windows lobby cancellation](docs/polish-16.md#cancelling-online-play)
+  passed 12 isolated states per layout with synthetic input. No real
+  services were used. Native Linux remains open.
+- [x] M05 / M06 — [Tutorials 28–31](docs/polish-16.md#tutorials-and-restrictions)
+  saved 78 steps in isolated runs. The paired recovery tests prevented
+  80 prohibited specials in 288 cases per layout.
+- [x] M04 / P01 — [Win32 memory](docs/polish-16.md#win32-memory) fell
+  from 3.74 to 1.40 GiB in the isolated Arcade route on both layouts.
+  Four rendered frames still differ from x64.
+- [x] P03 — [Local check 16](docs/checkpoints/polish-16.json) passed
+  184 Windows tests and 22 extra checks. Both layouts agreed on 18 Story
+  routes, 216 CPU results and 49 saved lesson runs with 418 steps.
+  Keyboard runs won 19 Challenges in 114 attempts per layout. The desktop
+  shortcut and the previous executable were verified.
+- [x] M10 — A [Boss Marie rematch](docs/polish-17.md#repeated-boss-voice)
+  reproduced 170 hurt voice requests for one hit. The isolated correction
+  produced one. A muted Windows test checked the two intended layers.
+- [x] M07 / M09 — [Gallery, Replay and Controls](docs/polish-17.md#gallery-replay-theater-and-controls)
+  accepted short taps in the private builds. Configured keys survived reload.
+- [x] M02 / M08 — The [Training](docs/polish-17.md#training) and
+  [save recovery](docs/polish-17.md#progress-recovery) checks passed
+  with disposable profiles. Controller inputs were simulated.
+- [x] M05 — [Challenges 12, 25 and 26](docs/polish-17.md#new-challenge-wins)
+  passed on both layouts with keyboard input, matched state logs and
+  separately reloaded clears. The old path to 26 no longer won.
+- [x] M03 / E08 — Both layouts agreed on the [18 Story routes and
+  216 CPU matches](docs/polish-17.md#full-routes). Boss encounters
+  account for all 16 initial changes to the Story traces.
+- [ ] M10 — Verify Umbrella’s Hunger tier after capture and recovery.
+  The audio probe found 84 consecutive requests for the same sound.
+- [x] P03 — [Local check 17](docs/checkpoints/polish-17.json) passed
+  184 Windows tests and 22 additional checks. The desktop shortcut uses
+  the verified executable and the previous version is retained.
+- [x] M05 / M06 — Both layouts won 21 Challenges in 124 attempts and
+  [saved 52 lessons](docs/lesson-coverage.md) across 499 steps. The 49
+  previous paths kept their completion times.
+- [x] M05 / M06 — The five Challenge wins missing here and two more
+  tutorial saves passed on check 18. See check 19 for current coverage.
+- [x] P03 — [Local check 14](docs/checkpoints/polish-14.json)
+  passed 184 Windows tests, 16 additional checks on data01, the
+  15-scene benchmark and launch checks on both layouts. Verified Play
+  Latest and the previous desktop build.
+- [x] E08 / M03 / M06 — The two layouts agreed on all 18 [Story
+  routes](docs/polish-14.md#complete-story-fights), 34 saved paths
+  with 287 objectives and all 216 CPU traces. Eight changed from
+  check 13. [Paired reruns](docs/polish-14.md#cpu-recovery)
+  reproduced each old trace by retaining one pending command.
+- [ ] P01 — Verify Linux load timing, extra controller buttons and
+  title-screen mouse handling in a native build.
+- [x] P01 / P03 — [Local check 13](docs/checkpoints/polish-13.json)
+  passed 184/184 Windows tests with zero skips and eleven extra data01
+  checks. Both layouts matched the original at 129 Story and 26
+  Challenge starts, loaded 116 lessons and saved 33 keyboard paths
+  with 268 objectives. All 216 CPU frame logs matched across layouts.
+  Verified both launches, the desktop shortcut, the rollback copy,
+  the Steam executable and 34 archive pairs.
+- [x] M06 / M10 — Compared both players' gauge regions across 16 pairs
+  of [lesson captures](build/polish-11/review/index.html). All matched.
+  Traced differences in the portrait, costume and 17-hit caption to
+  the supplied data layouts. Preserved both versions.
+- [x] P01 / P03 — [Local check 11](docs/checkpoints/polish-11.json)
+  passed 184/184 Windows tests with zero skips and eleven extra data01
+  checks. Each layout passed 129 Story and 26 Challenge start comparisons,
+  116 lesson starts and 31 keyboard paths through save and reload. All
+  259 steps matched. The 216 CPU match traces per layout matched check 10.
+  Verified both window launches, 34 archive pairs, the Steam executable,
+  desktop shortcut and rollback copy.
+- [ ] P01 / P04 — Run `scripts/test-linux-assets.sh --whole-game` on a native
+  Linux host and verify live graphics, controllers and audio.
 
 The repository's
 [first-page checklist](README.md#completion-checklist) summarizes this document.
@@ -203,20 +729,20 @@ absence of a named TODO is not evidence that a character is finished.
 - [x] **M04/M05 route rules** — The Windows development build passed the nine-fight Arcade route and two full Survival loops with the fight 10 modifiers, Boss Marie at fight 18, health recovery and KO revival.
 - [ ] **M04/M05 gameplay and release** — Resolve the Win32 allocation failure, verify Linux gameplay and compare full encounters, presentation and progression against the original.
 
-On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending script changes passed `arcade-run` and `bossmarie-data` on Win32 and x64. The x64 `arcade-moves` test also passed boss phases, KO, retry, credits and the Survival loop. The Win32 `arcade-moves` run reported `bad allocation` after both boss phase transitions. Route tests use controlled outcomes. Preview 7 uses x64 on Windows. The Win32 issue remains open.
+On 13 December 2026, Windows Release tests on local base `d0d5d25` with pending script changes passed `arcade-run` and `bossmarie-data` on Win32 and x64. The x64 `arcade-moves` test also passed boss phases, KO, retry, credits and the Survival loop. The Win32 `arcade-moves` run reported `bad allocation` after both boss phase transitions. Route tests use controlled outcomes. Preview 7 uses x64 on Windows. The [check 16 Win32 runs](docs/polish-16.md#win32-memory) passed that controlled route and reduced peak memory use. Full Win32 coverage remains open.
 
 | ID | Status | Current behavior | Completion requirement |
 | --- | --- | --- | --- |
 | M01 | Partial | Local Versus includes a four-option results menu with direct stage changes. | Complete original rules and all round and team edge cases in E07. |
 | M02 | Partial | Training has dummy settings, recording/playback, CPU, command lists, state save/load and overlays. | Complete every supported setting, reversal/playback condition, display and original training behavior. |
-| M03 | Partial | [All 129 Story fights](docs/encounter-comparison.md#story) start, including 19 BossMarie appearances and six other modified encounters. A loss or draw offers a retry. | Compare complete fights, boss behavior, team scaling, progression, encounter overrides and presentation timing. |
+| M03 | Partial | [All 129 Story fights](docs/encounter-comparison.md#story) start, including 19 BossMarie appearances and six other modified encounters. A loss or draw offers a retry. [Keyboard runs](docs/polish-14.md#complete-story-fights) completed all 18 routes on Windows. | Compare complete fights, boss behavior, team scaling, progression, encounter overrides and presentation timing. |
 | M04 | Partial | Local Arcade loads eight random fights, original BossMarie and credits; retry retains the encounter. [Evidence and scope](docs/arcade-endless.md). | Complete retail match/presentation, random eligibility/order and progression/record parity, including Linux asset-backed verification. |
-| M05 | Partial | [Survival](docs/arcade-endless.md) loops after BossMarie. The local build also includes CPU Quick Match, [all 26 challenges](docs/encounter-comparison.md#challenges) and the [original Marie 300% Extras route](docs/gallery-routes.md). | Verify full Survival and challenge playthroughs, rule boundaries, results and records. |
-| M06 | Partial | [Preview 8 lesson runtime](docs/lessons-and-quick-match.md) loads 44 tutorials and 72 trials. Basic Attacks has a live completion and progress reload test. | Verify every objective and opponent, assist and move restrictions, presentation, resets, progression and Linux gameplay. |
+| M05 | Partial | [Survival](docs/arcade-endless.md) loops after BossMarie. The local build also includes CPU Quick Match, [all 26 challenges](docs/encounter-comparison.md#challenges) and the [original Marie 300% Extras route](docs/gallery-routes.md). [Keyboard playthroughs](docs/challenge-coverage.md) cover wins and saved badges for all 26 Challenges. | Verify remaining Survival and Challenge rule boundaries, alternative teams, results and records. |
+| M06 | Partial | [Preview 8 lesson runtime](docs/lessons-and-quick-match.md) loads 44 tutorials and 72 trials. [Keyboard runs](docs/lesson-coverage.md) cover 39 tutorials and 18 trials, including progress reload. | Verify remaining objectives and opponents, assist and move restrictions, presentation, resets, progression and Linux gameplay. |
 | M07 | Partial | Title/main menu, selections, settings, Credits, all 19 Help command lists, the 23-row Controls editor, offline pause Controls, Help Controller Remap, [authored in-game Help/paused Settings](docs/ingame-help-settings.md), [bounded Tournament setup/rules with Local Controller Choice](docs/tournament-mode.md), [Official Art Gallery](docs/gallery-ui.md) and development [Replay Theater](docs/replay-ui.md) are reachable. None of the five initially inaccessible menu flows remain unavailable; full Replay Theater acceptance is open. | Finish replay online recording/compatibility, original select/pause presentation, remaining Controls/controller-choice entry contexts and full presentation/platform acceptance. |
-| M08 | Partial | Settings, Controls profiles, lesson/challenge wins and [Story/Arcade completion records](docs/gallery-progression.md) use host-owned files. [Gallery unlocks and viewed progress](docs/gallery-ui.md), migration, transactional reload and failed saves have bounded checks. | Complete progression, unlocks, records, migration and failure handling. Original save compatibility remains unverified. |
-| M09 | Partial | [Original settings](docs/original-settings.md), voices, video options and localization consumers exist. | Exercise every supported consumer, platform mode switch and translated layout against original behavior. |
-| M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. [Active Hunger/ammunition displays and normal/Perfect round-end artwork](docs/presentation.md) are implemented. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |
+| M08 | Partial | Settings, Controls profiles, lesson/challenge wins and [Story/Arcade completion records](docs/gallery-progression.md) use host-owned files. [Gallery unlocks and viewed progress](docs/gallery-ui.md), migration, transactional reload and [failed saves](docs/polish-14.md#saving-and-retrying) have bounded checks. | Complete progression, unlocks, records, migration and failure handling. Original save compatibility remains unverified. |
+| M09 | Partial | [Original settings](docs/original-settings.md), voices, video options and localization consumers exist. [Startup read failures](docs/polish-14.md#saving-and-retrying) preserve saved options. | Exercise every supported consumer, platform mode switch and translated layout against original behavior. |
+| M10 | Partial | Original sprites/stages, HUD, portraits, effects, super cut-ins, music/voices and announcers render/play. [Active Hunger/ammunition displays and normal/Perfect round-end artwork](docs/presentation.md) are implemented. [Retry tests](docs/polish-14.md#pause-and-retry-audio) cover overlapping inputs and pause sounds. | Finish camera/effect/UI timing, specialized resources/HUDs, audio edge cases and text/font/presentation parity. |
 
 - [x] **New Meridian Boardwalk spectators** — Background characters render at left, center and right camera positions on Windows hardware and software renderers. [Stage audit](docs/character-follow-up.md#new-meridian-boardwalk-spectators).
 - [x] **Help Movelist navigation, Windows x64** — The Help action opens all 19 installed command lists without starting a fight. Keyboard navigation, controller open/back and return-to-Help checks passed; rendered pages were inspected. [Evidence and remaining presentation/platform scope](docs/non-gameplay-completion.md#movelist-validation).

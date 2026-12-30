@@ -115,7 +115,8 @@ struct ControlsProfile {
         std::ifstream in(file, std::ios::binary);
         if (!in) throw std::runtime_error("Cannot open controls profile");
         std::string line;
-        if (!std::getline(in, line) || line != "rough-cut-controls 1")
+        // The rest of the row reader already accepts both LF and CRLF.
+        if (!std::getline(in, line) || (line != "rough-cut-controls 1" && line != "rough-cut-controls 1\r"))
             throw std::runtime_error("Unsupported controls profile");
         auto candidate = *this;
         unsigned rows = 0;
@@ -143,11 +144,12 @@ struct ControlsProfile {
         *this = std::move(candidate);
     }
 
-    void save(const std::filesystem::path& file) const {
+    void save(const std::filesystem::path& file, bool preserve_existing = false) const {
         auto values = settings;
         for (unsigned side = 0; side < 2; ++side) original_controls_publish_tables(side, values, tables);
+        const auto stamp = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
         auto staging = file;
-        staging += ".tmp-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        staging += ".tmp-" + stamp;
         if (!std::filesystem::create_directory(staging)) throw std::runtime_error("Cannot stage controls profile");
         struct Cleanup {
             std::filesystem::path directory, file;
@@ -172,6 +174,18 @@ struct ControlsProfile {
         }
         out << "\"end\" \"1\"\n";
         out.close();
+        // A partial profile can expand when the binding tables are published.
+        // Validate the staged rows against the reader before replacing its source.
+        ControlsProfile{}.load(cleanup.file);
+        // Accept after a failed load replaces fallback bindings on disk.
+        // Keep the unreadable file intact until both writes have succeeded.
+        if (preserve_existing && std::filesystem::exists(file)) {
+            if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(file)))
+                throw std::runtime_error("Cannot back up the Controls profile");
+            auto backup = file;
+            backup += ".bak-" + stamp;
+            std::filesystem::copy_file(file, backup, std::filesystem::copy_options::none);
+        }
         std::filesystem::rename(cleanup.file, file);
     }
 };

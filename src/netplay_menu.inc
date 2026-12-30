@@ -16,6 +16,9 @@ unsigned online_spectator_budget=120;
 std::optional<std::uint32_t> online_epoch;
 std::optional<skullgirls::OnlineMatch> online_rules;
 skullgirls::OnlineSelection online_local_selection;
+// Seat changes republish the last saved team, even if a disconnect
+// interrupts the assist editor before the player confirms the new choices.
+std::array<unsigned,3> online_assist_draft{};
 std::shared_ptr<skullgirls::OnlineLobby> online_lobby;
 std::shared_ptr<skullgirls::OriginalNetplayProtocol> online_protocol;
 std::unique_ptr<skullgirls::NetplaySession> online_session;
@@ -164,12 +167,15 @@ void connect_online(unsigned role){
         online_cancelled=false;online_error="Verifying game data and connecting...";
         online_connection=std::async(std::launch::async,[address,room,compatibility,directory,port,role,delay,security=online_security](){
             auto label=compatibility.empty()?skullgirls::online_asset_fingerprint(directory):compatibility;
-            auto transport=std::make_shared<skullgirls::TcpNetplayTransport>(address,std::uint16_t(port),room,label,delay,10000,true,role,security);
+            auto transport=std::make_shared<skullgirls::TcpNetplayTransport>(address,std::uint16_t(port),room,label,delay,10000,security,role);
             return OnlineConnection{std::move(transport),std::move(label)};
         });
     }catch(const std::exception& e){online_error=e.what();}
 }
-void stop_online_match(){
+void stop_online_match(bool restore_menu_music=true){
+    // A local cancellation can be followed by a server stop for the same
+    // match. Only the first transition owns the selection or match audio.
+    const bool had_match_audio=online_selecting||online_rules||network_mode;
     if(practice_load.valid())online_aborted_loading=true;
     if(network_mode)replay_confirm_online(online_session?unsigned(std::max(0,online_session->stats().confirmed+1)):online_spectator_frame);
     replay_reset_online();
@@ -178,10 +184,16 @@ void stop_online_match(){
     online_held=online_controller=online_edges=online_commands=0;online_previous_commands={};online_help=online_command_list=false;
     online_chatting=false;online_chat_draft.clear();
     training=TrainingView::none;online_selecting=false;
+    if(had_match_audio&&audio){
+        audio->stop_combat();audio->clear_opponent_voices();
+        if(restore_menu_music)audio->music("menu_intro","menu_loop");
+    }
+}
+void return_online_lobby(){
+    stop_online_match();online_open=true;online_screen=OnlineScreen::lobby;
 }
 void leave_online(){
     stop_online_match();online_lobby.reset();online_epoch.reset();online_open=false;online_cancelled=true;online_last_side=256;
-    if(audio){audio->stop_combat();audio->clear_opponent_voices();audio->music("menu_intro","menu_loop");}
 }
 void fail_online(const std::exception& e){
     online_error=e.what();leave_online();online_open=true;online_screen=OnlineScreen::connection;online_cursor=4;
@@ -191,14 +203,17 @@ void choose_online_team(){
     online_lobby->ready(false);online_open=false;online_selecting=true;local_versus=false;start_character_select();
     team_size[0]=int(online_local_selection.team.count);
 }
+void close_online_selection(){
+    online_selecting=false;online_open=true;online_screen=OnlineScreen::lobby;
+    training=TrainingView::none;if(audio)audio->music("menu_intro","menu_loop");
+}
 void finish_online_selection(){
     const auto count=fighters[0].size();if(!count)return;
     online_local_selection.team.count=unsigned(count);
     for(unsigned slot=0;slot<count;++slot){online_local_selection.team.fighters[slot]=unsigned(fighters[0][slot]);online_local_selection.team.colors[slot]=unsigned(locked_colors[0][slot]);}
     online_local_selection.time=original_time_limit();online_local_selection.rounds=original_setting_int("OPT_INT_NUM_ROUNDS",3);
     online_local_selection.team_rounds=original_setting_int("OPT_INT_NUM_ROUNDS_TEAMS",1);
-    online_lobby->select(online_local_selection);online_selecting=false;online_open=true;online_screen=OnlineScreen::lobby;
-    training=TrainingView::none;if(audio)audio->music("menu_intro","menu_loop");
+    online_lobby->select(online_local_selection);close_online_selection();
 }
 void load_online_match(const skullgirls::OnlineMatch& match){
     online_aborted_loading=false;
@@ -268,7 +283,7 @@ void online_tick(){
         }
         if(!online_lobby)return;
         online_lobby->poll();
-        if(online_lobby->take_stopped()){stop_online_match();online_open=true;online_screen=OnlineScreen::lobby;online_error=online_lobby->notice();}
+        if(online_lobby->take_stopped()){return_online_lobby();online_error=online_lobby->notice();}
         const auto& state=online_lobby->state();
         if(state.role==5){
             online_screen=OnlineScreen::browser;online_open=true;
@@ -288,7 +303,15 @@ void online_tick(){
             }
         }
         if(online_lobby->match() && online_lobby->match()->epoch!=online_epoch){
-            if(!practice_load.valid())load_online_match(*online_lobby->match());
+            // A spectator can receive a replacement in the same poll as a
+            // stop or before catching up to the result. Retire even a fully
+            // loaded match so the hosts cannot tick it during the next load.
+            if(practice_load.valid()){
+                if(online_rules)return_online_lobby();
+                return;
+            }
+            if(online_rules)stop_online_match(false); // Direct handoff skips the lobby track.
+            load_online_match(*online_lobby->match());
             return;
         }
         if(!online_loaded || practice_load.valid() || !online_rules)return;
@@ -307,18 +330,22 @@ void online_tick(){
             online_session->idle();
             replay_confirm_online(unsigned(std::max(0,online_session->stats().confirmed+1)));
             if(online_protocol->stats().disconnected)throw std::runtime_error("Opponent connection timed out");
-            if(online_wait){--online_wait;return;}
-            const auto result=online_session->step(skullgirls::online_input(online_held|online_controller,online_edges,online_commands));
-            if(result==skullgirls::NetplaySession::Result::disconnected)throw std::runtime_error("Opponent disconnected");
-            if(result==skullgirls::NetplaySession::Result::advanced){
-                online_edges=online_commands=0;
-                const auto stats=online_session->stats();const auto net=online_protocol->stats();
-                const int advantage=net.received_frame-stats.frame+int(net.round_trip_ms*60/2000);
-                online_protocol->set_frame_advantage(advantage);
-                const auto wait=online_session->recommend_frame_wait(advantage,net.remote_advantage);
-                if(stats.frame%40==0)online_wait=unsigned(wait);
+            if(online_wait)--online_wait;
+            else{
+                const auto result=online_session->step(skullgirls::online_input(online_held|online_controller,online_edges,online_commands));
+                if(result==skullgirls::NetplaySession::Result::disconnected)throw std::runtime_error("Opponent disconnected");
+                if(result==skullgirls::NetplaySession::Result::advanced){
+                    online_edges=online_commands=0;
+                    const auto stats=online_session->stats();const auto net=online_protocol->stats();
+                    const int advantage=net.received_frame-stats.frame+int(net.round_trip_ms*60/2000);
+                    online_protocol->set_frame_advantage(advantage);
+                    const auto wait=online_session->recommend_frame_wait(advantage,net.remote_advantage);
+                    if(stats.frame%40==0)online_wait=unsigned(wait);
+                }
+                replay_confirm_online(unsigned(std::max(0,online_session->stats().confirmed+1)));
             }
-            replay_confirm_online(unsigned(std::max(0,online_session->stats().confirmed+1)));
+            // idle() can confirm a checksum or result while time sync holds
+            // the next simulation step. Report it before a peer can leave.
             while(auto hash=online_session->confirmed_checksum(int(online_next_checksum))){online_lobby->checksum(online_next_checksum,*hash);online_next_checksum+=60;}
             if(versus_match.match_over && practice_presentation.phase==PracticePresentation::Phase::results && !online_result_sent){
                 const auto result_frame=online_end_frame;
@@ -330,8 +357,7 @@ void online_tick(){
         }
         if(online_lobby->final_result() && (state.side<2 || online_spectator_frame>=online_lobby->final_result()->frame)){
             const int winner=online_lobby->final_result()->winner;
-            stop_online_match();
-            online_open=true;online_screen=OnlineScreen::lobby;
+            return_online_lobby();
             online_cursor=state.side<2?2:3;
             online_error=winner<0?"Match drawn.":"Player "+std::to_string(winner+1)+" wins.";
             online_error+=state.side<2?" Ready to rematch or choose Next Challenger.":" Waiting for the next match.";
@@ -348,13 +374,21 @@ bool online_input(WPARAM key,bool repeated){
     try{return handle_online_input(key,repeated);}
     catch(const std::exception& e){fail_online(e);return true;}
 }
+void request_online_exit(){
+    // Escape and controller Select can both arrive before the next lobby
+    // poll. Send one request and keep a spectator's next menu untouched.
+    if(menu_handoff)return;
+    consume_menu_transition();
+    if(!online_lobby||online_lobby->state().side>1){leave_online();return;}
+    online_lobby->return_to_lobby();
+    // A queued GO can race cancellation even after the worker has sent
+    // Loaded. Only an already running session needs to wait for Stop.
+    if(!online_started)return_online_lobby();
+}
 bool handle_online_input(WPARAM key,bool repeated){
     if(online_selecting)return false;
     if(online_rules && !online_loaded){
-        if(key==VK_ESCAPE&&!repeated){
-            if(online_lobby->state().side<2)online_lobby->return_to_lobby();
-            else leave_online();
-        }
+        if(key==VK_ESCAPE&&!repeated)request_online_exit();
         return true;
     }
     if(network_mode && online_loaded){
@@ -369,7 +403,7 @@ bool handle_online_input(WPARAM key,bool repeated){
             if((key==VK_ESCAPE||key==0x71)&&!repeated){online_command_list=false;pause_page.reset();return true;}
             command_input(key,key==VK_RETURN||key=='A'||key=='Z',key==VK_ESCAPE||key=='X'||key=='S');return true;
         }
-        if(key==VK_ESCAPE&&!repeated){if(online_lobby && online_lobby->state().side<2)online_lobby->return_to_lobby();else leave_online();return true;}
+        if(key==VK_ESCAPE&&!repeated){request_online_exit();return true;}
         if(key==0x70&&!repeated){online_help=!online_help;return true;}
         if(key==0x71&&!repeated){online_command_list=true;online_held=online_controller=0;pause_page=PauseOption::commands;command_page=CommandPage::menu;command_menu_cursor=command_character_cursor=command_move_cursor=0;return true;}
         if(key==VK_RETURN&&!repeated){if(online_lobby->state().side<2)online_commands|=1;return true;}
@@ -384,12 +418,20 @@ bool handle_online_input(WPARAM key,bool repeated){
         return true;
     }
     if(!online_open)return false;
-    if(key==VK_ESCAPE&&!repeated){if(online_chatting){online_chatting=false;return true;}
-        if(online_screen==OnlineScreen::assists){const auto side=online_lobby->state().side;if(side<2&&online_lobby->selections()[side])online_local_selection=*online_lobby->selections()[side];online_screen=OnlineScreen::lobby;online_cursor=1;return true;}
+    if(online_screen==OnlineScreen::assists&&!online_chatting){
+        // Both lobby seats choose their own team on the local P1 device.
+        // The editor runs before the general menu input conversion.
+        key=controls_menu_key(key,0);
+        if(key=='S'||key=='X')key=VK_ESCAPE;
+    }
+    if(key==VK_ESCAPE&&!repeated){
+        consume_menu_transition();
+        if(online_chatting){online_chatting=false;online_chat_draft.clear();return true;}
+        if(online_screen==OnlineScreen::assists){online_screen=OnlineScreen::lobby;online_cursor=1;return true;}
         if(online_connection.valid()){online_cancelled=true;online_open=false;return true;}leave_online();return true;}
     if(online_connection.valid())return true;
     if(online_chatting){
-        if(key==VK_RETURN&&!repeated){if(!online_chat_draft.empty())online_lobby->chat(online_chat_draft);online_chat_draft.clear();online_chatting=false;}
+        if(key==VK_RETURN&&!repeated){consume_menu_transition();if(!online_chat_draft.empty())online_lobby->chat(online_chat_draft);online_chat_draft.clear();online_chatting=false;}
         else if(key==VK_BACK&&!online_chat_draft.empty())online_chat_draft.pop_back();
         else if(auto c=online_character(key);c&&online_chat_draft.size()<160)online_chat_draft+=c;
         return true;
@@ -425,8 +467,15 @@ bool handle_online_input(WPARAM key,bool repeated){
     }
     if(online_screen==OnlineScreen::assists){
         if(key==VK_UP||key==VK_DOWN)online_cursor=(online_cursor+(key==VK_UP?3:1))%4;
-        else if(online_cursor<3 && (key==VK_LEFT||key==VK_RIGHT)){auto& assist=online_local_selection.team.assists[online_cursor];assist=(assist+(key==VK_LEFT?8:1))%9;}
-        else if(!repeated&&(key==VK_RETURN||key=='A'||key=='Z')){online_lobby->select(online_local_selection);online_screen=OnlineScreen::lobby;online_cursor=1;}
+        else if(online_cursor<3 && (key==VK_LEFT||key==VK_RIGHT)){auto& assist=online_assist_draft[online_cursor];assist=(assist+(key==VK_LEFT?8:1))%9;}
+        else if(!repeated&&(key==VK_RETURN||key=='A'||key=='Z')){
+            consume_menu_transition();
+            auto selection=online_local_selection;
+            selection.team.assists=online_assist_draft;
+            online_lobby->select(selection);
+            online_local_selection=std::move(selection);
+            online_screen=OnlineScreen::lobby;online_cursor=1;
+        }
         return true;
     }
     if(key==VK_UP||key==VK_DOWN){
@@ -435,8 +484,14 @@ bool handle_online_input(WPARAM key,bool repeated){
         return true;
     }
     if(!repeated&&(key==VK_RETURN||key=='A'||key=='Z')){
+        // The desktop hosts drain keyboard input before polling the pad.
+        // A second confirmation belongs to the same visible lobby action.
+        consume_menu_transition();
         if(online_cursor==0)choose_online_team();
-        else if(online_cursor==1 && online_lobby->state().side<2){online_lobby->ready(false);online_screen=OnlineScreen::assists;online_cursor=0;}
+        else if(online_cursor==1 && online_lobby->state().side<2){
+            online_lobby->ready(false);online_assist_draft=online_local_selection.team.assists;
+            online_screen=OnlineScreen::assists;online_cursor=0;
+        }
         else if(online_cursor==2 && online_lobby->state().side<2)online_lobby->ready(!online_lobby->state().ready[online_lobby->state().side]);
         else if(online_cursor==3){online_chatting=true;online_chat_draft.clear();}
         else if(online_cursor==4 && online_lobby->state().side<2)online_lobby->return_to_lobby();
@@ -518,9 +573,10 @@ void paint_online(Gdiplus::Graphics& dc)const{
         if(rooms.empty())draw_text(dc,L"No compatible rooms. Create one, or press R to refresh.",{170,190,940,40},22,Gdiplus::StringAlignmentCenter);
     }else if(online_screen==OnlineScreen::assists){
         constexpr std::array<const wchar_t*,3> strength{L"Light",L"Medium",L"Heavy"};
-        for(unsigned i=0;i<3;++i){const auto a=online_local_selection.team.assists[i];const auto id=online_local_selection.team.fighters[i];
+        for(unsigned i=0;i<3;++i){const auto a=online_assist_draft[i];const auto id=online_local_selection.team.fighters[i];
             row(i,L"Slot "+std::to_wstring(i+1)+L" ("+(id<roster.size()?online_wide(roster[id]):L"")+L"): Special "+std::to_wstring(a/3+1)+L" / "+strength[a%3],180+i*58.f);}
-        row(3,L"Save and Return",390);draw_text(dc,L"Left / Right: choose each character's assist. Only occupied team slots are used.",{155,500,970,70},22,Gdiplus::StringAlignmentCenter);
+        row(3,L"Save and Return",390);
+        draw_text(dc,L"Choose an assist for each character. Only occupied team slots are used.",{155,500,970,70},22,Gdiplus::StringAlignmentCenter);
     }else if(online_lobby){
         const auto& state=online_lobby->state();
         for(unsigned side=0;side<2;++side){
@@ -551,10 +607,11 @@ void paint_online(Gdiplus::Graphics& dc)const{
     }
     const auto status=online_chatting?L"Chat: "+online_wide(online_chat_draft):online_wide(online_error);
     draw_text(dc,status.c_str(),{135,620,1010,44},18,Gdiplus::StringAlignmentCenter);
-    const auto controls=online_chatting?L"Enter to send     Backspace to edit     Esc to cancel":
+    const std::wstring controls=online_chatting?L"Enter to send     Backspace to edit     Esc to cancel":
+        online_screen==OnlineScreen::assists?settings_footer(0):
         online_screen==OnlineScreen::connection?L"Up / Down to select     Enter to confirm     Backspace to edit     Esc to go back":
         L"Up / Down to select     Enter to confirm     Esc to go back";
-    draw_text(dc,controls,{110,678,1060,28},18,Gdiplus::StringAlignmentCenter);
+    draw_text(dc,controls.c_str(),{110,678,1060,28},18,Gdiplus::StringAlignmentCenter);
 }
 void paint_online_status(Gdiplus::Graphics& dc)const{
     if(!online_lobby)return;

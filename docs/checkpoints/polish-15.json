@@ -1,0 +1,395 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "menu_render",
+    "controller",
+    "settings",
+    "audio",
+    "netplay",
+    "cerebella",
+    "hud",
+    "filia",
+    "story",
+    "arcade",
+    "capture",
+    "eliza",
+    "challenge",
+    "beowulf",
+    "blackdahlia"
+  ],
+  "application_sha256": "1ef3c21eb68280400c8c4d586aebd68a796b7176ca5bb0ff1145d882788841f8",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "Story routes use configured keyboard inputs and skip dialogue with Start. Controller samples and audio request logs do not certify hardware.",
+    "The extended CPU logs compare runs of this project. The original executable checks are for encounter starts.",
+    "Story text data includes two local German knock captions. The corrected portrait path is inferred. Visual samples use scripted progression.",
+    "Native Linux and real-network acceptance are open."
+  ],
+  "changed_from_local_check_14": [
+    "src/arcade_menu.inc",
+    "src/foit_effects.hpp",
+    "src/main_menu.cpp",
+    "src/story_dialogue.hpp",
+    "src/story_dialogue_menu.inc",
+    "src/story_scene.hpp",
+    "tests/arcade_moves_test.cpp",
+    "tests/beowulf_moves_test.cpp",
+    "tests/blackdahlia_moves_test.cpp",
+    "tests/challenge_moves_test.cpp",
+    "tests/lesson_objectives.inc",
+    "tests/settings_moves_test.cpp",
+    "tests/story_dialogue.inc",
+    "tests/story_moves_test.cpp",
+    "tests/story_roster_moves_test.cpp",
+    "tests/story_roster_test.cpp"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "isolated_checks": {
+    "campaigns_on_check14": [
+      {
+        "ko": 8,
+        "outcome": {
+          "actions": "48246",
+          "award": "ArcadeFilia",
+          "carry": "0",
+          "credits": "38015",
+          "events": "12052",
+          "frame": "89994",
+          "keys": "13870",
+          "loads": "9",
+          "losses": "0",
+          "mode": "Arcade",
+          "pages": "64/64",
+          "rounds": "0",
+          "saved": "1",
+          "tracks": "11",
+          "voices": "36",
+          "wins": "9"
+        },
+        "path": "arcade14/data01"
+      },
+      {
+        "ko": 9,
+        "outcome": {
+          "actions": "33147",
+          "award": "ArcadeFilia",
+          "carry": "0",
+          "credits": "38015",
+          "events": "9584",
+          "frame": "74430",
+          "keys": "9546",
+          "loads": "9",
+          "losses": "0",
+          "mode": "Arcade",
+          "pages": "64/64",
+          "rounds": "0",
+          "saved": "1",
+          "tracks": "11",
+          "voices": "36",
+          "wins": "9"
+        },
+        "path": "arcade14/data02"
+      },
+      {
+        "ko": 13,
+        "outcome": {
+          "actions": "119816",
+          "award": "ArcadeFilia",
+          "carry": "18",
+          "credits": "0",
+          "events": "22471",
+          "frame": "127064",
+          "keys": "34484",
+          "loads": "19",
+          "losses": "0",
+          "mode": "Survival",
+          "pages": "0/0",
+          "rounds": "0",
+          "saved": "1",
+          "tracks": "21",
+          "voices": "74",
+          "wins": "18"
+        },
+        "path": "survival14/data01"
+      },
+      {
+        "ko": 18,
+        "outcome": {
+          "actions": "75296",
+          "award": "ArcadeFilia",
+          "carry": "18",
+          "credits": "0",
+          "events": "14666",
+          "frame": "82654",
+          "keys": "21618",
+          "loads": "19",
+          "losses": "0",
+          "mode": "Survival",
+          "pages": "0/0",
+          "rounds": "0",
+          "saved": "1",
+          "tracks": "21",
+          "voices": "74",
+          "wins": "18"
+        },
+        "path": "survival14/data02"
+      }
+    ],
+    "cpu_reproduced_previous_by_disabling": {
+      "no_dahlia": 6,
+      "no_wulf": 6,
+      "old": 1
+    },
+    "simultaneous_settings_entry_master_after": 100,
+    "simultaneous_settings_entry_master_before": 0,
+    "story_reproduced_previous_by_disabling": {
+      "umbrella": "stagger_shoot"
+    },
+    "valid_projectile_damage": {
+      "challenge20": 350,
+      "challenge8": 750
+    }
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-15",
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 0.8247,
+      "p95_ms": 1.1575
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 1.0426,
+      "p95_ms": 1.9366
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 0.6573,
+      "p95_ms": 4.0478
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 0.6788,
+      "p95_ms": 1.5726
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 0.8522,
+      "p95_ms": 0.976
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 0.58,
+      "p95_ms": 0.6396
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 1.9415,
+      "p95_ms": 2.804
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 0.8552,
+      "p95_ms": 1.0435
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 0.5875,
+      "p95_ms": 0.6724
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 0.8724,
+      "p95_ms": 1.7715
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 0.5404,
+      "p95_ms": 1.0291
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 0.5392,
+      "p95_ms": 1.0277
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 0.5925,
+      "p95_ms": 0.7102
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 0.5403,
+      "p95_ms": 0.6237
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 0.5925,
+      "p95_ms": 1.7426
+    }
+  },
+  "per_data_layout": {
+    "challenge_fighter_slots": 83,
+    "challenge_keyboard_wins": [
+      5,
+      7
+    ],
+    "challenge_starts": 26,
+    "cpu": {
+      "byte_identical_traces_between_layouts": 216,
+      "byte_identical_traces_vs_check_14": 203,
+      "cases": 216,
+      "changed_traces": [
+        "annie-5-1.csv",
+        "beowulf-3-0.csv",
+        "blackdahlia-3-0.csv",
+        "cerebella-4-0.csv",
+        "cerebella-5-1.csv",
+        "double-3-0.csv",
+        "double-4-0.csv",
+        "double-5-0.csv",
+        "fukua-1-0.csv",
+        "fukua-1-1.csv",
+        "painwheel-5-1.csv",
+        "peacock-3-0.csv",
+        "peacock-3-1.csv"
+      ],
+      "filia_case": "CPU_CASE filia 5 0 PASS 9849 knockout 467 359 3 12 3 3 90",
+      "frames": 1627981,
+      "outcomes": {
+        "knockout": 191,
+        "timeout": 25
+      },
+      "restored_ticks_per_case": 90
+    },
+    "dialogue": {
+      "cinematic_per_language": 844,
+      "differing_texture": "Filia/intro04c.dxt1.dds",
+      "identical_between_layouts": 189,
+      "labels_on_left": 1854,
+      "labels_on_right": 1850,
+      "languages": [
+        "en",
+        "jp",
+        "de",
+        "es",
+        "fr",
+        "it",
+        "pt"
+      ],
+      "lines_per_language": 3707,
+      "narrations_without_name": 3,
+      "rendered_samples": 196
+    },
+    "keyboard_completions": 45,
+    "lesson_starts": 116,
+    "match_pause_cues": 77,
+    "matching_step_and_frame_counts": true,
+    "muted_en_jp_character_banks": 34,
+    "named_objectives": 340,
+    "paired_story_playthroughs": 18,
+    "private_window_launch": "1280x720, three responses and clean exit",
+    "saved_trials": 18,
+    "saved_tutorials": 27,
+    "selection_audio_checks": 252,
+    "story": {
+      "epilogue": 8,
+      "input_ticks": 755895,
+      "losses": 57,
+      "pages": 1152,
+      "timeout_wins": 2,
+      "wins": 129
+    },
+    "story_fighter_slots": 283,
+    "story_starts": 129,
+    "survival_losing_rematch": true
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "c3effd0440df85a6ad591872a5c1d6c139b546843100a2995b3f1f8e2a84a95a",
+  "sha256": {
+    "../polish-14/arcade-play/summary.json": "bd76cdb48d7c9d0144f717555b89fca93404e50fad6aa76b2312bfcf17707f11",
+    "../polish-14/audio/giveup-verification.json": "a43fa9e26cebba23acc78b959ccfe3e2cfdf5fcb8c03a97844051e7672bbf69b",
+    "../polish-14/challenge-play/assist/evidence.json": "fdb818f1924a9021acfd28fbdd1e1d6cf4ccade82fc4a906aa4f9810de138783",
+    "../polish-14/challenge-play/projectile/evidence.json": "e66a563018ec88e0915375470b53f0fd36a61be04046841a10a16141648e736d",
+    "../polish-14/trial-play/complete.json": "c104481f5a4a33b75090ee7d75ae6e39add8f3bc153832c26d2fa7f6b5742b03",
+    "ab.py": "81fe3205b0c652c611309a01aa3d70de240374becefe7eee1a0405925075ae80",
+    "app-before-suite.txt": "4faf55866473298432f11bd100ece8299796929617768e084096d61ae8961b65",
+    "benchmark/measurements.log": "cf36fc4e046eb8265dd45775456393fbf349c2d7e8c70d007198af7b57ac1688",
+    "benchmark/renderer.sha256": "a9173224d3bf04288b4b6b3819e87615af554b590913b895dce9c1056e0b5682",
+    "challenge-keys/data01/run.log": "7cc87ac7785a73b07ea8cb3932e36789631f75e097699f9fcbe5ed8a26d0d08d",
+    "challenge-keys/data01/sha.txt": "68fa5fdba4af756cbeec0ecb43f45345acb8c7395996c9c3a26bff30a6728bed",
+    "challenge-keys/data02/run.log": "7cc87ac7785a73b07ea8cb3932e36789631f75e097699f9fcbe5ed8a26d0d08d",
+    "challenge-keys/data02/sha.txt": "68fa5fdba4af756cbeec0ecb43f45345acb8c7395996c9c3a26bff30a6728bed",
+    "cpu/comparison.json": "32adf752869d7275443ff4d703ce6f3ebc5f37d75c3c9617b279aa58abd8560c",
+    "cpu/data01/matrix.log": "5763b3893c90290b9ff1f3f9b2259137ef70ab445bd5e4445acda8a10ea35787",
+    "cpu/data01/matrix.manifest.json": "067a6758a587b3ff0e67ceae0d4acef83cd31b1875b7ecd2dac6126ead5d5c9d",
+    "cpu/data01/progress.log": "e38a8427683b72a567210e18438df32e81b9ffa1990422a706bba60a5ee8ec23",
+    "cpu/data02/matrix.log": "5763b3893c90290b9ff1f3f9b2259137ef70ab445bd5e4445acda8a10ea35787",
+    "cpu/data02/matrix.manifest.json": "91c16c8854656d337d20ed8759466648b890439b606f8619fd412922d81fda2c",
+    "cpu/data02/progress.log": "7194a1b170426b64e0f8fe9025b3cd83dfd97c0468ada0b05772a673ae514e6d",
+    "cpu/first-change.json": "7c87c6b6e2d73b2cfa72d4d04696681cd29fee87e09f43438ba06051034f4f12",
+    "data-recheck.json": "0a61fd104327d975fbf23c72f007d6000d2e553171a106dc926d9d09d11e0bbb",
+    "device/device.patch": "b630e90481ffb5cc58d6622e85c8355ecf212898f9658f5fc3c0bfdf663f9b57",
+    "device/receipts.json": "41d010f8a7c321c7dc93ba7e0f2be37239f82bf98407af81dbbcf31f8b30d3f9",
+    "extra/arcade/data01/result.log": "82a0ccc7f13188dac21f9c78be05383666d1a5ff4b0895cc386211118cc6e8b2",
+    "extra/audio/data01/result.log": "cc795c55399018b57ce675240ffc7e100502c989b6f760f95fa873649c75d4a9",
+    "extra/beowulf/data01/result.log": "4c81c9a8b3380e680f116af650fd7457133e509b04b395055877e0cf82c11dc0",
+    "extra/blackdahlia/data01/result.log": "d2d57d435dfc4c56c347dbfb1c6fd4328b4405624ec493614a1e894dae72494e",
+    "extra/capture/data01/result.log": "47a72116cbdb781fc30288c7c1227ac90231b1ab5cb219bf832acb426fe7d62c",
+    "extra/cerebella/data01/result.log": "7987d2d2aa1f3946e7cfa4858c88dfa2a9347bdc3716d18821d36d3d5fe17942",
+    "extra/challenge/data01/result.log": "105454aa714660d258f083266b7d6ca6171ffb3df8a3ff2d8ce009bfa97528bd",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/eliza/data01/result.log": "ce3d439f8d35987603db61f22728b7b03c376618c2c06ffea4cb76c9eb4e53db",
+    "extra/filia/data01/result.log": "cf9ab2d11b483bfe28372bd69fef95f724208d79c21dde3b17939abfec8a1996",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/hud/data01/result.log": "e3a7f0df0897c7c4d97d7127b49224f0f62ca07a2888e1e509ead87acf5529f7",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/menu_render/data01/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "extra/netplay/data01/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "extra/settings/data01/result.log": "7713cc6eccff4af7472738eb79eb51a5bf183c9c3d389192e186297a75559a26",
+    "extra/story/data01/result.log": "e7a8b03b099847d3388cb9bde5a5537149f2e9abaae295ee0247501acf89b8b6",
+    "isolated2/cpu.json": "cea31c82b034c2d790f135266954a5cdbe05dba6ff58a83345499be52693cc0a",
+    "isolated2/story.json": "3ac123cfa62c0b7075113b9ca61a1f82038e6b7f328dcecee68ae1fa8e251e0b",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "lesson-map.json": "75eb7d48da9a81efa313578e1e280b66b1140fc26310633bab6728b46e03ffad",
+    "play/data01/summary.json": "64714efd2e7638362a32869e453f961ffc8c24ee74c01c1ba493244969a427da",
+    "play/data02/summary.json": "6be92e0487137774c2a42bd6e077e1b84335e86332e8efbaea368415a86e6149",
+    "play/first-change.json": "4993a95543f5f59af8cb63e4f9e16f594a455a5da48e538359428b7c050d3826",
+    "previous/frames.json": "3bf8d0103127a4046a91ad8818014967f2c04dd31c0a3248245cf92a240a6bc2",
+    "render2/data01/output.log": "075a9787d832657db263773667368d09325717c2e02a6d5931da904929873178",
+    "render2/data01/runner.sha256": "bca3d0abc31afa17a12595faa71df9eca0084627f85f366fecb24fceeab1d018",
+    "render2/data02/output.log": "075a9787d832657db263773667368d09325717c2e02a6d5931da904929873178",
+    "render2/data02/runner.sha256": "bca3d0abc31afa17a12595faa71df9eca0084627f85f366fecb24fceeab1d018",
+    "render2/frames.json": "7dfe2d80475a03faf20d248ab6bf7717f92086af2ff228705f35539c3c4773d7",
+    "render2/substitutions.json": "7f5f6d5113d9ab1a88c7ae2810ec8a8c30db1559fd0a8c7719fea5f23a66395b",
+    "routes/data01/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data01/lessons/objectives.log": "3d0a9f41703cbe8d529d677508931450e822c60839856c8be08617a48950986a",
+    "routes/data01/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data01/result.json": "4102b57852cc6108c6f59bfcbdd8b6de29d47b26d077a2a08602bfacc6562b13",
+    "routes/data01/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "routes/data02/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data02/lessons/objectives.log": "3d0a9f41703cbe8d529d677508931450e822c60839856c8be08617a48950986a",
+    "routes/data02/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data02/result.json": "b42d9f6c16ebc5077c672f8840c2b5872054c3b89275c21d3e9adf6ae500969d",
+    "routes/data02/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "source.json": "7435c3a146b6a570a8c92391c7528db31a6b5230befd4cb0859ceeb8b49f2dab",
+    "tests-all-15.xml": "38d877d116c9eacb2308a2f1fc9e30dd25dd70fd2d2664acaf9696bc11b790fd"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 184,
+    "skipped": 0
+  }
+}

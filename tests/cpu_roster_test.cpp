@@ -23,13 +23,19 @@ void prepare(Menu& m,unsigned first,unsigned second,unsigned members,bool revers
             m.locked_colors[side].push_back(0);
         }
     }
+    // reset_practice() can restart a round on the same stage. Each bot
+    // case starts a new match. The stage clock seeds spawned effects.
+    m.practice_stage_tick=0;m.next_effect_id=1;
     m.training_rng_state=seed;m.training_random.seed(seed);
     m.practice_keys_held=m.practice_keys_previous=m.practice_attack_edges={};
     m.reset_practice();m.practice_presentation={};
 }
 
 void interface_checks(Menu& m) {
+    m.practice_stage_tick=11762;m.next_effect_id=3133;
     prepare(m,1,0,3,false,1);
+    require(m.practice_stage_tick==0 && m.next_effect_id==1,
+            "A new bot match must start with a fresh stage clock and entity IDs");
     for(unsigned tick=0;tick<3;++tick)m.practice_tick();
     auto& team=m.practice_teams[0];team.regular_order={0,2,1};
     auto frame=m.original_ai_frame(3,0);
@@ -102,6 +108,40 @@ void interface_checks(Menu& m) {
         require(victim.reaction_playback && victim.reaction_playback->value(0x0a)==0,
                 "Release dispatcher must receive an unlinked victim");
     }
+    // Reduced Filia 5/0 trade. The regular tag controller is still live
+    // when Filia's j.HP and Black Dahlia's j.LP connect on the same tick.
+    for(unsigned side:{0u,1u})for(bool reverse:{false,true}) {
+        prepare(m,side?16:0,side?0:16,1,reverse,1044);
+        const bool facing=side==unsigned(reverse);
+        auto& filia=m.practice_players[side];
+        auto& dahlia=m.practice_players[1-side];
+        filia.practice_x=facing?1825.f:1925.f;
+        dahlia.practice_x=3750.f-filia.practice_x;
+        for(int t=0;t<5;++t)m.practice_tick();
+        const auto step=[&](int t) {
+            m.practice_keys_held[1-side]=t==-15?8u:t==3?16u:0u;
+            m.practice_tick();
+        };
+        for(int t=-15;t<0;++t)step(t);
+        auto& state=m.native_fighter_state(filia);
+        auto& entry=filia.sequel_entry.emplace();
+        filia.regular_tag_entry=true;
+        state.variables[5]=0.f;state.variables[0x3b]=2.f;
+        state.variables[0xa0]=filia.practice_x;
+        state.variables[0xa1]=filia.jump_height=390.f;
+        state.variables[0x9f]=filia.jump_velocity=-2.f;state.variables[0x9e]=0.f;
+        m.setup_regular_playback(entry,m.filia_move_table,state,filia.practice_x,filia.jump_height,facing);
+        entry.team_supported=false;
+        entry.start(m.named_record(m.filia_move_table,"j.Fierce"));
+        state=entry.state;
+        for(int t=0;t<10;++t)step(t);
+        const auto& f=m.hud_stats[side];const auto& d=m.hud_stats[1-side];
+        require(!f.total_hits&&!d.total_hits,"No early tag trade");
+        step(10);
+        require(f.total_hits==1&&d.total_hits==1&&f.life==15175&&d.life==14150&&
+                filia.hit_stop==11&&dahlia.hit_stop==11&&filia.reaction_playback&&dahlia.reaction_playback,
+                "Tag-controlled strike and j.LP both resolve before either hurt record clears the outgoing hit");
+    }
     // Reduced state from the bot's throw-tech -> SkullBall cancel. The same
     // authored clock continues after release; its deferred writes are events,
     // not a standing request to reapply a pause on every later frame.
@@ -120,6 +160,33 @@ void interface_checks(Menu& m) {
                 released_owner.throw_playback->state.contact_writes.empty()),"Released controller must retire published writes");
     }
     require(paused>0 && paused<90 && enemy.hit_stop==0,"One-shot SkullBall pause must expire");
+    // A released s.HK throw can continue into Bite Grab without passing
+    // through Stand. Child 50 binds the target to the point on contact.
+    for(unsigned side:{0u,1u}) {
+        prepare(m,15,15,1,false,19);
+        auto& owner=m.practice_players[side];
+        auto& victim=m.practice_players[1-side];
+        owner.practice_x=side?1800.f:1400.f;
+        victim.practice_x=side?1400.f:1800.f;
+        for(int n=0;n<4;++n)m.practice_tick();
+        auto& p=owner.throw_playback.emplace();
+        owner.throw_phase=Menu::PracticeFighter::ThrowPhase::capture;
+        owner.throw_tick=1;
+        m.setup_regular_playback(p,m.umbrella_assets,m.effect_parent_state(owner),owner.practice_x,0.f,!side);
+        p.independent_capture_damage=p.initialize_before_links=true;
+        p.start(m.named_record(m.umbrella_assets,"s.BiteGrab"));
+        bool grabbed=false;
+        for(unsigned tick=0;tick<280;++tick) {
+            m.practice_tick();
+            if(victim.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed)continue;
+            grabbed=true;
+            require(m.captured_visual_state(1-side)!=nullptr,"Bite retains its victim after a released throw");
+            require(!owner.throw_playback && owner.throw_phase!=Menu::PracticeFighter::ThrowPhase::capture,
+                    "Bite takes over the released throw timeline");
+        }
+        require(grabbed && !owner.umbrella->captured_target && m.hud_stats[side].damage>0 &&
+                victim.throw_phase!=Menu::PracticeFighter::ThrowPhase::grabbed,"Bite connects, deals damage and releases");
+    }
     std::cout<<"CPU_INTERFACE passed\n";
 }
 

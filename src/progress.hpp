@@ -55,4 +55,30 @@ inline bool save_progress(const std::filesystem::path& file, const std::string& 
         return true;
     } catch (const std::exception&) { return false; }
 }
+
+// A final result may get only one simulation tick. Keep its ID until the
+// write succeeds and retry on menu transitions, never on every idle frame.
+struct ProgressQueue {
+    std::filesystem::path path;
+    std::set<std::string> pending;
+    bool sync(const std::filesystem::path& file,std::set<std::string>& completed,bool reload) {
+        if(file!=path) {
+            path=file;
+            pending.clear();
+            completed.clear();
+            reload=true;
+        }
+        while(!pending.empty()) {
+            if(!save_progress(file,*pending.begin()))return false;
+            pending.erase(pending.begin());
+            reload=true;
+        }
+        if(reload) {
+            std::set<std::string> records;
+            if(!load_progress(file,records))return false;
+            completed.swap(records);
+        }
+        return true;
+    }
+};
 }

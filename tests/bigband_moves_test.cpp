@@ -379,6 +379,37 @@ void level_five(Menu& m) {
     }
 }
 
+void recovery_command_locks(Menu& m){
+ // Press a special on the last crouching hit record. Its legal normal
+ // should still start immediately if only the special is unavailable.
+ for(unsigned side:{0u,1u})for(bool right:{false,true})for(bool punch:{false,true})
+ for(bool at_impact:{false,true})for(bool on_release:{false,true}) {
+  m.fighters[side]={character("bigband")};m.fighters[1-side]={character("parasoul")};
+  m.practice_starts[side]=right?700.f:1000.f;m.practice_starts[1-side]=right?1000.f:700.f;
+  m.local_versus=true;m.reset_practice();m.practice_presentation={};
+  m.practice_keys_held={};m.practice_keys_previous={};m.practice_attack_edges={};
+  auto& f=m.practice_players[side];auto& source=m.practice_players[1-side];
+  source.parasoul->facing_right=!right;auto& a=*f.bigband;a.facing_right=right;
+  const auto input=[&](unsigned mask,bool lock){
+   a.state.locked.tags.clear();
+   if(lock)a.state.locked.add("Special");
+   m.practice_keys_held[side]=mask;m.practice_tick();
+  };
+  for(int n=0;n<12;++n)input(4,at_impact);
+  f.take_hit({0,18,2,1},right,-1);
+  m.enter_point_impact(f,source,1);
+  for(int n=0;n<17;++n)input(4,n<10?at_impact:on_release);
+  const unsigned forward=right?2u:1u,back=right?1u:2u;
+  input(punch?forward:4u,on_release);
+  input(punch?4u:back|4u,on_release);
+  const auto& names=m.practice_move_table(f).names;
+  check(f.reaction_playback&&names[f.reaction_playback->move]=="c.HitHigh3","Big Band recovery setup");
+  input(punch?forward|4u|16u:back|128u,on_release);
+  const auto expected=punch?(on_release?"c.WP":"s.Tambourine_L"):(on_release?"s.WK":"FootPedal_ForReal");
+  check(!f.reaction_playback&&names[a.move]==expected&&a.state.locked.contains("Special")==on_release,
+        "Big Band recovery must use current locks: expected="+std::string(expected)+" got="+names[a.move]);
+ }
+}
 void commands(Menu& m,bool facing){
  struct Command{unsigned motion,buttons,first,last,cost;bool air=false;};
  for(const auto c:{Command{2,1,160,160,0},{2,2,161,161,0},{2,4,162,165,0},
@@ -435,6 +466,31 @@ void combat(Menu& m,bool facing){
  }
 }
 void grabs(Menu& m){
+ // Isolate the final catch in Big Band trial 1. An air throw shares the
+ // target height but has a different contact descriptor from A-Train.
+ for(bool right:{true,false})for(unsigned move:{151u,194u}){
+  m.practice_starts=right?std::array<float,2>{700,800}:std::array<float,2>{1000,900};
+  m.reset_practice();m.practice_presentation={};
+  auto& f=m.practice_players[0];auto& a=*f.bigband;auto& victim=m.practice_players[1];
+  a.facing_right=right;a.start(move);++f.attack_instance;
+  if(move==151){f.jump_height=240;a.state.variables[0x3b]=2.f;}
+  else a.state.variables[0xa8]=2.f;
+  victim.jump_height=240;victim.take_hit({0,30,0,3},!right,-1);
+  bool caught=false;unsigned damage=0;
+  for(unsigned n=0;n<300;++n){
+   const bool stunned=victim.hurt_group>=0&&victim.jump_height>0;
+   m.practice_tick();
+   if(!caught&&a.captured_target){
+    check(stunned&&a.move==197&&a.value(0xa8)==2,"Heavy A-Train enters its air success during hitstun");
+    caught=true;
+   }
+   damage=std::max(damage,m.hud_stats[0].damage);
+  }
+  check(caught==(move==194)&&(damage>0)==caught,"Only A-Train catches the airborne hitstun victim");
+  check(!a.captured_target&&!a.attacking()&&victim.throw_phase==Menu::PracticeFighter::ThrowPhase::none,
+        "A-Train releases the juggle victim and recovers");
+ }
+
  for(unsigned move:{143u,151u,194u,195u}){
   m.practice_starts={700,800};
   m.reset_practice();m.practice_presentation={};auto& f=m.practice_players[0];auto& a=*f.bigband;
@@ -572,10 +628,10 @@ try{auto m=std::make_unique<Menu>();m->game_data=argv[1];
  else if(contacts)contact_parries(*m);
  else if(argc>2){
 #ifdef _WIN32
- if(std::filesystem::path(argv[2])==L"--parries"){parries(*m);manual_parries(*m);}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/bigband-check/preview");else throw std::invalid_argument("Unknown preview option");
+ if(std::filesystem::path(argv[2])==L"--parries"){parries(*m);manual_parries(*m);}else if(std::filesystem::path(argv[2])==L"--commands"){commands(*m,true);commands(*m,false);recovery_command_locks(*m);}else if(std::filesystem::path(argv[2])==L"--preview")preview(*m,"build/bigband-check/preview");else throw std::invalid_argument("Unknown preview option");
 #endif
 #ifndef _WIN32
  throw std::invalid_argument("Preview output requires Windows");
 #endif
-}else{parries(*m);manual_parries(*m);takeoff_inputs(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
+}else{parries(*m);manual_parries(*m);takeoff_inputs(*m);basic(*m,true);basic(*m,false);commands(*m,true);commands(*m,false);charge_and_armor(*m);movement(*m,true);movement(*m,false);combat(*m,true);combat(*m,false);grabs(*m);snapshot(*m);teams(*m);chain(*m,true);chain(*m,false);recovery_command_locks(*m);std::cout<<"Big Band movement, normals, specials, armor, super meter/presentation, combat, throws, rollback and combo tests passed\n";}}
 catch(const std::exception& e){std::cerr<<e.what()<<'\n';result=1;}Gdiplus::GdiplusShutdown(token);return result;}

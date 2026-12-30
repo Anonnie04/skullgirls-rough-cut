@@ -49,5 +49,5 @@ public:
 std::shared_ptr<AudioOutput> create_game_audio(const std::filesystem::path& data);
 std::shared_ptr<AudioOutput> create_linux_audio(const std::filesystem::path& data);
 void run_audio_settings_test(const std::filesystem::path& data);
-void run_audio_smoke_test(const std::filesystem::path& data);
+void run_audio_smoke_test(const std::filesystem::path& data, bool muted=false);
 }

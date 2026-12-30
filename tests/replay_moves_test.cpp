@@ -84,7 +84,7 @@ int main(int argc,char** argv)
         std::filesystem::create_directories(directory);auto menu=std::make_unique<Menu>();auto& m=*menu;
         m.load(argv[1],directory/"preferences.ini");m.load_movement_frames();m.load_robofortune();m.load_practice_effects();
         check(!m.replay_record_enabled,"Ordinary fixtures do not automatically write into the user's data directory");
-        m.replay_record_enabled=true;m.begin_local_versus();m.training=Menu::TrainingView::practice;
+        m.enable_replay_recording();m.begin_local_versus();m.training=Menu::TrainingView::practice;
         const auto id=[](std::string_view name){return int(std::find(roster.begin(),roster.end(),name)-roster.begin());};
         m.fighters[0]={id("filia")};m.fighters[1]={id("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
         m.stage_selection.resolved=0;m.practice_width=1700;m.practice_height=2000;m.practice_floor=64;m.practice_starts={400,1250};
@@ -92,6 +92,9 @@ int main(int argc,char** argv)
         m.training_rng_state=1234567;m.training_random.seed(7654321);m.practice_intro_cycle=7;m.practice_win_cycle=3;
         m.reset_practice();m.start_practice_intro();
         check(m.replay_record.has_value(),"Starting a versus round starts recording: "+m.replay_save_error);
+        const auto version=m.replay_record->metadata.version;
+        check(skullgirls::compare_replay_version(version,m.replay_identity.version())==skullgirls::ReplayCompatibility::same,
+            "Offline recording identifies this source build and installed data");
         const auto seeds=m.replay_record->metadata.random;
         std::vector<std::uint32_t> recorded_hashes;
         const auto tick=[&]{const bool recording=m.replay_record.has_value()&&!m.practice_paused;m.practice_tick();if(recording)recorded_hashes.push_back(replay_state_hash(m));};
@@ -119,6 +122,7 @@ int main(int argc,char** argv)
         std::filesystem::remove(m.replay_directory());m.replay_retry_saves();
         check(m.replay_pending.empty()&&m.replay_save_error.empty()&&m.replay_last_saved==1,"Retained recording saves after the obstruction is removed");
         const auto saved=skullgirls::read_replay_file(m.replay_directory(),1);const auto host=skullgirls::read_replay_host(saved.round.trailer,saved.round.frames.size());
+        check(saved.metadata.version==version,"Failed save and retry preserve the recording identity");
         check(host&&host->initial.intro_cycle==7&&host->initial.win_cycle==3&&saved.metadata.random==seeds,"Saved round retains pre-intro state and RNGs");
         check(saved.metadata.fight.teams[0][0].name=="filia"&&saved.metadata.fight.teams[1][0].name=="robofortune","Saved setup describes the actual fighters");
         std::cout<<"Recorded "<<saved.round.frames.size()<<" simulation frames, including intro and settled result; retry preserved "<<saved.round.trailer.size()<<" trailer bytes\n";

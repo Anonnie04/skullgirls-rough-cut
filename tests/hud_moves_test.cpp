@@ -133,10 +133,14 @@ void scene(Menu& m) {
     for(unsigned i=0;i<43;++i)meter.advance(500);check(meter.frame==0,"RGB effect loops after 43 frames");
     meter.advance(499);check(!meter.full&&meter.frame==0,"Spending meter stops full glow");
     Menu::PracticeLife life;life.life=10000;life.recoverable_life=12000;
-    life.advance_life(true);check(life.displayed_life==10000&&life.damage_trail==15500,"Life drops immediately while the red layer holds through hitstun");
+    life.advance_life(true);check(life.displayed_life==10000&&life.damage_trail==15500,"Life drops immediately while a living victim's combo holds the red layer");
     life.advance_life();check(close_value(life.damage_trail,15422.5f),"Native red-layer decay advances by half a percent per tick");
     for(unsigned i=0;i<100;++i)life.advance_life();check(life.damage_trail==12000,"Red layer retains recoverable life");
     life.life=15500;life.advance_life();check(life.damage_trail==15500,"Healing restores both health layers");
+    life.life=0;life.advance_life(true);
+    check(life.damage_trail==15422.5f,"KO starts red-layer decay even with an outstanding combo and recoverable life");
+    for(unsigned tick=1;tick<200;++tick)life.advance_life(true);
+    check(life.damage_trail==0,"KO clears the full red layer in 200 ticks");
 }
 void combat(Menu& m) {
     m.fighters[0]={character("filia")};m.fighters[1]={character("robofortune")};m.locked_colors[0]=m.locked_colors[1]={0};
@@ -163,6 +167,12 @@ void combat(Menu& m) {
     m.practice_paused=true;m.practice_tick();check(m.combat_presentation.meters[0].frame==frame,"Pause stops the RGB animation");m.practice_paused=false;
     const auto a=m.practice_hud_state();m.practice_tick();const auto b=m.practice_hud_state();
     check(!(a==b),"Full-meter RGB phase invalidates the HUD cache even without a stock change");
+    // A capture can accumulate combo hits without entering a normal hurt pose.
+    auto& health=m.hud_stats[0];health.life=12000;health.recoverable_life=13000;
+    m.practice_players[0].scaling_hits=1;m.practice_tick();
+    check(health.damage_trail==15500,"The victim's combo counter holds the trail independently of the hurt pose");
+    m.practice_players[0].scaling_hits=0;m.practice_tick();
+    check(health.damage_trail==15422.5f,"Resetting the victim's combo counter releases the trail on that tick");
     skullgirls::SpriteArchive metadata(m.game_data/"characters-foits.gfs");
     const auto lines=skullgirls::read_foit_palette_line_colors(metadata.read("characters/filia.foit"));
     check(!lines.empty(),"Read original per-palette outline colors");
@@ -186,9 +196,16 @@ void timing_and_assists(Menu& m) {
     m.practice_key('A',true);m.practice_key('X',true);m.practice_tick();
     m.practice_key('A',false);m.practice_key('X',false);
     check(m.practice_teams[0].assist.has_value()&&m.practice_players[0].active_normal<0,"Team chord calls the reserve without a point attack");
+    auto& team=m.practice_teams[0];
+    auto& reserve=team.health[team.assist->actor.slot];reserve.life=12000;reserve.recoverable_life=13000;
+    team.assist->fighter.scaling_hits=1;
     bool acted=false;
     for(unsigned tick=0;tick<180&&m.practice_teams[0].assist;++tick) {
         m.practice_tick();acted|=m.practice_teams[0].assist&&m.practice_teams[0].assist->phase==Menu::PracticeAssist::Phase::acting;
+        if(tick==0) {
+            check(team.assist && reserve.damage_trail==15500,"The assist's own combo holds its reserve bar");
+            team.assist->fighter.scaling_hits=0;
+        } else if(tick==1)check(reserve.damage_trail==15422.5f,"The reserve bar releases after its own combo ends");
     }
     check(acted&&m.practice_players[0].exact_meter()>0,"Assist scripts award meter to the active team's bank");
 }
@@ -213,6 +230,38 @@ void character_resources(Menu& m) {
             return nullptr;
         };return search(search,root);
     };
+    check(drama_hud(120,240).frame==499&&drama_hud(0,240).frame==0&&drama_hud(240,0).frame==0,
+          "Drama uses native one-based cover seeks and handles an absent limit");
+    check(!drama_hud(-240,240).full&&drama_hud(-240,240).negative&&drama_hud(-240,240).frame==999,
+          "Full negative Drama uses the alternate texture without a glow");
+    for(unsigned side=0;side<2;++side) {
+        const auto prefix="P"+std::to_string(side+1);
+        auto& glow=m.combat_presentation.drama[side];
+        glow.advance(false);
+        for(unsigned frame=0;frame<100;++frame) {
+            check(glow.frame==frame,"Both Drama glows follow the 100-frame clip");
+            glow.advance(true);
+        }
+        check(glow.frame==0,"Drama glow wraps after frame 99");
+        auto& total=m.related_fighter_state(m.practice_players[side]).variables[0x26];
+        const auto prior=total;
+        for(float value:{0.f,120.f,-120.f,240.f,300.f,0.f}) {
+            total=value;
+            const auto node=m.drama_gauge_art(side);
+            check(bool(node),"Both installed Drama groups are present");
+            const auto* cover=find(*node,prefix+"_Cover_Frame");
+            const auto* gauge=find(*node,prefix+"_Gauge");
+            const auto* light=find(*node,prefix+"_Main_Gauge_Glow");
+            check(cover&&gauge&&light,"Drama gauge, cover and glow controls are present");
+            check(gauge->texture==m.combat_scene.texture_names.at(value<0?"Textures/HUD/stun_gauge03.png":"Textures/HUD/stun_gauge02.png"),
+                  "The negative texture resets when Drama becomes positive");
+            check((light->transform.opacity>0)==(value>=240),"Only positive full or overfull Drama glows");
+            const float remaining=value==0?216.38f:value>=240?0.f:108.4f;
+            check(std::abs(cover->transform.width-remaining)<.25f&&
+                  std::abs(cover->pivot_x-(side?remaining-216.38f:0.f))<.25f,"Mirrored Drama covers retain the authored pivot");
+        }
+        total=prior;
+    }
     for(unsigned side=0;side<2;++side) {
         m.practice_players={};auto& fighter=m.practice_players[side];fighter.blackdahlia.emplace();
         fighter.blackdahlia->state.variables[0x63]=6654321;
@@ -288,6 +337,44 @@ void character_resources(Menu& m) {
     check(Menu::online_state_checksum(*before_ammo)!=Menu::online_state_checksum(*after_ammo),
           "The shipping desync checksum includes offscreen ammunition without living children");
     const auto bench_empty_texture=m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Empty_Big01.png");
+    const auto standard=m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Standard_Small01.png");
+    const auto lightning=m.combat_scene.texture_names.at("Textures/HUD/Dahlia/Ammo_Lightning_Small01.png");
+    for(unsigned side=0;side<2;++side) {
+        auto& team=m.practice_teams[side];
+        const auto eye="P"+std::to_string(side+1)+"_Dahlia_Eye_Ammo_0";
+        team.health[0].reset_life(14300);
+        team.dahlia_ammunition[1]=1000001.f;
+        team.dahlia_ammunition[2]=1000006.f;
+        team.active_slot=2;
+        team.regular_order={2,0,1};
+        const auto before=m.practice_hud_state();
+        team.regular_order={2,1,0}; // Third member tagged in from the initial lineup.
+        const auto tagged=m.practice_hud_state();
+        check(tagged.second[side].reserve_slots==std::array<std::size_t,2>{1,0} &&
+              tagged.second[side].life_bars==before.second[side].life_bars &&
+              !(tagged.second[side]==before.second[side]) && tagged.second[1-side]==before.second[1-side],
+              "Changing only the reserve order invalidates the affected HUD half, even at equal health");
+        const auto swapped=m.reserve_ammunition_art();
+        check(find(*swapped,eye+"2")->texture==standard && find(*swapped,eye+"1")->texture==bench_empty_texture,
+              "After a third-member tag the first reserve stays on the middle bar");
+        team.active_slot=0;
+        team.regular_order={0,1,2};
+        team.health[1].reset_life(0);
+        const auto promoted=m.reserve_ammunition_art();
+        check(m.practice_hud_state().second[side].reserve_slots==std::array<std::size_t,2>{2,1} &&
+              find(*promoted,eye+"2")->texture==lightning && find(*promoted,eye+"1")->texture==bench_empty_texture &&
+              team.regular_order==std::array<std::size_t,3>{0,1,2},
+              "A defeated reserve moves to the upper row without changing team order");
+        const auto trio=m.fighters[side];
+        m.fighters[side].resize(2);
+        const auto duo=m.hud_reserve_slots(side);
+        check(duo[0]==1 && duo[1]>=2,"A duo keeps its sole reserve in the middle row after KO");
+        m.fighters[side].resize(1);
+        const auto solo=m.hud_reserve_slots(side);
+        check(solo[0]>=1 && solo[1]>=1,"A solo has no reserve rows");
+        m.fighters[side]=trio;
+        m.load_practice_state(*saved);
+    }
     for(unsigned side=0;side<2;++side) {
         m.practice_teams[side].health[1].reset_life(0);
         m.fighters[side][2]=character("filia");

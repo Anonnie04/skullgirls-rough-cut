@@ -68,6 +68,26 @@ int main() try {
     require(key(profile, 0, 'A') == 16 && pad(profile, 0, 9) == 64, "Restore Defaults persists");
     require(pad(profile, 1, 9) == (128 | 256 | 512), "Restore keeps the other player's pad layout");
 
+    // A valid sparse profile with many unknown options expands past the
+    // reader's row limit when the current keyboard and pad tables are added.
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << "rough-cut-controls 1\n";
+        for (int i = 0; i < 490; ++i) out << "\"OPT_STR_FUTURE_" << i << "\" \"kept\"\n";
+        out << "\"end\" \"1\"\n";
+    }
+    ControlsProfile expanded;
+    expanded.load(file);
+    const auto bytes = [&] {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    const auto sparse = bytes();
+    bool refused = false;
+    try { expanded.save(file); } catch (const std::runtime_error&) { refused = true; }
+    require(refused && bytes() == sparse, "An oversized migration preserves the accepted Controls profile");
+    expanded.load(file);
+
     const auto before = profile.settings;
     { std::ofstream out(file); out << "rough-cut-controls 1\n\"OPT_STR_LPKEY0\" \"Q Key\"\n"; }
     bool rejected = false;

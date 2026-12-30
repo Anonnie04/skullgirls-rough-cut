@@ -4,6 +4,7 @@
 #include "../src/main_menu.cpp"
 #include <iostream>
 void check(bool v,const std::string& s){if(!v)throw std::runtime_error(s);}
+#include "story_playthrough.inc"
 void check_encounter(Menu& m,bool live,const std::function<void()>& check_start={}) {
  const auto& fight=m.story->encounter;
  const auto& file=m.story->route.at(m.story->route_index).file;
@@ -72,6 +73,7 @@ void snapshot(Menu& m,const std::string& name){
  check(image.Save((dir/(name+".png")).c_str(),&png)==Gdiplus::Ok,"Save story screenshot");
 }
 #endif
+#include "story_dialogue.inc"
 #ifdef _WIN32
 int wmain(int argc,wchar_t** argv)
 #else
@@ -82,7 +84,12 @@ int main(int argc,char** argv)
  std::filesystem::create_directories(saves);
  auto m=std::make_unique<Menu>();m->load(argv[1],saves/"audio.ini");m->title_visible=m->entering_menu=false;
  if(argc>2&&std::filesystem::path(argv[2])=="--all-fights")audit_fights(*m);
- else {
+ else if(argc>2&&std::filesystem::path(argv[2])=="--dialogue")audit_dialogue(*m);
+ else if(argc>2&&std::filesystem::path(argv[2])=="--playthrough") {
+  check(argc==4 || (argc==5&&std::filesystem::path(argv[4])=="--retry"),
+        "Expected --playthrough FIGHTER [--retry]");
+  story_run::play(*m,std::filesystem::path(argv[3]).string(),"trace.csv",argc==5);
+ } else {
  {
   skullgirls::SpriteArchive art(m->game_data/"story_art.gfs");auto wide=art.read("story_art/Cinematics/Annie/04_bg.dds");
   bool rejected=false;try{Texture::dds_layout(wide);}catch(const std::exception&){rejected=true;}
@@ -115,6 +122,11 @@ int main(int argc,char** argv)
    // handler is dismissed below and advances directly to the next route node.
    if(s.phase==skullgirls::StoryPlayback::Phase::credits)sawcredits=true;
 #ifdef _WIN32
+   // Capture the fully visible caption, not the transparent first key.
+   if(!s.text.empty() && (!captured||(!hungern&&s.text.rfind("{hn",0)==0)||(!postcredit&&sawcredits))) {
+    while(s.line_ticks<9)s.tick();
+    m->story_update_assets();
+   }
    if(!captured&&s.phase==skullgirls::StoryPlayback::Phase::scene&&(!s.text.empty()||s.frame>=60)){snapshot(*m,c.id);captured=true;}
    if(!hungern&&s.text.rfind("{hn",0)==0){snapshot(*m,"hungern-symbols");hungern=true;}
    if(!multiple&&s.layers.size()>=3){snapshot(*m,"multiple-layers");multiple=true;}
@@ -122,8 +134,8 @@ int main(int argc,char** argv)
 #endif
    if(!s.text.empty()||s.phase==skullgirls::StoryPlayback::Phase::credits)m->story_continue();
   }
-  check(tick<1000000,"Rendered traversal finishes: "+std::string(c.id));m->story_input(VK_ESCAPE,false);
-  check(!m->story&&m->story_art.empty(),"Exit releases scene art");
+  check(tick<1000000,"Rendered traversal finishes: "+std::string(c.id));m->tick_frontend();
+  check(!m->story&&!m->credits_open()&&m->story_art.empty(),"Route returns without another key and releases scene art");
   std::cout<<c.id<<" rendered through completion\n";
  }
  check(skullgirls::read_progress_records(m->progression_file()).size()==18,"All eighteen routes have distinct persisted completion records");

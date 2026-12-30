@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from filia_original import options
+from peacock_projectiles import Probe
+from peacock_supers import SuperReference
 from roster_fast import FastRosterReference
 from roster_reference import RosterReference
 import roster_spawn_contacts
@@ -97,6 +99,26 @@ class MultiContact(unittest.TestCase):
                 ])
                 self.assertEqual(len(impacts), 23)
                 self.assertEqual(impacts[-1][-1], 12958)
+
+    def test_close_argus_barrage(self):
+        # The standalone super fixture has its own source loop. At gap 300
+        # two small lasers overlap Filia at tick 170. The older one wins,
+        # and the other can hit one tick later despite the victim's stop.
+        args = self.args
+        game = SuperReference(args.exe, args.dump, args.data, args.modules)
+        for side in (0, 1):
+            for right in (0, 1):
+                with self.subTest(side=side, right=right):
+                    forward = 2 if right else 1
+                    masks = [0] * 6 + [4, 4 | forward, 48 | forward] + [0] * 164
+                    frames = [(0, k) if side else (k, 0) for k in masks]
+                    case = Probe("argus", side, right, "filia", 300, 201, 49, frames)
+                    rows = list(game.trial(case))
+                    self.assertEqual(len(rows), len(frames))
+                    self.assertEqual([(p["hits"], p["stop"]) for p, _ in rows[169:173]],
+                                     [(6, 0), (7, 2), (8, 2), (8, 1)])
+                    lasers = [e for e in rows[170][1] if e["child"] == 51]
+                    self.assertEqual([e["resolved"] for e in lasers[:2]], [1, 0])
 
     def test_projectile_protection_defers_second_beam_hit(self):
         # 0049ECE1 reads protection bit 0x20 and then the source's 0x90.

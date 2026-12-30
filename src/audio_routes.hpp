@@ -18,6 +18,8 @@ struct AudioPreferences {
     unsigned announcer=0;
     std::map<std::string,bool> character_japanese;
     std::map<std::string,unsigned> character_alternate;
+    // Fallback only. A saved Controls profile supplies the actual bindings.
+    bool preview_controls = false;
 };
 inline float audio_master_gain(const AudioPreferences& p) {
     const auto saved=p.original_settings.find("OPT_INT_MASTER_VOL");if(saved==p.original_settings.end())return 1;
@@ -75,22 +77,35 @@ inline std::pair<std::string,std::string> story_music_track(const std::string& c
     };
     const auto found=tracks.find(cue);if(found==tracks.end())return {};return found->second;
 }
-inline AudioPreferences read_audio_preferences(const std::filesystem::path& file) {
+inline AudioPreferences read_audio_preferences(const std::filesystem::path& file,bool* load_failed=nullptr) {
+    if(load_failed)*load_failed=false;
     AudioPreferences p;
+    bool layout_declared = false, effects_saved = false, music_saved = false, voices_saved = false;
     std::ifstream in(file);
+    if(!in) {
+        std::error_code error;
+        if(load_failed)*load_failed=std::filesystem::exists(file,error)||bool(error);
+        return p;
+    }
     for (std::string line; std::getline(in, line);) {
         std::istringstream row(line);
         std::string key, value;
         if (!(row >> key >> value)) continue;
         try {
             std::size_t end = 0;
-            if(key.rfind("setting.",0)==0) {
+            if (key == "controls_layout") {
+                layout_declared = true;
+                p.preview_controls = value == "preview";
+            } else if(key.rfind("setting.",0)==0) {
                 p.original_settings[key.substr(8)]=value;
             } else if (key == "effects" || key == "music" || key == "voices") {
                 const auto n = std::stof(value, &end);
                 if (end == value.size() && std::isfinite(n)) {
                     auto& gain = key == "effects" ? p.effects : key == "music" ? p.music : p.voices;
                     gain = std::clamp(n, 0.f, 1.f);
+                    if (key == "effects") effects_saved = true;
+                    else if (key == "music") music_saved = true;
+                    else voices_saved = true;
                 }
             } else if (key == "story_japanese" && (value == "0" || value == "1")) {
                 p.story_japanese = value == "1";
@@ -107,6 +122,13 @@ inline AudioPreferences read_audio_preferences(const std::filesystem::path& file
         } catch (const std::out_of_range&) {
         }
     }
+    if(in.bad()||!in.eof()) {
+        if(load_failed)*load_failed=true;
+        return {};
+    }
+    // Untagged preview saves always included all three gains. An empty or
+    // unrelated file is insufficient evidence for changing the bindings.
+    if (!layout_declared) p.preview_controls = effects_saved && music_saved && voices_saved;
     return p;
 }
 inline void write_audio_preferences(const std::filesystem::path& file,const AudioPreferences& p) {
@@ -124,6 +146,7 @@ inline void write_audio_preferences(const std::filesystem::path& file,const Audi
     std::ofstream out;
     out.exceptions(std::ios::failbit | std::ios::badbit);
     out.open(pending.file);
+    out<<"controls_layout "<<(p.preview_controls?"preview":"original")<<'\n';
     out<<"effects "<<p.effects<<"\nmusic "<<p.music<<"\nvoices "<<p.voices<<"\nstory_japanese "<<p.story_japanese<<"\nannouncer "<<p.announcer<<'\n';
     for(const auto& [name,jp]:p.character_japanese)out<<"character."<<name<<' '<<jp<<'\n';
     for(const auto& [name,alt]:p.character_alternate)out<<"alternate."<<name<<' '<<alt<<'\n';

@@ -5,6 +5,7 @@
 
 #include "foit_script.hpp"
 #include "foit_damage.hpp"
+#include "stage_shake.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -59,6 +60,7 @@ struct FoitVisualState {
     unsigned buffered_buttons = 0, buffer_ticks = 0;
     std::vector<FoitVisualRequest> pending;
     std::vector<std::pair<std::uint32_t, FoitScriptState>> pending_sounds;
+    StageShakeRequest stage_shake;
     void sound(const std::vector<std::uint32_t>& ids, const FoitScriptState& context) {
         for (auto id : ids) if (pending_sounds.size() < 128) pending_sounds.emplace_back(id, context);
     }
@@ -66,6 +68,7 @@ struct FoitVisualState {
     void enter(const FoitAnimationFrame& frame, const FoitScriptState& context,
                const FoitInputHistory& inputs, bool facing_right) {
         auto state = context;
+        state.variables[0x3f] = 0.f;
         state.variables[0x47] = freeze;
         state.variables[0x48] = super_mode;
         state.variables[0x6b] = state.variables[0x6c] = state.variables[0x6d] = 0.0f;
@@ -73,6 +76,10 @@ struct FoitVisualState {
         const auto apply = [&](const auto& script) {
             for (const auto& expression : script) {
                 const auto slot = expression.destination.value;
+                if (expression.destination.flags==1 && slot==0x3f) {
+                    apply_foit_assignment(expression,state);
+                    stage_shake.add(state.variables[0x3f].value_or(0));
+                }
                 if (expression.destination.flags == 1 && (slot == 0x47 || slot == 0x48 || (slot >= 0x6b && slot <= 0x6e)))
                     apply_foit_assignment(expression, state);
             }
@@ -214,6 +221,9 @@ struct FoitEffectPlayback {
     unsigned move = 0, record = 0, ticks = 0, pose = 0;
     std::uint8_t draw_layer = 4;
     FoitScriptState state, defaults;
+    std::optional<float> owner_default_life;
+    // Index in the immutable root table, independent of later owner commands.
+    std::optional<unsigned> challenge_origin;
     std::shared_ptr<const FoitScriptState> pending_owner_signal;
     FoitVisualState visual;
     float x = 0, y = 0, offset_x = 0, offset_y = 0;
@@ -231,6 +241,7 @@ struct FoitEffectPlayback {
     bool rescan_immediate_links = false;
     bool team_stage_records = false;
     bool team_supported = false;
+    bool check_command_locks = false;
     bool persistent_owner = false;
     bool independent_owner = false;
     bool initialize_before_links = false;
@@ -426,7 +437,8 @@ struct FoitEffectPlayback {
             expression.left.flags==0x91)) &&
            root && expression.left.value<root->initial_variables.size()) {
             expression.opcode=1;
-            const float value=root->initial_variables[expression.left.value];
+            const float value=expression.left.value==0x40 && owner_default_life ?
+                *owner_default_life : root->initial_variables[expression.left.value];
             expression.left={0,0};std::memcpy(&expression.left.value,&value,sizeof(value));
             expression.right={0,0};
         }
@@ -689,8 +701,10 @@ struct FoitEffectPlayback {
                           std::optional<std::array<float,2>> carrier_origin={},
                           const std::function<void()>& on_capture_record={}) {
         if(table!=root)state.team_categories=parent.team_categories;
-        const auto permitted=[&](unsigned target){return !movement_end ||
-            (target>=movement_first && target<movement_end) || guard_motion(*table, target);};
+        const auto permitted=[&](unsigned target){
+            if(check_command_locks && !state.permits(*table,target))return false;
+            return !movement_end || (target>=movement_first && target<movement_end) || guard_motion(*table, target);
+        };
         if(move<table->categories.size())state.move_categories=table->categories[move];
         // FUN_00499980 tests links before advancing the record clock;
         // FUN_0049a7f0 reevaluates conditional record data every tick.
@@ -713,7 +727,16 @@ struct FoitEffectPlayback {
         // A newly created or restarted entity enters its first record before
         // expiry links inspect values initialized by that record.
         if(!initialize_before_links || record || ticks) for (const auto& link : table->transitions[move]) {
-            if (link.target != move && permitted(link.target) && state.permits_transition(link) && matches(link.condition, parent)) { start(link.target); break; }
+            if(link.target==move) {
+                // Grab Mode can chain a headbutt or knee into itself. Only a
+                // fresh button in a captive fighter's command may restart
+                // the current record. Never reuse a buffered edge here.
+                if(table!=root || !captured_target || link.condition.steps.size()!=1)continue;
+                const auto& buttons=link.condition.steps.front().buttons;
+                if(!((buttons[6]==0 && inputs.front().buttons[6]==0) ||
+                     (buttons[7]==0 && inputs.front().buttons[7]==0)))continue;
+            }
+            if (permitted(link.target) && state.permits_transition(link) && matches(link.condition, parent)) { start(link.target); break; }
         }
         // 0049c840 clips the displacement. Leave velocity in the script
         // state until the next move changes it, including on the ground.
@@ -848,6 +871,9 @@ struct FoitEffectPlayback {
             const auto run = [&](const auto& script) {
                 const auto first = parent_writes.size(), first_spawner = spawner_writes.size();
                 apply(script, parent,world_record,match_random);
+                for (const auto& op:script)
+                    if (op.destination.flags==1 && op.destination.value==0x3f)
+                        visual.stage_shake.add(value(0x3f));
                 for (auto i = first; i < parent_writes.size(); ++i) apply_foit_assignment(parent_writes[i], parent);
                 if (spawner) for (auto i = first_spawner; i < spawner_writes.size(); ++i)
                     apply_foit_assignment(spawner_writes[i], *spawner);
@@ -1181,8 +1207,11 @@ struct FoitEffectPlayback {
             if (move != target) start(target);
         }
         if (value(0x39) == 1) {
-            x = parent.variables[0xa0].value_or(x) + offset_x;
-            y = parent.variables[0xa1].value_or(y) + offset_y;
+            // A 1000+ effect attaches to the emitting entity (+2e4).
+            // A nested forcefield follows its front layer above the floor.
+            const auto& anchor=generic && spawner ? *spawner : parent;
+            x = anchor.variables[0xa0].value_or(x) + offset_x;
+            y = anchor.variables[0xa1].value_or(y) + offset_y;
         }
         state.variables[0x05] = y <= 0 ? 1.0f : 0.0f;
         state.variables[0xa0] = x;

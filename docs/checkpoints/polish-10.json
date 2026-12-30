@@ -1,0 +1,230 @@
+{
+  "additional_data01_checks": [
+    "lesson",
+    "replay_ui",
+    "gallery",
+    "menu_render",
+    "controller",
+    "settings",
+    "audio",
+    "netplay",
+    "cerebella",
+    "filia"
+  ],
+  "application_sha256": "b3b4c84111810faffb8ce2c90c692a2239afed0e59bf4ed2064def780ba27406",
+  "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+  "caveats": [
+    "CPU traces compare the two project data layouts. They do not establish the original AI outcomes.",
+    "08 also reproduced the late trade crash in the simulation. The exact crash has not been demonstrated interactively.",
+    "Input checks used keyboard events and synthetic controller samples. BGM requests and muted audio progression were measured separately.",
+    "Challenge timing probes used the previous build with an isolated ordering change. Original callback timing remains open.",
+    "The route checks establish starting states. Complete playthroughs, physical devices, Linux and live networking remain open."
+  ],
+  "changed_from_local_check_08": [
+    "CMakeLists.txt",
+    "scripts/run_cpu_roster.py",
+    "src/credits_menu.inc",
+    "src/gallery_menu.inc",
+    "src/lesson_menu.inc",
+    "src/main_menu.cpp",
+    "src/original_ai.cpp",
+    "src/original_ai_patches.hpp",
+    "tests/cpu_roster_test.cpp",
+    "tests/gallery_moves_test.cpp",
+    "tests/lesson_objectives.inc",
+    "tests/original_ai_test.cpp",
+    "tests/settings_moves_test.cpp"
+  ],
+  "earlier_reference": {
+    "app": 245170,
+    "build": 26588330,
+    "executable_sha256": "c18918f3592ea0bfbbee3405e0777a5dde04cbc190564762f1f88bedb3428509",
+    "matched_archives": 34
+  },
+  "isolated_checks": {
+    "challenge23_registration_order_repeats": 8,
+    "challenge23_seed1_ticks": 4737,
+    "compared_integrated_frames_to_09": 30,
+    "credits_and_gallery_input_conflicts": 4,
+    "patched_passing_runs": 4,
+    "pre_fix_failures": 8,
+    "prior_candidate": "withheld",
+    "screen_pairs": 17
+  },
+  "local_changes": true,
+  "local_evidence": "build/polish-10",
+  "offscreen_gpu": {
+    "action": {
+      "frames": 89,
+      "median_ms": 0.7883,
+      "p95_ms": 0.8687
+    },
+    "both-teams": {
+      "frames": 72,
+      "median_ms": 0.777,
+      "p95_ms": 1.354
+    },
+    "cursor": {
+      "frames": 60,
+      "median_ms": 0.52,
+      "p95_ms": 2.1734
+    },
+    "idle": {
+      "frames": 72,
+      "median_ms": 0.5256,
+      "p95_ms": 0.8362
+    },
+    "intro": {
+      "frames": 130,
+      "median_ms": 0.8112,
+      "p95_ms": 0.9331
+    },
+    "menu": {
+      "frames": 100,
+      "median_ms": 0.5592,
+      "p95_ms": 0.6377
+    },
+    "palette": {
+      "frames": 48,
+      "median_ms": 1.7809,
+      "p95_ms": 2.4287
+    },
+    "round": {
+      "frames": 85,
+      "median_ms": 0.8003,
+      "p95_ms": 0.8994
+    },
+    "scroll": {
+      "frames": 100,
+      "median_ms": 0.5713,
+      "p95_ms": 0.6359
+    },
+    "showtime": {
+      "frames": 89,
+      "median_ms": 0.8027,
+      "p95_ms": 1.4219
+    },
+    "stage": {
+      "frames": 48,
+      "median_ms": 0.5568,
+      "p95_ms": 1.0695
+    },
+    "story-select": {
+      "frames": 48,
+      "median_ms": 0.5109,
+      "p95_ms": 0.9681
+    },
+    "submenu": {
+      "frames": 100,
+      "median_ms": 0.56,
+      "p95_ms": 0.6297
+    },
+    "team-size": {
+      "frames": 48,
+      "median_ms": 0.5096,
+      "p95_ms": 0.5557
+    },
+    "title": {
+      "frames": 100,
+      "median_ms": 0.6183,
+      "p95_ms": 1.262
+    }
+  },
+  "per_data_layout": {
+    "challenge_fighter_slots": 83,
+    "challenge_starts": 26,
+    "cpu": {
+      "byte_identical_traces_between_layouts": 216,
+      "cases": 216,
+      "changed_traces_from_215_completed_in_candidate_09": 0,
+      "filia_case": "CPU_CASE filia 5 0 PASS 12662 timeout 535 598 16 1 3 3 90",
+      "frames": 1655478,
+      "outcomes": {
+        "knockout": 184,
+        "timeout": 32
+      },
+      "restored_ticks_per_case": 90,
+      "tag_trade_tick": 11501
+    },
+    "keyboard_completions": 30,
+    "lesson_starts": 116,
+    "match_pause_cues": 77,
+    "matching_step_and_frame_counts": true,
+    "muted_en_jp_character_banks": 34,
+    "named_objectives": 222,
+    "private_window_launch": "1280x720, three responses and clean exit",
+    "saved_trials": 7,
+    "saved_tutorials": 23,
+    "selection_audio_checks": 252,
+    "story_fighter_slots": 283,
+    "story_starts": 129
+  },
+  "platform": "Windows x64 Release",
+  "previous_application_sha256": "22684e7c171b941d4bc98e4e9f280c45e7afe90e2bb3976ff2afbdc0ec663e94",
+  "sha256": {
+    "../polish-09/crash/crash-proof.json": "a2f280f175faf60953dbadb94005c734d147c8e63eebff1c4e801076e49d2383",
+    "../polish-09/investigation.json": "ce47a2e54f15c0c90d0477a3e1fdf69c945bae927859f2bd7dbca9f29701b3ab",
+    "app-before-suite.txt": "57787c05ae6a2de5fdc6bc766665c2eb2d563912bc2f33ab4b0054887aefee6e",
+    "benchmark/measurements.log": "6dfc021b37ff6509dfd4afa8d80f75c858823f8dcae0867990f54ac52c05bf02",
+    "benchmark/renderer.sha256": "88ba6203139a9eb5c796787dee8a0ad6c9c67738dbc697d59d03f04146caeb1d",
+    "cpu/comparison.json": "78a5d565f2b0971fbaf23a420f91512f1333a96ca29498c20f118125a92fbb24",
+    "cpu/data01/matrix.log": "9da51323f7fc724150514b777f860f1e80a84e45d35f437d52d75caf1c85beec",
+    "cpu/data01/matrix.manifest.json": "b1fccd0b11b48e5267d11860245064d28d88f52db49b70b72731c747b633d357",
+    "cpu/data01/progress.log": "552b1fecc6b995361d91c3d9c841957e01a538ffc531c08551ff931b9a766e0a",
+    "cpu/data02/matrix.log": "9da51323f7fc724150514b777f860f1e80a84e45d35f437d52d75caf1c85beec",
+    "cpu/data02/matrix.manifest.json": "7d25369a15c70e67bee2272578288a0b683a785d50f061ef15cb64bcea3897cb",
+    "cpu/data02/progress.log": "d5f711ac759aee9af155bd6313ae01e74c9c4740b2f2e148cd145afda89cb276",
+    "data-recheck.json": "32591cb27329a395cd70e1b97ffad7bab09773e4ebb5f00b71a2f38075b38f36",
+    "extra/audio/data01/result.log": "fd49fd4254736624372a44d97c6430d134d762194e61c8e232bee195cf2127df",
+    "extra/cerebella/data01/result.log": "7987d2d2aa1f3946e7cfa4858c88dfa2a9347bdc3716d18821d36d3d5fe17942",
+    "extra/controller/data01/result.log": "2a04ead6880e613bbfe560b8aa92956de13f7d95734efab987ce31d161a0e9cc",
+    "extra/filia/data01/result.log": "cf9ab2d11b483bfe28372bd69fef95f724208d79c21dde3b17939abfec8a1996",
+    "extra/gallery/data01/result.log": "affebca277c4971241bb261635ddaa3b7ad87c107e10dbac1230ba746976869f",
+    "extra/lesson/data01/result.log": "5c5d4473cf2469a42ce9e0eb11441c9ea9c0e895fb71ce000c9ba393a4c4c9f4",
+    "extra/menu_render/data01/result.log": "201e98549a8af4363b9beb5dd0ee362d28b967e58b4136bc5b6aa2b201fe82a7",
+    "extra/netplay/data01/result.log": "388bf1d9014eb875a9dc3b14ec27befcf791196e2dec61c49310fdeddbd29fef",
+    "extra/replay_ui/data01/result.log": "4a992de9c87825eec9486da298c6ef51a27c720e5f7d800b87a59b3e0078b36b",
+    "extra/settings/data01/result.log": "1a3935f365e54c82699f64cd696399aeb124ab0911babdb5a0c5d27c9c08f2a4",
+    "input-audit/capture-09/summary.json": "e212e632b124267c63971ea065add05c9ca22c3008cc3e41efa59523fbc92155",
+    "input-audit/runs/after-gallery/data01/result.json": "4c94480bfdb864e7048268f5f07d26a3735ea0a9074e50f61ee08ecf1f11bee9",
+    "input-audit/runs/after-gallery/data02/result.json": "58e3c4de0d75457a65018ff46d3daa9b9e81285f1946b3c3f0a57bb34c2b8dc7",
+    "input-audit/runs/after-settings/data01/result.json": "f4f0d0b8b3adfbeb922cbed60a71431368368ca8939515884aa3d77114814376",
+    "input-audit/runs/after-settings/data02/result.json": "2a607b270d9ecb0c674397ccb427d0647965e07e33e168ffac9fd7b166ad9802",
+    "input-audit/runs/before-gallery/data01/result.json": "f67145c0f37ff361515512fb0fbf8e73fd4429c3f30ddadd33e734cde2fa3632",
+    "input-audit/runs/before-gallery/data02/result.json": "964d3e0cb1ba19695f3485c32b1accb287e562fb2308e6c615c83a4f84628511",
+    "input-audit/runs/before-settings/data01/result.json": "74c93067e82f4ec09e95f13f4117af156b857732028dd55f1040ec5a15d9b250",
+    "input-audit/runs/before-settings/data02/result.json": "f3ac5dac7418b2757f59875260af1a9e0903dacff8eafcbcdf9eac4b4179f1d6",
+    "input-audit/runs/cancel-gallery/data01/result.json": "3216980133ece5fa68bdc509d077a324406f34bb3966199cc6f692a8695f3a93",
+    "input-audit/runs/cancel-gallery/data02/result.json": "7d6bdb7101897d2326124fd8ca80d78169ab522f3ebf5be76414fa5a0a045f64",
+    "input-audit/runs/cancel-settings/data01/result.json": "66078c93779dc773801743cc704fa83a381a1c5423776264c6d6e6b97f42b87a",
+    "input-audit/runs/cancel-settings/data02/result.json": "9a083a5d864ec7db12f7c1a8ff346e127978e9135bec6f99c3339e2870da97c0",
+    "input-audit/summary.json": "ba88332d6d5b2fb221ae6e479e02d35893f5e42e5b901444b0ada90cfda1b34c",
+    "launch/data01/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data01/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "launch/data02/exit.log": "a265f7b53fa18fd84fd4403a4dc212375222792dbfb512d28fc8fdcc31c7929d",
+    "launch/data02/window.json": "52ac0aba36ac2e1ce21206c20ec47a210062acd26bae015993c1d8f47645ef5d",
+    "lesson-map.json": "75eb7d48da9a81efa313578e1e280b66b1140fc26310633bab6728b46e03ffad",
+    "preflight/filia-5-0.csv": "93b7794de41906881daf1d58cb5cbda6fc37f28c400b0862024bc49f6b0c9aa2",
+    "preflight/result.log": "a5841218e2625b7bc7024a2ee83ba78672191798a1739990a7241c4663e3e039",
+    "review/all-extra.json": "2e43d0861793a545ba27efc3c03e2afb5117c2018f9e5667155301f9e7248087",
+    "review/captures.json": "f0f77dae514b92643233b540fd6aff3f0b6a4f7170f5838aaf6e4166849d2c2b",
+    "review/index.html": "3442958e9234207e35df2815ea22755c01b834869e5c2bb901d9d8d4751e958b",
+    "routes/data01/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data01/lessons/objectives.log": "09689794d1e0dba677998e707cb01f26d5897104aaa8e6363687a733ca70a914",
+    "routes/data01/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data01/result.json": "d7766e35e2a5e71aa7e0cea9fd442f87935e42955c21d708b9a01fd5dfb510fc",
+    "routes/data01/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "routes/data02/challenge/reference.json": "9cc91a938d1cfe1e249935c133f7f213d3da42af18cf7d534801e195e63097d9",
+    "routes/data02/lessons/objectives.log": "09689794d1e0dba677998e707cb01f26d5897104aaa8e6363687a733ca70a914",
+    "routes/data02/lessons/starts.log": "d4a9d315556a48749a65a3ddaeb593676d5e1831d5e09762ac24251556fd8d8c",
+    "routes/data02/result.json": "b8c2132bd818246bccaa8e8d648993deac4c4ff3931bae9650fb9e2254cf4ef8",
+    "routes/data02/story/reference.json": "4c0a84a221408093f9bd6a652ed721d44c99fb917e2a6a326eba66f123ec3d61",
+    "source.json": "72725da008b035eb37c4e3ae66dbc5385b3ee9f352596e5b20f50f101beaaeda",
+    "tests-all-10.xml": "ef618acb0aec4e21e0a96ced074b2b4cc0805b495b01f088766f9ba8156ebbbe"
+  },
+  "suite": {
+    "failed": 0,
+    "passed": 184,
+    "skipped": 0
+  }
+}
