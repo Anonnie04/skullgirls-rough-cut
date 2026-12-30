@@ -9,6 +9,16 @@ The goal is observable original behavior on Windows and Linux within
 desktop testing. [Its receipt](checkpoints/polish-20.json) is separate from
 release and historical milestone evidence.
 
+### Preview 14 downloads
+
+The [release](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14) includes the Windows installer, Linux
+AppImage, completion checklist and checksums. The [publication receipt](checkpoints/preview14.json)
+records their hashes, both [package builds](https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52762613576) and the separate
+Preview 13 upgrade checks using the candidate and public Windows downloads.
+The desktop shortcut still uses the local build.
+
+### Earlier milestones
+
 The last numbered milestone was **Q18 Replay foundation**, with four new recovered
 components, paired-file storage, one passing focused CTest and 9,273 matching
 native comparisons. The [ledger](replay-foundation.md) separates existing

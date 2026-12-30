@@ -11,9 +11,7 @@
     "unresolved": 0
   },
   "missing_function_count": null,
-  "confirmed_missing_flows": [
-    "Original Arcade continue presentation"
-  ],
+  "confirmed_missing_flows": [],
   "new_implementations": [
     {
       "id": "controls_input_readers",
@@ -692,18 +690,17 @@
     }
   },
   "publication": {
-    "version": "0.1.0-preview.12",
+    "version": "0.1.0-preview.14",
     "status": "published_downloads_verified",
-    "preflight_branch": "codex/preview-12",
-    "base_commit": "b08371e20c99355d131521f1f1afc463e458155c",
-    "release_gate": "Full local asset-backed suite, then Windows/Linux branch package validation before pushing the version tag",
-    "preflight_commit": "cc70c3b2feffd38dbff907348dce9d21606045cc",
-    "preflight_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52451353823",
-    "receipt": "docs/checkpoints/preview12.json",
-    "release_url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.12",
-    "source_commit": "8764a7fa24bcd648609570f062fbb0b9bc7ebcaa",
-    "tag": "v0.1.0-preview.12",
-    "final_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52452471787"
+    "preflight_branch": "codex/preview-14",
+    "base_commit": "3768f615a97fb2e7eca2243a91b63ff666688959",
+    "preflight_commit": "28703a0db0d7e048996b6af3d4a6f1db44645b58",
+    "preflight_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52761701936",
+    "receipt": "docs/checkpoints/preview14.json",
+    "release_url": "https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14",
+    "source_commit": "235c9b677a02d4b02837b12dfb5ad43161320c11",
+    "tag": "v0.1.0-preview.14",
+    "final_run": "https://github.com/Anonnie04/skullgirls-rough-cut/actions/runs/52762613576"
   },
   "controls_full_5": {
     "status": "interrupted_after_fixture_edit_error",
@@ -751,7 +748,7 @@
     "depot_test_executions": 4,
     "full_scope_complete": false
   },
-  "next_priority": "After the user resumes: online replay roster/team coverage and build/data identity; Peacock close-range barrage contact order; original Arcade continue/result handoff; retain all 26 broad acceptance gates.",
+  "next_priority": "Integrate the separate guard voice, training, replay, lobby, lesson and Gallery patches after review. Finish the outstanding playthroughs and platform checks in the checklist.",
   "initial_confirmed_missing_flows": [
     "Controls",
     "Controller Remap",
@@ -787,9 +784,9 @@
     "depot_test_executions": 8,
     "full_scope_complete": false
   },
-  "pause_reason": "User requested a break after publishing Preview 13.",
-  "latest_development_receipt": "docs/checkpoints/preview13.json",
-  "confirmed_missing_flows_scope": "Known named gap, not an exhaustive remaining-function inventory. The five initially inaccessible main-menu flows now have development implementations.",
+  "pause_reason": "Development paused after local check 20. Preview 14 packages that checkpoint.",
+  "latest_development_receipt": "docs/checkpoints/polish-20.json",
+  "confirmed_missing_flows_scope": "The five originally inaccessible menu flows and the Arcade continue screen have implementations. The remaining checklist covers broader behavior, presentation and platform support.",
   "initial_flows_now_reachable": [
     "Controls",
     "Controller Remap",
@@ -800,12 +797,10 @@
   "broad_gates_open": 26,
   "full_scope_complete": false,
   "latest_pass_accounting": {
-    "new_move_destinations": 0,
-    "new_complete_native_bodies": 0,
-    "new_host_component": "Rollback-aware confirmed-round replay timeline",
-    "new_recovered_component": "Original replay player-name escaping",
-    "repairs": "Dahlia result integration, prop ownership/order, stale controllers; local bomb-End result cleanup is separately documented.",
-    "existing_verification": "Full Windows CTests; prior Dahlia native/bot checks and historical roster replay receipts remain separately pinned.",
-    "receipt": "docs/checkpoints/preview13.json"
+    "receipt": "docs/checkpoints/preview14.json",
+    "scope": "Checks 01 through 20 after Preview 13. No change in completion requirements.",
+    "changes": "Training options, Arcade retry, scenery animation and impact reactions, replay identity and save handling.",
+    "repairs": "Repeated cues, capture handoffs, controller and lobby input, lesson presentation and New Meridian reflections.",
+    "existing_verification": "185 Windows tests plus nine on data01. The check 19 playthroughs are separate from check 20 and the CI builds."
   }
 }

@@ -2,12 +2,12 @@
 
 Unofficial reconstruction of Skullgirls 2nd Encore. **Work in progress; full original-game parity is not complete.** Requires your own original game assets.
 
+**Latest preview · [0.1.0-preview.14](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/Skullgirls-Rough-Cut-0.1.0-preview.14-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/Skullgirls-Rough-Cut-0.1.0-preview.14-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/SHA256SUMS.txt)
+
 **Testing on this development PC?** Use the desktop **Skullgirls - Play Latest**
 shortcut or double-click **[PLAY.cmd](PLAY.cmd)**. [START HERE](START%20HERE.md)
 identifies the staged build and maps the project folders. Developer and historical
 executables under `build/` are separate from this human-testing entry point.
-
-**Latest preview · [0.1.0-preview.14](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14)** · [Windows x64 installer](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/Skullgirls-Rough-Cut-0.1.0-preview.14-windows-x64-setup.exe) · [Linux AppImage](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/Skullgirls-Rough-Cut-0.1.0-preview.14-linux-x86_64.AppImage) · [Checksums](https://github.com/Anonnie04/skullgirls-rough-cut/releases/download/v0.1.0-preview.14/SHA256SUMS.txt)
 
 ## Changes in Preview 14
 
@@ -24,8 +24,9 @@ executables under `build/` are separate from this human-testing entry point.
 The [Windows development build](docs/polish-20.md) passed 185 tests with game
 data. Keyboard runs saved progress in [39 tutorials and 18 trials](docs/lesson-coverage.md).
 The [preceding build](docs/polish-19.md) completed all 18 Story routes and
-[26 Challenges](docs/challenge-coverage.md). The [release notes](docs/releases/0.1.0-preview.14.md)
-and [checklist](COMPLETION_CHECKLIST.md#current-verification-pass) describe
+[26 Challenges](docs/challenge-coverage.md). The [release notes](docs/releases/0.1.0-preview.14.md),
+[publication receipt](docs/checkpoints/preview14.json) and
+[checklist](COMPLETION_CHECKLIST.md#current-verification-pass) describe
 the remaining work, including rapid block voices and platform testing.
 
 ## Changes in Preview 13

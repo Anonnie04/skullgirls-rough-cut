@@ -9,7 +9,9 @@ only the situations it exercises.
 
 **Paused after [local check 20](docs/polish-20.md).** The desktop shortcut
 launches that verified build. [The checklist](COMPLETION_CHECKLIST.md#current-verification-pass)
-separates it from the next batch.
+separates it from the next batch. The [Preview 14 release](https://github.com/Anonnie04/skullgirls-rough-cut/releases/tag/v0.1.0-preview.14)
+uses this source. Its [publication receipt](docs/checkpoints/preview14.json)
+records the downloads and upgrade tests.
 
 ### Resume from the check 20 desktop build
 
